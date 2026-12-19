@@ -1,0 +1,98 @@
+\lesson{Multilayer networks and backpropagation}{1970--1986}{An output unit gets a label telling it when it was wrong. Who tells a hidden unit what it should have computed?}
+\brush{A column of $d$ numbers is a vector in $\mathbb R^d$. For $u\in\mathbb R^m$ and $v\in\mathbb R^d$, the outer product $uv^\top$ has entries $u_i v_j$. The chain rule multiplies slopes along a path. When paths meet, add their contributions.}
+
+\section{Four points that demand a change of coordinates}
+Suppose two replicas each return a bit. Raise an alarm precisely when they disagree. For a linear score $w_1x_1+w_2x_2+b$ with an alarm above zero, the quiet cases require $b\leq 0$ and $w_1+w_2+b\leq 0$. The alarms require $w_1+b>0$ and $w_2+b>0$. Add each pair. The very same quantity $w_1+w_2+2b$ must be both positive and nonpositive. No learning rate fixes that contradiction.
+
+This is exclusive OR (XOR). It makes a useful distinction between the features supplied to a learner and the features a learner can construct. Try supplying the two coordinates
+\[
+ h_1=\max(0,x_1-x_2),\qquad h_2=\max(0,x_2-x_1).
+\]
+Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two affine functions and passes each through the rectified linear unit (ReLU). The second takes an affine combination. We chose the weights by reasoning about the task.
+
+\begin{visual}
+\begin{tikzpicture}[x=2.15cm,y=2.15cm]
+\foreach \s/\a/\b in {0/x_1/x_2,3.5/h_1/h_2}{
+ \draw[flow] (\s,-.01) -- ++(1.36,0) node[right] {$\a$};
+ \draw[flow] (\s,0) -- ++(0,1.27) node[above] {$\b$};
+ \fill[teal] (\s,1) circle (3pt) (\s+1,0) circle (3pt);
+ \draw[very thick,rust,fill=white] (\s,0) circle (3pt);
+}
+\draw[very thick,rust,fill=white] (1,1) circle (3pt);
+\draw[flow] (1.62,.5) -- node[above] {two ReLUs} (2.98,.5);
+\draw[dashed,thick,navy] (3.4,.6)--(4.1,-.1);
+\node[below] at (0.5,-.15) {input space};
+\node[below] at (4,-.15) {hidden space};
+\end{tikzpicture}
+\caption{Filled points are alarms. Both quiet cases land on the same hollow point at the right. A line now separates the classes. Losing information can help if the lost distinction is irrelevant.}
+\end{visual}
+
+If we omit the nonlinearity, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer will leave us in the same predicament. Nonlinear hidden features let different inputs experience different slopes. In the example the active unit changes as we cross the diagonal $x_1=x_2$.
+
+\section{The historical obstacle was assigning credit}
+A programmer can write the two disagreement detectors in seconds. What features should separate thirty kinds of handwritten symbol? Giving every hidden unit its own desired output would require someone to design the representation in advance.
+
+An answer came partly from numerical computing. In work begun in 1970 and published in journal form in 1976, Seppo Linnainmaa traced how individual rounding errors affected a final result. A computation can be recorded as a sequence of elementary operations and traversed backwards to find the sensitivity of one result to many inputs. Paul Werbos explored applications of nonlinear sensitivity analysis to learning. Rumelhart, Hinton and Williams (1986) made a compelling case for backpropagation by showing how hidden units could discover structure, including relationships in families. Their examples used smooth units. The rectifier above is a modern convenience for drawing the geometry.
+
+Keep three decisions separate. A multilayer perceptron (MLP) specifies the computation. Backpropagation computes derivatives of a chosen scalar objective through that computation. An optimizer decides what to do with those derivatives. Changing the optimizer leaves the forward function intact.
+
+\section{Differentiate a binary classifier}
+For one example $x\in\mathbb R^d$, take $m$ hidden units. Let $W\in\mathbb R^{m\times d}$, $b,v\in\mathbb R^m$, and $c\in\mathbb R$. The scalar $s$ is called a logit. The sigmoid maps it to a probability $p$.
+\[
+ z=Wx+b,\quad h=\phi(z),\quad s=v^\top h+c,\quad p=\sigma(s)=\frac{1}{1+e^{-s}}.
+\]
+Apply $\phi$ element by element. For a binary label $y$, minimizing the negative log probability assigned to the correct answer gives binary cross-entropy. Substitution also gives a convenient implementation.
+\[
+ \mathcal L=-y\log p-(1-y)\log(1-p)=\log(1+e^s)-ys.
+\]
+Compute the logarithm of the sum with a stable routine such as \texttt{logaddexp(0,s)} to avoid overflow. Differentiate the right side. The first term yields $e^s/(1+e^s)=p$ and the second yields $-y$. Write $r=p-y$. The rest of the backward pass is
+\begin{align*}
+ \nabla_v\mathcal L&=rh, & \partial_c\mathcal L&=r,\\
+ \nabla_h\mathcal L&=rv, & \delta=\nabla_z\mathcal L&=(rv)\odot\phi'(z),\\
+ \nabla_W\mathcal L&=\delta x^\top, & \nabla_b\mathcal L&=\delta,\\
+ \nabla_x\mathcal L&=W^\top\delta. &&
+\end{align*}
+Here $\odot$ means elementwise multiplication. Read one entry of the weight derivative. Increasing $W_{ij}$ by a tiny amount changes $z_i$ in proportion to $x_j$. Each unit's local sensitivity $\delta_i$ therefore gets multiplied by the input that connection carried. In contrast, changing $x_j$ affects every unit. Summing $W_{ij}\delta_i$ over $i$ explains the transpose in the last line.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {$x$};
+\node[box] (z) at (3,0) {$z$};
+\node[box] (h) at (6,0) {$h$};
+\node[box] (s) at (9,0) {$s$};
+\node[hot] (l) at (12,0) {$\mathcal L$};
+\foreach \a/\b/\op in {x/z/{Wx+b},z/h/{\phi},h/s/{v^\top h+c},s/l/{\text{log loss}}}
+ \draw[flow] (\a) -- node[above] {$\op$} (\b);
+\foreach \a/\b/\op in {l/s/{p-y},s/h/{rv},h/z/{rv\odot\phi'(z)},z/x/{W^\top\delta}}
+ \draw[flow,rust] ([yshift=-8mm]\a.center) -- node[below] {$\op$} ([yshift=-8mm]\b.center);
+\end{tikzpicture}
+\caption{Read the top row left to right for values. Read the bottom row right to left for the gradient arriving at each variable. Save forward values until their last backward use.}
+\end{visual}
+
+For a scalar objective this reverse traversal shares intermediate work across all \mbox{parameters}. Once we know $\delta_i$, every weight entering unit $i$ can use it. Perturbing each parameter separately would require a fresh evaluation per perturbation. Reverse mode instead spends memory on saved values and typically a small multiple of the forward arithmetic on gradients.
+
+\subsection{One update, by hand}
+Reuse the two XOR detectors, so $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$, and $c=-0.5$. For $x=(1,0)^\top$ with $y=1$, we find $z=(1,-1)^\top$, $h=(1,0)^\top$ and $s=0.5$. The decision is correct but tentative. Since $p\approx0.6225$, the loss is about $0.4741$ and $r\approx-0.3775$. The ReLU slopes are $1$ and $0$. Hence
+\[
+ \delta\approx\begin{bmatrix}-0.3775\\0\end{bmatrix},\qquad
+ \nabla_W\mathcal L\approx\begin{bmatrix}-0.3775&0\\0&0\end{bmatrix}.
+\]
+Updating just $W$ by subtracting $0.1\nabla_W\mathcal L$ raises $W_{11}$ to about $1.0378$. The score rises. The other three weights saw either an inactive detector or a zero input. At the ReLU kink one must choose a convention for training, commonly slope zero.
+
+\section{Lab: make the features learn themselves}
+Run \texttt{python labs/05.py}. The script starts four hidden units with different random weights so that they can learn different functions. It uses $\tanh z$, whose derivative is $1-\tanh^2 z$, to avoid kinks during the gradient check. Rows of the data matrix hold the four possible examples. Each iteration averages their losses and takes one simultaneous gradient step. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
+
+Before training, the program compares every analytic derivative with the centered difference
+\[
+ \frac{\mathcal L(\theta+\epsilon)-\mathcal L(\theta-\epsilon)}{2\epsilon}
+\]
+for one scalar weight or bias at a time. The largest absolute discrepancy should fall below $10^{-7}$. After 2,000 steps the mean loss is approximately $0.0063$. All four decisions are correct. This checks that the network can represent the truth table and that this run finds a solution. There are no unseen inputs in this test.
+
+Try replacing $\tanh$ by the identity and its derivative by ones. The gradient check should still pass. Training cannot classify every point correctly. A correct derivative and a useful hypothesis class are separate requirements.
+
+\checkit{Why does initializing all hidden weights and biases and all output weights to zero stall the original lab at $p=1/2$ when $c=0$?}{Every hidden activation is zero, so $rh$ vanishes. The output weights are zero, so no error reaches the hidden layer. The balanced labels make the mean output bias gradient zero as well.}
+
+\section{Primary reading}
+\paper{https://doi.org/10.1007/BF01931367}{Linnainmaa, 1976}{Taylor expansion of the accumulated rounding error}{Follow how the effect of a local perturbation is traced to the final result.}
+\paper{https://werbos.com/Neural/SensitivityIFIPSeptember1981.pdf}{Werbos, 1982}{Applications of Advances in Nonlinear Sensitivity Analysis}{Look for ordered derivatives and their connection to learning in networks.}
+\paper{https://www.nature.com/articles/323533a0}{Rumelhart, Hinton and Williams, 1986}{Learning representations by back-propagating errors}{Compare the hidden features learned for family relationships with the hand-built features for XOR.}

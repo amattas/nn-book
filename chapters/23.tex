@@ -1,0 +1,129 @@
+\lesson{Learning from rewards and preferences}{1992--2025}{An answer passes a test, or a reader prefers it to another answer. How can one bit of feedback change a network that made hundreds of decisions?}
+\brush{Review expectations, geometric sums and log derivatives. If $p>0$, then $p\nabla\log p=\nabla p$. Treat a sampled action as a fixed index when differentiating its log probability.}
+
+A chess engine can lose after a beautiful opening. A program can pass ten tests for the wrong reason. A language model can write a correct paragraph and end with a disastrous recommendation. In each case the feedback arrives at a different granularity from the decisions. Assigning responsibility is the \emph{credit assignment} problem.
+
+Reinforcement learning (RL) has a long history alongside supervised learning. We return to it here because a Transformer decoder supplies a ready-made policy. During generation the state contains the prompt and prefix, the action is the next token, and the environment appends that token. At the end, a person, a learned model or a deterministic checker can judge the result. Changing the source of the signal can change behavior while leaving the deployed architecture intact.
+
+\section{From pixels to action values}
+
+Let $s_t$ be a state, $a_t$ an action and $r_t$ the reward after taking it. The discounted return is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, truncated at termination. With $\gamma=0.9$, a reward of ten two steps later contributes $8.1$ now. An action value $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
+
+Mnih and colleagues' Atari work (2013, 2015) combined convolutional features with Q-learning. A deep Q-network (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$. For a stored transition $(s,a,r,s',b)$, let $b=1$ mean a true terminal state. A simple squared-error version uses
+\[
+ y=r+\gamma(1-b)\max_{a'} Q_{\bar\theta}(s',a'),
+ \qquad \mathcal L=\tfrac12(Q_\theta(s,a)-y)^2 .
+\]
+The 2015 design holds a target network $\bar\theta$ fixed between periodic copies. Replay samples older transitions to reduce the correlation between adjacent updates. Both measures tackle instability when a learned predictor supplies its own training targets.
+
+With $r=1$, $b=0$ and best next value $4$, take $\gamma=0.9$. The target is $4.6$. A prediction of $3$ gives derivative $-1.6$ with respect to the chosen output. Only row $a$ of the linear head receives a direct gradient, $-1.6h^\top$. Shared features can still alter other actions. If the transition ended the episode, the target would be $1$ and the update would reverse direction.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (s) at (0,0) {state};
+\node[box] (p) at (3,0) {policy};
+\node[box] (a) at (6,0) {action};
+\node[hot] (e) at (9.5,0) {environment};
+\node[box] (v) at (3,-1.9) {value estimate};
+\node[hot] (g) at (7,-1.9) {advantage};
+\draw[flow] (s)--(p);
+\draw[flow] (p)--(a);
+\draw[flow] (a)--(e);
+\draw[flow] (e.north)--++(0,.85)-|node[pos=.25,above] {next state}(s.north);
+\draw[flow] (s.south)|-(v);
+\draw[flow] (e.south)|-node[pos=.25,right] {return}(g.east);
+\draw[flow] (v)--node[below] {subtract}(g);
+\draw[flow,rust] (g.north)--++(0,.55)-|node[pos=.25,above] {update}(p.south);
+\end{tikzpicture}
+\caption{An actor--critic loop. The actor chooses actions. The critic estimates how much reward the state normally earns, giving the actor a point of comparison.}
+\end{visual}
+
+\section{Differentiate the policy directly}
+
+Williams's REINFORCE (1992) supplies a different route. For a single state let $J=\sum_a\pi_\theta(a)R(a)$. Assume rewards do not depend directly on the parameters. Move the derivative through the sum and use the log identity,
+\[
+ \nabla J=\sum_a\pi_\theta(a)R(a)\nabla\log\pi_\theta(a)
+ =\mathbb E[(R(a)-b)\nabla\log\pi_\theta(a)] .
+\]
+Here $b$ denotes an action-independent baseline. Its contribution cancels because $\sum_a\nabla\pi_\theta(a)=\nabla 1=0$. Subtracting an appropriate baseline can reduce sampling variance. When forming this policy gradient, stop gradients through the baseline.
+
+For two answers let $p=\sigma(z)$ be the chance of choosing A. Give A reward one and B reward zero. At $z=\log 3$, $p=0.75$. The log derivatives for A and B are $1-p$ and $-p$. With baseline zero, A contributes $0.75(1)(0.25)=0.1875$ in expectation and B contributes zero. With baseline $0.75$, the contributions become $0.046875$ and $0.140625$. Same mean, different individual updates. A low-reward action can now supply a useful negative signal.
+
+For a complete response $y$ to prompt $x$, $\log\pi(y\mid x)=\sum_t\log\pi(y_t\mid x,y_{<t})$. A single terminal reward can therefore weight a sum of token gradients. In a longer interaction an actor--critic method estimates an advantage for each action, often by comparing observed or bootstrapped returns with a learned state value. A terminal score alone rarely identifies the first mistaken token.
+
+\section{From judgments to a training objective}
+
+Christiano and colleagues (2017) learned rewards from comparisons of short behavior clips. InstructGPT (Ouyang and colleagues, 2022) combined demonstrations, comparison data and policy optimization. First fit a language policy to example answers. Next train a scalar reward model $r_\phi$ so that the probability of preferring $y_w$ over $y_l$ is modeled by $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. Then sample new answers, score them and improve the policy. This is one influential recipe for reinforcement learning from human feedback (RLHF).
+
+A typical objective penalizes drifting too far from a fixed reference model,
+\[
+ \max_\pi \ \mathbb E_{y\sim\pi}[r(x,y)]
+ -\beta D_{\rm KL}(\pi(\cdot\mid x)\,\|\,\pi_{\rm ref}(\cdot\mid x)).
+\]
+The KL divergence is the expected log probability ratio under the new policy. The penalty discourages exploiting score errors far from the training distribution. It cannot guarantee truthful answers.
+
+Proximal policy optimization (PPO, Schulman and colleagues, 2017) addresses a separate concern. Let $\rho$ be the new action probability divided by the probability under the policy that collected the rollout. A clipped surrogate maximizes the sample average of
+\[
+ \min\{\rho A,\ \operatorname{clip}(\rho,1-\epsilon,1+\epsilon)A\}.
+\]
+For $A=2$, $\epsilon=0.2$ and $\rho=1.5$, the contribution is capped at $2.4$. This limits the incentive for further increases on that example. The rollout policy changes as training proceeds. The reference in the preceding KL penalty can remain fixed throughout.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (pairs) at (0,0) {ranked pairs};
+\node[box] (r) at (3.55,1) {fit reward};
+\node[box] (roll) at (7.15,1) {score rollouts};
+\node[hot] (ppo) at (10.65,1) {PPO};
+\node[box] (lr) at (5.3,-1) {compare log ratios};
+\node[hot] (dpo) at (10.65,-1) {DPO};
+\draw[flow] (pairs.east)--(r.west);
+\draw[flow] (r)--(roll);
+\draw[flow] (roll)--(ppo);
+\draw[flow] (pairs.east)--(lr.west);
+\draw[flow] (lr)--(dpo);
+\end{tikzpicture}
+\caption{Two uses of preference data. The upper route samples fresh behavior to optimize a learned reward. The lower route can train directly on stored preference pairs.}
+\end{visual}
+
+\subsection{Eliminate the explicit reward model}
+
+For a fixed prompt, differentiate the KL-regularized objective with respect to each answer probability under a sum-to-one constraint. The stationarity condition gives $r(y)=\beta\log(\pi^*(y)/\pi_{\rm ref}(y))+\text{constant}$. The constant cancels in a reward difference. Direct preference optimization (DPO, Rafailov and colleagues, 2023) parameterizes that difference with the policy itself. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\rm ref}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Then
+\[
+ \mathcal L_{\rm DPO}=-\log\sigma(\beta\Delta),\qquad
+ \frac{\partial\mathcal L_{\rm DPO}}{\partial\Delta}
+ =-\beta\sigma(-\beta\Delta).
+\]
+At a tie the derivative is $-\beta/2$. An already large positive margin produces a small update. DPO can reuse a fixed dataset without an online RL loop. The pairs still determine which mistakes the optimizer sees.
+
+\section{When the answer can be checked}
+
+DeepSeekMath (2024) introduced group relative policy optimization (GRPO), comparing multiple responses to one prompt to estimate relative advantage without a separate value network. DeepSeek-R1-Zero (2025) used rule-based rewards for accuracy and formatting. For binary scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$. A group of identical scores gives no relative signal and requires a numerical guard against division by zero.
+
+A verifier can reward a program that passes a narrow test suite while failing the specification. Hold out independent tests, examine failures and measure actual success separately from training reward. The distinction becomes painfully visible in a two-action experiment.
+
+\section{Lab: optimize a broken checker}
+
+Run \texttt{labs/23.py}. A two-action bandit enumerates both possibilities exactly. Four baselines reproduce the same gradient $3/16$. Starting from equal odds, forty ascent steps with a correct checker raise true success to about $0.938$. A reversed checker drives it to $0.062$. A fixed A-over-B preference under DPO reaches roughly $0.949$. These numbers illustrate three objectives under one step size. They offer no general ranking of algorithms. Give both options identical rewards and predict the exact reward gradient before running again.
+
+\subsection{Extend the bandit to a two-token response}
+
+The final block in the lab replaces the single choice by two binary decisions. Reward only the sequence AB. Let the first choice use $p=\sigma(z)$ for A, and let $q=\sigma(w)$ give the probability of B after A. Use a fair coin for the second action after B. Enumerate AA, AB, BA and BB and multiply conditional probabilities along each path. The expected reward is $pq$, so
+\[
+ \frac{\partial J}{\partial z}=p(1-p)q,\qquad
+ \frac{\partial J}{\partial w}=pq(1-q).
+\]
+Start with both logits zero. Only one of the four paths pays, and each derivative is $1/8$. Check both numbers with central differences. Now set $z=-6$ and leave $w=0$. Even though the second decision remains maximally uncertain, its expected gradient is only about $0.00062$. The policy rarely reaches the prefix where learning that choice matters.
+
+This is a concrete reason to study exploration separately from the optimizer. Increasing the number of sampled completions can expose a rare success. If every sampled path receives zero, the unbaselined reward estimator produces an exactly zero update. A curriculum that starts from the prefix A directly changes how often the learner practices the difficult decision. Evaluate the full task again after removing that help.
+
+\checkit{If the correct answer's probability falls from $0.4$ to $0.3$ while the rejected answer falls from $0.2$ to $0.1$, can the DPO loss improve with a fixed reference?}{Yes. The odds between these answers rise from two to three. Other answers absorb probability mass. Pairwise improvement alone does not establish higher absolute accuracy.}
+
+\section{Primary reading}
+\paper{https://doi.org/10.1007/BF00992696}{Williams, 1992}{Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning}{Find the log derivative and baseline argument.}
+\paper{https://doi.org/10.1038/nature14236}{Mnih et al., 2015}{Human-level control through deep reinforcement learning}{Trace replay and target-network updates.}
+\paper{https://arxiv.org/abs/1706.03741}{Christiano et al., 2017}{Deep reinforcement learning from human preferences}{See how behavior clips become comparisons.}
+\paper{https://arxiv.org/abs/1707.06347}{Schulman et al., 2017}{Proximal Policy Optimization Algorithms}{Sketch the clipped objective for a negative advantage.}
+\paper{https://arxiv.org/abs/2203.02155}{Ouyang et al., 2022}{Training language models to follow instructions with human feedback}{Identify the distinct datasets used at each stage.}
+\paper{https://arxiv.org/abs/2305.18290}{Rafailov et al., 2023}{Direct Preference Optimization: Your Language Model is Secretly a Reward Model}{Follow the cancellation of the prompt-dependent normalizer.}
+\paper{https://arxiv.org/abs/2402.03300}{Shao et al., 2024}{DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models}{Compare group baselines with a learned critic.}
+\paper{https://arxiv.org/abs/2501.12948}{DeepSeek-AI, 2025}{DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning}{Distinguish the R1-Zero experiment from the multistage R1 recipe.}

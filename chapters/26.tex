@@ -1,0 +1,96 @@
+\lesson{What comes next?}{Research outlook · December 2026}{Suppose the next hardware budget buys twice as many operations. Should you spend them on a larger model, a second attempt, a better memory or a simulation of what happens next?}
+\brush{For independent attempts, multiply failure probabilities to get the probability that all fail. A Jacobian maps a small input change to a first-order output change. A quadratic penalty assigns four times the cost to twice the displacement.}
+
+A useful research forecast states what observation would change your mind. This chapter makes three bets about questions worth investigating. The cited papers are evidence that the mechanisms can be studied. The proposed experiments and judgments about promise are the author's synthesis. No experiment below establishes a universal successor to the Transformer.
+
+\section{When should a system keep thinking?}
+Snell and colleagues studied allocating inference computation by problem difficulty. Work on verifier quality and on refinement versus resampling asks a related question. If another attempt costs money, should a model produce a different answer, revise the current one, call a checker or stop?
+
+A minimal system has a generator, a bank of candidates, a scoring function and a stopping rule. Its policy could estimate the increase in the probability of success and compare it with a cost per additional call. A fixed number of attempts is a useful baseline. It wastes work on easy problems and can also waste it on impossible ones.
+
+Suppose a generator independently solves a particular problem with probability $p$ per attempt. A perfect verifier needs only one success. The probability that at least one candidate is correct and the incremental benefit of another attempt are
+\[
+ A_n=1-(1-p)^n,\qquad A_{n+1}-A_n=p(1-p)^n.
+\]
+If a first answer is worth one unit and each additional call costs $c$, another draw has positive expected marginal value when $p(1-p)^n>c$ under this fixed-budget comparison. This calculation assumes independent draws at fixed $p$ and oracle selection. Once a real checker certifies success you can stop immediately.
+
+\subsection{The verifier's blind spot}
+Imagine three types of candidate. An ordinary wrong answer occurs with probability $.63$, a correct answer with $.35$, and a persuasive wrong answer with $.02$. Assign scores $0,1,2$ respectively. The best-scoring answer is right only if the sample contains no persuasive error and at least one success. Subtract the event in which every answer is an ordinary error.
+\[
+ B_n=.98^n-.63^n.
+\]
+For a continuous approximation, $B'(n)=.98^n\log(.98)-.63^n\log(.63)$. Setting it to zero gives
+\[
+ n^*=\frac{\log\!\left(\log(.63)/\log(.98)\right)}{\log(.98/.63)}
+ \approx 7.08.
+\]
+Compare the adjacent integers. Seven attempts yield about $82.9\%$ selected accuracy. At 64 it is only $27.4\%$, even though a correct candidate is almost certain to exist. The extreme scoring error eventually wins. This constructed failure is easy to miss when a paper reports only whether any sample succeeds.
+
+\begin{visual}
+\begin{tikzpicture}[x=.172cm,y=4.1cm]
+\foreach \y/\val in {0/0,.25/25,.5/50,.75/75,1/100}{
+\draw[ink!16] (0,\y)--(64,\y);
+\node[left] at (0,\y) {\val\%};}
+\draw[ink] (0,1)--(0,0)--(64,0);
+\foreach \x in {1,8,16,32,48,64}{\node[below] at (\x,0) {\x};}
+\draw[teal,very thick] plot[domain=1:64,samples=64] (\x,{1-pow(.65,\x)});
+\draw[rust,very thick] plot[domain=1:64,samples=64] (\x,{pow(.98,\x)-pow(.63,\x)});
+\fill[rust] (7,.82874) circle(2pt);
+\node[teal,below] at (42,1) {At least one correct};
+\node[rust,below] at (20,.45) {Selected answer correct};
+\node at (32,-.21) {Number of attempts};
+\end{tikzpicture}
+\caption{An exact calculation for a synthetic verifier. The orange line peaks at seven attempts. The gap between the curves measures selection failures.}
+\end{visual}
+
+\textbf{A test worth running.} Compare resampling with iterative revision on held-out programming tasks. Fix total generated tokens, account for checker calls, hide the evaluation tests and measure selected accuracy alongside candidate coverage. Group related problems before splitting. If candidates always repeat the same mistake, diversity matters more than a clever stopping policy. If correct answers are already present but lose, improve verification first.
+
+\section{Can a model update without erasing?}
+Retrieval supplies external evidence. A recurrent state changes within a stream. Updating parameters can change behavior on every future stream. A system that learns a revised protocol also needs to preserve its ability to interpret old logs under the correct version.
+
+Elastic weight consolidation (Kirkpatrick et al.) penalizes changes to parameters estimated to matter for earlier tasks. A diagonal approximation uses old weights $\theta^*$ and nonnegative importance estimates $F_i$, commonly based on squared log-likelihood gradients:
+\[
+ J(\theta)=\mathcal L_{\rm new}(\theta)+
+ \frac{\lambda}{2}\sum_i F_i(\theta_i-\theta_i^*)^2 .
+\]
+The extra gradient is $\lambda F_i(\theta_i-\theta_i^*)$. If the old scalar optimum is $0$, the new loss is $(\theta-1)^2/2$ and $\lambda F=3$, the joint optimum is $1/4$. This is a compromise. When two incompatible answers share exactly the same input, no coefficient solves the ambiguity. Add a version field or retrieve the dated rule.
+
+Recent self-probing work explores generating additional preservation examples from a small retained set. The hard question is coverage. A model may reproduce familiar cases and omit precisely the rare behavior the designer would most regret losing.
+
+\textbf{A test worth running.} Stream three versions of a file format. Evaluate a frozen model with retrieval, ordinary fine-tuning, replay and constrained updates under equal storage budgets. Keep a matrix $M_{ij}$ of accuracy on version $j$ after training stage $i$. Report both final accuracy and the drop $\max_{i\geq j} M_{ij}-M_{Tj}$ for each old version through final stage $T$. A model that never learns has little to forget, which is why both numbers matter.
+
+\section{Can prediction support action?}
+A video predictor can learn that a door usually opens after a person approaches. A planner needs a stronger answer. What happens if the person pulls instead of pushing? V-JEPA 2 studies learned video representations and action-conditioned prediction with robot interaction data. Prediction in feature space can avoid spending capacity on every texture, but the representation must preserve facts that matter to the chosen action.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (z) at (0,0) {Encode $z_t$};
+\node[box] (u) at (3.35,1) {Try push};
+\node[box] (v) at (3.35,-1) {Try pull};
+\node[hot] (a) at (6.8,1) {Predict $z'_{\rm push}$};
+\node[hot] (b) at (6.8,-1) {Predict $z'_{\rm pull}$};
+\node[box] (o) at (10.5,0) {Choose action};
+\draw[flow] (z)--(u);\draw[flow] (z)--(v);\draw[flow] (u)--(a);\draw[flow] (v)--(b);
+\draw[flow] (a)--(o);\draw[flow] (b)--(o);
+\draw[flow] (o.south)--++(0,-1.95)-| (z.south);
+\node[fill=white] at (5,-1.95) {Act once, observe again};
+\end{tikzpicture}
+\caption{A short planning loop. Both branches are simulations until the system executes the chosen action and receives a real observation.}
+\end{visual}
+
+For a linearized predictor $z'=Az+Bu$ and desired state $g$, score a candidate action $u$ by $J=\|Az+Bu-g\|^2/2+\rho\|u\|^2/2$. Its gradient is $B^\top(Az+Bu-g)+\rho u$. For scalar $A=B=1,z=2,g=5,\rho=.5$, solve $1.5u-3=0$. The best action is $2$, short of the target because effort has a price. If the real actuator reverses direction, the same confident plan makes things worse.
+
+\textbf{A test worth running.} In a simulator, train on demonstrations where door color predicts hinge direction. Swap the colors at test time. Evaluate physical success and predicted success separately, then allow one low-cost probe before the final move. A useful world model should revise its prediction after seeing the probe. Good-looking video is an inadequate score for this task.
+
+\section{Lab: choose a budget under imperfect feedback}
+Run \texttt{labs/26.py}. It enumerates candidate budgets, checks the analytic optimum against simulation, then solves the retention and action examples. Change the persuasive-error rate from $.02$ to zero while keeping success fixed. Compare the best budget before and after. Then give every candidate in a batch the same outcome and explain why independent sampling was doing so much work.
+\checkit{A new verifier improves average classification accuracy. Must it improve selection at large budgets?}{No. Selection depends on which examples get the highest scores. A few extreme false positives can dominate even when a thresholded classifier is usually right. Inspect the upper tail at the intended budget.}
+
+The click and flash from Chapter 1 make a final research proposal. Vary their timing, reverse their order, hide a frame and shift one clock. Let the model request one extra measurement at a price. Record when it asks, when it abstains and when it confidently guesses. An architecture that can identify what information it lacks and cheaply obtain it would solve a problem that adding depth to a count vector never could.
+\section{Primary reading}
+\paper{https://arxiv.org/abs/2408.03314}{Snell et al., 2024}{Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters}{Inspect the dependence on difficulty and budget.}
+\paper{https://arxiv.org/abs/2507.12399}{2025 preprint}{ROC-n-reroll: How verifier imperfection affects test-time scaling}{Examine how ranking errors affect selection.}
+\paper{https://arxiv.org/abs/2608.05643}{Bilal et al., 2026}{Refining Over Resampling}{Compare the compute accounting for breadth and revision.}
+\paper{https://arxiv.org/abs/1612.00796}{Kirkpatrick et al., 2017}{Overcoming catastrophic forgetting in neural networks}{Locate the diagonal approximation.}
+\paper{https://arxiv.org/abs/2609.32771}{2026 preprint}{Continual Learning via Self-Probe Gradients}{Ask which previous behaviors the probes can represent.}
+\paper{https://arxiv.org/abs/2506.09985}{Assran et al., 2025}{V-JEPA 2}{Distinguish video pretraining from learning action-conditioned dynamics.}

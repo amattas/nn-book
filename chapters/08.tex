@@ -1,0 +1,123 @@
+\begingroup
+\setlength\parskip{3pt plus 1pt}\setlength\intextsep{7pt}\setlength\textfloatsep{10pt}
+\lesson{Mixtures of local experts}{1991--1994}{A steering log records two excellent ways around an obstacle. The average command drives straight into it. How can a network learn both maneuvers?}
+\brush{Conditional probability, least squares and logarithms. A probability conditioned on $x$ becomes a different quantity once you also observe $y$. The derivative of $\log u$ is $1/u$ for $u>0$.}
+
+Suppose a camera sees a crate in the road. Half the drivers turned one unit left and half turned one unit right. A model that minimizes expected squared error chooses the conditional mean. Differentiate the risk of a scalar command $m$ to see why.
+\[
+ R(m)=\tfrac12(m+1)^2+\tfrac12(m-1)^2=m^2+1,
+ \qquad R'(m)=2m .
+\]
+The unique minimum is zero. A larger hidden layer cannot repair this mismatch between the training objective and the decision. A useful predictor might instead tell the controller that there are two likely commands. A separate planning rule can then assess safety and commit to one.
+
+Jacobs, Jordan, Nowlan and Hinton (1991) asked how separately trained skills could emerge from a common stream of examples. Their design included competing predictors and a learned gate. Their experiments included vowel discrimination. The steering example here illustrates the mathematics of their probabilistic objective. It also exposes a distinction that matters decades later when transformers use expert layers.
+
+\section{Assign probability before and after the answer}
+
+Let $x\in\mathbb R^d$ contain observable features. A gate generates $K$ logits $a=Ax+b$, with $A\in\mathbb R^{K\times d}$. Its softmax gives the probabilities of a hidden expert index $z$.
+\[
+ g_k=P(z=k\mid x)=\frac{\exp a_k}{\sum_j\exp a_j}.
+\]
+For a scalar target, expert $k$ predicts a mean $\mu_k=w_k^\top x+b_k$ and we assume shared Gaussian noise of standard deviation $\sigma>0$. More elaborate experts may use whole networks. Write $p_k$ for the density evaluated at the observed target $y$. Marginalizing the hidden index means summing over all ways to generate that observation.
+\[
+ p_k=\frac{1}{\sqrt{2\pi}\sigma}
+ \exp\!\left[-\frac{(y-\mu_k)^2}{2\sigma^2}\right],
+ \quad p(y\mid x)=\sum_k g_k p_k,
+ \quad \mathcal L=-\log p(y\mid x).
+\]
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (input) at (0,0) {$x$};
+\node[box] (gate) at (3,1.3) {Gate $g_1,g_2$};
+\node[box] (E) at (3,0) {Expert 1};
+\node[box] (F) at (3,-1.3) {Expert 2};
+\node[hot] (mix) at (7,0) {$g_1 p_1+g_2 p_2$};
+\node[box] (post) at (11,0) {Credits $r_1,r_2$};
+\foreach \n in {gate,E,F}{\draw[flow] (input) -- (\n.west); \draw[flow] (\n.east) -- (mix);}
+\draw[flow] (mix) -- (post);
+\node at (7,-1.45) {Observe $y$ to score each density};
+\end{tikzpicture}
+\caption{The gate sees the input alone. Training also uses the observed target to normalize the two contributions to its density and assign credit.}
+\end{visual}
+
+After seeing $y$, Bayes' rule supplies a training signal called the \emph{responsibility},
+\[
+ r_k=P(z=k\mid x,y)=\frac{g_kp_k}{\sum_j g_jp_j}.
+\]
+Think of the gate as a forecast of who should handle this case. Responsibilities are the revised odds after inspecting the outcome. Using them to choose a route at prediction time would leak the answer.
+
+\section{Where specialization comes from}
+
+Differentiate the log of the sum first. For a parameter affecting only the $k$th expert, the denominator from the logarithm combines with its contribution to form $r_k$.
+\[
+ \frac{\partial\mathcal L}{\partial\mu_k}
+ =-\frac{g_kp_k}{\sum_j g_jp_j}\,
+   \frac{\partial\log p_k}{\partial\mu_k}
+ =r_k\,\frac{\mu_k-y}{\sigma^2},
+ \qquad
+ \nabla_{w_k}\mathcal L=\frac{\partial\mathcal L}{\partial\mu_k}x.
+\]
+For the gate, every probability depends on every logit. Since
+$\partial\log g_j/\partial a_k=\mathbf 1_{j=k}-g_k$, we obtain
+\[
+ \frac{\partial\mathcal L}{\partial a_k}
+ =-\sum_j r_j(\mathbf 1_{j=k}-g_k)=g_k-r_k,
+ \quad \nabla_A\mathcal L=(g-r)x^\top .
+\]
+That last outer product has shape $K\times d$. A gate learns to anticipate how credit will be distributed. An expert receives a weighted residual. When one expert already predicts a case well, other experts often have little incentive to move toward that same target.
+
+Take equal gate probabilities, $\mu_1=-1$, $\mu_2=1$, $\sigma=1$ and $y=1$. The common Gaussian normalizer cancels. The likelihoods are proportional to $e^{-2}$ and $1$, so $r_1\approx0.119$ and $r_2\approx0.881$. Expert one's mean gradient is $-0.238$, while expert two's is zero. The first gate gradient is $0.381$, so gradient descent lowers its logit. A single update can therefore move a weak expert slightly closer to the answer while decreasing the probability of choosing it.
+
+\subsection{A trap in the implementation}
+
+It is easy to compute the weighted output $\bar\mu=\sum_k g_k\mu_k$ and then train on $\tfrac12(\bar\mu-y)^2$. Its derivative with respect to $\mu_k$ is $g_k(\bar\mu-y)$. All active experts see the same signed residual. This is a valid architecture, with quite different incentives. Modern sparse expert blocks commonly combine hidden vectors in this fashion before evaluating a downstream objective. They need no Gaussian model of the target. The historical connection is learned routing. The exact loss and the cost of evaluating every expert have changed.
+
+\section{From gradients to alternating fits}
+
+Jordan and Jacobs (1994) arranged gates in a tree. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the expectation--maximization (EM) algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then freeze those weights and maximize
+\[
+ Q=\sum_{i,k}r_{ik}\left(\log g_k(x_i)+\log p_k(y_i\mid x_i)\right).
+\]
+The identity $\log\sum_k u_k\geq\sum_k r_k\log(u_k/r_k)$ follows from concavity of the logarithm for positive normalized weights. Equality holds at $r_k=u_k/\sum_j u_j$. Thus the first step makes a lower bound tight and the second raises that bound. With exact updates, observed log likelihood cannot decrease. There is no promise of a global optimum.
+
+With fixed variance and linear experts, each expert fit becomes weighted least squares. Multiply each design row and its target by $\sqrt{r_{ik}}$ so that squaring the scaled residual supplies exactly one factor of $r_{ik}$. Append a column of ones for an intercept. Use a least-squares solver to avoid explicitly inverting a nearly singular matrix. For a gate independent of $x$, the update is simply the mean responsibility. With a learned input-dependent gate one instead fits a soft-label classifier.
+
+\section{Lab: Recover two lines from mixed observations}
+
+Run \texttt{labs/08.py}. For each integer $x$ from $-3$ to $3$, the data contain three copies of $y=x$ and one of $y=-x$. The script hides their provenance and fits two lines with $\sigma=0.4$. With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, weights near $0.75$ and $0.25$, and a nondecreasing likelihood. At $x=0$ the lines agree and the gate alone allocates credit.
+
+Run the second initialization with identical slopes. Both settle at $0.5$, the slope of the conditional mean. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition and can wash away specialization. For larger residuals, implement the calculation in log space by subtracting the largest joint log score per row before exponentiation. Otherwise all the unnormalized weights can round to zero.
+
+\checkit{If all experts initially give identical densities for every example, what gradient reaches the gate?}{Each common density cancels in Bayes' rule, so $r=g$ and the gate gradient is zero. Equal gate weights and identical expert parameters can preserve this symmetry indefinitely.}
+
+\clearpage
+\section{A routing audit before you scale}
+Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
+\[
+ G_A=\begin{bmatrix}.5&.5\\.5&.5\\.5&.5\\.5&.5\end{bmatrix},
+ \qquad G_B=\begin{bmatrix}.99&.01\\.99&.01\\.01&.99\\.01&.99\end{bmatrix}.
+\]
+Both column means are $(.5,.5)$. The first gate expresses no preference. The second makes strong choices that happen to balance over this batch. A dashboard showing just mean weights cannot tell the difference.
+
+For each row compute entropy $H(g)=-\sum_i g_i\log g_i$. The first gate has entropy $\log 2\approx .693$ nats per row. The second has about $.056$. Subtracting mean row entropy from the entropy of the mean gives the mutual information between the uniformly chosen input index and an expert sampled from its row. The gap is zero for $A$ and about $.637$ nats for $B$.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \x/\txt in {0/Gate A,6/Gate B}{
+\node at (\x+2,1) {\txt};
+\foreach \i in {1,...,4}{
+\pgfmathsetmacro{\cut}{\x==0?2:(\i<3?3.96:.04)}
+\fill[teal] (\x,{.8-.55*\i}) rectangle ++(\cut,.36);
+\fill[apricot] (\x+\cut,{.8-.55*\i}) rectangle (\x+4,{1.16-.55*\i});
+}}
+\end{tikzpicture}
+\caption{Each bar splits one input's probability between experts. The same total area of each color conceals two different routing policies.}
+\end{visual}
+
+\checkit{What happens if deployment takes only the largest weight and breaks ties by lowest index?}{All four inputs at gate $A$ go to the first expert. Gate $B$ still sends two to each. Always report executed counts separately from soft probabilities. Chapter 20 revisits this distinction when experts have finite capacity.}
+\section{Primary reading}
+\paper{https://www.cs.toronto.edu/~hinton/absps/jjnh91.pdf}{Jacobs et al., 1991}{Adaptive Mixtures of Local Experts}{Compare the objectives for cooperative averaging and competition.}
+\paper{https://doi.org/10.1162/neco.1994.6.2.181}{Jordan and Jacobs, 1994}{Hierarchical Mixtures of Experts and the EM Algorithm}{Follow a path through the hierarchy and identify the weighted regression problems.}
+
+\clearpage\endgroup

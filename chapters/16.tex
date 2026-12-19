@@ -1,0 +1,87 @@
+\lesson{Subwords, bytes and token IDs}{1990s--2022}{A log line contains a hostname that nobody has seen before. How do you give the network a chance to read it without provisioning a vector for every hostname on Earth?}
+\brush{A dictionary lookup costs roughly constant time on average. A dynamic program caches answers for shorter prefixes. Recall also that $\log(ab)=\log a+\log b$, which lets us compare tiny products without underflow.}
+
+Imagine translating a sentence about a new city. A fixed word dictionary might replace the city with an unknown symbol. Two different cities then give exactly the same input. No amount of extra capacity downstream can reconstruct which city was supplied from that symbol alone. Sending one character at a time preserves more evidence but makes the sequence longer. A subword vocabulary gives common strings shortcuts while retaining a way to spell rarer strings.
+
+The idea has several ancestors. Gage described byte pair encoding (BPE) for compression in 1994. Schuster and Nakajima used wordpieces in speech recognition in 2012. Sennrich, Haddow and Birch adapted BPE for neural translation in 2016, when rare words were a conspicuous source of errors. A translation engine could now learn to reuse a name fragment or suffix across many words. Reuse is statistical. A frequent fragment may cut straight through a meaningful root.
+
+\section{The boundary between code and weights}
+A typical pipeline normalizes text, selects spans within which splitting or merging is allowed, segments those spans and emits integer IDs. Special symbols can delimit a document or reserve space for padding. Each step belongs to the model's input contract. A tokenizer that silently folds case can make two distinct identifiers indistinguishable. A decoder cannot recover discarded information.
+
+For a vocabulary of $V$ entries and width $d$, let $E\in\mathbb R^{V\times d}$ be the learned embedding table. Write $S\in\{0,1\}^{n\times V}$ for a conceptual one-hot matrix with a single 1 per position. Then
+\[
+ X=SE,\qquad \nabla_E\mathcal L=S^\top\nabla_X\mathcal L.
+\]
+A gather implements the forward pass. Its reverse adds the incoming gradients into the rows that were read. If positions one and three share ID 8 and receive $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. Swapping two addresses without also swapping the associated rows changes the model even if the vocabulary strings are identical.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (a) at (0,0) {\texttt{l o w e r}};
+\node[box] (b) at (3.6,0) {\texttt{lo w e r}};
+\node[hot] (c) at (7.1,0) {\texttt{low e r}};
+\node[box] (d) at (10.6,0) {$[12,5,9]$};
+\draw[flow] (a)--node[above]{rank 1}(b);
+\draw[flow] (b)--node[above]{rank 2}(c);
+\draw[flow] (c)--node[above]{lookup}(d);
+\foreach \i/\lab in {0/12,1/5,2/9}{
+\node[anchor=east] at (8.8,-1.1-.49*\i) {$E_{\lab,:}$};
+\foreach \j in {0,...,4}{
+\pgfmathtruncatemacro{\shade}{15+mod(23*\j+35*\i,75)}
+\fill[teal!\shade] (8.9+.5*\j,-1.31-.49*\i) rectangle ++(.45,.43);
+}}
+\draw[flow] (d.south)--(10.6,-.8);
+\node[anchor=west,align=left] at (-.8,-1.5) {Rules and IDs are fixed during ordinary training.\\The five coordinates in each row can change.};
+\end{tikzpicture}
+\caption{Two merge rules produce three positions. The small table uses illustrative IDs and arbitrary embedding values.}
+\end{visual}
+
+\section{Three ways to pick the pieces}
+\subsection{BPE remembers a priority order}
+Start from the words \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount and merge \texttt{lo w}. Store those rules in order. At inference, apply the highest-priority available merge repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the user's prompt would define a different algorithm.
+
+The original translation adaptation began with characters and marked word boundaries. A byte-level version can start from all 256 byte values. A previously unseen Unicode character then has an encoding through its UTF-8 bytes. Some pieces in isolation will be invalid UTF-8, so reassemble bytes before decoding. ByT5 instead processes bytes directly. This removes the need to learn a merge vocabulary, with a substantial length cost on some scripts.
+
+\subsection{WordPiece can take a different path}
+A common BERT-style WordPiece encoder takes the longest available prefix and then the longest valid continuation, conventionally printed with \texttt{\#\#}. Suppose the vocabulary contains \texttt{a}, \texttt{ab}, \texttt{\#\#bc} but lacks \texttt{\#\#c}. Greedy decoding of \texttt{abc} takes \texttt{ab} and gets stuck. A standard implementation can emit one unknown symbol for the entire word despite the valid split after \texttt{a}. Vocabulary training and runtime segmentation are separate choices. Knowing that a system uses greedy lookup does not uniquely identify how it scored candidate pieces during training.
+
+\subsection{Unigram segmentation scores complete paths}
+Kudo's unigram model assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. With zero-based, half-open slices,
+\[
+ F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in V_{\rm pieces}}
+ F(i)\,p_{s[i:j]}.
+\]
+Every complete path has one final edge. Grouping paths by that edge explains the recurrence. Replacing the sum by a maximum and remembering the winning predecessor yields the best segmentation. Sampling paths during training exposes a model to different ways of spelling the same string. SentencePiece is software supporting multiple segmentation models including unigram and BPE.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \i in {0,1,2}{\node[box] (n\i) at (4*\i,0) {\i};}
+\draw[flow] (n0)--node[above]{\texttt{a} \quad $0.4$}(n1);
+\draw[flow] (n1)--node[above]{\texttt{b} \quad $0.4$}(n2);
+\draw[flow,rust] (n0) to[bend right=28] node[below]{\texttt{ab} \quad $0.2$} (n2);
+\end{tikzpicture}
+\caption{Nodes are character boundaries. The best path has weight $0.2$ and the sum of both paths is $0.36$.}
+\end{visual}
+
+\section{Differentiating the ambiguity}
+Ordinary BPE merges are discrete. The unigram sum illustrates how a probabilistic alternative permits calculus. Set $p=\operatorname{softmax}(z)$ over the three pieces in the figure and use the fixed-string objective $\mathcal L=-\log F(2)$, omitting any end symbol. Conditioning on the string gives path probabilities $5/9$ for the single piece and $4/9$ for the split. The expected path length is $13/9$.
+
+To see where the gradient comes from, differentiate the log of a sum of path weights. Each path contributes its log-weight derivative multiplied by its share of the sum. The derivative of $\log p_u$ with respect to $z_k$ is $\mathbf 1[u=k]-p_k$. For a path with $m$ pieces and $c_k$ occurrences of piece $k$, sum that derivative $m$ times and reverse the sign for the loss. Thus
+\[
+ \frac{\partial\mathcal L}{\partial z_k}
+ =p_k\,\mathbb E[m]-\mathbb E[c_k],\qquad
+ \frac{\partial\mathcal L}{\partial z_{\rm ab}}
+ =0.2(13/9)-5/9=-4/15.
+\]
+Gradient descent increases this logit. Production unigram training can estimate expected counts using forward and backward passes, reestimate probabilities and prune the vocabulary. This toy derivative holds the vocabulary fixed.
+
+\section{Lab: inspect the input contract}
+Run \texttt{python labs/16.py}. It learns the two rules, then treats the entire test string as one span. Eleven bytes in \texttt{lowly café} become nine IDs represented by their byte strings. The script checks exact recovery and verifies the unigram derivative by a central difference. Reverse the tie break. The first learned piece changes even if the second merge still produces \texttt{low}. Test \texttt{lo} alone to expose the difference.
+
+For an operational comparison, measure bytes per token separately on prose, code and names. A larger vocabulary adds $d$ embedding parameters per extra entry and may enlarge the output projection. Shorter sequences can reduce attention work quadratically. Optimizing only the average length can hide a severe penalty for one group of users.
+
+\checkit{Two encoders use 200 and 300 tokens for the same document. What happens to the size of a full attention score matrix?}{The second has $300^2/200^2=2.25$ times as many entries per head. This ratio describes the score matrix alone. Projections and embedding lookups scale differently.}
+\section{Primary reading}
+\paper{https://aclanthology.org/P16-1162/}{Sennrich et al., 2016}{Neural Machine Translation of Rare Words with Subword Units}{Trace the changes needed to use a compression algorithm for translation.}
+\paper{https://aclanthology.org/2021.emnlp-main.160/}{Song et al., 2021}{Fast WordPiece Tokenization}{Separate longest-match semantics from the runtime of the lookup algorithm.}
+\paper{https://aclanthology.org/P18-1007/}{Kudo, 2018}{Subword Regularization: Improving Neural Network Translation Models with Multiple Subword Candidates}{Compare sampling and single-best segmentation.}
+\paper{https://arxiv.org/abs/2105.13626}{Xue et al., 2022}{ByT5: Towards a Token-Free Future with Pre-Trained Byte-to-Byte Models}{Check which tasks benefit from access to individual bytes.}

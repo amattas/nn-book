@@ -1,0 +1,96 @@
+\lesson{Learning on graphs}{2005--2019}{A molecule can be stored in any atom order. How can a network predict the same molecular property after the rows of the atom table are shuffled?}
+\brush{An adjacency matrix stores edges. A permutation matrix $P$ shuffles rows, and $P^\top$ undoes that shuffle. Multiplying a matrix on the left by a diagonal matrix scales its rows.}
+
+A convolution assumes that moving one pixel to the right has a consistent meaning. Pick a carbon atom and try to find its right-hand neighbor in a list of atoms. That operation depends on how somebody serialized the molecule. Its bonded neighbors, however, have a physical meaning. A graph neural network (GNN) ties computation to those edges. The order in which a file lists the neighbors should have no bearing on the result.
+
+Several lines of work converged on this design. Scarselli and colleagues studied recurrent updates of node states toward a fixed point. Bruna and colleagues defined filters in a spectral basis of the graph. Kipf and Welling simplified spectral filtering into a local propagation rule. In 2017, Gilmer and colleagues described a common message-passing framework for molecular models. These developments overlapped with the rise of sequence attention. Both families can be read as recipes for deciding who sends information to whom.
+
+\section{A network inside a neighborhood}
+Give node $i$ a column vector $h_i$ and edge $j\to i$ attributes $e_{ji}$. A layer can compute
+\[
+ m_i=\sum_{j\in\mathcal N(i)} M(h_i,h_j,e_{ji}),\qquad
+ h'_i=U(h_i,m_i).
+\]
+$M$ builds a message and $U$ writes the new state. Both might be small multilayer networks shared across nodes. For a molecule, the message function might use a different weight matrix for each bond type. For a software dependency graph, the direction of the dependency could select a matrix. Mixing incoming and outgoing edges indiscriminately loses that distinction.
+
+In code, gather source states along an edge list, map through $M$, then scatter-add into destination buffers. Read every source from the old buffer before replacing any states. Updating in place can let messages cross several edges in one layer depending on the iteration order. After $k$ synchronous local rounds, a node can use evidence from at most $k$ edges away.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \t/\name in {0/Input,1/One round,2/Two rounds}{
+\node at (5*\t,1.6) {\name};
+\foreach \i in {0,...,4}{
+\ifnum\i>\t
+\node[draw=ink!45,circle,minimum size=6mm] (v\t\i) at (5*\t+\i*.87-1.74,0) {\i};
+\else
+\node[draw=teal,fill=teal!16,circle,minimum size=6mm] (v\t\i) at (5*\t+\i*.87-1.74,0) {\i};
+\fi
+}
+\foreach \i/\j in {0/1,1/2,2/3,3/4}{\draw[ink] (v\t\i)--(v\t\j);}
+\draw[flow,rust] (5*\t-1.74,1.1)--(v\t0);
+}
+\end{tikzpicture}
+\caption{Teal marks the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}
+\end{visual}
+
+\section{From a filter to a sparse multiply}
+For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A_{ij}$, the normalized Laplacian is $L=I-D^{-1/2}AD^{-1/2}$. A real symmetric matrix has an orthonormal eigenbasis, so $L=U\Lambda U^\top$. The columns of $U$ play a role like Fourier modes. In particular,
+\[
+ x^\top Lx=\tfrac12\sum_{i,j} A_{ij}
+ \left(\frac{x_i}{\sqrt{D_{ii}}}-\frac{x_j}{\sqrt{D_{jj}}}\right)^2.
+\]
+A low eigenvalue corresponds to little variation of the degree-adjusted signal along edges. A filter $Ug(\Lambda)U^\top x$ changes the gain of each mode. A polynomial $g$ of degree $k$ gives the same result through powers of $L$ up to $k$. That observation connects frequency selection to repeated local operations and avoids storing a dense eigenbasis.
+
+A practical graph convolutional network (GCN) adds self-loops and recomputes degrees. With $n$ nodes, row-stacked features $X\in\mathbb R^{n\times d}$ and weights $W\in\mathbb R^{r\times d}$,
+\[
+ \tilde A=A+I,\quad \tilde D_{ii}=\sum_j\tilde A_{ij},\quad
+ S=\tilde D^{-1/2}\tilde A\tilde D^{-1/2},\quad
+ H=\sigma(SXW^\top).
+\]
+Each edge contributes a factor $1/\sqrt{\tilde D_{ii}\tilde D_{jj}}$. This symmetric normalization need not give rows summing to one. The added self-loop also gives an isolated node a valid update. For a sparse graph, propagating $d$ features costs order $(n+|E|)d$ operations, apart from the learned projection. Associativity lets you project first when $r$ is much smaller than $d$.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (a) at (0,0) {$x_0=1$};
+\node[hot] (b) at (3.9,0) {$x_1=0$};
+\node[box] (c) at (7.8,0) {$x_2=2$};
+\draw[flow] (a)--node[above]{$1/\sqrt 6$}(b);
+\draw[flow] (c)--node[above]{$1/\sqrt 6$}(b);
+\draw[flow] (b) to[loop below] node[below]{$1/3$} (b);
+\node[anchor=west,align=left] at (9.1,0) {Center sum\\$3/\sqrt 6$};
+\end{tikzpicture}
+\caption{One row of the normalized operator for a three-node path. Self-loops increase the endpoint degrees to two and the center degree to three.}
+\end{visual}
+
+\section{Training from one labeled node}
+Use identity activation and the scalar input in the figure. Only the center has a target of 1. The propagated features are $m=SX=(1/2,3/\sqrt 6,1)^\top$. A scalar weight $w$ gives
+\[
+ \mathcal L=\tfrac12(wm_1-1)^2,\qquad
+ \frac{d\mathcal L}{dw}=(wm_1-1)m_1.
+\]
+At $w=1$ this derivative is $1.5-3/\sqrt6\approx0.2753$. It is positive, so a descent step reduces $w$. The endpoints have no direct loss but their features determine the entire update. Their predictions can still be poor. Sharing computation does not guarantee that the one available target is representative.
+
+For a full layer let $G$ be the gradient at the preactivation, including the activation derivative. Reverse the two matrix multiplications to obtain
+\[
+ \nabla_W\mathcal L=G^\top(SX),\qquad
+ \nabla_X\mathcal L=S^\top GW .
+\]
+The transpose sends credit backward across edges. This is particularly important on directed graphs, where the incoming and outgoing neighborhoods differ.
+
+\section{Which distinctions survive?}
+Relabel by $P$. The new operator is $PSP^\top$, since degrees are shuffled too. Applying the layer to $PX$ gives $\sigma(PSP^\top PXW^\top)=PH$. This is \emph{equivariance}. Predictions follow their nodes. A sum over node outputs gives \emph{invariance}, suitable for a graph-level property such as total energy. A mean discards size, which can be undesirable when two copies of a system should contribute twice as much.
+
+Graph attention networks learn neighbor weights with a softmax over allowed edges. That can favor informative neighbors, but even learned attention faces a symmetry limit. Consider a six-cycle and two disconnected triangles. Give every vertex the same feature. Each sees two identical neighbors. By induction every vertex receives the same update in both graphs forever under the shared message rule above. Even a sum readout sees six copies of the same vector. A triangle-count feature would break the tie by supplying additional structural knowledge.
+
+Another failure occurs when repeated smoothing erases useful differences. If linked users tend to take opposite roles, averaging their features can destroy the signal in a single round. Compare a feature-only model against a graph model before trusting an improvement from added depth.
+
+\section{Lab: test the relabeling guarantee}
+Run \texttt{python labs/17.py}. The script checks a three-node permutation, verifies the scalar gradient by finite differences and takes 20 updates of size $0.3$. Expect $w\approx0.8165$ and center prediction near 1. It then compares the two regular graphs. Replace the constant features with a single marked vertex. After two rounds, compare the number of vertices that have received any of that signal. The six-cycle reaches five vertices including the source, while the triangles reach only three.
+
+\checkit{What breaks if you shuffle the rows of $X$ and leave $A$ untouched?}{Features are reassigned to different graph positions. A permutation test must shuffle both axes of the adjacency matrix and carry node-level labels along with their rows.}
+\section{Primary reading}
+\paper{https://doi.org/10.1109/TNN.2008.2005605}{Scarselli et al., 2009}{The Graph Neural Network Model}{Compare recurrent convergence with a fixed stack of propagation layers.}
+\paper{https://arxiv.org/abs/1609.02907}{Kipf and Welling, 2017}{Semi-Supervised Classification with Graph Convolutional Networks}{Follow the spectral approximation and self-loop renormalization.}
+\paper{https://proceedings.mlr.press/v70/gilmer17a.html}{Gilmer et al., 2017}{Neural Message Passing for Quantum Chemistry}{Identify the message, update and readout in different architectures.}
+\paper{https://arxiv.org/abs/1710.10903}{Veličković et al., 2018}{Graph Attention Networks}{Look at how masking limits softmax to neighbors.}
+\paper{https://arxiv.org/abs/1810.00826}{Xu et al., 2019}{How Powerful Are Graph Neural Networks?}{Study which multisets different aggregators can distinguish.}

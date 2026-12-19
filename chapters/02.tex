@@ -1,0 +1,99 @@
+\lesson{The first trainable decisions}{1943--1962}{Two sensors can agree, disagree, or both stay silent. Can a single trainable unit detect agreement? Why does a seemingly simpler requirement, detecting two active sensors, change the answer?}
+\brush{A dot product multiplies corresponding entries and adds the results. A partial derivative changes one argument while holding the others fixed. The symbol $\mathbf{1}[P]$ is one when predicate $P$ holds and zero otherwise.}
+
+\section{Start with a circuit}
+A conveyor has two light beams. Let $x_i=1$ if a package interrupts beam $i$, and zero otherwise. A wide package blocks both beams. A controller could identify it with a single line of code,
+\[
+  \widehat y=\mathbf{1}[x_1+x_2-1.5\geq 0].
+\]
+The cutoff sits halfway between the largest negative example and the smallest positive one. Lower it to $0.5$ and the same hardware detects anything that blocks either beam. The arithmetic describes both a circuit and a family of programs indexed by a parameter.
+
+In 1943 Warren McCulloch and Walter Pitts asked how networks of idealized, all-or-none nerve cells could implement logical propositions. Their treatment included discrete time delays and inhibitory inputs that could veto firing. Our adjustable weighted sum is a modern simplification. What survived was the idea of composing many simple elements into a computation whose behavior could be analyzed precisely.
+
+Replace the beams with $d$ sensors of varying reliability. Collect their readings in a column $x\in\mathbb R^d$, their signed gains in $w\in\mathbb R^d$, and a constant offset in $b\in\mathbb R$. The \emph{score} is
+\[
+ s=w^\top x+b=\sum_{j=1}^d w_j x_j+b.
+\]
+A positive gain makes firing more likely as that reading increases. A negative gain does the opposite. For $w\ne 0$, all inputs scoring zero form a hyperplane. Move along any vector $v$ parallel to it and the score changes by $w^\top v=0$. Thus $w$ points perpendicular to the boundary. Changing $b$ slides the boundary without rotating it.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (a) at (0,0.85) {$x_1$};
+\node[box] (b) at (0,-0.85) {$x_2$};
+\node[box] (c) at (3,0) {$\sum +\, b$};
+\node[hot] (d) at (6,0) {$s\geq 0$?};
+\node[box] (e) at (9,0) {decision};
+\draw[flow] (a)--node[above] {$w_1$}(c);
+\draw[flow] (b)--node[below] {$w_2$}(c);
+\draw[flow] (c)--node[above] {$s$}(d);
+\draw[flow] (d)--(e);
+\draw[flow,rust] (c.south) -- ++(0,-1.45) -- node[below]{continuous score for learning} ++(4,0);
+\end{tikzpicture}
+\caption{One unit, two possible feedback signals. A controller may need a bit even when its training algorithm needs the real-valued score.}
+\end{visual}
+
+\section{Where should the gains come from?}
+Donald Hebb (1949) proposed that repeated participation of one cell in firing another could strengthen their connection. An illustrative mathematical version for input $x$ and output activity $a$ is $\Delta w=\eta ax$, with $\eta>0$ a learning rate. This local rule needs no correct label. Its weakness is visible in one line. Feed the same vector $x$ repeatedly with $a=w^\top x$ and the next response is $a(1+\eta\|x\|^2)$. A nonzero response grows in magnitude without bound. Real learning systems need some way to control that gain.
+
+Frank Rosenblatt's 1958 perceptron described a richer sensory and association system than the single linear classifier now taught under that name. To isolate error correction, freeze the feature extractor and train only the final decision. Use labels $t\in\{-1,+1\}$, append a constant to get $u=(x^\top,1)^\top$, and stack the weights and bias into $\theta=(w^\top,b)^\top$. The signed score $m=t\theta^\top u$ is positive whenever the example lies strictly on its correct side of the boundary. Treat ties as requiring correction. When $m\leq0$, set
+\[
+ \theta'=\theta+\eta t u,\qquad
+ t{\theta'}^\top u=m+\eta\|u\|^2.
+\]
+The second equality explains the update. A correction \emph{always} improves this example's signed score. For another input $v$ with label $r$, the change is $\eta rt\,u^\top v$. Similar inputs with opposite labels can undo each other's progress.
+
+\subsection{When does it stop?}
+Novikoff's 1962 argument gives a useful guarantee. Start at zero, take unit steps, and assume a unit vector $q$ separates the data with $tq^\top u\geq\gamma>0$ for every example, with $\|u\|\leq R$. Each correction increases $q^\top\theta$ by at least $\gamma$. Meanwhile
+\[
+ \|\theta+tu\|^2=\|\theta\|^2+2t\theta^\top u+\|u\|^2
+ \leq\|\theta\|^2+R^2.
+\]
+The middle term is nonpositive precisely because we only correct mistakes and ties. After $M$ corrections, the projection onto $q$ cannot exceed the vector's length. Hence $M\gamma\leq\|\theta\|\leq R\sqrt M$, giving $M\leq (R/\gamma)^2$. This bounds corrections on separable training examples. It says nothing about unseen packages.
+
+\section{The feature that changes the problem}
+Now flag a package only if it blocks exactly one beam. This is exclusive OR, or XOR. Positive examples $(1,0)$ and $(0,1)$ require $w_1+b>0$ and $w_2+b>0$ for strict separation. Adding gives $w_1+w_2+2b>0$. Negative examples $(0,0)$ and $(1,1)$ require $b<0$ and $w_1+w_2+b<0$. Adding gives the opposite inequality. No change of learning rate can fix a contradiction.
+
+\begin{visual}
+\begin{tikzpicture}[scale=2.3]
+\foreach \i/\lab in {0/AND,2.5/XOR}{
+\begin{scope}[xshift=\i cm]
+\draw[flow] (-.17,-.17)--(1.35,-.17) node[right] {$x_1$};
+\draw[flow] (-.17,-.17)--(-.17,1.32) node[above] {$x_2$};
+\node at (.55,-.43) {\lab};
+\foreach \x/\y in {0/0,0/1,1/0,1/1}{\draw[ink,thick,fill=white] (\x,\y) circle (2.7pt);}
+\end{scope}}
+\draw[teal,very thick] (.3,1.2)--(1.2,.3);
+\draw[rust,dashed] (2.5,0)--(3.5,1) (2.5,1)--(3.5,0);
+\foreach \x/\y in {1/1,2.5/1,3.5/0}{\fill[teal] (\x,\y) circle (3pt);}
+\end{tikzpicture}
+\caption{Filled dots are positive. In XOR the midpoint of the positive pair is also the midpoint of the negative pair. A straight cut would have to place the same point on both sides.}
+\end{visual}
+
+Supply one extra feature $x_1x_2$ and the score $x_1+x_2-2x_1x_2-0.5$ works. The product is itself an AND gate for binary inputs. We just designed a hidden unit by hand. Learning which intermediate features to construct is a central problem of multilayer networks.
+
+\section{A derivative before the decision}
+A hard step has derivative zero away from its jump and no ordinary derivative at the jump. Widrow and Hoff (1960) offered a different training signal for an adaptive linear \mbox{element}. Compare the \emph{continuous} response with a numeric target before thresholding. For one example,
+\[
+ \mathcal L=\tfrac12(s-t)^2,\qquad
+ \frac{\partial\mathcal L}{\partial\theta_j}
+ =\underbrace{(s-t)}_{\text{loss slope}}
+  \underbrace{u_j}_{\text{score slope}},\qquad
+ \theta'=\theta-\eta(s-t)u.
+\]
+This chain rule gives the delta rule, also called least mean squares. The factor $1/2$ cancels the two from differentiating a square. Even a correct decision can trigger an update.
+
+Take analog readings $u=(2,1,1)^\top$ including bias, $\theta=(0.1,0,0)^\top$, and $t=1$. The score is $0.2$, already positive. The gradient is $(-1.6,-0.8,-0.8)^\top$. At $\eta=0.1$ the new parameters are $(0.26,0.08,0.08)^\top$, the score is $0.68$, and the loss falls from $0.32$ to $0.0512$.
+
+\section{Lab: change one column}
+Run \texttt{python labs/02.py}. It loops over four rows in binary order. AND completes a clean pass on pass 9. XOR returns to zero weights repeatedly. Adding the product column gives a clean pass on pass 12. Shuffle the rows and the pass counts can change. The geometric obstruction remains.
+
+The second experiment estimates each derivative by evaluating the loss just above and below the current parameter, subtracting, and dividing by the distance. It checks this estimate against the analytic gradient. A step of $0.4$ raises the loss to $0.6272$ even with a correct derivative.
+
+\checkit{Which positive step sizes strictly decrease the loss on this single example?}{Substitution gives $s'-t=(1-\eta\|u\|^2)(s-t)$. The error shrinks when the multiplier has absolute value below one. Since $\|u\|^2=6$, use $0<\eta<1/3$. The exact fit at $1/6$ applies to this row alone.}
+
+\section{Primary reading}
+\paper{https://doi.org/10.1007/BF02478259}{McCulloch and Pitts, 1943}{A Logical Calculus of the Ideas Immanent in Nervous Activity}{Compare the inhibitory veto with a negative weight.}
+\paper{https://wellcomecollection.org/works/g4sfzum4}{Hebb, 1949}{The Organization of Behavior: A Neuropsychological Theory}{Chapter 4 introduces a biological postulate behind local learning.}
+\paper{https://doi.org/10.1037/h0042519}{Rosenblatt, 1958}{The Perceptron: A Probabilistic Model for Information Storage and Organization in the Brain}{Identify which connections supply the features.}
+\paper{https://ntrl.ntis.gov/NTRL/dashboard/searchResults/titleDetail/AD241531.xhtml}{Widrow and Hoff, 1960}{Adaptive Switching Circuits}{Track where the error enters the adaptive \mbox{element}.}
+\paper{https://cs.uwaterloo.ca/~y328yu/classics/novikoff.pdf}{Novikoff, 1962}{On Convergence Proofs for Perceptrons}{Reconstruct the projection and norm bounds.}

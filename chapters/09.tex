@@ -1,0 +1,113 @@
+\lesson{Gated recurrent memory}{1997--2014}{A parser reads a mode flag once and may need it hundreds of symbols later. How should a recurrent machine keep a value, overwrite it and decide when to expose it?}
+\brush{Elementwise multiplication $u\odot v$ pairs corresponding coordinates. For the logistic sigmoid $\sigma(a)=1/(1+e^{-a})$, the slope is $\sigma(a)(1-\sigma(a))$. For $\tanh a$ it is $1-\tanh^2 a$.}
+
+A recurrent network can implement a state machine. Training it to preserve a particular bit is a separate problem. Consider a scalar recurrence $h_t=\tanh(wh_{t-1}+u x_t)$. The sensitivity of a late state to an earlier one is
+\[
+ \frac{\partial h_T}{\partial h_s}=\prod_{t=s+1}^T w(1-h_t^2).
+\]
+Even if every factor is $0.9$, one hundred transitions reduce a signal to about $0.000027$ of its starting value. Simply increasing $w$ risks large products in the linear regime and strong saturation elsewhere. An input can disrupt the stored value and simultaneously cut off the gradient needed to learn that it should have been ignored.
+
+Hochreiter and Schmidhuber's 1997 long short-term memory (LSTM) architecture protected a path through time with a fixed self-connection of weight one. Gates controlled writing and reading. A problem arose in streams without clean boundaries between examples. Old values could persist after they had become useless. Gers, Schmidhuber and Cummins (2000) introduced a learned forget gate. The equations below describe a widely used later formulation with that gate and ordinary backpropagation through time. The original paper used different details, including a specialized learning procedure.
+
+\section{A register with three controls}
+
+An LSTM carries two vectors of length $m$. The cell state $c_t$ holds memory. The hidden state $h_t$ is the exposed output, also used in forming the next controls. Concatenate input $x_t\in\mathbb R^d$ and the previous output to obtain $q_t=[x_t;h_{t-1}]$. A single matrix multiplication computes four sets of preactivations.
+\[
+ \begin{bmatrix}a_f\\a_i\\a_o\\a_g\end{bmatrix}
+ =Wq_t+b,\qquad W\in\mathbb R^{4m\times(d+m)},\quad b\in\mathbb R^{4m}.
+\]
+Apply $\sigma$ to the first three blocks to get $f_t,i_t,o_t$ and apply $\tanh$ to the last to get a proposed value $g_t$. Each gate has a different value for each coordinate. None has to sum to one.
+\[
+ c_t=f_t\odot c_{t-1}+i_t\odot g_t,\qquad
+ h_t=o_t\odot\tanh(c_t).
+\]
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (c) at (0,1.8) {$c_{t-1}$};
+\node[hot] (f) at (2.2,1.8) {$\times f_t$};
+\node[box] (a) at (5.3,1.8) {$+$};
+\node[box] (ct) at (11.5,1.8) {$c_t$};
+\node[box] (p) at (.4,-.2) {$x_t,h_{t-1}$};
+\node[box] (w) at (2.8,-.2) {$Wq_t+b$};
+\node[hot] (i) at (5.3,-.2) {$i_t\odot g_t$};
+\node[box] (th) at (7.3,.6) {$\tanh$};
+\node[hot] (o) at (9.3,.6) {$\times o_t$};
+\node[box] (out) at (11.5,.6) {$h_t$};
+\draw[flow] (c)--(f);\draw[flow] (f)--(a);\draw[flow] (a)--(ct);
+\draw[flow] (p)--(w);\draw[flow] (w)--(i);\draw[flow] (i)--(a);
+\draw[flow] (7.3,1.8)--(th);\draw[flow] (th)--(o);\draw[flow] (o)--(out);
+\draw[flow] (w.north) -- (2.8,.8) -| (f.south);
+\draw[flow] (w.south) -- (2.8,-1.05) -| (o.south);
+\end{tikzpicture}
+\caption{One LSTM step. Across the top, old memory is scaled and a write is added. The output gate affects the exposed branch. A closed output can hide information while the cell retains it.}
+\end{visual}
+
+For example, suppose one coordinate has old value $0.8$, retain fraction $0.95$, input gate $0.1$, candidate $-0.6$ and output gate $0.5$. It becomes $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. The old and new coefficients sum to $1.05$. Independent controls can accumulate repeated evidence and push $c_t$ beyond the interval $[-1,1]$, even though $h_t$ remains bounded. A large positive cell may retain information while becoming difficult to read precisely through a saturated $\tanh$.
+
+\section{Trace the gradient on the diagram}
+
+Use a bar for the gradient of a scalar loss with respect to a vector. Imagine running the forward pass and saving all gates. During the backward pass, $\bar h_t$ includes the incoming gradient from later uses of $h_t$. Let $u_t$ denote the incoming contribution to the cell from its direct continuation into the next cell. Add the contribution through the output branch.
+\[
+ \bar c_t=u_t+\bar h_t\odot o_t\odot(1-\tanh^2 c_t),
+ \qquad u_{t-1}=\bar c_t\odot f_t .
+\]
+A multiplication passes to each operand the gradient times the other operand. The forget logit therefore receives
+\[
+ \bar a_f=\bar c_t\odot c_{t-1}\odot f_t\odot(1-f_t).
+\]
+Using the preceding numbers, set $u_t=0$ and $\bar h_t=1$. Then $\bar c_t\approx0.3174$ and $\bar a_f\approx0.0121$. A near-open gate transports gradients efficiently along memory yet its own sigmoid can be slow to tune. Those are two different derivative paths.
+
+Collect the four logit gradients into a column $\bar a$. The local weight gradient is $\bar a q_t^\top$. Sum these outer products over steps, since the weights are shared. The last $m$ entries of $W^\top\bar a$ feed back into $h_{t-1}$. This last route explains why multiplying forget gates alone describes only the direct memory path in a general LSTM. A full derivative also visits the gates through recurrent feedback. Truncating backpropagation at a boundary can sever those training signals even if the program carries cell values across it.
+
+\subsection{Choose a timescale}
+
+On the direct path, with constant $f$ and no writes, $c_{t+n}=f^n c_t$. A desired half-life of $H$ steps implies
+\[
+ f=2^{-1/H},\qquad b_f=\log\frac{f}{1-f}
+\]
+when all other contributions to that logit are zero. A hundred-step half-life calls for $f\approx0.9931$ and bias about $4.97$. This provides an interpretable initialization experiment. A long default lifetime can be a liability when the stream changes regimes every few symbols.
+
+\section{The gated recurrent unit}
+
+Cho and colleagues (2014) used a gated hidden unit in a neural encoder--decoder for translation. Their gated recurrent unit (GRU) merges memory and output. In the convention where $z_t$ measures retention, let
+\[
+ \begin{aligned}
+ z_t&=\sigma(W_zq_t+b_z),&r_t&=\sigma(W_rq_t+b_r),\\
+ \tilde h_t&=\tanh(Ux_t+V(r_t\odot h_{t-1})+b),\\
+ h_t&=z_t\odot h_{t-1}+(1-z_t)\odot\tilde h_t .
+ \end{aligned}
+\]
+Here $U$ maps $d$ inputs to $m$ outputs, and $V$ is $m\times m$. Reset $r_t$ limits how much history the candidate sees. The update couples retention and replacement. Some implementations reverse the naming of the update fractions or apply the reset after the matrix multiplication. The latter change matters because a general matrix and a diagonal gate do not commute.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (h) at (0,0) {$h_{t-1}$};
+\node[hot] (r) at (2.3,-.85) {Reset $r_t$};
+\node[box] (c) at (5,-.85) {Candidate};
+\node[hot] (wr) at (7.6,-.85) {$\times(1-z_t)$};
+\node[hot] (keep) at (5,.85) {$\times z_t$};
+\node[box] (a) at (9.6,0) {$+$};
+\node[box] (out) at (11.3,0) {$h_t$};
+\draw[flow] (h)--(r);\draw[flow] (r)--(c);\draw[flow] (c)--(wr);\draw[flow] (wr)--(a);
+\draw[flow] (h)--(keep);\draw[flow] (keep)--(a);\draw[flow] (a)--(out);
+\end{tikzpicture}
+\caption{GRU state paths with controls already computed. The current input also enters the candidate. The same $z_t$ makes the two branch coefficients sum to one.}
+\end{visual}
+
+With one bias per block a GRU has $3m(d+m+1)$ parameters versus $4m(d+m+1)$ for this LSTM. Both still process a length-$T$ sequence through $T$ dependent transitions. Better memory does little to remove that serial dependency.
+
+\section{Lab: Hide a pulse and recover it}
+
+Run \texttt{labs/09.py}. The single cell starts at zero. A pulse $a=\operatorname{arctanh}(0.8)$ with input gate $0.5$ writes $0.4$. The next hundred inputs are zero. The script checks the derivative of the final output with respect to $a$ using two nearby forward passes. With fixed gates and no recurrent feedback, the analytic result is
+\[
+ \frac{dh}{da}=\tfrac12(1-\tanh^2(0.4 f^{100}))f^{100}\tfrac12(1-0.8^2).
+\]
+At $f=0.99$ expect a slope near $0.03225$. At $0.90$ it falls to $0.00000239$. Close the output gate during the wait and reopen it for the final read. The result is identical here. Adding a dependence of the forget gate on the previous output would break the guarantee.
+
+\checkit{A GRU has $z_t=0.99$ and $r_t$ near zero. Is old memory erased?}{Reset removes most history from the candidate. The direct path still carries $99\%$ of the old state, and the candidate receives only $1\%$ of the weight.}
+
+\section{Primary reading}
+\paper{https://pubmed.ncbi.nlm.nih.gov/9377276/}{Hochreiter and Schmidhuber, 1997}{Long Short-Term Memory}{Locate the protected self-connection in the original cell.}
+\paper{https://pubmed.ncbi.nlm.nih.gov/11032042/}{Gers, Schmidhuber and Cummins, 2000}{Learning to Forget: Continual Prediction with LSTM}{Ask why continuous streams need learned resets.}
+\paper{https://arxiv.org/abs/1406.1078}{Cho et al., 2014}{Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation}{Trace the reset and update gates in the proposed unit.}

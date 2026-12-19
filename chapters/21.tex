@@ -1,0 +1,121 @@
+\lesson{Diffusion and flow matching}{2015--2022}{Could a generator learn from ordinary regression targets and still produce many plausible answers to the same prompt?}
+\brush{Review Gaussian means and variances, the gradient of a log density, conditional expectation and Euler integration. For independent zero-mean variables, the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$.}
+
+Shrink a photograph toward gray while adding random static. At first, the edges of a face still constrain what the missing pixels could have been. Eventually the same noisy input could plausibly have come from almost any photograph. A model asked for one best reconstruction under squared error will average competing possibilities. How could repeated regression ever draw one sharp face?
+
+The trick is to learn how the \emph{distribution} changes at each noise level. Starting from a fresh random point, a sampler uses a sequence of local predictions to reach a likely image. Different initial points can end up near different faces. The network need never identify an original photograph hidden inside pure noise.
+
+Sohl-Dickstein and colleagues (2015) formulated gradual corruption and a learned reverse process. Ho, Jain and Abbeel (2020) made a particularly simple noise-prediction objective central to denoising diffusion probabilistic models, or DDPMs. This line of research overlaps the history of adversarial generators. It traded a learned adversary for a known corruption process and a potentially expensive sequence of network evaluations.
+
+\section{Skip directly to the training example}
+
+Write a clean image as $x_0\in\mathbb R^d$. A forward step retains a fraction $\alpha_t=1-\beta_t$ of the preceding signal power, with $0<\beta_t<1$,
+\[
+ x_t=\sqrt{\alpha_t}\,x_{t-1}+\sqrt{\beta_t}\,\epsilon_t,
+ \qquad \epsilon_t\sim\mathcal N(0,I_d).
+\]
+Use independent Gaussian noise at every step. Substitute the first step into the second. The two noise terms have total variance
+$\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. Induction gives the shortcut
+\[
+ \bar\alpha_t=\prod_{j=1}^{t}\alpha_j,\qquad
+ x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
+ \qquad \epsilon\sim\mathcal N(0,I_d).
+\]
+The shortcut reproduces the conditional distribution at one time. Independently sampling one such point at each time would lose the correlations of a sequential trajectory. For training, one time per example is enough. Draw $t$, draw $\epsilon$, construct $x_t$ and minimize
+\[
+ \mathcal L=\tfrac12\|\epsilon_\theta(x_t,t)-\epsilon\|_2^2 .
+\]
+The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\epsilon)$, where the Jacobian has one row per output coordinate. Reverse-mode differentiation computes that product without constructing the full matrix.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {image $x_0$};
+\node[box] (m) at (3.1,0) {mix at $t$};
+\node[box] (n) at (6.2,0) {denoiser};
+\node[hot] (l) at (9.6,0) {squared loss};
+\node[box] (e) at (3.1,1.6) {sample $\epsilon$};
+\node[box] (t) at (6.2,-1.35) {time $t$};
+\draw[flow] (x)--(m);
+\draw[flow] (e)--(m);
+\draw[flow] (m)--node[above] {$x_t$}(n);
+\draw[flow] (n)--node[above] {$\hat\epsilon$}(l);
+\draw[flow] (e)-|node[above,pos=.25] {known target}(l);
+\draw[flow] (t)--(n);
+\draw[flow] (t)-|(m);
+\end{tikzpicture}
+\caption{Training uses a known noise draw twice. During generation the denoiser supplies the estimate and there is no target branch.}
+\end{visual}
+
+\subsection{What can a perfect denoiser predict?}
+
+For a fixed noisy input, write the conditional mean of the target as $m$. Expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output is $m$. Even a perfect predictor generally has nonzero loss.
+
+Take a scalar $x_0\sim\mathcal N(0,4)$ and $x_t=0.8x_0+0.6\epsilon$. Then $\operatorname{Var}(x_t)=2.92$ and $\mathbb E[x_t\epsilon]=0.6$. For a denoiser $wx_t$, the expected derivative is
+\[
+ \frac{d}{dw}\mathbb E[\tfrac12(wx_t-\epsilon)^2]
+ =2.92w-0.6.
+\]
+Its zero is $w\approx0.20548$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. At $x_t=2$ it predicts about $0.411$ units of noise. The clean estimate $(2-0.6\cdot0.411)/0.8$ is about $2.19$. On real images the best mapping is highly nonlinear.
+
+\section{From regression to generation}
+
+For fixed $x_0$, differentiating the Gaussian log density with respect to $x_t$ gives $-(x_t-\sqrt{\bar\alpha_t}x_0)/(1-\bar\alpha_t)$. Averaging this conditional score over plausible clean examples yields the score of the noisy marginal,
+\[
+ \nabla_{x_t}\log p_t(x_t)
+ =-\frac{\mathbb E[\epsilon\mid x_t]}{\sqrt{1-\bar\alpha_t}} .
+\]
+This identity follows by differentiating the integral defining $p_t$ and dividing by $p_t$. It connects noise prediction to the local slope of log probability. For the preceding Gaussian the score is $-x_t/2.92$, which points toward zero. Always climbing that slope to its maximum would collapse the sample distribution. The schedule and reverse dynamics matter.
+
+With $\bar\alpha_T$ close to zero, initialize $x_T$ from standard Gaussian noise. A DDPM reverse step with a common fixed posterior variance uses
+\[
+ x_{t-1}=\frac{1}{\sqrt{\alpha_t}}
+ \left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\right)
+ +\sqrt{\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t}\,\eta ,
+\]
+where $\eta$ is fresh standard Gaussian noise and $\bar\alpha_0=1$. The last step adds no noise. The formula is specific to this parameterization. A sampler expecting a clean-image estimate or a velocity needs the corresponding conversion.
+
+A common denoiser is a U-Net. Downsampling layers collect broad context, a bottleneck combines it, and upsampling layers receive matching high-resolution features through skip connections. Time embeddings tell the blocks how much corruption to expect. In latent diffusion (Rombach and colleagues), an autoencoder first compresses the image. The denoiser operates on the smaller spatial grid, and a decoder reconstructs pixels afterward. Text can supply cross-attention keys and values. An efficient denoiser cannot recover distinctions the codec systematically discards.
+
+\section{Learn a velocity instead}
+
+Flow matching (Lipman and colleagues) trains a vector field for an ordinary differential equation. Here reset the clock so $t=0$ is noise and $t=1$ is data. For one simple independent pairing of noise $Z$ and data $X$, take
+\[
+ X_t=(1-t)Z+tX,\qquad \dot X_t=X-Z,\qquad
+ \mathcal L_{\rm flow}=\tfrac12\|v_\theta(X_t,t)-(X-Z)\|^2.
+\]
+At a crossing the network sees only position and time. It learns the conditional mean velocity. Straight training paths need not produce straight sampling trajectories. To sample, start from a new $Z$ and integrate $\dot x=v_\theta(x,t)$.
+
+\begin{visual}
+\begin{tikzpicture}[x=9cm,y=.68cm]
+\draw[flow] (0,-2.65)--(1.08,-2.65) node[right] {$t$};
+\foreach \x/\s in {0/0,.5/0.5,1/1}{
+\draw[ink!25] (\x,-2.5)--(\x,2.4);
+\node[below] at (\x,-2.65) {$\s$};}
+\draw[rust,dashed,thick] (0,1)--(1,-2);
+\draw[rust,dashed,thick] (0,-1)--(1,2);
+\foreach \a in {-1,-.5,.5,1}{
+\draw[teal,very thick,domain=0:1,samples=51,variable=\t] plot ({\t},{\a*sqrt((1-\t)^2+4*\t^2)});}
+\node[anchor=east] at (0,1.6) {noise};
+\node[anchor=west] at (1,1.6) {data};
+\end{tikzpicture}
+\caption{Two possible independent training pairs give crossing straight paths (dashed). Four trajectories of the population Gaussian velocity field (solid) contract slightly and then expand.}
+\end{visual}
+
+For the lab's independent Gaussians with variances one and four, the velocity coefficient is the covariance of $X-Z$ with $X_t$ divided by the variance of $X_t$. That gives
+\[
+ v(x,t)=\frac{4t-(1-t)}{(1-t)^2+4t^2}x .
+\]
+Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. The final standard deviation doubles. The initial velocity is $-x(0)$, so a single Euler step of length one sends every sample to zero. Even an exact network can be ruined by its solver.
+
+\section{Lab: separate network error from solver error}
+
+Run \texttt{labs/21.py}. Fit the scalar noise coefficient on 50,000 synthetic pairs and compare it with $0.20548$. Then use the exact velocity above and sweep the Euler step count. Four steps yield a scale near $1.36$, while 256 reach about $1.988$. Replace Euler with a midpoint evaluation and compare errors at equal numbers of velocity calls. Each midpoint step costs two calls.
+
+\checkit{Could the same denoiser ignore $t$ if every noisy input has the same marginal distribution?}{No in general. For standard Gaussian data the marginal stays standard Gaussian, yet the optimal noise coefficient is $\sqrt{1-\bar\alpha_t}$. The input alone cannot identify which coefficient to use.}
+
+\section{Primary reading}
+\paper{https://arxiv.org/abs/1503.03585}{Sohl-Dickstein et al., 2015}{Deep Unsupervised Learning using Nonequilibrium Thermodynamics}{Follow the construction of a tractable forward process.}
+\paper{https://arxiv.org/abs/2006.11239}{Ho et al., 2020}{Denoising Diffusion Probabilistic Models}{Implement the two algorithms for training and sampling side by side.}
+\paper{https://arxiv.org/abs/2011.13456}{Song et al., 2020}{Score-Based Generative Modeling through Stochastic Differential Equations}{Study how a probability flow ODE can share marginals with stochastic dynamics.}
+\paper{https://arxiv.org/abs/2112.10752}{Rombach et al., 2021}{High-Resolution Image Synthesis with Latent Diffusion Models}{Identify which transformations happen in pixel space.}
+\paper{https://arxiv.org/abs/2210.02747}{Lipman et al., 2022}{Flow Matching for Generative Modeling}{Compare conditional path targets with the marginal vector field.}

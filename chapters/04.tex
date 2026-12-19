@@ -1,0 +1,117 @@
+\lesson{Memory as an energy landscape}{1982--1985}{Suppose a four-bit record arrives with one bad bit and no address. Can the bits themselves tell us what to retrieve? Can the same machinery learn which records are probable?}
+\brush{An outer product $uv^\top$ makes a matrix with entries $u_i v_j$. A symmetric matrix satisfies $W=W^\top$. An expectation $\mathbb E[f]$ is the sum of possible values of $f$ weighted by their probabilities.}
+
+\section{Use an incomplete record as the key}
+A hash table sends a key to a bucket. A corrupted key can send the lookup somewhere completely unrelated. A content-addressable memory instead uses part of the desired record as the query. The retrieval system in the previous chapter could rank stored records by similarity. Here we ask the network to reconstruct a record through a sequence of local decisions.
+
+John Hopfield's 1982 paper connected this problem to statistical physics. Its appeal was a guarantee about collective behavior. A neuron could make a decision by consulting only its neighbors, yet an entire network of these independently updating cells could settle into a stable configuration. The trick was to constrain which connections were allowed.
+
+Use a modern bipolar convention, $s\in\{-1,+1\}^n$. Connect the units with a symmetric $n\times n$ weight matrix $W$ whose diagonal is zero. Give each unit a bias $b_i$. Positive couplings favor matching signs, negative couplings opposite signs. Every unit serves as both input and output. To recall a record, initialize the units with a cue, visit one unit at a time, and compute its local field
+\[
+ f_i=\sum_j W_{ij}s_j+b_i.
+\]
+Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Subsequent units read the updated state immediately.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \i/\x/\y in {1/0/2,2/2.5/2,3/2.5/0,4/0/0}{
+\node[box,circle] (s\i) at (\x,\y) {$s_{\i}$};}
+\draw[rust,thick,dashed] (s1)--(s2)--(s3)--(s4)--(s1);
+\draw[teal,thick] (s1)--(s3) (s2)--(s4);
+\node at (1.25,-.8) {symmetric feedback};
+\begin{scope}[xshift=5.3cm]
+\draw[flow] (-.3,-.25)--(-.3,2.6) node[above] {$E$};
+\draw[teal,very thick] (0,0)--(1.5,1.5)--(3,2)--(4.5,1.5)--(6,0);
+\foreach \x/\y/\k in {0/0/0,1.5/1.5/1,3/2/2,4.5/1.5/3,6/0/4}{
+\fill[teal] (\x,\y) circle (2.4pt);
+\node at (\x,-.3) {$\k$};}
+\draw[flow,rust,very thick] (1.35,1.6)--(.1,.35);
+\node at (3,-.85) {incorrect bits relative to the record};
+\node[above] at (3,2) {$0.5$};
+\node[right] at (.36,0) {$-1.5$};
+\node[left] at (5.64,0) {$-1.5$};
+\end{scope}
+\end{tikzpicture}
+\caption{One four-bit memory. Solid diagonal links favor equal signs and dashed links favor opposite signs. Each point at right represents all states with that many errors. The two equally deep minima are the record and its sign reversal.}
+\end{visual}
+
+\section{Why the loop terminates}
+Define a scalar energy for every state,
+\[
+ E(s)=-\tfrac12s^\top W s-b^\top s.
+\]
+The factor $1/2$ compensates for the two appearances of each undirected edge. Hold all units except $i$ fixed. The terms involving $s_i$ collapse to $-s_i f_i$ by symmetry. Because $W_{ii}=0$, the field stays fixed while this bit changes. The exact difference is
+\[
+ \Delta E=-(s_i'-s_i) f_i.
+\]
+Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist.
+
+The same argument has a calculus interpretation. Temporarily let the entries of $s$ vary continuously. The two places where $s$ appears in the quadratic contribute $Ws$ and $W^\top s$, giving
+\[
+ \nabla_s E=-\tfrac12(W+W^\top)s-b=-Ws-b.
+\]
+The field is the negative gradient. The binary update chooses the better endpoint of a line segment because energy is affine along each coordinate. No derivative of a sign function was needed.
+
+\subsection{When parallelism breaks the proof}
+Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. With sequential updates the first flip immediately resolves the disagreement. Changing a loop to a vectorized assignment changed the algorithm.
+
+\section{Write a memory into the weights}
+Let $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is Hebbian association in matrix form. Units with matching signs reinforce each other. For the corrupted state $s=(-1,-1,1,-1)^\top$, unit one reads
+\[
+ f_1=(-1/4)(-1)+(1/4)(1)+(-1/4)(-1)=3/4.
+\]
+Its flip changes the energy by $-2(3/4)=-1.5$. To check the diagram, write $W=(\xi\xi^\top-I)/4$. If $k$ bits are incorrect, $\xi^\top s=4-2k$ and $s^\top s=4$, so
+\[
+ E(s)=\frac{4-(4-2k)^2}{8}.
+\]
+A single error is recoverable. Three errors lead to the reversed record. With two errors the first update determines which way the network goes.
+
+For multiple memories, add their outer products with a $1/n$ factor and clear the diagonal. Each memory contributes a vote weighted by its overlap with the cue. Unrelated votes can interfere. Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. A proof of termination offers no guarantee of factual recall.
+
+\section{From recall to generation}
+Ackley, Hinton and Sejnowski (1985) studied learning in stochastic networks called Boltzmann machines. Separate the state into visible variables $v$ and hidden variables $h$. Only the visible variables are directly observed. In a general Boltzmann machine, symmetric links can also run within each group. At temperature $T>0$, assign each complete state probability
+\[
+ p(v,h)=\frac{\exp[-E(v,h)/T]}{Z},\qquad
+ Z=\sum_{v,h}\exp[-E(v,h)/T].
+\]
+The normalizer $Z$ makes the probabilities sum to one. Holding the other spins fixed, the energies for $+1$ and $-1$ differ by $-2f_i$. Their odds ratio is $\exp(2f_i/T)$, hence
+\[
+ p(s_i=+1\mid s_{\ne i})=\frac{1}{1+\exp(-2f_i/T)}.
+\]
+Sampling from this conditional allows uphill moves. A cold network usually follows the local field. A hot one approaches a fair coin. The factor two comes from our choice of signs instead of zero and one.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \u/\name in {0/clamped,6.7/free}{
+\begin{scope}[xshift=\u cm]
+\foreach \i in {1,2,3}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
+\foreach \j in {1,2}{\node[hot] (h\j) at (1.45*\j+.725,1.65) {$h_{\j}$};}
+\foreach \i in {1,2,3}{\foreach \j in {1,2}{\draw[teal] (v\i)--(h\j);}}
+\draw[teal] (h1)--(h2) (v1)--(v2)--(v3);
+\node at (2.9,2.48) {\name};
+\end{scope}}
+\draw[rust,rounded corners] (.8,-.49) rectangle (5,.49);
+\node at (2.9,-.95) {visible values fixed to data};
+\node at (9.6,-.95) {all units sampled};
+\end{tikzpicture}
+\caption{Two ways to run the same Boltzmann machine. Measure pairwise correlations in each regime. The difference gives a learning signal.}
+\end{visual}
+
+\subsection{A gradient with two expectations}
+Set $T=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. For a given observation, $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. The resulting normalized sums are
+\[
+ \frac{\partial\log p(v)}{\partial w}
+ =\mathbb E_{h\mid v}[s_i s_j]-\mathbb E_{v,h}[s_i s_j].
+\]
+For likelihood ascent, strengthen correlations that occur more frequently under the data than under the free model. The second term is expensive. Exact enumeration doubles in size for every added bit, and sampling can remain trapped near one attractive configuration.
+
+For two visible spins with one coupling and no bias, the two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\ln(3)/2$. The weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
+
+\section{Lab: break the update schedule}
+Run \texttt{python labs/04.py}. The script corrupts each of four bits in turn and checks that every trajectory falls from energy zero to $-1.5$. Next it reproduces the two-spin cycle. Finally it enumerates all four states to check the likelihood derivative by finite differences. Change the cue to two errors and reverse the visiting order. Compare the final energies as well as the recovered records.
+
+\checkit{Can the network prefer the record over its reversal with zero bias and symmetric pairwise couplings alone?}{No. Both minus signs cancel in $(-s)^\top W(-s)$. A bias $b=\epsilon\xi$ for $\epsilon>0$ lowers the intended record's energy relative to its reversal by $2\epsilon n$.}
+
+\section{Primary reading}
+\paper{https://pmc.ncbi.nlm.nih.gov/articles/PMC346238/}{Hopfield, 1982}{Neural Networks and Physical Systems with Emergent Collective Computational Abilities}{Trace the connection between asynchronous dynamics and content-addressable recall.}
+\paper{https://www.cs.utoronto.ca/~hinton/absps/cogscibm.pdf}{Ackley, Hinton and Sejnowski, 1985}{A Learning Algorithm for Boltzmann Machines}{Compare the two equilibrium distributions in the learning rule and track the authors' binary convention.}

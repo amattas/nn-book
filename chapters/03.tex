@@ -1,0 +1,111 @@
+\lesson{Turning text into geometry}{1957--1990}{How do you search incident reports for a disk failure when every report says “log” and some authors call the disk a drive? The answer starts with deciding what one coordinate should mean.}
+\brush{A vector's Euclidean length is $\|x\|=\sqrt{x^\top x}$. A unit vector has length one. Multiplying a matrix by $x$ adds its columns weighted by the entries of $x$. For natural logarithms, $\ln 1=0$ and $\ln(ab)=\ln a+\ln b$.}
+
+\section{An independent branch of the story}
+The perceptron assumes a vector appears at its input. In a real system, deciding how to produce that vector may consume more engineering time than training the classifier. A parallel line of research in information retrieval confronted this problem directly.
+
+H. P. Luhn (1957) investigated using statistical evidence from text to automate indexing and search. Karen Spärck Jones (1972) connected the specificity of a term to how widely it occurs across a collection. Salton, Wong and Yang (1975) analyzed automatic indexing in a vector space. These systems worked without neural networks. They gave later neural systems a familiar sequence of operations. Encode a query, encode candidate items, compare them, and rank the results. We follow this branch through a 1990 development before returning to recurrent computation in the 1980s.
+
+\section{From strings to a sparse matrix}
+Take four tiny reports and split at spaces. This \emph{tokenizer} produces an ordered list of strings. A vocabulary assigns each distinct string a stable integer ID. The \emph{vectorizer} counts occurrences at those IDs. A term ID of 300 is no more similar to 301 than to 17. The ID is an address.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (t) at (0,0) {\texttt{log disk disk}};
+\node[box] (s) at (4.2,0) {$[2,1,1]$};
+\node[hot] (v) at (8.6,0) {$(0,2,1,0)^\top$};
+\draw[flow] (t)--node[above] {lookup}(s);
+\draw[flow] (s)--node[above] {count}(v);
+\node[below=5mm of s] {0 cache \quad 1 disk \quad 2 log \quad 3 tape};
+\end{tikzpicture}
+\caption{An address sequence becomes a histogram. Moving “log” to the end changes the middle box while leaving the final vector untouched.}
+\end{visual}
+
+Write $e_i$ for the column with a one at address $i$ and zeros elsewhere. The count vector of a document with token IDs $i_1,\ldots,i_m$ is $\sum_{j=1}^m e_{i_j}$. In code, increment the corresponding counters directly. Constructing thousands of one-hot vectors would waste memory. Stack the reports as columns of a $V\times N$ matrix $C$, with $V$ vocabulary entries and $N$ documents.
+
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+Report & cache & disk & log & tape\\
+\midrule
+$D_1$ \quad log disk disk &0&2&1&0\\
+$D_2$ \quad log disk cache &1&1&1&0\\
+$D_3$ \quad log cache &1&0&1&0\\
+$D_4$ \quad log tape &0&0&1&1\\
+\bottomrule
+\end{tabular}
+\end{center}
+This table displays $C^\top$ for readability. In a large corpus most entries are zero. An inverted index stores each term's nonzero document IDs and weights, so a short query can skip most of the collection.
+
+Counting makes a strong assumption. “Server blocks client” and “client blocks server” have identical histograms. No downstream model can infer which original string produced that histogram without further information. Adding adjacent word pairs would distinguish the strings at the price of a larger vocabulary.
+
+\section{Separate repetition from specificity}
+A repeated word may identify a document's subject. A word in every document contributes little to choosing among them. One version of term frequency times inverse document frequency (TF--IDF) encodes both intuitions. Define
+\[
+ n_i=\sum_{j=1}^N\mathbf{1}[C_{ij}>0],\qquad
+ d_i=\ln(N/n_i),\qquad A=\operatorname{diag}(d)C.
+\]
+Here the term frequency is the raw count. Diagonal multiplication scales row $i$ by $d_i$. The two occurrences of disk in $D_1$ contribute only one to $n_{\rm disk}$. Disk and cache each get weight $\ln 2$, log gets zero and tape gets $\ln 4$. A rare misspelling would also get a large weight. Specificity alone cannot tell you whether a term is useful.
+
+Fit the vocabulary and weights on the indexed collection, save both, and apply the same transformation to queries. A library may add one to the logarithm, smooth its ratio, or compress repeated counts. Salton and Buckley (1988) compare weighting choices. Check the formula before debugging a mismatch.
+
+\section{The direction of a query}
+For nonzero weighted vectors $q$ and $x$, define the cosine score
+\[
+ c(q,x)=\frac{q^\top x}{\|q\|\|x\|}=\hat q^\top\hat x,
+ \qquad \hat x=x/\|x\|.
+\]
+For the query “disk”, $D_1$ points exactly along the query after removing log. The vector for $D_2$ is halfway in angle between disk and cache. The scores in order are $(1,1/\sqrt2,0,0)$. A zero query has no direction. Our index rejects “log” and unknown words alone instead of returning a plausible-looking ranking.
+
+\begin{visual}
+\begin{tikzpicture}[scale=2]
+\draw[flow] (0,0)--(2.65,0) node[right]{disk};
+\draw[flow] (0,0)--(0,1.75) node[above]{cache};
+\draw[teal,thick] (1,0) arc (0:90:1);
+\draw[flow,very thick,teal] (0,0)--(2,0) node[below] {$D_1$};
+\draw[flow,very thick,rust] (0,0)--(1,1) node[right] {$D_2$};
+\draw[dashed] (.707,.707)--(.707,0) node[below] {$1/\sqrt2$};
+\fill[rust] (.707,.707) circle (2pt);
+\draw[flow,teal] (1,1)--(1.5,.5) node[right] {steepest local increase};
+\end{tikzpicture}
+\caption{Units of $\ln 2$ on each axis. Normalize the second document to the unit arc and project onto disk to obtain its score. The gradient at $D_2$ is perpendicular to the document vector.}
+\end{visual}
+
+\subsection{Differentiate the ranking signal}
+Classical retrieval can compute these scores without calculus. If a neural encoder supplies $x$, how should it change to improve a match? Hold $q$ fixed. Differentiating $(x^\top x)^{1/2}$ gives $x/\|x\|$. Applying the product rule to $(\hat q^\top x)\|x\|^{-1}$ then gives
+\[
+ \nabla_x c=\frac{\hat q}{\|x\|}
+ -\frac{(\hat q^\top x)x}{\|x\|^3}
+ =\frac{\hat q-c\hat x}{\|x\|}.
+\]
+Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top$. The gradient is $(1,-1)^\top/(2\sqrt2)$. A small increase in disk helps by exactly as much to first order as an equal increase in cache hurts. Check $x^\top\nabla_x c=0$. Scaling every count by the same positive number cannot change the angle.
+
+\section{Inventing coordinates from a corpus}
+What if two words never match directly? Deerwester and colleagues (1990) used a truncated singular value decomposition (SVD) in latent semantic indexing. For a matrix $A$, retain $k$ large singular values and their paired directions,
+\[
+ A\approx U_k\Sigma_k V_k^\top,\qquad
+ U_k\in\mathbb R^{V\times k},\quad
+ \Sigma_k\in\mathbb R^{k\times k},\quad V_k\in\mathbb R^{N\times k}.
+\]
+Columns of $U_k$ are mutually perpendicular unit directions in term space. In one projection convention $U_k^\top q$ and $U_k^\top A$ put the query and documents in the same reduced coordinates. These directions minimize squared reconstruction error at fixed rank. They have no obligation to preserve relevance.
+
+Consider just two terms, disk and drive, with three documents represented by raw counts,
+\[
+ B=\begin{bmatrix}1&1&0\\0&1&1\end{bmatrix},\qquad
+ BB^\top=\begin{bmatrix}2&1\\1&2\end{bmatrix}.
+\]
+Multiplication by $BB^\top$ stretches $(1,1)^\top$ by three and leaves $(1,-1)^\top$ unchanged. Their normalized versions are the left singular vectors. The corresponding singular values are $\sqrt3$ and $1$. Keep only the first axis. The reconstructed end columns both become $(0.5,0.5)^\top$. A search for disk can finally reach drive. It also loses the ability to distinguish them, a terrible bargain if “drive” refers to a road. The same calculation explains the benefit and the failure.
+
+\section{Lab: interrogate the index}
+Run \texttt{python labs/03.py}. Inspect the vocabulary before reading the scores. The script checks query repetition, two zero-vector cases, the cosine derivative by central differences, and the rank-one reconstruction. Singular vectors can flip sign between implementations. Compare reconstructed matrices instead of individual signs.
+
+Replace the middle column of $B$ with zeros and predict which axis wins before running the SVD. Both singular values become one. The leading direction is now ambiguous, and the old reconstruction assertion should fail. The bridge between the words came entirely from one shared document.
+
+\checkit{If a fixed matrix $E$ stores one learned vector per column, will $E\sum_j e_{i_j}$ recover word order?}{Distribute the multiplication to obtain $\sum_j E e_{i_j}$. Each term selects a column and addition is commutative. Even learned vectors need a position-sensitive operation to distinguish permutations.}
+
+\section{Primary reading}
+\paper{https://web.stanford.edu/class/linguist289/luhn57.pdf}{Luhn, 1957}{A Statistical Approach to Mechanized Encoding and Searching of Literary Information}{Look for the role of frequency in automated indexing.}
+\paper{https://doi.org/10.1108/eb026526}{Spärck Jones, 1972}{A Statistical Interpretation of Term Specificity and Its Application in Retrieval}{Examine how collection statistics measure specificity.}
+\paper{https://doi.org/10.1145/361219.361220}{Salton, Wong and Yang, 1975}{A Vector Space Model for Automatic Indexing}{Read the geometric argument for choosing index terms.}
+\paper{https://www.sciencedirect.com/science/article/pii/0306457388900210}{Salton and Buckley, 1988}{Term-Weighting Approaches in Automatic Text Retrieval}{Compare local frequency, collection frequency and normalization.}
+\paper{https://www.cs.jhu.edu/~jason/600.665/deerwester.pdf}{Deerwester et al., 1990}{Indexing by Latent Semantic Analysis}{Trace the worked example into reduced coordinates.}

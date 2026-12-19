@@ -1,0 +1,97 @@
+\lesson{Sequence translation and attention}{2014--2015}{A translator encounters a name early and must reproduce it much later. Can the decoder look back at the source when it needs the name?}
+\brush{The probability chain rule decomposes a joint probability into conditional factors. A weighted average with nonnegative weights summing to one lies inside the convex hull of its inputs. Softmax creates such weights from arbitrary real scores.}
+
+English puts the adjective first in \emph{the red house}. A French translation, \emph{la maison rouge}, places the corresponding adjective last. A translator that emits exactly one word for each input word, immediately and in order, cannot even handle this short example reliably. Other translations change length, omit words or introduce new ones.
+
+Cho and colleagues (2014) trained a recurrent encoder--decoder to score phrase pairs within a statistical translation system. Sutskever, Vinyals and Le (2014) demonstrated sequence translation with deep LSTMs. These approaches separated reading from writing. Bahdanau, Cho and Bengio (2014) gave a recurrent decoder a learned way to revisit different source positions for each prediction. These papers appeared within months of one another. Their conceptual progression is easier to follow than a strict publication ordering.
+
+\section{One vector for a sentence}
+Let $x_1,\ldots,x_S$ be source token IDs and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$.
+\begin{align*}
+ h_j &= f(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
+ s_t &= g(s_{t-1},E_y[y_{t-1}]),&
+ p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+c)_{y_t}.
+\end{align*}
+Here $E_x[x_j]$ denotes a lookup returning a column vector. The start symbol $y_0$ is supplied by the program. For encoder width $d_h$, decoder width $d_s$ and target vocabulary size $V$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$.
+
+The probability chain rule gives a training objective with one loss per output token,
+\[
+ -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
+\]
+Training commonly supplies the correct previous target token, a technique called teacher forcing. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. Greedy decoding chooses the most probable next token. Beam search keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \i/\word in {1/the,2/red,3/house}{
+\node[box] (h\i) at (2.15*\i,0) {$h_{\i}$};
+\node[above] at (2.15*\i,.45) {\word};
+}
+\foreach \i/\word in {1/la,2/maison,3/rouge}{
+\node[hot] (s\i) at (7+2.15*\i,0) {$s_{\i}$};
+\node[above] at (7+2.15*\i,.45) {\word};
+}
+\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3);
+\draw[flow] (h3)--node[below] {via $s_0$}(s1);
+\draw[flow] (s1)--(s2); \draw[flow] (s2)--(s3);
+\draw[dashed,rust] (h3.south)--++(0,-.6) node[below] {fixed summary};
+\end{tikzpicture}
+\caption{A fixed-context translation model. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
+\end{visual}
+
+Sutskever and colleagues reversed the order of source words in their experiments. This shortened some dependencies between corresponding early source and target words. It left an important constraint intact. Every detail of the input still had to pass through one fixed-width interface.
+
+\section{A distinct read for each write}
+Bahdanau and colleagues kept all source annotations. Their bidirectional encoder concatenated forward and backward states at each position. Thus $h_j$ could contain clues from both sides of word $j$. A bidirectional source encoder assumes the source is available in advance. A left-to-right target decoder must still avoid future target information.
+
+At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network. A common additive form is
+\begin{align*}
+ e_{tj}&=v^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
+ \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
+ &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
+\end{align*}
+For alignment width $a$, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. Supply $c_t$ to the decoder transition alongside the previous state and token embedding. A new query can now retrieve different details at every step.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \j/\w in {1/the,2/red,3/house}{
+\node at (2*\j,0) {\w};
+}
+\foreach \i/\w in {1/la,2/maison,3/rouge}{
+\node[anchor=east] at (.85,-.85*\i) {\w};
+}
+\foreach \i/\j/\p in {1/1/80,1/2/10,1/3/10,2/1/10,2/2/15,2/3/75,3/1/5,3/2/90,3/3/5}{
+\fill[teal!\p!white] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
+\ifnum\p>50 \node[white] at (2*\j,-.85*\i) {\p\%};
+\else \node[ink] at (2*\j,-.85*\i) {\p\%};\fi
+}
+\node[hot,align=center] (a) at (10.5,-2.55) {read for \emph{rouge}\\$0.05 h_1+0.90 h_2+0.05 h_3$};
+\draw[flow] (7,-2.55)--(a);
+\end{tikzpicture}
+\caption{Illustrative attention weights, with each row normalized across the source. The strongest weights cross the diagonal because the noun and adjective switch order.}
+\end{visual}
+
+This construction gives a short differentiable path from the current output to a distant source position. It also costs $ST$ score evaluations for a full translation, and the recurrent decoder remains sequential. Luong and colleagues (2015) compared global and local alignment strategies and several scoring functions, including dot products. The weighted read could survive a change of scoring function or even a replacement of the recurrent networks themselves.
+
+\section{How a read learns to move}
+Drop the target index for clarity. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian has entries $\partial\alpha_j/\partial e_k=\alpha_j(\delta_{jk}-\alpha_k)$, where $\delta_{jk}$ is one for equal indices and zero otherwise. An incoming derivative $g=\nabla_c\mathcal L$ gives
+\[
+ \frac{\partial\mathcal L}{\partial e_k}
+ =g^\top\sum_j h_j\alpha_j(\delta_{jk}-\alpha_k)
+ =\alpha_k\,g^\top(h_k-c).
+\]
+Increasing a score shifts the context toward that annotation. Whether this helps depends on its difference from the current weighted average. Each annotation also receives a direct gradient $\alpha_k g$ from its role as a value, plus contributions through the scoring network.
+
+Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $g=-1$. The score derivatives are $0.75,-0.75$. Descent increases the second score and decreases the first. The derivatives sum to zero because adding a common constant leaves softmax unchanged. The model can learn alignment from the translation loss without an explicit dictionary of position pairs. A learned weight describes a read from a contextual vector, so interpreting it as a complete causal explanation of the output is risky.
+
+\section{Lab: learn a reverse read}
+Run \texttt{labs/15.py}. Isolate the alignment mechanism by fitting a table of four-by-four scores directly. Each row should read the source in reverse position order. With one-hot source values the read itself is a probability distribution. Cross-entropy against the desired source position gives the gradient $\alpha-\text{target}$ per row. After 100 updates the intended positions receive about $0.9924$ each.
+
+Replace the one-hot values with $5,-2,9,3$. The same alignment yields approximately $3.01,8.95,-1.94,4.99$. Masking the last position before softmax makes the first read uniform across the remaining three. Never mask an entire row without defining a fallback. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
+
+\checkit{What happens if the scoring function is $u^\top s_{t-1}+v^\top h_j$ without an interaction or nonlinearity?}{The first term is constant across positions and cancels in the softmax. Every target step receives the same alignment for a fixed source. Additive attention puts a nonlinearity after combining the projections, enabling the query to change their ranking.}
+
+\section{Primary reading}
+\paper{https://arxiv.org/abs/1406.1078}{Cho et al., 2014}{Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation}{Locate the phrase score in the larger translation system.}
+\paper{https://arxiv.org/abs/1409.3215}{Sutskever et al., 2014}{Sequence to Sequence Learning with Neural Networks}{Read the source reversal experiment.}
+\paper{https://arxiv.org/abs/1409.0473}{Bahdanau et al., 2014}{Neural Machine Translation by Jointly Learning to Align and Translate}{Compare their alignment plots to the illustrative matrix here.}
+\paper{https://aclanthology.org/D15-1166/}{Luong et al., 2015}{Effective Approaches to Attention-based Neural Machine Translation}{Compare the score functions and local attention windows.}

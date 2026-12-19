@@ -1,0 +1,94 @@
+\lesson{Variational autoencoders}{2013--2014}{A decoder reconstructs the training examples beautifully. Which coordinates should you feed it to generate an example you have never seen?}
+\brush{For a density $p$, the expectation of $f$ is $\int p(z)f(z)\,dz$. A Gaussian is specified by its mean and covariance. An identity covariance gives independent coordinates of unit variance. All logs here are natural.}
+
+Train a conventional autoencoder on scanned digits and record the codes for all the threes. Perhaps the encoder put them near $(20,-6)$ in a two-dimensional bottleneck, far from the other digits. An ordinary reconstruction loss says little about what the decoder should do at the origin. A random draw from a standard normal distribution might land somewhere it has never learned to decode. Sampling successfully requires a model of where codes live.
+
+Kingma and Welling (2013) and Rezende, Mohamed and Wierstra (2014) connected neural networks to variational inference. Their methods make a useful bargain. Specify an easy distribution for generating latent variables, then train a network to approximate the more difficult distribution of latent causes given a particular observation. The same inference network serves many observations. This reuse of computation is called \emph{amortized inference}.
+
+\section{Two routes through one decoder}
+Write the observation as $x\in\mathbb R^D$ and the hidden cause as $z\in\mathbb R^k$. The generative story runs forward. Draw $z\sim p(z)=\mathcal N(0,I_k)$, then draw $x$ from $p_\theta(x\mid z)$. A neural decoder produces the parameters of this conditional distribution. For binary pixels it might output $D$ Bernoulli probabilities. For continuous measurements it could predict a mean vector and use a fixed observation variance.
+
+Inference runs in the opposite direction. For a given $x$, an encoder outputs two $k$-vectors $\mu_\phi(x)$ and $\ell_\phi(x)$. The latter contains log variances, so unrestricted real outputs give positive variances after exponentiation. Define
+\[
+ q_\phi(z\mid x)=\mathcal N\!\left(\mu_\phi(x),
+ \operatorname{diag}(\exp\ell_\phi(x))\right).
+\]
+The diagonal assumption makes each coordinate conditionally independent under $q$. Even if the true posterior places mass along a curved ridge, this approximation fits an axis-aligned cloud.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {data $x$};
+\node[box] (enc) at (2.5,0) {encoder};
+\node[hot] (mu) at (5,0) {$\mu,\ell$};
+\node[hot] (z) at (7.5,0) {sample $z$};
+\node[box] (dec) at (10,0) {decoder};
+\node[box] (out) at (12.6,0) {$p_\theta(x\mid z)$};
+\node (eps) at (7.5,1.35) {noise $\epsilon$};
+\node[box] (prior) at (7.5,-1.55) {fresh $z\sim p(z)$};
+\draw[flow] (x)--(enc); \draw[flow] (enc)--(mu); \draw[flow] (mu)--(z);
+\draw[flow] (eps)--(z); \draw[flow] (z)--(dec); \draw[flow] (dec)--(out);
+\draw[flow] (prior)-|(dec);
+\node[left] at (5.5,-1.55) {generation only};
+\end{tikzpicture}
+\caption{During training the encoder defines a distribution for each observation. During generation a fresh prior sample enters the trained decoder directly.}
+\end{visual}
+
+\section{Where the objective comes from}
+Maximum likelihood asks us to increase $p_\theta(x)=\int p_\theta(x\mid z)p(z)\,dz$. A complex decoder makes the integral expensive. Insert $q=q_\phi(z\mid x)$ by multiplying and dividing inside it. Because the logarithm is concave, Jensen's inequality gives
+\begin{align*}
+ \log p_\theta(x)
+ &=\log\mathbb E_{q}\!\left[\frac{p_\theta(x\mid z)p(z)}{q_\phi(z\mid x)}\right]\\
+ &\geq \mathbb E_q[\log p_\theta(x\mid z)]
+       -D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p(z)\big)
+       =\operatorname{ELBO}(x).
+\end{align*}
+The evidence lower bound, or ELBO, rewards plausible reconstructions and charges for moving the approximate posterior away from the prior. Here $D_{\mathrm{KL}}(q\|p)=\mathbb E_q[\log q-\log p]$ measures an average log density ratio. It is nonnegative and generally asymmetric. The gap between log evidence and the bound is another divergence. Substitute Bayes' rule to see that
+\[
+ \log p_\theta(x)-\operatorname{ELBO}(x)
+ =D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p_\theta(z\mid x)\big).
+\]
+The rightmost distribution is the true posterior under the current decoder. A flexible encoder can narrow the gap. Even a perfectly optimized diagonal encoder can leave one.
+
+To minimize a loss, negate the bound. With unit-variance Gaussian observations, the first cost is expected squared reconstruction error divided by two, up to an additive constant. For Bernoulli pixels use binary cross-entropy. Averaging reconstruction error over pixels while summing the divergence over coordinates changes their relative importance. That implementation detail can decide whether the decoder pays attention to its input.
+
+\section{Backpropagating through a draw}
+Instead of drawing directly from an encoder-dependent distribution, sample independent noise $\epsilon\sim\mathcal N(0,I_k)$ and compute
+\[
+ \sigma=\exp(\ell/2),\qquad z=\mu+\sigma\odot\epsilon.
+\]
+The symbol $\odot$ denotes coordinatewise multiplication. Hold $\epsilon$ fixed during a backward pass. Every transformation from the learned parameters to the sampled point is now differentiable. The random variable has the same desired distribution. Under the usual integrability and smoothness conditions, averaging such gradients estimates the derivative of the expectation.
+
+For a standard normal prior, taking the expectation of the Gaussian log density ratio gives
+\[
+ D_{\mathrm{KL}}=\tfrac12\sum_j
+ \left(\mu_j^2+\exp\ell_j-1-\ell_j\right).
+\]
+In each coordinate the quadratic in the prior contributes $\mathbb E[z_j^2]=\mu_j^2+\exp\ell_j$. The standardized quadratic in $q$ has expectation one. The normalizing constants supply the log variance. This analytic term needs no sampled estimate.
+
+Suppose $g$ is the derivative of the sampled reconstruction cost with respect to $z$. The decoder has already multiplied by its transposed Jacobian to produce $g$. For one sample, combine both costs to get
+\[
+ \nabla_\mu\mathcal L=g+\mu,\qquad
+ \nabla_\ell\mathcal L=
+ \tfrac12 g\odot\sigma\odot\epsilon+\tfrac12(\exp\ell-1).
+\]
+With $x=2$, a scalar identity decoder of unit observation variance, $\mu=1$, $\ell=0$, and $\epsilon=-0.5$, the sample is $z=0.5$. The reconstruction cost is $1.125$, the divergence is $0.5$, and $g=z-x=-1.5$. Thus the mean derivative is $-0.5$ and the log-variance derivative is $0.375$. A descent step moves the mean upward and shrinks the variance for this draw. A different draw can disagree.
+
+\section{A model you can solve exactly}
+Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z,1)$. The terms in twice the negative log posterior that depend on $z$ come from
+\[
+ z^2+(x-z)^2=2(z-x/2)^2+x^2/2.
+\]
+Read off a Gaussian centered at $x/2$ with variance $1/2$. The posterior mean lies between the prior mean and the measurement because both have equal precision. This tiny case gives an unusually strong debugging test. We know exactly what a successful encoder should learn.
+
+Real decoders introduce another problem. A sufficiently expressive decoder may predict the data well while ignoring $z$. Then the encoder can return the prior and pay zero divergence. This failure is called posterior collapse. Inspect per-coordinate divergence and compare reconstructions before and after shuffling the latents among examples. Similar performance suggests that little information travels through the code. A small divergence alone does not diagnose the cause.
+
+\section{Lab: recover the posterior}
+Run \texttt{labs/13.py}. Fit the encoder $\mu=ax$, $\ell=b$ on observations $-2,-1,1,2$ while holding the decoder fixed. The program compares analytic gradients against centered finite differences and then takes 300 descent steps. It should report slope $0.5$ and variance $0.5$.
+
+The program uses two equally weighted noise values $-1$ and $1$. These match the first two moments of standard normal noise, so they integrate this quadratic reconstruction loss exactly. They would generally bias the result for a nonlinear decoder. Replace them with a large fixed array of Gaussian samples, shared across finite-difference evaluations. Measure how the optimum shifts as sample size changes.
+
+\checkit{If observation variance increases to four, what should happen to the fitted encoder?}{Combine the prior precision $1$ and measurement precision $1/4$. Posterior variance becomes $1/(1+1/4)=0.8$, and the mean becomes $0.8x/4=0.2x$. A noisier observation deserves less weight.}
+
+\section{Primary reading}
+\paper{https://arxiv.org/abs/1312.6114}{Kingma and Welling, 2013}{Auto-Encoding Variational Bayes}{Compare the two gradient estimators and the analytic Gaussian divergence in the appendix.}
+\paper{https://proceedings.mlr.press/v32/rezende14.html}{Rezende et al., 2014}{Stochastic Backpropagation and Approximate Inference in Deep Generative Models}{Trace the recognition model and the treatment of stochastic layers.}

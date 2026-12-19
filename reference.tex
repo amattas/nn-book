@@ -1,0 +1,122 @@
+\chapter{A working math reference}
+\label{ch:A}
+\section{Shapes are types}
+Let a program accept three readings and emit two scores. Write the input as a column $x\in\mathbb R^3$. A matrix with two rows and three columns describes a map from that input to two numbers.
+\[
+ W=\begin{bmatrix}1&2&0\\-1&0&3\end{bmatrix},
+ \quad x=\begin{bmatrix}2\\1\\-1\end{bmatrix},
+ \quad b=\begin{bmatrix}1\\0\end{bmatrix},
+ \quad Wx+b=\begin{bmatrix}5\\-5\end{bmatrix}.
+\]
+The first output is $1\cdot2+2\cdot1+0\cdot(-1)+1$. Read each row as a separate feature detector. Read each column as the change in the output caused by increasing that input by one unit.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operation & Shape & NumPy with flat vectors\\
+\midrule
+$x^\top x$ & scalar & \texttt{x @ x}\\
+$Wx$ & $2$ & \texttt{W @ x}\\
+$xx^\top$ & $3\times3$ & \texttt{np.outer(x,x)}\\
+$XW^\top+b^\top$ & $B\times2$ & \texttt{X @ W.T + b}\\
+$W^\top g$ & $3$ for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
+\bottomrule
+\end{tabular}
+\end{center}
+A batch $X$ stacks examples as rows. The last axis carries the features, so the weights turn sideways. NumPy broadcasts a flat bias across rows. On a flat array \texttt{x.T} does nothing. Use \texttt{x[:, None]} when you actually need a two-dimensional column. The operator $\odot$ means elementwise multiplication, written \texttt{*} in NumPy.
+
+\subsection{Length, angle and lost dimensions}
+The Euclidean norm is $\|x\|=\sqrt{x^\top x}$. For two nonzero vectors the cosine of their angle is their dot product divided by both norms. A zero vector has no direction. Explicitly decide how to handle empty documents before computing cosine similarity.
+
+The rank of a matrix counts independent output directions. The matrix above maps $(-6,3,-2)^\top$ to zero. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
+\clearpage
+\section{The derivative as a backwards interface}
+Let $z=Wx+b$, target $t=(4,-3)^\top$ and loss $\mathcal L=\frac12\|z-t\|^2$. The residual $g=z-t=(1,-2)^\top$ is also the derivative of the loss with respect to $z$. Each component tells us how fast the scalar loss rises if we nudge just that score.
+
+The differential $dz$ is the first-order change in $z$. Drop products of two small changes. Then
+\[
+ dz=(dW)x+W\,dx+db,\qquad
+ d\mathcal L=g^\top dz.
+\]
+Read off the coefficients of each change. The transpose appears because we are sending sensitivity from the two outputs back to the three inputs.
+\[
+ \nabla_x\mathcal L=W^\top g=\begin{bmatrix}3\\2\\-6\end{bmatrix},
+ \quad \nabla_b\mathcal L=g,\qquad
+ \nabla_W\mathcal L=gx^\top=\begin{bmatrix}2&1&-1\\-4&-2&2\end{bmatrix}.
+\]
+For a general vector function $f$, the Jacobian $J_{ij}=\partial f_i/\partial x_j$ stores local slopes. Backpropagation needs $J^\top g$. Often you can compute that product without constructing $J$. If two paths use the same input, add their contributions. If a weight is shared over time or space, sum over its uses.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {$x\in\mathbb R^3$};
+\node[box] (z) at (5,0) {$z\in\mathbb R^2$};
+\node[hot] (l) at (10,0) {$\mathcal L\in\mathbb R$};
+\draw[flow] (x)--node[above] {$Wx+b$}(z);
+\draw[flow] (z)--node[above] {Squared error}(l);
+\draw[flow,draw=rust] (l.south) to[bend left=29] node[below] {$g=z-t$}(z.south);
+\draw[flow,draw=rust] (z.south) to[bend left=29] node[below] {$W^\top g$}(x.south);
+\end{tikzpicture}
+\caption{The forward function consumes inputs. Its backwards counterpart consumes one sensitivity per output and returns one per input.}
+\end{visual}
+
+\subsection{A five-line numerical test}
+For any scalar parameter $\theta$, compare your derivative with
+\[
+ \frac{\mathcal L(\theta+\epsilon)-\mathcal L(\theta-\epsilon)}{2\epsilon}.
+\]
+Try $\epsilon=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. Freeze random masks and use the same batch on both sides. Tiny steps lose precision through cancellation. Large steps blur curvature. Avoid a ReLU kink or a change in the top-$k$ set unless the discontinuity itself is the subject of the test.
+\clearpage
+\section{Probability, logits and stable code}
+A logit is a real score before probability normalization. For logits $s=(2,1,0)^\top$, exponentiate and divide by the sum to get probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor. Subtract the largest logit to prevent overflow.
+
+For true class $k$, the negative log likelihood is
+\[
+ \mathcal L=-\log p_k=-s_k+\log\sum_j e^{s_j},
+ \qquad \frac{\partial\mathcal L}{\partial s_i}=p_i-\mathbf 1[i=k].
+\]
+The derivative follows by dividing the derivative of the sum by the sum itself. When the second class is correct, the gradient is approximately $(.665,-.755,.090)^\top$. Descent raises the second score and lowers its rivals. The components sum to zero, a quick sanity check from the constant-shift symmetry.
+\begin{verbatim}
+import numpy as np
+scores = np.array([2., 1., 0.])
+shift = scores - scores.max()
+logp = shift - np.log(np.exp(shift).sum())
+loss = -logp[1]
+grad = np.exp(logp)
+grad[1] -= 1
+assert np.isclose(grad.sum(), 0)
+\end{verbatim}
+For multiple examples use \texttt{axis=-1, keepdims=True} in both reductions. A mean loss over $B$ examples divides the gradient by $B$. Accidentally summing instead can make the correct learning rate appear to change with batch size.
+
+\subsection{A compact derivative table}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Function & Derivative & Caveat\\
+\midrule
+$\log x$ & $1/x$ & $x>0$, natural log\\
+$e^x$ & $e^x$ & Can overflow\\
+$\sigma(x)=1/(1+e^{-x})$ & $\sigma(x)(1-\sigma(x))$ & At most $1/4$\\
+$\tanh x$ & $1-\tanh^2 x$ & Small at large $|x|$\\
+$\max(0,x)$ & $\mathbf 1[x>0]$ for $x\ne0$ & Choose a rule at zero\\
+$\frac12\|Ax-b\|^2$ & $A^\top(Ax-b)$ & Gradient in $x$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\checkit{If $s=(1002,1001,1000)$, how much does the loss change?}{It is unchanged in exact arithmetic. The stable implementation subtracts 1002 and evaluates the same shifted vector as before.}
+
+\section{When a training run looks wrong}
+Debug the smallest unit that can falsify your hypothesis. A decreasing loss can coexist with a broken experiment. Here are four tests to run before allocating more compute.
+
+\subsection{Can it memorize four examples?}
+Turn off augmentation, regularization and dropout. Pick a few distinct inputs with consistent labels and a model capable of fitting them. Train repeatedly on that batch. If loss refuses to move, print gradient norms and the actual change to one parameter after the optimizer step. A nonzero gradient and an unchanged weight often mean the optimizer owns the wrong parameter object. Successful memorization says nothing about generalization.
+
+\subsection{Does the model respect the boundaries of its input?}
+Change a future token and compare earlier outputs in a causal model. Permute node order and the adjacency matrix together in a graph network. Translate an image by one pixel and check a convolution away from its boundaries, with stride one. These are behavioral tests that require no labeled dataset. They catch errors a perfectly implemented gradient can faithfully optimize.
+
+\subsection{What is the simplest model that can cheat?}
+Train using only lengths, filenames or acquisition times. If an apparently trivial baseline performs well, investigate how the data were split. Several overlapping windows of the same recording can place nearly identical events on both sides of a random split. Split by recording first, then construct windows. Fit the tokenizer or vectorizer on training data when evaluating an inductive pipeline.
+
+\subsection{Is the comparison fair?}
+Use the same held-out inputs for both systems. Record latency, peak memory, generated tokens and selected accuracy. Vary seeds when the effect is small. For paired binary outcomes, count the cases where only one system is correct. A large shared set of easy examples can hide where two systems actually differ.
+
+\checkit{Both models solve 90 of 100 examples. How many examples could have different correctness outcomes?}{From zero to twenty. If they miss the same ten, no outcomes differ. If their errors are disjoint, each solves ten examples missed by the other. Save predictions, not just the aggregate.}

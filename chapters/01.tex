@@ -1,0 +1,96 @@
+\lesson{How the branches met}{1943 to the research frontier}{A camera sees a blinking light. A microphone hears a click. Someone asks, “Did the click come before the light?” What does a system need to get the answer right?}
+A perfectly good image classifier can identify the light. A perfectly good audio classifier can recognize the click. Give their two labels to a third program and it still cannot answer. Reverse the recording and the labels stay the same. Somewhere in the pipeline, somebody threw away time.
+
+This is a useful way to read the history of neural networks. Ask what information reaches a computation, which operations it can perform and what feedback could teach it to do better. Each generation found an elegant way to discard something. The next generation often needed some of it back.
+
+\section{One decision, then many}
+In 1943 McCulloch and Pitts studied how binary units could implement logic. Hebb's 1949 account of learning linked co-activity and changing connections. Rosenblatt's 1958 perceptron paper brought learning into a probabilistic model of perception. In the simplified classifier taught today, a vector of sensor readings $x$ becomes one decision,
+\[
+  \hat y=\mathbf 1[w^\top x+b\geq 0].
+\]
+Imagine $x=(1,0)^\top$ for light present and click absent. With $w=(1,1)^\top$ and $b=-1.5$, the score is $-0.5$. Both events must occur to cross the threshold. No choice of weights recovers their order from these two bits.
+
+There are two distinct failures here. If the data omit order, change the representation. If the data retain it but one straight boundary cannot separate the answers, change the computation. Chapters 2 and 5 separate these failures with small examples you can draw on paper.
+
+\section{Reading the map}
+Follow an arrow to see an idea reused. Several lines converge when a later design draws on multiple ideas. A line can represent a mathematical connection or a shared engineering technique. It does not assert sole ancestry. Dates mark selected publications or periods of adoption. The four columns are reading aids and the vertical spacing compresses decades unevenly.
+\clearpage
+{\sffamily\bfseries\Large\color{navy}A branching history of neural networks\par}
+{\small\sffamily Teal marks an established line of development. Orange marks a meeting point. Dashed paths are research questions.\par}
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=-1cm,t/.style={box,text width=3.02cm,inner sep=3pt,font=\sffamily\footnotesize},j/.style={t,fill=apricot!19,draw=rust},a/.style={flow,line width=.75pt,rounded corners=4pt},f/.style={a,dashed,draw=rust}]
+\foreach \x/\name in {0/Input,3.82/Features,7.64/Memory,11.46/Computation}{\node[text=teal,font=\bfseries\sffamily\small] at (\x,0) {\name};}
+\node[t] (v) at (0,2.6) {1960s--70s\\Vector retrieval};
+\node[t] (p) at (3.82,1.1) {1943--58\\Threshold units};
+\node[t] (l) at (3.82,2.6) {1958--60\\Perceptron, delta};
+\node[t] (h) at (7.64,2.6) {1949--82\\Hebb, Hopfield};
+\node[j] (b) at (3.82,4.25) {1970s--86\\Reverse mode, MLP};
+\node[t] (c) at (3.82,5.85) {1980--98\\CNN};
+\node[t] (r) at (7.64,5.85) {1980s--90s\\Recurrent nets};
+\node[t] (m) at (11.46,5.85) {1991\\Local experts};
+\node[t] (w) at (0,7.5) {2003--13\\Word embeddings};
+\node[t] (g) at (7.64,7.5) {1997--2014\\LSTM, GRU};
+\node[t] (d) at (3.82,9.1) {2012--15\\Deep residual vision};
+\node[t] (s) at (0,9.1) {2015--16\\Subword NMT};
+\node[j] (a) at (7.64,9.1) {2014--15\\Neural alignment};
+\node[j] (tr) at (7.64,10.85) {2017\\Transformer};
+\node[t] (mo) at (11.46,10.85) {2017--21\\Sparse routing};
+\node[j] (vi) at (3.82,12.55) {2020--21\\ViT, CLIP};
+\node[j] (lm) at (0,12.55) {2018 onward\\Pretrained LMs};
+\node[t] (hy) at (7.64,12.55) {2023--24\\Selective state};
+\node[j] (mm) at (3.82,14.35) {2022 onward\\Multimodal LMs};
+\node[j] (now) at (7.64,15.95) {2025--26\\Hybrid omni MoE};
+\node[t] (fu) at (3.82,17.65) {Open\\Predict and plan};
+\node[t] (fv) at (7.64,17.65) {Open\\Durable memory};
+\node[t] (fw) at (11.46,17.65) {Open\\Adaptive compute};
+\foreach \src/\dst in {p/l,l/b,b/c,h/r,r/g,g/a,a/tr,v/w,w/s,c/d,d/vi,tr/hy,m/mo,vi/mm,hy/now,s/lm}{\draw[a] (\src)--(\dst);}
+\draw[a] (p.east) -| (h);
+\draw[a] (b.east) -- (7.25,4.25) -- (r.north);
+\draw[a] (b.north east) -- (5.8,3.58) -| (m);
+\draw[a] (b.west) -- (1.88,4.25) |- (w.east);
+\draw[a] (tr.west) -| (4.85,12.08);
+\draw[a] (tr.south west) -- (5.85,11.56) -- (.6,11.56) -- (.6,12.08);
+\draw[a] (lm) |- (mm);
+\draw[a] (mm) |- (now);
+\draw[a] (mo) |- (now);
+\draw[f] (now)--(fv);
+\draw[f] (now.south west) -- (3.82,16.7)--(fu);
+\draw[f] (now.south east) -- (11.46,16.7)--(fw);
+\end{tikzpicture}
+\end{center}
+\clearpage
+\input{objectives}
+\section{The long detour through representation}
+During the same decades, information retrieval researchers represented documents by coordinates. Give every term a dimension and the angle between documents becomes meaningful. This works surprisingly well for searching a manual. It also makes “click before flash” identical to “flash before click.” A bag of words has exactly the defect of our two sensors.
+
+Two remedies emerged on different schedules. Learned embeddings made similarity trainable, so related words could share statistical strength. Sequence models restored order. A third engineering decision, tokenization, determines which units get vectors in the first place. The subword algorithms of the 2010s drew on earlier work in compression and speech. A tokenizer can split a rare instrument name into familiar parts. It cannot determine by itself whether the name denotes the device or its manufacturer.
+
+\section{Teaching hidden layers}
+Early work on learning faced another problem. If the output is wrong, which internal calculation should change? Reverse-mode differentiation, developed in work including Linnainmaa's in 1970, provided an efficient way to trace sensitivity backwards. Werbos explored its use in learning in the 1970s. Rumelhart, Hinton and Williams' 1986 demonstrations helped make learned internal representations a practical research program.
+
+Take an intermediate value $u=wx$, a prediction $v=au$ and loss $\mathcal L=(v-y)^2/2$. The chain rule gives
+\[
+ \frac{\partial\mathcal L}{\partial w}
+ =\underbrace{(v-y)}_{\text{output error}}\,
+  \underbrace{a}_{\text{downstream gain}}\,
+  \underbrace{x}_{\text{local input}}.
+\]
+At $x=2,w=1,a=3,y=5$ the gradient is $6$. A step of size $0.01$ moves $w$ to $0.94$, and the loss falls from $0.5$ to $0.2048$. The two linear stages still collapse into one multiplication. Insert nonlinearities and the intermediate representation can do something genuinely new.
+
+Convolution shared weights across locations, allowing a detector learned at one pixel to work elsewhere. Recurrent networks shared an update across time. An associative memory could instead settle into a familiar pattern from an incomplete cue. These were different answers to a question about what ought to stay the same when an input changes. The 1980s and 1990s also produced a fourth idea. Let a learned gate decide which predictor should handle each case.
+
+\section{Why the branches rejoined}
+Gated recurrent networks made it easier to preserve selected information. Encoder--decoder systems then asked one summary to carry an entire sentence across a translation boundary. Learned attention let the decoder look back at individual source states. The Transformer in 2017 made attention the principal operation relating positions. Parallel training became easier, even though generating one token at a time still imposes a sequence of dependent decisions.
+
+Progress also required machines, data and training methods. Large labeled corpora, GPU kernels, better initialization, normalization and residual connections changed which experiments were affordable and trainable. Generative models pursued different objectives. Autoencoders reconstructed input, adversarial networks trained against a discriminator, and diffusion models learned to reverse corruption. Graph networks showed how to share an update when the neighborhood is supplied by a graph.
+
+Once image patches and text pieces both became sequences of vectors, architects could reuse many of the same operations. Contrastive training encouraged matching images and captions to be neighbors. Generative training taught models to answer questions about a particular input. Feedback on actions and answers shaped the behavior of the resulting systems. Sparse mixtures brought back the 1991 idea of dispatching inputs to specialists, this time partly to control computing cost. Chapter 25 follows this convergence into a published hybrid system. Chapter 26 asks how to tell which proposed improvements actually help.
+
+\section{Lab: what survived the encoding?}
+Run \texttt{labs/01.py}. Enumerate the six ways to put one click and one flash into distinct positions of a three-step sequence. Group the recordings by the information exposed to a classifier. The best possible deterministic accuracy in each group is the fraction carrying its majority label. Count vectors force every recording into one group. Timestamps allow perfect separation by the sign of a difference. This is an upper bound for this dataset, independent of training.
+\checkit{Would a million-layer network fix the count representation on these six equally likely examples?}{No. Its input is constant, so it must give the same output distribution every time. Even randomized guesses average one half accuracy with balanced labels.}
+\section{Primary reading}
+\paper{https://doi.org/10.1037/h0042519}{Rosenblatt, 1958}{The Perceptron}{Compare the original perceptual system with the modern single-unit exercise.}
+\paper{https://doi.org/10.1038/323533a0}{Rumelhart, Hinton and Williams, 1986}{Learning representations by back-propagating errors}{Look for the role of the hidden units.}
+\paper{https://arxiv.org/abs/1706.03762}{Vaswani et al., 2017}{Attention Is All You Need}{Trace a position through the encoder.}
+\paper{https://arxiv.org/abs/2604.15804}{Qwen team, 2026}{Qwen3.5-Omni Technical Report}{Find where timestamps enter the system.}

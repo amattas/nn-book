@@ -1,0 +1,73 @@
+\lesson{What should a model remember?}{2020--2025}{An operator corrects a device setting halfway through a long recording. Which memory should supply the current setting, and which one can prove what the operator originally said?}
+\brush{An outer product $uv^\top$ makes a matrix with entry $u_i v_j$. Acting on a vector $x$, it returns $u(v^\top x)$. The inner product controls how much of $u$ passes through. A geometric series with ratio $a$ accumulates powers of $a$.}
+
+\section{Three contracts for memory}
+A database can keep the entire change history, a cache can retain recent records, and a program can overwrite a single variable. Each is a good design for a different query. A long-context neural system faces the same choice. Saying it “has memory” is about as informative as saying a server “has storage.”
+
+In retrieval-augmented generation (RAG), a retriever scores stored passages and a generator conditions on evidence. Lewis and colleagues in 2020 modeled the selected document as a latent variable. A simplified sequence-level approximation is
+\[
+ p(y\mid x)\approx \sum_{d\in D_k(x)} \tilde p(d\mid x)\,p_\theta(y\mid x,d),
+\]
+where $D_k$ is a shortlist and the tilde denotes renormalization on it. A common implementation today simply concatenates passages into a prompt. That makes a different computation. Both fail when the relevant correction misses the shortlist. Inspect retrieval recall separately from answer accuracy.
+
+Full causal attention stores earlier keys and values during incremental decoding. With $L$ layers, $T$ tokens, $H$ key/value heads, head width $d$ and $b$ bytes per scalar, a straightforward cache for one sequence needs $2LTHdb$ bytes. For $32$ layers, $32{,}768$ tokens, eight KV heads, width $128$ and two-byte entries, this is $4$ GiB. It excludes weights, temporary buffers and allocator overhead. A new query can address any earlier cached entry, at a cost growing with $T$. The cache preserves access. A learned query can still attend to the wrong revision.
+
+A recurrent state instead pays for its size once per stream. It can track the current setting indefinitely in principle while losing the evidence needed to reconstruct the first one. Asking for a quote exposes that trade immediately.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \y/\lab/\middle/\out in {2.8/Retrieval/Indexed passages/Select documents,1.4/Attention/Keys and values/Weight positions,0/Recurrence/Updated state/Read summary}{
+\node[anchor=west] at (0,\y) {\lab};
+\node[box,minimum width=3.7cm] (x) at (5,\y) {\middle};
+\node[hot,minimum width=3.9cm] (y) at (10.5,\y) {\out};
+\draw[flow] (x)--(y);}
+\end{tikzpicture}
+\caption{The same query can search an external collection, address positions within a context, or read a state that earlier inputs have already modified.}
+\end{visual}
+
+\section{A dynamical system you can unroll}
+A linear state-space model (SSM) maps a stream $x_t$ into state $h_t$ and output $y_t$. For state width $n$ and scalar inputs and outputs,
+\[
+ h_t=Ah_{t-1}+Bx_t,\qquad y_t=Ch_t,
+ \quad A\in\mathbb R^{n\times n},\quad B,C^\top\in\mathbb R^n.
+\]
+With $h_0=0$, expand three steps. You get $y_3=C A^2 Bx_1+CABx_2+CBx_3$. Read this again as a causal convolution. For fixed parameters the lag-$j$ coefficient is $CA^jB$. Read it a third time as a derivative, $\partial y_t/\partial x_i=CA^{t-i}B$ for $i\le t$. The same object tells you what the filter remembers and how far the learning signal can travel.
+
+Where does a decay come from? A reservoir obeying $\dot h=-\lambda h+u$, with input held constant for an interval $\Delta$, has exact update
+\[
+ h(t+\Delta)=e^{-\lambda\Delta}h(t)
+ +\frac{1-e^{-\lambda\Delta}}{\lambda}u,\qquad \lambda>0.
+\]
+Multiply the differential equation by $e^{\lambda t}$ and integrate to obtain it. Taking $\lambda=\log 2$ and $\Delta=1$ halves the old state. A unit impulse already stored has only $1/1024$ of its strength after ten silent steps. If the silence contains irrelevant tokens, why pay this cost?
+
+Gu and Dao's Mamba makes selected parameters, including the effective step size, depend on input. This allows content to influence preservation and writing. A single fixed convolution kernel no longer suffices. Parallel training is still possible because affine maps compose associatively. Apply $(A_1,b_1)$ then $(A_2,b_2)$ to obtain $(A_2 A_1,A_2 b_1+b_2)$. A parallel prefix scan groups such compositions in a tree. Efficient implementations impose structure on the matrices and limit transfers between memory and compute units. Merely writing a Python loop does not buy the hardware speedup.
+
+\section{An old learning rule inside the forward pass}
+A different recurrent design keeps a matrix $S\in\mathbb R^{d_v\times d_k}$ that maps a key $k$ to a predicted value $Sk$. Fit the current pair by one descent step on $\ell=\|Sk-v\|^2/2$. Since $d\ell=(Sk-v)^\top(dS)k$, its matrix gradient is $(Sk-v)k^\top$. Hence
+\[
+ S'=S+\beta(v-Sk)k^\top.
+\]
+This is the delta rule of Chapter 2 used to edit temporary state during inference. The network parameters that produced the key and value can stay frozen. For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$. For another key $q$, the change is $\beta(v-Sk)(k^\top q)$. Orthogonal addresses survive. Similar addresses interfere.
+
+Gated DeltaNet combines directed writes with forgetting. In a simplified form replace $S$ by $\alpha S$ everywhere on the right before updating. Even an orthogonal read now decays when $\alpha<1$. Hybrid designs interleave compact updates with attention layers so that some layers can still address positions explicitly. Their full-attention layers still accumulate cache.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (s) at (0,0) {Old state $S$};
+\node[box] (p) at (3,0) {Read $Sk$};
+\node[hot] (e) at (6,0) {Error $v-Sk$};
+\node[box] (w) at (9.5,0) {Write $\beta(v-Sk)k^\top$};
+\node[hot] (o) at (9.5,-1.3) {New state $S'$};
+\draw[flow] (s)--(p);\draw[flow] (p)--(e);\draw[flow] (e)--(w);\draw[flow] (w)--(o);\draw[flow] (s)|-(o);
+\end{tikzpicture}
+\caption{The ungated update adds a rank-at-most-one correction. The lower path keeps a copy of the old state until the correction is ready.}
+\end{visual}
+
+\section{Lab: the cost of a correction}
+Run \texttt{labs/24.py}. Store the value $2$ at key $(1,0)^\top$. Write $5$ to $(0.6,0.8)^\top$. Before the write the second read is $1.2$. Its residual $3.8$ displaces the first answer by $2.28$, so that answer becomes $4.28$. Compare against a perpendicular key. The script also checks the filter derivative by finite differences. Sweep the angle between keys and plot the old answer. It can shift in either direction.
+\checkit{What happens if the new key has norm two and $\beta=1$?}{The read moves by four times the residual. Its error changes sign and triples in magnitude. Normalizing the key or dividing the step by its squared norm restores an exact write for nonzero keys.}
+\section{Primary reading}
+\paper{https://arxiv.org/abs/2005.11401}{Lewis et al., 2020}{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}{Compare the sequence and token marginalizations.}
+\paper{https://arxiv.org/abs/2312.00752}{Gu and Dao, 2023}{Mamba: Linear-Time Sequence Modeling with Selective State Spaces}{Identify which parameters depend on input.}
+\paper{https://arxiv.org/abs/2405.21060}{Dao and Gu, 2024}{Transformers are SSMs}{Study the structured matrices linking recurrence and attention.}
+\paper{https://arxiv.org/abs/2412.06464}{Yang, Kautz and Hatamizadeh, 2024}{Gated Delta Networks}{Separate memory decay from the correction of a particular key.}
