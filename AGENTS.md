@@ -38,6 +38,7 @@ These readers mark the ends of one progression. Give readers a way to follow eve
 - Place `\brush` after the introductory explanation, at the transition to technical material. Point to the working math reference in Appendix A. The overview may use its timelines and table before this transition.
 - Introduce symbols in words, state array shapes, and show the calculus and linear algebra behind the results. Keep the full technical treatment. Use a worked number wherever possible.
 - End technical sections with the practical meaning of the result. Make it easy to skip a derivation and return for the lab or the question that leads to the next chapter.
+- Assume readers can read a table. Explain what the values mean or ask a question they can answer with the data. Skip directions to read across rows or down columns.
 - Prefer familiar programming examples. Explain advanced analogies such as caches or type signatures before relying on them.
 - During revision, read across section and chapter boundaries. Repair jumps in difficulty and cut repeated explanations. Check that the math and lab answer the question the reader has been following.
 

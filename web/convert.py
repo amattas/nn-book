@@ -88,7 +88,6 @@ def convert(key, tex, next_page, bibliography):
             + (main.split(r"\end{tabular*}")[1].split(r"\endgroup")[0])
             + tex[end:]
         )
-        tex = tex.replace("table opposite the timeline", "table below the timeline")
         for name in MAPS:
             source = Path(name + ".tex").read_text()
             title = source.split(r"\color{navy}", 1)[1].split(r"\par}", 1)[0]
