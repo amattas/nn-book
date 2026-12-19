@@ -6,7 +6,22 @@ Instructions for any coding agent working on this repository. `CLAUDE.md` import
 
 *A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The five groups in `navigation.tex` follow decisions and representations, shared weights and routing, generation and attention, large-model training, and multimodal systems and open research. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
 
-The current release is **Version 2027.0 Beta**. Keep that wording in `cover.tex` and `README.md` when updating the version. Preserve the author's first-person voice and biographical details in `foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
+The current release is **Version 2027.0 Beta**. See Finalizing a release below. Preserve the author's first-person voice and biographical details in `foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
+
+## Finalizing a release
+
+- Only full releases belong in the errata and change log. Exclude betas and other prereleases from both sections. Keep the introductory notice until the first full release. Track beta feedback in issues.
+- When finalizing **every full release**, update `errata.tex` before publishing. Replace the notice on the first release. Add the confirmed version, release date and reader-facing changes, newest first. For each verified correction, give the affected full version, chapter and location, correction and fixed version when known. Preserve earlier entries and their literal version numbers.
+- Set the SemVer tag and cover label in `version.json` and match `\bookversion` in `book.tex`. Run `python scripts/check_version.py`. Match the version in `README.md` and this file. Rebuild the PDF, verify the contents link and page number, and compare the final page with the release records. Include it in the release commit.
+
+## Credits and publication
+
+- Apply CC BY-SA 4.0 to the book and original artwork and MIT to the software, including labs. See `LICENSE` for scope. Review `THIRD-PARTY-NOTICES.txt` when changing fonts, citation styles, artwork or published browser assets. Preserve third-party notices, the Contributors page terms, both license texts in the reader and the MIT notice in standalone lab downloads.
+
+- Keep the byline “Anthony Mattas, Agents, and Friends” on the cover, in PDF metadata and in the reader. Keep “How to contribute” focused on opening issues and submitting pull requests. Ask about book credit and preferred spelling in both GitHub templates. When incorporating an issue or PR, credit each contributor who opts in once under Humans in `contributors.tex`, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed. List verified model names and versions under Agents. Never infer a version from a model family.
+- The same LaTeX sources feed the web reader. Map new macros in `web/convert.py`. Update `web/alt.json` when adding, editing or reordering diagrams. Keep the timeline tables, MathML, keyboard navigation, lab downloads, version-specific PDF and citation links available.
+- After the PDF build, run `python web/build.py` and `zensical build --clean --strict`. Compare the generated web references with Biber using the built-in check. Check phone and desktop layouts and local fragment links. Keep generated `site/` and `.web-build/` out of Git.
+- See README.md for Checks, Docs and Release. Pushes to main update dev. Only full releases update stable Pages versions. Run the Release dry run before tagging. Keep publication permissions out of PR builds.
 
 ## Readers
 
@@ -49,6 +64,8 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 | `characters.tex` | Generated PGF artwork loaded by `design.tex`. |
 | `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
 | `chapters/NN.tex` | One chapter fragment each. No preamble. |
+| `contributors.tex` | Human and agent credits after Appendix A. |
+| `errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
 | `reference.tex` | Appendix A: working math reference and debugging checklist. |
 | `labs/NN.py` | Lab for chapter NN. NumPy only, CPU, assertion-checked. |
 | `run_labs.py` | Runs every lab in a fresh process; stops at first failure. Chapter count is hard-coded. |
@@ -146,6 +163,7 @@ Before calling a change done:
 
 - In `chapters/01.tex`, edit each `\itemrow` once inside `\milestones`. It supplies the row, horizontal offset, label side, color, month and two-digit year, improvement name, chapter number and explanation. The map and its reference table share those records. Name the improvement on the map and explain the model or experiment in the table. Identify preprints, releases and hypotheses accurately.
 - Keep the 31 milestones distinct from the 31 chapters. Several milestones can point to one chapter. If the event count or order changes, review the TikZ paths, marker positions, video scene boundaries, date range and label offsets. The exporter parses the first TikZ diagram and the literal row syntax.
+- The dashed research frontier marks the recent work highlighted in this version. Set `\frontierrow` between two milestones and `\frontieryears` to the covered years in Chapter 1. The video exporter reads both values. Check the horizontal print divider and vertical video divider against the surrounding labels.
 - Run `python video/timeline.py` with FontTools after changes to the main map, palette or fonts. Keep `video/timeline.svg` as one wide branching diagram on a white 1920 × 1080 frame. Check the 5760 × 1080 pan and each of the three 1920 × 1080 scenes for cropped labels and continuity. Refresh the PNGs with `rsvg-convert -w 3840 video/timeline.svg -o video/timeline-4k.png` and `rsvg-convert video/timeline-pan.svg -o video/timeline-pan.png`.
 
 ## Style palette and accessibility
@@ -157,14 +175,15 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 | `ink` | #182C3D | Body text, axes, and outlines | |
 | `navy` | #10273C | Headings and text on light fills | |
 | `covernavy` | #050E2B | Cover background and node centers | |
-| `teal` | #006E70 | Links, subheadings, and standard paths | |
+| `cobalt` | #204DA4 | Links and citations outside the contents page | |
+| `teal` | #006E70 | Occasional figure details and timeline dates | |
 | `rust` | #AB431D | Emphasis outlines and comparison paths | |
-| `coral` | #FF7A33 | Chapter label and tinted operation boxes | Circle, main path |
-| `jade` | #2DD4BF | Section numbers, solutions, and tinted data boxes | Up triangle, vision |
-| `sky` | #4DA8FF | Math refresher | Square, text |
-| `sun` | #FFC233 | Try it | Hexagon, generation |
-| `iris` | #B197FC | Sequence models | Diamond, memory and sequences |
-| `rose` | #F77FB4 | Expert routing | Pentagon, experts |
+| `coral` | #FF7A33 | Part I and tinted operation boxes | Circle, main path |
+| `jade` | #2DD4BF | Solutions and tinted data boxes | Up triangle, vision |
+| `sky` | #4DA8FF | Part II and math refresher | Square, text |
+| `sun` | #FFC233 | Part IV and Try it | Hexagon, generation |
+| `iris` | #B197FC | Part III and sequence models | Diamond, memory and sequences |
+| `rose` | #F77FB4 | Part V and expert routing | Pentagon, experts |
 | `lime` | #9BD63F | Learning from outcomes | Down triangle, feedback |
 | `slate` | #9AA8BC | Graph models | Wide rectangle, graphs |
 | `plum` | #7A5C9E | Repeated blocks | Star, loops |
@@ -172,6 +191,7 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 | `mint` | #62E3CA | Light accents on navy | |
 | `apricot` | #FF9868 | Warm details in worked examples | |
 
+- In `navigation.tex`, `\groupname{color}{Roman numeral}{title}` sets the accent for the following entries. Each `\entry` registers its chapter color for the chapter label, section numbers and running rule. Keep the appendix slate. Use ink for contents links and navy for headers, dates and figure labels. Preserve the numbered bands, dotted leaders and right-aligned page numbers in grayscale.
 - Choose the shared TikZ style by what a node represents. `box` for data, `hot` for a highlighted operation, `wordbox` for text, `statebox` for memory, `expertbox` for experts, `samplebox` for samples, `rewardbox` for rewards. Use `signal` and `comparison` for bright curves with dark edges. Distinguish series with labels, markers or dashes.
 - Use `\accentlabel` for labeled highlights. Keep the text in navy on light tints. Use a pale tint of plum under dark text. Reserve white text for verified dark backgrounds.
 - Aim for at least 4.5:1 contrast for text and 3:1 for meaningful graphic boundaries against adjacent backgrounds. Check the actual mixed colors. Give bright paths a dark edge with `edged`. Keep gaps visible where paths cross.
@@ -200,7 +220,7 @@ Figures should be something a reader wants to look at, not boxes joined by strai
 
 ## Writing style
 
-- **Always run the `humanize` skill on book prose.** It is a project skill in Agent Skills format at `.agents/skills/humanize/SKILL.md`. Invoke it by name if your client loads skills; otherwise read that file and follow it. This is required, not optional: after you write or change prose in `chapters/`, `foreword.tex`, `guide.tex`, `objectives.tex`, `branches.tex`, `efficiency.tex` or `reference.tex`, apply it once per file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations, and LaTeX commands alone.
+- **Always run the `humanize` skill on book prose.** It is a project skill in Agent Skills format at `.agents/skills/humanize/SKILL.md`. Invoke it by name if your client loads skills; otherwise read that file and follow it. This is required, not optional: after you write or change prose in `chapters/`, `foreword.tex`, `guide.tex`, `objectives.tex`, `branches.tex`, `efficiency.tex`, `contributors.tex`, `errata.tex` or `reference.tex`, apply it once per file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations, and LaTeX commands alone.
 - `.agents/skills/humanize/SKILL.md` is the source. `.claude/skills/humanize/SKILL.md` is a plain copy of it (no symlinks in this repo). If you change the skill, edit the source and copy it over the other so the two stay byte-identical.
 - Direct, concrete, second person where it helps. Short sentences. No filler, no hype.
 - Show a worked number next to every formula that admits one.

@@ -6,6 +6,9 @@ Use the imported instructions for the current release, chapter structure, access
 
 ## Claude Code workflow
 
+- During consolidation, follow Credits and publication in the imported instructions. Verify human and model credits, the web build and the PDF together.
+- **Release check.** When finalizing a full release, have the main session update `errata.tex` and verify the final PDF page before publishing. Follow “Finalizing a release” in the imported instructions. Exclude betas and other prereleases from both errata and change history.
+
 - When revising several chapters, assign one chapter and its matching lab to each chapter subagent. Set the model explicitly. Give each agent the relevant shared instructions, the neighboring openings up to Going deeper and the handoff points. Ask each to trace one example from basic high school CS to the technical analysis.
 - Keep shared edits in the main session. Consolidate changes to the template, front matter, timelines, character assets, bibliography, readings, lab runner and results there. Check the openings in sequence with the technical sections hidden. Then read across the chapter boundaries for repeated explanations, missing definitions and inconsistent notation.
 - Have a fresh agent verify new or changed citations and DOIs against the sources. Check that each researcher note credits collaborators and links to the correct entry.

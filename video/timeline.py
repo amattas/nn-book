@@ -56,7 +56,7 @@ def path_data(tikz, pitch, project=xpos):
 # Manual spacing leaves room for names on neighboring branches.
 positions = (110, 230, 265, 295, 400, 560, 575, 590, 705, 715, 745,
              765, 784, 925, 1004, 1010, 1040, 1070, 1090, 1180, 1250,
-             1310, 1350, 1370, 1410, 1430, 1550, 1620, 1690, 1760, 1810)
+             1310, 1350, 1370, 1390, 1500, 1595, 1650, 1690, 1760, 1810)
 
 
 def overview_x(row):
@@ -78,16 +78,30 @@ def branches(pitch, weight, project):
     return shapes
 
 
+def frontier(project, section=None):
+    row = float(re.search(r'\\def\\frontierrow\{([\d.]+)\}', chapter)[1])
+    years = re.search(r'\\def\\frontieryears\{([^}]+)\}', chapter)[1].replace('--', '–')
+    x = project(row)
+    if section is not None and x // 1920 != section:
+        return []
+    compact = project is overview_x
+    y, end, size = (-420, 399, 24) if compact else (-228, 241, 21)
+    return ['<g id="research-frontier">',
+            label(f'Research frontier · {years}', x if compact else x + 75, y, size),
+            f'<path d="M{x} {y + size} V{end}" stroke="{navy}" '
+            'stroke-width="2.5" stroke-dasharray="10 9"/>', '</g>']
+
+
 def overview_chart():
     pitch = 94
-    shapes = branches(pitch, 10, overview_x)
+    shapes = frontier(overview_x) + branches(pitch, 10, overview_x)
     below = {2, 4, 8, 9, 11, 12, 14, 15, 16, 17, 21, 23, 28, 30, 31}
     shifts = {1: 30, 4: -26, 5: -14, 11: -70, 12: 30, 14: -12,
               15: 60, 17: -23, 20: -8, 22: 10, 24: -26, 25: -20,
-              26: -32, 27: 113, 28: -18, 30: -34, 31: -78}
+              26: 0, 27: 82, 28: -12, 30: -34, 31: -78}
     name_dx = {4: -28, 5: -39, 11: -38, 15: 32, 17: -48,
-               20: 2, 24: -25, 25: -14, 26: -11, 27: 83, 28: -26}
-    sizes = {1: 23, 5: 23, 6: 22, 11: 23, 14: 23, 20: 22, 21: 24, 24: 23, 26: 22, 27: 22, 28: 22, 31: 23}
+               20: 2, 24: -25, 25: -22, 27: 90, 28: -26, 31: 24}
+    sizes = {1: 23, 5: 23, 6: 22, 11: 23, 14: 23, 20: 22, 21: 24, 24: 23, 26: 19, 27: 22, 28: 20, 31: 23}
     for index, lane, hue, date, name in events:
         row = int(index)
         x, y = overview_x(row), int(lane)*pitch/6
@@ -102,14 +116,18 @@ def overview_chart():
         shapes.append(f'<rect x="{tx-39}" y="{ty-14}" width="78" height="28" rx="14" fill="white"/>')
         shapes.append(f'<rect x="{tx-39}" y="{ty-14}" width="78" height="28" rx="14" fill="{color}" fill-opacity=".32"/>')
         shapes.append(label(date, tx, ty, 20))
-        shapes.append(label(name, tx+name_dx.get(row, 0), ty+sign*29, size))
+        if name == 'Recurrent depth':
+            for i, word in enumerate(name.split()):
+                shapes.append(label(word, tx, ty - 49 + i * 21, size))
+        else:
+            shapes.append(label(name, tx+name_dx.get(row, 0), ty+sign*29, size))
         shapes.append('</g>')
     return '\n'.join(shapes)
 
 
 def scene(section):
     pitch, weight, radius = 46, 16, 22
-    shapes = branches(pitch, weight, xpos)
+    shapes = frontier(xpos, section) + branches(pitch, weight, xpos)
     for index, lane, hue, date, name in events:
         row = int(index)
         if section is not None and min(2, (row - 1) // 10) != section:
