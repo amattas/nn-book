@@ -1,128 +1,141 @@
-\lesson{Memory as an energy landscape}{1982--1985}{Suppose a four-bit record arrives with one bad bit and no address. Can the bits themselves tell us what to retrieve? Can the same machinery learn which records are probable?}
-\brush{An outer product $uv^\top$ makes a matrix with entries $u_i v_j$. A symmetric matrix satisfies $W=W^\top$. An expectation $\mathbb E[f]$ is the sum of possible values of $f$ weighted by their probabilities.}
+\lesson{Turning text into geometry}{1957--1990}{How do you find reports of a disk failure when every report says \emph{log} and some writers call a disk a \emph{drive}?}
+Try searching four reports. The first says \emph{log disk disk}, the second says \emph{log disk cache}, and the last two never mention a disk. Give each report one counter per word. Every time you read a word, add one to its counter. For the query \emph{disk}, the scores are two, one, zero, and zero. The first report wins.
 
-\section{Use an incomplete record as the key}
-A hash table sends a key to a bucket. A corrupted key can send the lookup somewhere completely unrelated. A content-addressable memory instead uses part of the desired record as the query. The retrieval system in the previous chapter could rank stored records by similarity. Here we ask the network to reconstruct a record through a sequence of local decisions.
+\readerpair{Every report says \emph{log}. Does that help me rank them?}{Give each report a point for \emph{log}. Did the winner change?}
 
-John Hopfield's 1982 paper connected this problem to statistical physics. Its appeal was a guarantee about collective behavior. A neuron could make a decision by consulting only its neighbors, yet an entire network of these independently updating cells could settle into a stable configuration. The trick was to constrain which connections were allowed.
+\historynote{karen}{coral}{Karen Spärck Jones}{sparckjones1972statistical}{How specific is a word? Spärck Jones counted the documents that contain it. Here \emph{disk} narrows the search to two reports. The word \emph{log} leaves you with all four.}
 
-Use a modern bipolar convention, $s\in\{-1,+1\}^n$. Connect the units with a symmetric $n\times n$ weight matrix $W$ whose diagonal is zero. Give each unit a bias $b_i$. Positive couplings favor matching signs, negative couplings opposite signs. Every unit serves as both input and output. To recall a record, initialize the units with a cue, visit one unit at a time, and compute its local field
-\[
- f_i=\sum_j W_{ij}s_j+b_i.
-\]
-Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Subsequent units read the updated state immediately.
+The search program can give less weight to words that appear everywhere. It can also adjust for length so that a long report has less of a head start. But what happens if you type \emph{drive}? None of these four reports uses that word. To connect the two words, try adding a report that uses both.
 
-\begin{visual}
-\begin{tikzpicture}
-\foreach \i/\x/\y in {1/0/2,2/2.5/2,3/2.5/0,4/0/0}{
-\node[box,circle] (s\i) at (\x,\y) {$s_{\i}$};}
-\draw[rust,thick,dashed] (s1)--(s2)--(s3)--(s4)--(s1);
-\draw[teal,thick] (s1)--(s3) (s2)--(s4);
-\node at (1.25,-.8) {symmetric feedback};
-\begin{scope}[xshift=5.3cm]
-\draw[flow] (-.3,-.25)--(-.3,2.6) node[above] {$E$};
-\draw[teal,very thick] (0,0)--(1.5,1.5)--(3,2)--(4.5,1.5)--(6,0);
-\foreach \x/\y/\k in {0/0/0,1.5/1.5/1,3/2/2,4.5/1.5/3,6/0/4}{
-\fill[teal] (\x,\y) circle (2.4pt);
-\node at (\x,-.3) {$\k$};}
-\draw[flow,rust,very thick] (1.35,1.6)--(.1,.35);
-\node at (3,-.85) {incorrect bits relative to the record};
-\node[above] at (3,2) {$0.5$};
-\node[right] at (.36,0) {$-1.5$};
-\node[left] at (5.64,0) {$-1.5$};
-\end{scope}
-\end{tikzpicture}
-\caption{One four-bit memory. Solid diagonal links favor equal signs and dashed links favor opposite signs. Each point at right represents all states with that many errors. The two equally deep minima are the record and its sign reversal.}
-\end{visual}
+\brush{A vector's Euclidean length is $\|x\|=\sqrt{x^\top x}$. A unit vector has length one. Multiplying a matrix by $x$ adds its columns weighted by the entries of $x$. For natural logarithms, $\ln 1=0$ and $\ln(ab)=\ln a+\ln b$. Appendix~\ref{ch:A} shows how to multiply a matrix by a vector.}
 
-\section{Why the loop terminates}
-Define a scalar energy for every state,
-\[
- E(s)=-\tfrac12s^\top W s-b^\top s.
-\]
-The factor $1/2$ compensates for the two appearances of each undirected edge. Hold all units except $i$ fixed. The terms involving $s_i$ collapse to $-s_i f_i$ by symmetry. Because $W_{ii}=0$, the field stays fixed while this bit changes. The exact difference is
-\[
- \Delta E=-(s_i'-s_i) f_i.
-\]
-Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist.
+\section{An independent branch of the story}
+Put the counters in a list, always in the same order. The first report and the query now have a number for \emph{disk} in the same slot. We can multiply matching slots and add the products, just as we did for the beam readings. Here the query supplies the weights. The retrieval program needs no training examples.
 
-The same argument has a calculus interpretation. Temporarily let the entries of $s$ vary continuously. The two places where $s$ appears in the quadratic contribute $Ws$ and $W^\top s$, giving
-\[
- \nabla_s E=-\tfrac12(W+W^\top)s-b=-Ws-b.
-\]
-The field is the negative gradient. The binary update chooses the better endpoint of a line segment because energy is affine along each coordinate. No derivative of a sign function was needed.
+H. P. Luhn (1957) investigated using statistical evidence from text to automate indexing and search. Salton, Wong and Yang (1975) analyzed automatic indexing in a vector space. These systems worked without neural networks. They gave later neural systems a familiar sequence of operations. Encode a query, encode candidate items, compare them, and rank the results. We follow this branch through a 1990 development before returning to recurrent computation in the 1980s.
 
-\subsection{When parallelism breaks the proof}
-Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. With sequential updates the first flip immediately resolves the disagreement. Changing a loop to a vectorized assignment changed the algorithm.
-
-\section{Write a memory into the weights}
-Let $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is Hebbian association in matrix form. Units with matching signs reinforce each other. For the corrupted state $s=(-1,-1,1,-1)^\top$, unit one reads
-\[
- f_1=(-1/4)(-1)+(1/4)(1)+(-1/4)(-1)=3/4.
-\]
-Its flip changes the energy by $-2(3/4)=-1.5$. To check the diagram, write $W=(\xi\xi^\top-I)/4$. If $k$ bits are incorrect, $\xi^\top s=4-2k$ and $s^\top s=4$, so
-\[
- E(s)=\frac{4-(4-2k)^2}{8}.
-\]
-A single error is recoverable. Three errors lead to the reversed record. With two errors the first update determines which way the network goes.
-
-For multiple memories, add their outer products with a $1/n$ factor and clear the diagonal. Each memory contributes a vote weighted by its overlap with the cue. Unrelated votes can interfere. Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. A proof of termination offers no guarantee of factual recall.
-
-\section{From recall to generation}
-Ackley, Hinton and Sejnowski (1985) studied learning in stochastic networks called Boltzmann machines. Separate the state into visible variables $v$ and hidden variables $h$. Only the visible variables are directly observed. In a general Boltzmann machine, symmetric links can also run within each group. At temperature $T>0$, assign each complete state probability
-\[
- p(v,h)=\frac{\exp[-E(v,h)/T]}{Z},\qquad
- Z=\sum_{v,h}\exp[-E(v,h)/T].
-\]
-The normalizer $Z$ makes the probabilities sum to one. Holding the other spins fixed, the energies for $+1$ and $-1$ differ by $-2f_i$. Their odds ratio is $\exp(2f_i/T)$, hence
-\[
- p(s_i=+1\mid s_{\ne i})=\frac{1}{1+\exp(-2f_i/T)}.
-\]
-Sampling from this conditional allows uphill moves. A cold network usually follows the local field. A hot one approaches a fair coin. The factor two comes from our choice of signs instead of zero and one.
+\section{From strings to a sparse matrix}
+To build the list, split each report at spaces. This \emph{tokenizer} produces an ordered list of strings. A vocabulary assigns each distinct string a stable integer ID. The \emph{vectorizer} counts occurrences at those IDs. A term ID of 300 is no more similar to 301 than to 17. The ID is an address.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \u/\name in {0/clamped,6.7/free}{
-\begin{scope}[xshift=\u cm]
-\foreach \i in {1,2,3}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
-\foreach \j in {1,2}{\node[hot] (h\j) at (1.45*\j+.725,1.65) {$h_{\j}$};}
-\foreach \i in {1,2,3}{\foreach \j in {1,2}{\draw[teal] (v\i)--(h\j);}}
-\draw[teal] (h1)--(h2) (v1)--(v2)--(v3);
-\node at (2.9,2.48) {\name};
-\end{scope}}
-\draw[rust,rounded corners] (.8,-.49) rectangle (5,.49);
-\node at (2.9,-.95) {visible values fixed to data};
-\node at (9.6,-.95) {all units sampled};
+\node[paneltitle] at (1.8,2.7) {Words in order};
+\node[paneltitle] at (6,2.7) {IDs in order};
+\node[paneltitle] at (10.9,2.7) {Counts by ID};
+\foreach \y/\a/\b/\c/\ids in {1.8/log/disk/disk/{2,1,1},.5/disk/disk/log/{1,1,2}}{
+ \foreach \x/\w in {0/\a,1.8/\b,3.6/\c}{
+  \node[wordbox,minimum width=1.46cm,font=\ttfamily\small] at (\x,\y) {\w};}
+ \node[font=\ttfamily\small] (ids) at (6,\y) {[\ids]};
+ \draw[trace] (4.5,\y)--(ids);
+ \draw[trace] (ids.east) to[out=0,in=180] (8.3,1.15);}
+\foreach \i/\word/\v in {0/cache/0,1/disk/2,2/log/1,3/tape/0}{
+ \node[note,anchor=west] at (8.52,2.05-.62*\i) {\i\enspace\texttt{\word}};
+ \draw[guidegrid] (10.35,1.84-.62*\i) rectangle ++(2,.42);
+ \ifnum\v>0 \draw[draw=navy,fill=sky!65] (10.35,1.84-.62*\i) rectangle ++(\v,.42);\fi
+ \node at (12.85,2.05-.62*\i) {\v};}
 \end{tikzpicture}
-\caption{Two ways to run the same Boltzmann machine. Measure pairwise correlations in each regime. The difference gives a learning signal.}
+\caption{Move \emph{log} to the end. Its ID moves with it, but the counters still give $(0,2,1,0)^\top$. Which order did the report use? The bars alone cannot tell you.}
 \end{visual}
 
-\subsection{A gradient with two expectations}
-Set $T=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. For a given observation, $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. The resulting normalized sums are
+Write $e_i$ for the column with a one at address $i$ and zeros elsewhere. The count vector of a document with token IDs $i_1,\ldots,i_m$ is $\sum_{j=1}^m e_{i_j}$. In code, increment the corresponding counters directly. Constructing thousands of one-hot vectors would waste memory. Stack the reports as columns of a $V\times N$ matrix $C$, with $V$ vocabulary entries and $N$ documents.
+
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+Report & cache & disk & log & tape\\
+\midrule
+$D_1$ \quad log disk disk &0&2&1&0\\
+$D_2$ \quad log disk cache &1&1&1&0\\
+$D_3$ \quad log cache &1&0&1&0\\
+$D_4$ \quad log tape &0&0&1&1\\
+\bottomrule
+\end{tabular}
+\end{center}
+This table displays $C^\top$ for readability. In a large corpus most entries are zero. An \emph{inverted index} lists the reports containing each term, with a weight for each match. For a single term in $n$ reports we visit $n$ entries to accumulate scores, assuming we already have the document lengths. Here \emph{disk} costs two visits and \emph{log} costs four. A one-word query can still touch the whole collection.
+
+Counting makes a strong assumption. “Server blocks client” and “client blocks server” have identical histograms. No downstream model can infer which original string produced that histogram without further information. Adding adjacent word pairs would distinguish the strings at the price of a larger vocabulary.
+
+\section{Separate repetition from specificity}
+A repeated word may identify a document's subject. A word in every document contributes little to choosing among them. One version of term frequency times inverse document frequency (TF--IDF) encodes both intuitions. Define
 \[
- \frac{\partial\log p(v)}{\partial w}
- =\mathbb E_{h\mid v}[s_i s_j]-\mathbb E_{v,h}[s_i s_j].
+ n_i=\sum_{j=1}^N\mathbf{1}[C_{ij}>0],\qquad
+ d_i=\ln(N/n_i),\qquad A=\operatorname{diag}(d)C.
 \]
-For likelihood ascent, strengthen correlations that occur more frequently under the data than under the free model. The second term is expensive. Exact enumeration doubles in size for every added bit, and sampling can remain trapped near one attractive configuration.
+Here the term frequency is the raw count. Diagonal multiplication scales row $i$ by $d_i$. The two occurrences of disk in $D_1$ contribute only one to $n_{\rm disk}$. Disk and cache each get weight $\ln 2$, log gets zero and tape gets $\ln 4$. A rare misspelling would also get a large weight. Specificity alone cannot tell you whether a term is useful.
 
-For two visible spins with one coupling and no bias, the two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\ln(3)/2$. The weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
+Fit the vocabulary and weights on the indexed collection, save both, and apply the same transformation to queries. A library may add one to the logarithm, smooth its ratio, or compress repeated counts. Salton and Buckley (1988) compare weighting choices. Check the formula before debugging a mismatch.
 
-\section{Lab: break the update schedule}
-Run \texttt{python labs/04.py}. The script corrupts each of four bits in turn and checks that every trajectory falls from energy zero to $-1.5$. Next it reproduces the two-spin cycle. Finally it enumerates all four states to check the likelihood derivative by finite differences. Change the cue to two errors and reverse the visiting order. Compare the final energies as well as the recovered records.
+\section{The direction of a query}
+For nonzero weighted vectors $q$ and $x$, define the cosine score
+\[
+ c(q,x)=\frac{q^\top x}{\|q\|\|x\|}=\hat q^\top\hat x,
+ \qquad \hat x=x/\|x\|.
+\]
+For the query “disk”, $D_1$ points exactly along the query after removing log. The vector for $D_2$ is halfway in angle between disk and cache. The scores in order are $(1,1/\sqrt2,0,0)$. A zero query has no direction. Our index rejects “log” and unknown words alone instead of returning a plausible-looking ranking.
 
-\checkit{Can the network prefer the record over its reversal with zero bias and symmetric pairwise couplings alone?}{No. Both minus signs cancel in $(-s)^\top W(-s)$. A bias $b=\epsilon\xi$ for $\epsilon>0$ lowers the intended record's energy relative to its reversal by $2\epsilon n$.}
+\begin{visual}
+\begin{tikzpicture}[scale=2]
+\draw[flow] (0,0)--(2.65,0) node[right]{disk};
+\draw[flow] (0,0)--(0,1.75) node[above]{cache};
+\draw[signal] (1,0) arc (0:90:1);
+\draw[flow,very thick,teal] (0,0)--(2,0) node[below] {$D_1$};
+\draw[flow,very thick,rust] (0,0)--(1,1) node[right] {$D_2$};
+\draw[dashed] (.707,.707)--(.707,0) node[below] {$1/\sqrt2$};
+\draw[pointmark] (.707,.707) circle (2pt);
+\draw[flow,teal] (1,1)--(1.5,.5) node[right] {steepest local increase};
+\end{tikzpicture}
+\caption{Units of $\ln 2$ on each axis. Normalize the second document to the unit arc and project onto disk to obtain its score. The gradient at $D_2$ is perpendicular to the document vector.}
+\end{visual}
 
+\subsection{Differentiate the ranking signal}
+Classical retrieval can compute these scores without calculus. If a neural encoder supplies $x$, how should it change to improve a match? Hold $q$ fixed. Differentiating $(x^\top x)^{1/2}$ gives $x/\|x\|$. Applying the product rule to $(\hat q^\top x)\|x\|^{-1}$ then gives
+\[
+ \nabla_x c=\frac{\hat q}{\|x\|}
+ -\frac{(\hat q^\top x)x}{\|x\|^3}
+ =\frac{\hat q-c\hat x}{\|x\|}.
+\]
+Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top$. The gradient is $(1,-1)^\top/(2\sqrt2)$. A small increase in disk helps by exactly as much to first order as an equal increase in cache hurts. Check $x^\top\nabla_x c=0$. Scaling every count by the same positive number cannot change the angle.
+
+\section{Inventing coordinates from a corpus}
+What if two words never match directly? Deerwester and colleagues (1990) used a truncated singular value decomposition (SVD) in latent semantic indexing. For a matrix $A$, retain $k$ large singular values and their paired directions,
+\[
+ A\approx U_k\Sigma_k V_k^\top,\qquad
+ U_k\in\mathbb R^{V\times k},\quad
+ \Sigma_k\in\mathbb R^{k\times k},\quad V_k\in\mathbb R^{N\times k}.
+\]
+Columns of $U_k$ are mutually perpendicular unit directions in term space. In one projection convention $U_k^\top q$ and $U_k^\top A$ put the query and documents in the same reduced coordinates. These directions minimize squared reconstruction error at fixed rank. They have no obligation to preserve relevance.
+
+Consider just two terms, disk and drive, with three documents represented by raw counts,
+\[
+ B=\begin{bmatrix}1&1&0\\0&1&1\end{bmatrix},\qquad
+ BB^\top=\begin{bmatrix}2&1\\1&2\end{bmatrix}.
+\]
+Multiplication by $BB^\top$ stretches $(1,1)^\top$ by three and leaves $(1,-1)^\top$ unchanged. Their normalized versions are the left singular vectors. The corresponding singular values are $\sqrt3$ and $1$. Keep only the first axis. The reconstructed end columns both become $(0.5,0.5)^\top$. A search for disk can finally reach drive. It also loses the ability to distinguish them, a terrible bargain if “drive” refers to a road. The same calculation explains the benefit and the failure.
+
+\labsection{interrogate the index}
+Run \texttt{python labs/04.py}. Inspect the vocabulary before reading the scores. The script checks query repetition, two zero-vector cases, the cosine derivative by central differences, and the rank-one reconstruction. Singular vectors can flip sign between implementations. Compare reconstructed matrices instead of individual signs.
+
+Replace the middle column of $B$ with zeros and predict which axis wins before running the SVD. Both singular values become one. The leading direction is now ambiguous, and the old reconstruction assertion should fail. The bridge between the words came entirely from one shared document.
+
+\checkit{If a fixed matrix $E$ stores one learned vector per column, will $E\sum_j e_{i_j}$ recover word order?}{Distribute the multiplication to obtain $\sum_j E e_{i_j}$. Each term selects a column and addition is commutative. Even learned vectors need a position-sensitive operation to distinguish permutations.}
+
+A search engine can hand back a list of candidates. What if a damaged record has to supply its own missing pieces? Chapter~\ref{ch:5} turns a lookup into a loop that repairs the query.
+
+\Needspace{6\baselineskip}
 \section{Primary reading}
-\paper{https://pmc.ncbi.nlm.nih.gov/articles/PMC346238/}{Hopfield, 1982}{Neural Networks and Physical Systems with Emergent Collective Computational Abilities}{Trace the connection between asynchronous dynamics and content-addressable recall.}
-\paper{https://www.cs.utoronto.ca/~hinton/absps/cogscibm.pdf}{Ackley, Hinton and Sejnowski, 1985}{A Learning Algorithm for Boltzmann Machines}{Compare the two equilibrium distributions in the learning rule and track the authors' binary convention.}
+\paper{https://web.stanford.edu/class/linguist289/luhn57.pdf}{Luhn, 1957}{A Statistical Approach to Mechanized Encoding and Searching of Literary Information}{Look for the role of frequency in automated indexing.}
+\paper{https://doi.org/10.1108/eb026526}{Spärck Jones, 1972}{A Statistical Interpretation of Term Specificity and Its Application in Retrieval}{Examine how collection statistics measure specificity.}
+\paper{https://doi.org/10.1145/361219.361220}{Salton, Wong and Yang, 1975}{A Vector Space Model for Automatic Indexing}{Read the geometric argument for choosing index terms.}
+\paper{https://www.sciencedirect.com/science/article/pii/0306457388900210}{Salton and Buckley, 1988}{Term-Weighting Approaches in Automatic Text Retrieval}{Compare local frequency, collection frequency and normalization.}
+\paper{https://www.cs.jhu.edu/~jason/600.665/deerwester.pdf}{Deerwester et al., 1990}{Indexing by Latent Semantic Analysis}{Trace the worked example into reduced coordinates.}
 
 \section{Further reading}
-\further{kirkpatrick1983optimization}{Shows how sampling at a slowly falling temperature escapes poor local minima on chip placement and the traveling salesman problem, the same annealing idea the Boltzmann machine borrows.}
-\further{hopfield1984neurons}{Replaces the two-state units with continuous sigmoid units driven by differential equations and proves that an energy function still decreases along every trajectory.}
-\further{geman1984stochastic}{Introduces the Gibbs sampler for image restoration and proves that a logarithmic cooling schedule reaches the lowest-energy states, which is the sampling step behind this chapter's free phase.}
-\further{amit1985storing}{Uses spin-glass methods to compute how many random patterns a Hebbian network can hold, finding that recall collapses near $0.14n$ memories for $n$ units.}
-\further{hinton2002training}{Replaces the expensive free-phase expectation with a few Gibbs steps started from the data, the contrastive divergence shortcut that made Boltzmann-style training practical.}
-\further[Chapter 13]{russell2021artificial}{Works through approximate inference in Bayesian networks by Markov chain simulation, a gentler route to the sampling this chapter uses.}
+\further{robertson2004understanding}{Derives $\ln(N/n_i)$ from probabilistic relevance and from information theory, and shows where each derivation needs extra assumptions.}
+\further{zobel2006inverted}{Covers how a production inverted index stores postings, compresses them and answers a ranked query without scanning every document.}
+\further{berry1995using}{Works through latent semantic indexing as matrix computation, including query folding and updating the SVD when new documents arrive.}
+\further{turney2010frequency}{Compares term--document, word--context and pair--pattern matrices, the step from this chapter's index to word vectors.}
+\further[Chapter 3]{deisenroth2020mathematics}{Defines inner products, lengths and angles in general, which is the geometry behind the cosine score.}
+\further[Chapter 7]{strang2023introduction}{Builds the SVD from $A^\top A$ and $AA^\top$ and explains why truncating it gives the best fixed-rank approximation.}
 
-\nocite{hopfield1982neural,ackley1985learning}
+\nocite{luhn1957statistical,sparckjones1972statistical,salton1975vector,salton1988termweighting,deerwester1990indexing}
 \chapterrefs

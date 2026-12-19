@@ -1,131 +1,120 @@
-\lesson{Diffusion and flow matching}{2015--2022}{Could a generator learn from ordinary regression targets and still produce many plausible answers to the same prompt?}
-\brush{Review Gaussian means and variances, the gradient of a log density, conditional expectation and Euler integration. For independent zero-mean variables, the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$.}
+\lesson{Learning from unlabeled examples}{2020--2022}{If you lose the names of all the birds in a photo collection, what can you still teach a program?}
+Make two copies of one photo. Crop the first around the bird's head. Dim the second. Mix that second copy into a pile of pictures and ask the program to find it. You kept track of which file you copied, so you can check the answer even if you have no idea what kind of bird you photographed.
 
-Shrink a photograph toward gray while adding random static. At first, the edges of a face still constrain what the missing pixels could have been. Eventually the same noisy input could plausibly have come from almost any photograph. A model asked for one best reconstruction under squared error will average competing possibilities. How could repeated regression ever draw one sharp face?
+Suppose every picture has a time stamp in the corner. The program gets every match right.
 
-The trick is to learn how the \emph{distribution} changes at each noise level. Starting from a fresh random point, a sampler uses a sequence of local predictions to reach a likely image. Different initial points can end up near different faces. The network need never identify an original photograph hidden inside pure noise.
+\readerpair{I bet the program can win without seeing a single bird.}{How? Oh, the time stamps! What if we crop them out?}
 
-Sohl-Dickstein and colleagues (2015) formulated gradual corruption and a learned reverse process. Ho, Jain and Abbeel (2020) made a particularly simple noise-prediction objective central to denoising diffusion probabilistic models, or DDPMs. This line of research overlaps the history of adversarial generators. It traded a learned adversary for a known corruption process and a potentially expensive sequence of network evaluations.
+Cropping out the corner takes away that shortcut. Crop too far and one copy shows only sky.
 
-\section{Skip directly to the training example}
+Making a question and its answer from the data is called \emph{self-supervised learning}. You've seen it in predicting a nearby word. With photos you get to decide what should stay the same. A bird watcher might want to recognize a finch in shadow. Someone measuring the color of its feathers has a good reason to keep the difference.
 
-Write a clean image as $x_0\in\mathbb R^d$. A forward step retains a fraction $\alpha_t=1-\beta_t$ of the preceding signal power, with $0<\beta_t<1$,
-\[
- x_t=\sqrt{\alpha_t}\,x_{t-1}+\sqrt{\beta_t}\,\epsilon_t,
- \qquad \epsilon_t\sim\mathcal N(0,I_d).
-\]
-Use independent Gaussian noise at every step. Substitute the first step into the second. The two noise terms have total variance
-$\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. Induction gives the shortcut
-\[
- \bar\alpha_t=\prod_{j=1}^{t}\alpha_j,\qquad
- x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
- \qquad \epsilon\sim\mathcal N(0,I_d).
-\]
-The shortcut reproduces the conditional distribution at one time. Independently sampling one such point at each time would lose the correlations of a sequential trajectory. For training, one time per example is enough. Draw $t$, draw $\epsilon$, construct $x_t$ and minimize
-\[
- \mathcal L=\tfrac12\|\epsilon_\theta(x_t,t)-\epsilon\|_2^2 .
-\]
-The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\epsilon)$, where the Jacobian has one row per output coordinate. Reverse-mode differentiation computes that product without constructing the full matrix.
+\brush{The dot product of two unit vectors measures how closely their directions agree. Softmax turns scores into probabilities. See Chapter~\ref{ch:2} for the log loss and Appendix~\ref{ch:A} for derivatives.}
+
+\section{Who competes for a match?}
+Start with two files, a finch and a gull. Draw two random edits of each. An \emph{encoder} maps each edited picture to a list of features. A small network called a projection head maps those features to the coordinates used for matching. SimCLR trains both networks on the game. You can then discard the head and test the encoder on a task such as identifying species.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {image $x_0$};
-\node[box] (m) at (3.1,0) {mix at $t$};
-\node[box] (n) at (6.2,0) {denoiser};
-\node[hot] (l) at (9.6,0) {squared loss};
-\node[box] (e) at (3.1,1.6) {sample $\epsilon$};
-\node[box] (t) at (6.2,-1.35) {time $t$};
-\draw[flow] (x)--(m);
-\draw[flow] (e)--(m);
-\draw[flow] (m)--node[above] {$x_t$}(n);
-\draw[flow] (n)--node[above] {$\hat\epsilon$}(l);
-\draw[flow] (e)-|node[above,pos=.25] {known target}(l);
-\draw[flow] (t)--(n);
-\draw[flow] (t)-|(m);
+\foreach \x/\i/\name/\role in {0/1/Head crop/Query,3.65/2/Dimmed/Partner,7.3/3/Wing crop/Rival,10.95/4/Flipped/Rival}{
+\begin{scope}[xshift=\x cm]
+\node[paneltitle] at (1.42,2.86) {\role};
+\begin{scope}
+\clip[rounded corners=2pt] (0,0) rectangle (2.84,2.46);
+\fill[sky!20] (0,0) rectangle (2.84,2.46);
+\ifnum\i<3
+ \draw[teal,line width=2.2pt] (0,.24)--(2.84,.56);
+ \ifnum\i=1 \pgftransformshift{\pgfpoint{-2.65cm}{-2.81cm}}\pgftransformscale{2.35}\fi
+ \draw[navy,thick] (1.6,.85)--(1.55,.39) (1.35,.8)--(1.27,.38);
+ \draw[navy,fill=navy] (.98,1.17)--(.07,.77)--(.89,.83)--cycle;
+ \draw[navy,fill=sun] (1.42,1.12) ellipse (.81 and .59);
+ \draw[navy,fill=coral] (2.26,1.83)--(2.67,1.67)--(2.26,1.52)--cycle;
+ \draw[navy,fill=sun] (1.91,1.71) circle (.48);
+ \fill[white] (2.05,1.79) circle (.14);
+ \fill[navy] (2.07,1.79) circle (.092);
+ \draw[navy,fill=teal] (.42,1.16) .. controls (1,1.7) and (1.8,1.59) .. (1.66,1.12) .. controls (1.56,.81) and (.77,.85) ..cycle;
+ \draw[white,thick] (.96,1.38)--(1.23,.96);
+\else
+ \ifnum\i=3 \pgftransformshift{\pgfpoint{-.5cm}{-1.9cm}}\pgftransformscale{1.95}
+ \else \pgftransformshift{\pgfpoint{2.84cm}{0cm}}\pgftransformxscale{-1}\fi
+ \draw[navy,fill=white,thick] (.05,.95)--(1.53,1.29) .. controls (2.06,1.77) and (2.4,1.68) .. (2.44,1.31) .. controls (2,.87) and (1.62,.46) .. (.05,.95);
+ \draw[navy,fill=sun] (2.4,1.44)--(2.79,1.25)--(2.39,1.29)--cycle;
+ \fill[navy] (2.22,1.43) circle (1.5pt);
+ \draw[navy,fill=slate!65] (1.86,1.12) .. controls (1.34,1.92) and (.89,2.2) .. (.17,2.1) --(.72,1.78)--(.43,1.81)-- (1.08,1.52)--(.83,1.5)--(1.31,1.02);
+ \fill[navy] (.17,2.1)--(.72,1.78)--(.43,1.81)--(1.08,1.52)--(.87,2.03)--cycle;
+\fi
+\end{scope}
+\ifnum\i=2 \fill[navy,opacity=.28] (0,0) rectangle (2.84,2.46);\fi
+\draw[sampleframe] (0,0) rectangle (2.84,2.46);
+\node[note] at (1.42,-.41) {\name\quad $z_{\i}$};
+\end{scope}}
 \end{tikzpicture}
-\caption{Training uses a known noise draw twice. During generation the denoiser supplies the estimate and there is no target branch.}
+\caption{Cover the labels above the pictures. Which view came from the same file as the head crop? All four views pass through the same encoder and projection head. Only the last three compete for the match.}
 \end{visual}
 
-\subsection{What can a perfect denoiser predict?}
+Let $B$ count original files and $d$ count projected coordinates. Stack the $2B$ projections as rows of an array of shape $2B\times d$. Divide each nonzero row by its length to get $Z$. The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the temperature, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
 
-For a fixed noisy input, write the conditional mean of the target as $m$. Expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output is $m$. Even a perfect predictor generally has nonzero loss.
-
-Take a scalar $x_0\sim\mathcal N(0,4)$ and $x_t=0.8x_0+0.6\epsilon$. Then $\operatorname{Var}(x_t)=2.92$ and $\mathbb E[x_t\epsilon]=0.6$. For a denoiser $wx_t$, the expected derivative is
+For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. The loss for that query is
 \[
- \frac{d}{dw}\mathbb E[\tfrac12(wx_t-\epsilon)^2]
- =2.92w-0.6.
+ \ell_i=-\log p_{ij}=-S_{ij}+\log\sum_{k\ne i}\exp S_{ik}.
 \]
-Its zero is $w\approx0.20548$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. At $x_t=2$ it predicts about $0.411$ units of noise. The clean estimate $(2-0.6\cdot0.411)/0.8$ is about $2.19$. On real images the best mapping is highly nonlinear.
+Average over all $2B$ queries. In our toy batch take the two finch vectors to be $(1,0)$ and the two gull vectors $(0,1)$. At $\tau=0.5$ the head crop sees scores $2,0,0$. Its partner gets $e^2/(e^2+2)=0.787$ and the loss is about $0.240$.
 
-\section{From regression to generation}
-
-For fixed $x_0$, differentiating the Gaussian log density with respect to $x_t$ gives $-(x_t-\sqrt{\bar\alpha_t}x_0)/(1-\bar\alpha_t)$. Averaging this conditional score over plausible clean examples yields the score of the noisy marginal,
+\section{What moves when the guess is wrong?}
+Differentiating the log of the sum divides each exponential by the sum. The first term subtracts one for the partner. Thus for $k\ne i$,
 \[
- \nabla_{x_t}\log p_t(x_t)
- =-\frac{\mathbb E[\epsilon\mid x_t]}{\sqrt{1-\bar\alpha_t}} .
+ \frac{\partial\ell_i}{\partial S_{ik}}=p_{ik}-\mathbf{1}_{k=j},\qquad
+ \frac{\partial\ell_i}{\partial z_i}
+ =\frac{\sum_{k\ne i}p_{ik}z_k-z_j}{\tau}.
 \]
-This identity follows by differentiating the integral defining $p_t$ and dividing by $p_t$. It connects noise prediction to the local slope of log probability. For the preceding Gaussian the score is $-x_t/2.92$, which points toward zero. Always climbing that slope to its maximum would collapse the sample distribution. The schedule and reverse dynamics matter.
+Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. The partner's score derivative is about $-0.213$. Each rival's is $0.107$. The query derivative is about $(-0.426,0.426)$. The full batch also uses this row as a candidate in other queries.
 
-With $\bar\alpha_T$ close to zero, initialize $x_T$ from standard Gaussian noise. A DDPM reverse step with a common fixed posterior variance uses
-\[
- x_{t-1}=\frac{1}{\sqrt{\alpha_t}}
- \left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\right)
- +\sqrt{\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t}\,\eta ,
-\]
-where $\eta$ is fresh standard Gaussian noise and $\bar\alpha_0=1$. The last step adds no noise. The formula is specific to this parameterization. A sampler expecting a clean-image estimate or a velocity needs the corresponding conversion.
+If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ in column notation. The quotient rule gives $dz=(du-z(z^\top du))/\|u\|$. With $u=(1,0)^\top$ only the second component survives. Increasing the length alone cannot improve a match.
 
-A common denoiser is a U-Net. Downsampling layers collect broad context, a bottleneck combines it, and upsampling layers receive matching high-resolution features through skip connections. Time embeddings tell the blocks how much corruption to expect. In latent diffusion (Rombach and colleagues), an autoencoder first compresses the image. The denoiser operates on the smaller spatial grid, and a decoder reconstructs pixels afterward. Text can supply cross-attention keys and values. An efficient denoiser cannot recover distinctions the codec systematically discards.
+Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. More rivals can make the game harder in an unhelpful way. Another photograph of the very same finch still counts as a rival.
 
-\section{Learn a velocity instead}
-
-Flow matching (Lipman and colleagues) trains a vector field for an ordinary differential equation. Here reset the clock so $t=0$ is noise and $t=1$ is data. For one simple independent pairing of noise $Z$ and data $X$, take
-\[
- X_t=(1-t)Z+tX,\qquad \dot X_t=X-Z,\qquad
- \mathcal L_{\rm flow}=\tfrac12\|v_\theta(X_t,t)-(X-Z)\|^2.
-\]
-At a crossing the network sees only position and time. It learns the conditional mean velocity. Straight training paths need not produce straight sampling trajectories. To sample, start from a new $Z$ and integrate $\dot x=v_\theta(x,t)$.
+\section{Can the target come from yesterday's network?}
+If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \emph{collapse}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query. BYOL takes a different approach to learning without explicit rivals.
 
 \begin{visual}
-\begin{tikzpicture}[x=9cm,y=.68cm]
-\draw[flow] (0,-2.65)--(1.08,-2.65) node[right] {$t$};
-\foreach \x/\s in {0/0,.5/0.5,1/1}{
-\draw[ink!25] (\x,-2.5)--(\x,2.4);
-\node[below] at (\x,-2.65) {$\s$};}
-\draw[rust,dashed,thick] (0,1)--(1,-2);
-\draw[rust,dashed,thick] (0,-1)--(1,2);
-\foreach \a in {-1,-.5,.5,1}{
-\draw[teal,very thick,domain=0:1,samples=51,variable=\t] plot ({\t},{\a*sqrt((1-\t)^2+4*\t^2)});}
-\node[anchor=east] at (0,1.6) {noise};
-\node[anchor=west] at (1,1.6) {data};
+\begin{tikzpicture}
+\node[box] (a) at (0,1) {View 1};
+\node[box] (b) at (0,-1) {View 2};
+\node[box] (s) at (3,1) {Online network};
+\node[statebox] (t) at (3,-1) {Target network};
+\node[box] (p) at (6.6,1) {Predictor};
+\node[hot] (l) at (9,0) {Compare};
+\draw[flow] (a)--(s);\draw[flow] (b)--(t);\draw[flow] (s)--(p);
+\draw[flow] (s)--node[right]{Average weights} (t);
+\draw[flow] (p) to[out=0,in=90] (l);
+\draw[flow] (t) to[out=0,in=-90] node[below,pos=.45]{Fixed for this step} (l);
 \end{tikzpicture}
-\caption{Two possible independent training pairs give crossing straight paths (dashed). Four trajectories of the population Gaussian velocity field (solid) contract slightly and then expand.}
+\caption{BYOL trains the upper path to predict the lower path's output. The lower path changes after the optimizer step. Swap the views for the other half of the loss.}
 \end{visual}
 
-For the lab's independent Gaussians with variances one and four, the velocity coefficient is the covariance of $X-Z$ with $X_t$ divided by the variance of $X_t$. That gives
-\[
- v(x,t)=\frac{4t-(1-t)}{(1-t)^2+4t^2}x .
-\]
-Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. The final standard deviation doubles. The initial velocity is $-x(0)$, so a single Euler step of length one sends every sample to zero. Even an exact network can be ruined by its solver.
+Call the online weights $\theta$ and the corresponding target weights $\xi$, arrays of the same shape. For unit prediction $a$ and target $b$ of length $d$, minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation. After the online update, move the target a fraction $1-m$ toward it. With $m=0.9$, an old target weight of 2 and a new online weight of 5 give $0.9(2)+0.1(5)=2.3$. This slow update alone gives no mathematical guarantee against collapse.
 
-\section{Lab: separate network error from solver error}
+DINO compares distributions over learned outputs. A teacher processes large crops. A student also sees small crops and tries to reproduce the teacher's distribution from another view. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
 
-Run \texttt{labs/21.py}. Fit the scalar noise coefficient on 50,000 synthetic pairs and compare it with $0.20548$. Then use the exact velocity above and sweep the Euler step count. Four steps yield a scale near $1.36$, while 256 reach about $1.988$. Replace Euler with a midpoint evaluation and compare errors at equal numbers of velocity calls. Each midpoint step costs two calls.
+\section{What if the missing pixels are the answer?}
+A masked autoencoder cuts an image into squares and hides many of them. Its encoder sees only visible squares and their positions. A smaller decoder adds placeholders at the missing positions and predicts pixels there. Of 196 squares, hiding three quarters leaves 49. A full attention layer in the encoder scores $49^2=2401$ pairs instead of $196^2=38416$. The decoder still processes the full grid, so the whole training step saves a smaller fraction.
 
-\checkit{Could the same denoiser ignore $t$ if every noisy input has the same marginal distribution?}{No in general. For standard Gaussian data the marginal stays standard Gaussian, yet the optimal noise coefficient is $\sqrt{1-\bar\alpha_t}$. The input alone cannot identify which coefficient to use.}
+To judge any of these methods, freeze the encoder. Fit a linear classifier to a few labeled birds and evaluate on birds from a different camera. If accuracy falls sharply, look for a shortcut such as that time stamp before spending more on training.
+
+\labsection{catch a shortcut}
+Run \texttt{python labs/21.py}. Two hand-built encoders agree on the training photos. One reads a corner tag. The other reads the bird. Swap the two tags in just the second views. The tag encoder's loss jumps from $0.240$ to $2.240$. The bird encoder's loss holds steady. The lab also checks the score derivative by perturbing one entry.
+
+\checkit{With eight files and two views per file, how many rivals does one query have?}{Remove the query and its partner from 16 views. That leaves 14 rivals. A constant encoder gives the partner probability $1/15$.}
+
+What happens if you keep the encoder and teach it a job the matching game never asked it to do?
 
 \section{Primary reading}
-\paper{https://arxiv.org/abs/1503.03585}{Sohl-Dickstein et al., 2015}{Deep Unsupervised Learning using Nonequilibrium Thermodynamics}{Follow the construction of a tractable forward process.}
-\paper{https://arxiv.org/abs/2006.11239}{Ho et al., 2020}{Denoising Diffusion Probabilistic Models}{Implement the two algorithms for training and sampling side by side.}
-\paper{https://arxiv.org/abs/2011.13456}{Song et al., 2020}{Score-Based Generative Modeling through Stochastic Differential Equations}{Study how a probability flow ODE can share marginals with stochastic dynamics.}
-\paper{https://arxiv.org/abs/2112.10752}{Rombach et al., 2021}{High-Resolution Image Synthesis with Latent Diffusion Models}{Identify which transformations happen in pixel space.}
-\paper{https://arxiv.org/abs/2210.02747}{Lipman et al., 2022}{Flow Matching for Generative Modeling}{Compare conditional path targets with the marginal vector field.}
+\paper{https://proceedings.mlr.press/v119/chen20j.html}{Chen et al., 2020}{A simple framework for contrastive learning of visual representations}{Check what happens when the authors remove color distortion.}
+\paper{https://arxiv.org/abs/2006.07733}{Grill et al., 2020}{Bootstrap your own latent: A new approach to self-supervised learning}{Find the point where gradients stop in the training algorithm.}
+\paper{https://doi.org/10.1109/ICCV48922.2021.00951}{Caron et al., 2021}{Emerging properties in self-supervised vision transformers}{Compare the crops available to the teacher and the student.}
+\paper{https://doi.org/10.1109/CVPR52688.2022.01553}{He et al., 2022}{Masked autoencoders are scalable vision learners}{Trace the missing patches through the decoder.}
 
 \section{Further reading}
-\further{vincent2011connection}{Proves that training a denoising autoencoder on Gaussian-corrupted inputs matches the score of the smoothed data density, which is why the noise-prediction loss in this chapter learns a score.}
-\further{efron2011tweedies}{Derives Tweedie's formula, which writes the posterior mean of a clean value as the noisy observation plus the noise variance times the score, the same identity used here to turn predicted noise into a score.}
-\further{anderson1982reversetime}{Shows that a diffusion process run backward in time is again a diffusion whose drift contains the score of the marginal density, the result that score-based samplers are built on.}
-\further{yang2023diffusion}{Sorts the diffusion work that followed DDPM by what it improves (sampling speed, likelihood, data with special structure) and lists applications in vision, audio and science.}
-\further[Chapter 6]{deisenroth2020mathematics}{Covers Gaussian marginals, conditionals and sums of independent variables, which is all the probability that the forward-process shortcut and the scalar denoiser example need.}
-
-\nocite{sohldickstein2015deep,ho2020denoising,song2021scorebased,rombach2022highresolution,lipman2022flow}
+\further{bengio2013representation}{Ask which changes to an image a useful representation should ignore.}
+\nocite{chen2020simple,grill2020bootstrap,caron2021emerging,he2022masked}
 \chapterrefs

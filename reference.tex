@@ -1,15 +1,18 @@
 \chapter{A working math reference}
 \label{ch:A}
 \section{Shapes are types}
-Let a program accept three readings and emit two scores. Write the input as a column $x\in\mathbb R^3$. A matrix with two rows and three columns describes a map from that input to two numbers.
+Loop over three readings. Multiply each by its weight and add the products. This \emph{dot product} plus a fixed \emph{bias} gives one score. Run the loop again with a second row of weights and its own bias.
+
+The column $x\in\mathbb R^3$ holds three real numbers. The $2\times3$ matrix $W$ holds both rows of weights, and the two entries of $b$ hold the biases.
 \[
  W=\begin{bmatrix}1&2&0\\-1&0&3\end{bmatrix},
  \quad x=\begin{bmatrix}2\\1\\-1\end{bmatrix},
  \quad b=\begin{bmatrix}1\\0\end{bmatrix},
  \quad Wx+b=\begin{bmatrix}5\\-5\end{bmatrix}.
 \]
-The first output is $1\cdot2+2\cdot1+0\cdot(-1)+1$. Read each row as a separate feature detector. Read each column as the change in the output caused by increasing that input by one unit.
+The first output is $1\cdot2+2\cdot1+0\cdot(-1)+1=5$. Column one of $W$ tells you how both scores change if you add one to the first reading.
 
+Transposing ($\top$) swaps rows and columns. Let $X$ hold $B$ input rows and $g$ two errors.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -23,15 +26,21 @@ $W^\top g$ & $3$ for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
 \bottomrule
 \end{tabular}
 \end{center}
-A batch $X$ stacks examples as rows. The last axis carries the features, so the weights turn sideways. NumPy broadcasts a flat bias across rows. On a flat array \texttt{x.T} does nothing. Use \texttt{x[:, None]} when you actually need a two-dimensional column. The operator $\odot$ means elementwise multiplication, written \texttt{*} in NumPy.
+NumPy adds the same bias to every row. On a flat array \texttt{x.T} does nothing. Use \texttt{x[:, None]} when you actually need a two-dimensional column. The operator $\odot$ means elementwise multiplication, written \texttt{*} in NumPy.
 
 \subsection{Length, angle and lost dimensions}
-The Euclidean norm is $\|x\|=\sqrt{x^\top x}$. For two nonzero vectors the cosine of their angle is their dot product divided by both norms. A zero vector has no direction. Explicitly decide how to handle empty documents before computing cosine similarity.
+The Euclidean norm measures length. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle. A zero vector has no direction.
 
 The rank of a matrix counts independent output directions. The matrix above maps $(-6,3,-2)^\top$ to zero. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
 \clearpage
 \section{The derivative as a backwards interface}
-Let $z=Wx+b$, target $t=(4,-3)^\top$ and loss $\mathcal L=\frac12\|z-t\|^2$. The residual $g=z-t=(1,-2)^\top$ is also the derivative of the loss with respect to $z$. Each component tells us how fast the scalar loss rises if we nudge just that score.
+The two scores $z=Wx+b$ are $5$ and $-5$. Suppose the targets are $t=(4,-3)^\top$. The errors are $g=z-t=(1,-2)^\top$. Our loss is $\mathcal L=\tfrac12\|g\|^2=(1+4)/2=2.5$. Which score should we raise to reduce it?
+
+Try increasing one score by a small amount $h$. If its error was $e$, the change in loss per unit change in score is
+\[
+ \frac{(e+h)^2-e^2}{2h}=e+\frac h2.
+\]
+As $h$ approaches zero, the slope approaches $e$. This slope is the derivative. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \emph{gradient}, here $g$ itself.
 
 The differential $dz$ is the first-order change in $z$. Drop products of two small changes. Then
 \[
@@ -67,7 +76,7 @@ For any scalar parameter $\theta$, compare your derivative with
 Try $\epsilon=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. Freeze random masks and use the same batch on both sides. Tiny steps lose precision through cancellation. Large steps blur curvature. Avoid a ReLU kink or a change in the top-$k$ set unless the discontinuity itself is the subject of the test.
 \clearpage
 \section{Probability, logits and stable code}
-A logit is a real score before probability normalization. For logits $s=(2,1,0)^\top$, exponentiate and divide by the sum to get probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor. Subtract the largest logit to prevent overflow.
+Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \emph{logit}. For logits $s=(2,1,0)^\top$, the softmax function divides each $e^{s_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor. Subtract the largest logit to prevent overflow.
 
 For true class $k$, the negative log likelihood is
 \[

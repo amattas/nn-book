@@ -1,42 +1,39 @@
-"""Compare reward gradients and preference fitting on a two-action bandit."""
-from math import exp, log
-def sigmoid(z):
-    return 1/(1+exp(-z))
+"""23. Can a rank-one correction restore the route for a lost bag?"""
+import numpy as np
 
-def reward_gradient(z, baseline, rewards):
-    p = sigmoid(z)
-    return p*(rewards[0]-baseline)*(1-p)+(1-p)*(rewards[1]-baseline)*(-p)
 
-for b in (-2.,0.,.75,3.):
-    g = reward_gradient(log(3), b, (1.,0.))
-    print("baseline", b, "gradient", g)
-    assert abs(g-3/16) < 1e-12
+# Rows are desks (train, bus, ferry). Columns count coach, platform, dock.
+W = np.array([[.49, 1., 0.], [.51, 0., 0.], [0., 0., 1.]])
+x = np.array([1., 0., 0.])
+step = .25
+codes = np.clip(np.rint(W / step), -8, 7).astype(np.int8)
+base = codes * step  # Emulate four-bit values, without packing them.
+assert np.allclose(W @ x, [.49, .51, 0.])
+assert np.allclose(base @ x, [.5, .5, 0.])
+assert np.argmax(W @ x) == 1 and np.argmax(base @ x) == 0
+print("Coach scores:", W @ x, "rounded:", base @ x)
 
-# A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
-for method in ("exact", "flawed", "preference"):
-    z = 0.
-    for step in range(40):
-        if method == "preference":
-            beta, z_ref = 1.,0.
-            grad = beta*sigmoid(-beta*(z-z_ref))
-        else:
-            rewards = (1.,0.) if method=="exact" else (0.,1.)
-            grad = reward_gradient(z, .5, rewards)
-        z += .5*grad
-    print(method, "true success probability", sigmoid(z))
-    assert (sigmoid(z)<.1 if method=="flawed" else sigmoid(z)>.9)
+# Fit the original scores on this one example by squared error.
+A = np.array([[1., 0., 0.]])
+B = np.zeros((3, 1))
+error = base @ x + B @ (A @ x) - W @ x
+dB = np.outer(error, A @ x)
+dA = np.outer(B.T @ error, x)
+assert np.allclose(dB[:, 0], [.01, -.01, 0.]) and not dA.any()
+B -= dB
+A -= dA
+corrected = base + B @ A
+assert A.size + B.size == 6 and W.size == 9
+assert np.allclose(corrected, W) and np.argmax(corrected @ x) == 1
+print("After one step:", corrected @ x)
 
-# Two-token extension. Only AB pays. B as first token leads to a fair coin.
-def expected(z, w):
-    p, q = sigmoid(z), sigmoid(w)
-    paths = {"AA": p*(1-q), "AB": p*q, "BA": (1-p)/2, "BB": (1-p)/2}
-    assert abs(sum(paths.values())-1) < 1e-12
-    return paths["AB"]
-
-for z, w in [(0., 0.), (-6., 0.)]:
-    h = 1e-5
-    dz = (expected(z+h,w)-expected(z-h,w))/(2*h)
-    dw = (expected(z,w+h)-expected(z,w-h))/(2*h)
-    p, q = sigmoid(z), sigmoid(w)
-    assert abs(dz-p*(1-p)*q)<1e-9 and abs(dw-p*q*(1-q))<1e-9
-    print("two tokens", z,w, "gradients", dz,dw)
+# A second independent rounding error survives the same training example.
+target = W.copy()
+target[2, 2] = .94
+assert np.allclose(np.rint(target / step) * step, base)
+assert np.allclose(target @ x, corrected @ x)
+assert np.linalg.matrix_rank(target - base) == 2
+dock = np.array([0., 0., 1.])
+gap = (corrected @ dock - target @ dock)[2]
+assert np.isclose(gap, .06)
+print(f"Remaining dock error: {gap:.2f}")

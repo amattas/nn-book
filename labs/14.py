@@ -1,29 +1,28 @@
-"""A GAN for one-dimensional translation. Use exact finite expectations."""
+"""Train an affine Gaussian encoder against a known Gaussian posterior."""
 import numpy as np
 
-noise = np.array([-1., 1.])
-real = noise + 2.
+x = np.array([-2., -1., 1., 2.])
+noise = np.array([[-1.], [1.]])  # exact moments for this quadratic
 
 
-def sigmoid(a):
-    return np.exp(-np.logaddexp(0., -a))
-
-
-def train(eta=.1, steps=1200, saturating=False):
-    w = b = theta = 0.
-    for step in range(steps):
-        fake = theta + noise
-        p, q = sigmoid(w * real + b), sigmoid(w * fake + b)
-        w += eta * np.mean((1 - p) * real - q * fake)
-        b += eta * np.mean(1 - p - q)
-        # Refresh scores with updated discriminator; differentiate w.r.t. theta.
-        q = sigmoid(w * fake + b)
-        theta += eta * w * np.mean(q if saturating else 1 - q)
-    return theta, w, b
+def objective(a, ell):
+    mu = a * x
+    sd = np.exp(ell / 2)
+    residual = mu + sd * noise - x
+    kl = (mu**2 + np.exp(ell) - 1 - ell) / 2
+    loss = np.mean(0.5 * residual**2 + kl)
+    da = np.mean((residual + mu) * x)
+    dell = np.mean(residual * sd * noise / 2 + (np.exp(ell) - 1) / 2)
+    return loss, np.array([da, dell])
 
 
 if __name__ == "__main__":
-    print("shift, slope, intercept")
-    print(*train())
-    print("large step", *train(2.))
-    assert np.allclose(train(), [2., 0., 0.], atol=.01)
+    theta = np.array([0., 0.])
+    delta = 1.e-5 * np.eye(2)
+    grad = [(objective(*(theta + d))[0] - objective(*(theta - d))[0])
+            / 2.e-5 for d in delta]
+    assert np.allclose(grad, objective(*theta)[1])
+    for _ in range(300):
+        theta -= .15 * objective(*theta)[1]
+    print("slope, variance:", theta[0], np.exp(theta[1]))
+    assert np.allclose(theta, [0.5, -np.log(2.)], atol=1.e-7)

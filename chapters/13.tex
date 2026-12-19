@@ -1,104 +1,133 @@
-\lesson{Variational autoencoders}{2013--2014}{A decoder reconstructs the training examples beautifully. Which coordinates should you feed it to generate an example you have never seen?}
-\brush{For a density $p$, the expectation of $f$ is $\int p(z)f(z)\,dz$. A Gaussian is specified by its mean and covariance. An identity covariance gives independent coordinates of unit variance. All logs here are natural.}
+\lesson{Making depth trainable}{2010--2016}{Your program already gives the right answer. You add ten more steps. How can you make it easy for those steps to leave the answer alone?}
+Start with a score of 80. A new function could replace that score with its own guess. If it returns zero, your score drops to zero. Instead, ask the function how much to \emph{add}. A return value of zero now preserves 80. A return value of three raises it to 83.
 
-Train a conventional autoencoder on scanned digits and record the codes for all the threes. Perhaps the encoder put them near $(20,-6)$ in a two-dimensional bottleneck, far from the other digits. An ordinary reconstruction loss says little about what the decoder should do at the origin. A random draw from a standard normal distribution might land somewhere it has never learned to decode. Sampling successfully requires a model of where codes live.
+A neural network passes numbers through a series of functions called layers. In a \emph{residual block}, a group of layers computes a correction. A shortcut carries the original numbers around the group so the program can add the correction to them. This gives a deep network a way to keep useful work from earlier layers.
 
-Kingma and Welling (2013) and Rezende, Mohamed and Wierstra (2014) connected neural networks to variational inference. Their methods make a useful bargain. Specify an easy distribution for generating latent variables, then train a network to approximate the more difficult distribution of latent causes given a particular observation. The same inference network serves many observations. This reuse of computation is called \emph{amortized inference}.
+What if ten blocks each add three to a correct score of 80? You get 110. Even with shortcuts, you need to check how the numbers change as they pass through the network.
 
-\section{Two routes through one decoder}
-Write the observation as $x\in\mathbb R^D$ and the hidden cause as $z\in\mathbb R^k$. The generative story runs forward. Draw $z\sim p(z)=\mathcal N(0,I_k)$, then draw $x$ from $p_\theta(x\mid z)$. A neural decoder produces the parameters of this conditional distribution. For binary pixels it might output $D$ Bernoulli probabilities. For continuous measurements it could predict a mean vector and use a fixed observation variance.
+\brush{A second moment is the average square. For a zero-mean variable it equals the variance. A Jacobian lists all output derivatives with respect to all inputs. Backpropagation multiplies an incoming gradient by the transpose of the Jacobian. See Appendix~\ref{ch:A}.}
 
-Inference runs in the opposite direction. For a given $x$, an encoder outputs two $k$-vectors $\mu_\phi(x)$ and $\ell_\phi(x)$. The latter contains log variances, so unrestricted real outputs give positive variances after exponentiation. Define
+Trace the score through the program. After each layer, log the average of the squared outputs across your examples. Squaring keeps positive and negative scores from canceling. If that average halves at every layer, twenty layers leave less than one millionth of the original signal power. During training you can run the same check backward on the gradients that tell each layer how to change.
+
+Glorot and Bengio (2010) studied how the initial weights affect that trace. We can predict the first few entries before writing a training loop.
+
+\section{A budget for signal power}
+Take one row of a weight matrix $W\in\mathbb R^{m\times n}$. With zero bias, preactivation $z_i=\sum_{j=1}^n W_{ij}x_j$. Suppose the newly drawn weights are mutually independent, symmetric about zero, independent of the input, and have variance $v$. If each input has second moment $q$, then
 \[
- q_\phi(z\mid x)=\mathcal N\!\left(\mu_\phi(x),
- \operatorname{diag}(\exp\ell_\phi(x))\right).
+ \mathbb E[z_i^2]=\sum_j\mathbb E[W_{ij}^2 x_j^2]
+ +\sum_{j\ne k}\mathbb E[W_{ij}W_{ik}x_jx_k]=nvq.
 \]
-The diagonal assumption makes each coordinate conditionally independent under $q$. Even if the true posterior places mass along a curved ridge, this approximation fits an axis-aligned cloud.
+The cross terms cancel because distinct weights have zero expected product. The inputs themselves may be correlated. For a linear layer, $v=1/n$ preserves forward power. The analogous backward calculation under an independence approximation suggests $1/m$. Glorot initialization compromises with $2/(n+m)$ for approximately linear activations.
+
+Now apply a rectified linear unit, $r(z)=\max(0,z)$. Symmetry puts half the expected squared signal on each side of zero. Therefore $\mathbb E[r(z_i)^2]=nvq/2$. He and colleagues (2015) chose $v=2/n$ to compensate. This argument preserves a second moment, which differs from variance once the output has positive mean. Training changes the weight distribution, so initialization alone cannot guarantee stable signals.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {data $x$};
-\node[box] (enc) at (2.5,0) {encoder};
-\node[hot] (mu) at (5,0) {$\mu,\ell$};
-\node[hot] (z) at (7.5,0) {sample $z$};
-\node[box] (dec) at (10,0) {decoder};
-\node[box] (out) at (12.6,0) {$p_\theta(x\mid z)$};
-\node (eps) at (7.5,1.35) {noise $\epsilon$};
-\node[box] (prior) at (7.5,-1.55) {fresh $z\sim p(z)$};
-\draw[flow] (x)--(enc); \draw[flow] (enc)--(mu); \draw[flow] (mu)--(z);
-\draw[flow] (eps)--(z); \draw[flow] (z)--(dec); \draw[flow] (dec)--(out);
-\draw[flow] (prior)-|(dec);
-\node[left] at (5.5,-1.55) {generation only};
+\draw[->,ink] (-1.8,0)--(2,0) node[right] {$z$};
+\draw[->,ink] (0,-.5)--(0,2) node[above] {$r(z)$};
+\draw[signal] (-1.6,0)--(0,0)--(1.6,1.6);
+\node[below] at (-1,.0) {$r'=0$};
+\node[right] at (.95,.71) {$r'=1$};
+\begin{scope}[shift={(4.2,1.75)}]
+\draw[->,ink] (0,-2.3)--(0,.5) node[above] {$\log_{10}(q_\ell/q_0)$};
+\draw[->,ink] (0,0)--(6,0) node[right] {layer};
+\draw[signal] (0,0)--(5.4,0) node[pos=.68,above,ink] {$2/n$};
+\draw[comparison] (0,0)--(5.4,-2.1) node[right,ink] {$1/n$};
+\node[left] at (0,-2.1) {$-6$};
+\draw[dashed,ink] (0,-2.1)--(5.4,-2.1)--(5.4,0);
+\node[above] at (5.4,.35) {20};
+\end{scope}
 \end{tikzpicture}
-\caption{During training the encoder defines a distribution for each observation. During generation a fresh prior sample enters the trained decoder directly.}
+\caption{A rectifier passes only the positive half. The idealized expected power after twenty layers with weight variance $1/n$ is $2^{-20}$ of its starting value.}
 \end{visual}
 
-\section{Where the objective comes from}
-Maximum likelihood asks us to increase $p_\theta(x)=\int p_\theta(x\mid z)p(z)\,dz$. A complex decoder makes the integral expensive. Insert $q=q_\phi(z\mid x)$ by multiplying and dividing inside it. Because the logarithm is concave, Jensen's inequality gives
+For a concrete backward pass, take $x=(2,-1)^\top$, $w=(1,1)^\top$, $y=r(w^\top x)$ and loss $(y-3)^2/2$. The score is one and the upstream derivative is $-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the score becomes negative. The loss rises but the local gradient vanishes. A unit on the negative side for every example can stay dead. At exactly zero a conventional implementation returns derivative zero.
+
+\section{Changing the training computation}
+\subsection{Regularizing by omission}
+Srivastava and colleagues (2014) studied training randomly thinned networks. In the common inverted-dropout convention, draw a mask $d_i$ independently from a Bernoulli distribution with keep probability $p>0$ and use $\tilde x_i=d_ix_i/p$. For fixed $x_i$,
+\[
+ \mathbb E[\tilde x_i]=x_i,\qquad
+ \mathbb E[\tilde x_i^2]=x_i^2/p,\qquad
+ \frac{\partial\tilde x_i}{\partial x_i}=d_i/p.
+\]
+Keeping half the units doubles the surviving values. At evaluation, disable masking and use $x$ unchanged. The expected input to a subsequent linear layer is preserved. Passing that input through a nonlinear function need not reproduce the average prediction of the thinned networks. Watch the second moment when mixing dropout with initialization rules.
+
+\subsection{Normalizing a batch}
+Ioffe and Szegedy (2015) normalized each feature across a mini-batch. For one feature and $B$ examples, let $\mu=B^{-1}\sum_i x_i$ and $s^2=B^{-1}\sum_i(x_i-\mu)^2$. Compute
+\[
+ \hat x_i=(x_i-\mu)/\sqrt{s^2+\epsilon},\qquad
+ y_i=\gamma\hat x_i+\beta .
+\]
+Learned scale and offset can restore useful ranges. The inputs $1,3$ become approximately $-1,1$ before the affine transform. Replace $3$ by $1$ and both normalized values become zero. One example now affects the other's output and gradient. Write $g_i=\partial\mathcal L/\partial y_i$ and use bars for batch averages. Raising $x_i$ changes the mean at rate $1/B$ and the variance at rate $2(x_i-\mu)/B$, since the centered values sum to zero. Differentiating the numerator of each $\hat x_j$ gives $\mathbf 1[i=j]-1/B$. The change in the denominator contributes $-\hat x_i\hat x_j/(B\sqrt{s^2+\epsilon})$ to the derivative of $\hat x_j$. Multiply by $\gamma g_j$ and sum over $j$ to obtain
+\[
+ \frac{\partial\mathcal L}{\partial x_i}=
+ \frac{\gamma}{\sqrt{s^2+\epsilon}}
+ \big(g_i-\bar g-\hat x_i\,\overline{g\hat x}\big).
+\]
+The derivatives sum to zero, as they must because adding a constant to every input leaves the normalized batch unchanged. Standard evaluation uses stored running statistics. Poorly estimated statistics or a shift in population can hurt deployment. Layer normalization instead computes statistics within an example across features, useful when sequence batches vary.
+
+\subsection{Rescaling an update}
+Adam (Kingma and Ba, 2014) tracks moving averages of gradients $g_t$ and their coordinatewise squares. Starting at zero, with $t$ beginning at one,
 \begin{align*}
- \log p_\theta(x)
- &=\log\mathbb E_{q}\!\left[\frac{p_\theta(x\mid z)p(z)}{q_\phi(z\mid x)}\right]\\
- &\geq \mathbb E_q[\log p_\theta(x\mid z)]
-       -D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p(z)\big)
-       =\operatorname{ELBO}(x).
+ m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,&
+ v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2,\\
+ \hat m_t&=m_t/(1-\beta_1^t),&
+ \hat v_t&=v_t/(1-\beta_2^t),\\
+ \theta_t&=\theta_{t-1}-\eta\,\hat m_t/(\sqrt{\hat v_t}+\epsilon).
 \end{align*}
-The evidence lower bound, or ELBO, rewards plausible reconstructions and charges for moving the approximate posterior away from the prior. Here $D_{\mathrm{KL}}(q\|p)=\mathbb E_q[\log q-\log p]$ measures an average log density ratio. It is nonnegative and generally asymmetric. The gap between log evidence and the bound is another divergence. Substitute Bayes' rule to see that
+All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero. For a first gradient $(-4,2)$ the parameter change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$. Adam still needs a suitable learning rate and cannot revive an identically zero gradient from a cold start.
+
+\section{Give the signal a short path}
+He and colleagues (2015, published 2016) observed higher training error in some deeper plain networks. Their residual block learns a correction $F$ to an existing state. For matching dimensions and no activation after addition,
 \[
- \log p_\theta(x)-\operatorname{ELBO}(x)
- =D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p_\theta(z\mid x)\big).
+ y=x+F(x),\qquad \nabla_x\mathcal L=g+J_F(x)^\top g,\qquad g=\nabla_y\mathcal L.
 \]
-The rightmost distribution is the true posterior under the current decoder. A flexible encoder can narrow the gap. Even a perfectly optimized diagonal encoder can leave one.
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {state $x$};
+\node[hot] (f) at (4,0) {learned correction $F$};
+\node[draw,circle] (a) at (7.4,0) {$+$};
+\node[box] (y) at (10,0) {state $y$};
+\draw[flow] (x)--(f); \draw[flow] (f)--(a); \draw[flow] (a)--(y);
+\draw[flow] (x.north)--++(0,1) -| (a.north);
+\node[above] at (3.7,1.28) {identity path};
+\end{tikzpicture}
+\caption{An equal-width residual block. A change of width requires a compatible shortcut such as a learned projection.}
+\end{visual}
+Setting the correction to zero now implements identity directly. The original ResNet also used a rectifier after the addition, which gates the entire expression. Even in the ungated equation the two gradient terms can cancel. For a scalar input, let the correction be $F(x)=-x$. The output $x+F(x)$ is zero everywhere, and its derivative is $1-1=0$. A shortcut carries a gradient term of one even here, but the correction cancels it exactly.
 
-To minimize a loss, negate the bound. With unit-variance Gaussian observations, the first cost is expected squared reconstruction error divided by two, up to an additive constant. For Bernoulli pixels use binary cross-entropy. Averaging reconstruction error over pixels while summing the divergence over coordinates changes their relative importance. That implementation detail can decide whether the decoder pays attention to its input.
+\subsection{How many corrections should you take?}
+Suppose each block subtracts a fraction $h$ of its input. Start at $x=1$. One step with $h=1$ wipes out the signal. Two half steps give $1\to0.5\to0.25$. Four quarter steps leave $0.75^4\approx0.316$. As the steps get smaller over the same interval, the answer approaches $e^{-1}\approx0.368$.
 
-\section{Backpropagating through a draw}
-Instead of drawing directly from an encoder-dependent distribution, sample independent noise $\epsilon\sim\mathcal N(0,I_k)$ and compute
-\[
- \sigma=\exp(\ell/2),\qquad z=\mu+\sigma\odot\epsilon.
-\]
-The symbol $\odot$ denotes coordinatewise multiplication. Hold $\epsilon$ fixed during a backward pass. Every transformation from the learned parameters to the sampled point is now differentiable. The random variable has the same desired distribution. Under the usual integrability and smoothness conditions, averaging such gradients estimates the derivative of the expectation.
+These are Euler steps for $dx/dt=-x$. A \emph{neural ordinary differential equation} learns the rate $dx/dt=f_\theta(x,t)$ and lets a numerical solver advance the state \parencite{chen2018neural}. The familiar residual update $x\gets x+h f_\theta(x,t)$ is one choice of step. An adaptive solver can take shorter steps where the state changes rapidly. Count how often it calls the network when you tighten the error tolerance. Each extra call costs another evaluation of the learned rate.
 
-For a standard normal prior, taking the expectation of the Gaussian log density ratio gives
-\[
- D_{\mathrm{KL}}=\tfrac12\sum_j
- \left(\mu_j^2+\exp\ell_j-1-\ell_j\right).
-\]
-In each coordinate the quadratic in the prior contributes $\mathbb E[z_j^2]=\mu_j^2+\exp\ell_j$. The standardized quadratic in $q$ has expectation one. The normalizing constants supply the log variance. This analytic term needs no sampled estimate.
+\labsection{instrument a stack}
+Run \texttt{labs/13.py}. The script feeds 32 random examples through twenty width-64 layers. It saves the active masks and propagates the derivative of a random linear readout backward. With identical random draws, switching variance from $1/n$ to $2/n$ multiplies both measured power ratios by exactly $2^{20}$ up to rounding. Positive rescaling preserves every mask. The seeded forward ratios are about $1.29\times10^{-6}$ and $1.35$. Individual runs need not equal the expectation.
 
-Suppose $g$ is the derivative of the sampled reconstruction cost with respect to $z$. The decoder has already multiplied by its transposed Jacobian to produce $g$. For one sample, combine both costs to get
-\[
- \nabla_\mu\mathcal L=g+\mu,\qquad
- \nabla_\ell\mathcal L=
- \tfrac12 g\odot\sigma\odot\epsilon+\tfrac12(\exp\ell-1).
-\]
-With $x=2$, a scalar identity decoder of unit observation variance, $\mu=1$, $\ell=0$, and $\epsilon=-0.5$, the sample is $z=0.5$. The reconstruction cost is $1.125$, the divergence is $0.5$, and $g=z-x=-1.5$. Thus the mean derivative is $-0.5$ and the log-variance derivative is $0.375$. A descent step moves the mean upward and shrinks the variance for this draw. A different draw can disagree.
+The final test zeros every residual branch and measures ratios of one. Try a nonzero gain with the shortcut enabled. Adding many unscaled corrections can increase signal power dramatically. Measure before assuming a shortcut fixes the problem.
 
-\section{A model you can solve exactly}
-Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z,1)$. The terms in twice the negative log posterior that depend on $z$ come from
-\[
- z^2+(x-z)^2=2(z-x/2)^2+x^2/2.
-\]
-Read off a Gaussian centered at $x/2$ with variance $1/2$. The posterior mean lies between the prior mean and the measurement because both have equal precision. This tiny case gives an unusually strong debugging test. We know exactly what a successful encoder should learn.
+\checkit{Why is a batch-normalization scale parameter useful when a later linear layer could absorb it?}{A nonlinearity may intervene. Scaling and shifting before a rectifier changes which signals pass its threshold. A later linear map cannot recover discarded values.}
 
-Real decoders introduce another problem. A sufficiently expressive decoder may predict the data well while ignoring $z$. Then the encoder can return the prior and pay zero divergence. This failure is called posterior collapse. Inspect per-coordinate divergence and compare reconstructions before and after shuffling the latents among examples. Similar performance suggests that little information travels through the code. A small divergence alone does not diagnose the cause.
-
-\section{Lab: recover the posterior}
-Run \texttt{labs/13.py}. Fit the encoder $\mu=ax$, $\ell=b$ on observations $-2,-1,1,2$ while holding the decoder fixed. The program compares analytic gradients against centered finite differences and then takes 300 descent steps. It should report slope $0.5$ and variance $0.5$.
-
-The program uses two equally weighted noise values $-1$ and $1$. These match the first two moments of standard normal noise, so they integrate this quadratic reconstruction loss exactly. They would generally bias the result for a nonlinear decoder. Replace them with a large fixed array of Gaussian samples, shared across finite-difference evaluations. Measure how the optimum shifts as sample size changes.
-
-\checkit{If observation variance increases to four, what should happen to the fitted encoder?}{Combine the prior precision $1$ and measurement precision $1/4$. Posterior variance becomes $1/(1+1/4)=0.8$, and the mean becomes $0.8x/4=0.2x$. A noisier observation deserves less weight.}
+Chapter~\ref{ch:14} returns to the encoder and decoder. This time the decoder must also work when you give it a randomly chosen code.
 
 \section{Primary reading}
-\paper{https://arxiv.org/abs/1312.6114}{Kingma and Welling, 2013}{Auto-Encoding Variational Bayes}{Compare the two gradient estimators and the analytic Gaussian divergence in the appendix.}
-\paper{https://proceedings.mlr.press/v32/rezende14.html}{Rezende et al., 2014}{Stochastic Backpropagation and Approximate Inference in Deep Generative Models}{Trace the recognition model and the treatment of stochastic layers.}
+\paper{https://proceedings.mlr.press/v9/glorot10a.html}{Glorot and Bengio, 2010}{Understanding the difficulty of training deep feedforward neural networks}{Compare forward and backward scale requirements.}
+\paper{https://proceedings.mlr.press/v15/glorot11a.html}{Glorot et al., 2011}{Deep Sparse Rectifier Neural Networks}{Inspect the role of exact zeros.}
+\paper{https://jmlr.org/papers/v15/srivastava14a.html}{Srivastava et al., 2014}{Dropout: A Simple Way to Prevent Neural Networks from Overfitting}{Compare test-time scaling conventions.}
+\paper{https://arxiv.org/abs/1412.6980}{Kingma and Ba, 2014}{Adam: A Method for Stochastic Optimization}{Trace Algorithm 1 for one coordinate.}
+\paper{https://arxiv.org/abs/1502.01852}{He et al., 2015}{Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification}{Find the factor of two in the initialization derivation.}
+\paper{https://proceedings.mlr.press/v37/ioffe15.html}{Ioffe and Szegedy, 2015}{Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift}{Compare training and inference statistics.}
+\paper{https://arxiv.org/abs/1512.03385}{He et al., 2015}{Deep Residual Learning for Image Recognition}{Compare plain and residual training curves.}
 
+\Needspace{6\baselineskip}
 \section{Further reading}
-\further{kingma2019introduction}{The original authors rederive the ELBO and the reparameterized gradient at greater length, then show how normalizing flows give the encoder a posterior richer than a diagonal Gaussian.}
-\further{jordan1999introduction}{Derives the same lower bound for graphical models fourteen years before neural encoders, with mean-field approximations for Boltzmann machines and sigmoid belief networks.}
-\further{blei2017variational}{Works through variational inference without neural networks: coordinate-ascent updates for conjugate models and stochastic optimization for large datasets.}
-\further{zhang2019advances}{Surveys what followed the 2013--2014 papers, including amortized inference, lower-variance gradient estimators, and divergences other than the KL used here.}
-\further[Chapter 6]{deisenroth2020mathematics}{Covers Gaussian conditioning, Bayes' theorem, and change of variables, which is enough to rederive this chapter's closed-form divergence and the exact posterior of the solvable model.}
+\further{lecun1998efficient}{Explains why you should center and scale the inputs and draw initial weights with variance tied to fan-in, advice that Glorot and He later derived layer by layer.}
+\further{he2016identity}{Moves batch normalization and the rectifier ahead of the addition so the shortcut stays a pure identity, then traces the gradient through a stack of such blocks.}
+\further{huang2023normalization}{Compares batch, layer, group, and weight normalization by which axes each one averages over, and covers the gap between training and inference statistics.}
+\further{bottou2018optimization}{Proves convergence results for stochastic gradient descent and places diagonally scaled methods such as AdaGrad and Adam within that theory.}
+\further[Chapter 5]{deisenroth2020mathematics}{Works through Jacobians and backpropagation on a computation graph, the tools behind this chapter's batch-normalization and residual gradients.}
+\further[Chapter 6]{deisenroth2020mathematics}{Covers expectation, variance, and independence, which is everything the initialization argument in this chapter uses.}
 
-\nocite{kingma2013autoencoding,rezende2014stochastic}
+\nocite{glorot2010understanding,glorot2011deep,srivastava2014dropout,kingma2014adam,he2015delving,ioffe2015batch,he2016deep}
 \chapterrefs

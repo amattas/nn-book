@@ -1,109 +1,136 @@
-\lesson{Multilayer networks and backpropagation}{1970--1986}{An output unit gets a label telling it when it was wrong. Who tells a hidden unit what it should have computed?}
-\brush{A column of $d$ numbers is a vector in $\mathbb R^d$. For $u\in\mathbb R^m$ and $v\in\mathbb R^d$, the outer product $uv^\top$ has entries $u_i v_j$. The chain rule multiplies slopes along a path. When paths meet, add their contributions.}
+\lesson{Memory as an energy landscape}{1982--1985}{A saved pattern reads 1010. You receive 1110 with one bit damaged. Can you repair it using only the relationships between the bits?}
+Save one rule for each pair of positions. In the original pattern, positions one and three agree. Positions one and two disagree. Now hide the original and let the other three bits vote on what the second bit should be.
 
-\section{Four points that demand a change of coordinates}
-Suppose two replicas each return a bit. Raise an alarm precisely when they disagree. For a linear score $w_1x_1+w_2x_2+b$ with an alarm above zero, the quiet cases require $b\leq 0$ and $w_1+w_2+b\leq 0$. The alarms require $w_1+b>0$ and $w_2+b>0$. Add each pair. The very same quantity $w_1+w_2+2b$ must be both positive and nonpositive. No learning rate fixes that contradiction.
+The first bit is one and wants its opposite, zero. So does the third. The fourth bit is zero and wants a match. All three votes say zero. Change the second bit and the record reads 1010 again. A \emph{Hopfield network} can make these local repairs by visiting one position at a time.
 
-This is exclusive OR (XOR). It makes a useful distinction between the features supplied to a learner and the features a learner can construct. Try supplying the two coordinates
+Try 0101. Every pair still follows its rule. The network leaves all four bits alone, even though every one differs from the saved pattern. We need to distinguish a record that stops changing from the one we meant to recover.
+
+\brush{An outer product $uv^\top$ makes a matrix with entries $u_i v_j$. A symmetric matrix satisfies $W=W^\top$. An expectation $\mathbb E[f]$ is the sum of possible values of $f$ weighted by their probabilities. Appendix~\ref{ch:A} covers array shapes and probabilities.}
+
+\section{Use an incomplete record as the key}
+We used 1110 as both the query and the workspace. Each time a vote changes one bit, the next vote sees the corrected value. Repeat the loop until an entire pass changes nothing. This is a \emph{content-addressable memory}. You supply part of the record itself in place of a storage address. What guarantees that the loop ever finishes?
+
+John Hopfield's 1982 paper gave a way to prove that the updates settle down. The proof relies on a restriction we built into our votes. If the first bit wants the opposite of the second, the second must also want the opposite of the first.
+
+Use a modern bipolar convention, $s\in\{-1,+1\}^n$. Connect the units with a symmetric $n\times n$ weight matrix $W$ whose diagonal is zero. Give each unit a bias $b_i$. Positive couplings favor matching signs, negative couplings opposite signs. Each unit both reads and stores a bit. Use $-1$ for the zeros in our opening example. To recall a record, initialize the units with a cue, visit one unit at a time, and compute its local field
 \[
- h_1=\max(0,x_1-x_2),\qquad h_2=\max(0,x_2-x_1).
+ f_i=\sum_j W_{ij}s_j+b_i.
 \]
-Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two affine functions and passes each through the rectified linear unit (ReLU). The second takes an affine combination. We chose the weights by reasoning about the task.
-
-\begin{visual}
-\begin{tikzpicture}[x=2.15cm,y=2.15cm]
-\foreach \s/\a/\b in {0/x_1/x_2,3.5/h_1/h_2}{
- \draw[flow] (\s,-.01) -- ++(1.36,0) node[right] {$\a$};
- \draw[flow] (\s,0) -- ++(0,1.27) node[above] {$\b$};
- \fill[teal] (\s,1) circle (3pt) (\s+1,0) circle (3pt);
- \draw[very thick,rust,fill=white] (\s,0) circle (3pt);
-}
-\draw[very thick,rust,fill=white] (1,1) circle (3pt);
-\draw[flow] (1.62,.5) -- node[above] {two ReLUs} (2.98,.5);
-\draw[dashed,thick,navy] (3.4,.6)--(4.1,-.1);
-\node[below] at (0.5,-.15) {input space};
-\node[below] at (4,-.15) {hidden space};
-\end{tikzpicture}
-\caption{Filled points are alarms. Both quiet cases land on the same hollow point at the right. A line now separates the classes. Losing information can help if the lost distinction is irrelevant.}
-\end{visual}
-
-If we omit the nonlinearity, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer will leave us in the same predicament. Nonlinear hidden features let different inputs experience different slopes. In the example the active unit changes as we cross the diagonal $x_1=x_2$.
-
-\section{The historical obstacle was assigning credit}
-A programmer can write the two disagreement detectors in seconds. What features should separate thirty kinds of handwritten symbol? Giving every hidden unit its own desired output would require someone to design the representation in advance.
-
-An answer came partly from numerical computing. In work begun in 1970 and published in journal form in 1976, Seppo Linnainmaa traced how individual rounding errors affected a final result. A computation can be recorded as a sequence of elementary operations and traversed backwards to find the sensitivity of one result to many inputs. Paul Werbos explored applications of nonlinear sensitivity analysis to learning. Rumelhart, Hinton and Williams (1986) made a compelling case for backpropagation by showing how hidden units could discover structure, including relationships in families. Their examples used smooth units. The rectifier above is a modern convenience for drawing the geometry.
-
-Keep three decisions separate. A multilayer perceptron (MLP) specifies the computation. Backpropagation computes derivatives of a chosen scalar objective through that computation. An optimizer decides what to do with those derivatives. Changing the optimizer leaves the forward function intact.
-
-\section{Differentiate a binary classifier}
-For one example $x\in\mathbb R^d$, take $m$ hidden units. Let $W\in\mathbb R^{m\times d}$, $b,v\in\mathbb R^m$, and $c\in\mathbb R$. The scalar $s$ is called a logit. The sigmoid maps it to a probability $p$.
-\[
- z=Wx+b,\quad h=\phi(z),\quad s=v^\top h+c,\quad p=\sigma(s)=\frac{1}{1+e^{-s}}.
-\]
-Apply $\phi$ element by element. For a binary label $y$, minimizing the negative log probability assigned to the correct answer gives binary cross-entropy. Substitution also gives a convenient implementation.
-\[
- \mathcal L=-y\log p-(1-y)\log(1-p)=\log(1+e^s)-ys.
-\]
-Compute the logarithm of the sum with a stable routine such as \texttt{logaddexp(0,s)} to avoid overflow. Differentiate the right side. The first term yields $e^s/(1+e^s)=p$ and the second yields $-y$. Write $r=p-y$. The rest of the backward pass is
-\begin{align*}
- \nabla_v\mathcal L&=rh, & \partial_c\mathcal L&=r,\\
- \nabla_h\mathcal L&=rv, & \delta=\nabla_z\mathcal L&=(rv)\odot\phi'(z),\\
- \nabla_W\mathcal L&=\delta x^\top, & \nabla_b\mathcal L&=\delta,\\
- \nabla_x\mathcal L&=W^\top\delta. &&
-\end{align*}
-Here $\odot$ means elementwise multiplication. Read one entry of the weight derivative. Increasing $W_{ij}$ by a tiny amount changes $z_i$ in proportion to $x_j$. Each unit's local sensitivity $\delta_i$ therefore gets multiplied by the input that connection carried. In contrast, changing $x_j$ affects every unit. Summing $W_{ij}\delta_i$ over $i$ explains the transpose in the last line.
+Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Subsequent units read the updated state immediately.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {$x$};
-\node[box] (z) at (3,0) {$z$};
-\node[box] (h) at (6,0) {$h$};
-\node[box] (s) at (9,0) {$s$};
-\node[hot] (l) at (12,0) {$\mathcal L$};
-\foreach \a/\b/\op in {x/z/{Wx+b},z/h/{\phi},h/s/{v^\top h+c},s/l/{\text{log loss}}}
- \draw[flow] (\a) -- node[above] {$\op$} (\b);
-\foreach \a/\b/\op in {l/s/{p-y},s/h/{rv},h/z/{rv\odot\phi'(z)},z/x/{W^\top\delta}}
- \draw[flow,rust] ([yshift=-8mm]\a.center) -- node[below] {$\op$} ([yshift=-8mm]\b.center);
+\foreach \i/\x/\y in {1/0/2,2/2.5/2,3/2.5/0,4/0/0}{
+\node[statebox,circle] (s\i) at (\x,\y) {$s_{\i}$};}
+\draw[rust,thick,dashed] (s1)--(s2)--(s3)--(s4)--(s1);
+\draw[signal] (s1)--(s3) (s2)--(s4);
+\node at (1.25,-.8) {symmetric feedback};
+\begin{scope}[xshift=5.3cm]
+\draw[flow] (-.3,-.25)--(-.3,2.6) node[above] {$E$};
+\draw[signal] (0,0)--(1.5,1.5)--(3,2)--(4.5,1.5)--(6,0);
+\foreach \x/\y/\k in {0/0/0,1.5/1.5/1,3/2/2,4.5/1.5/3,6/0/4}{
+\draw[draw=navy,fill=sun] (\x,\y) circle (2.4pt);
+\node at (\x,-.3) {$\k$};}
+\draw[flow,rust,very thick] (1.35,1.6)--(.1,.35);
+\node at (3,-.85) {incorrect bits relative to the record};
+\node[above] at (3,2) {$0.5$};
+\node[right] at (.36,0) {$-1.5$};
+\node[left] at (5.64,0) {$-1.5$};
+\end{scope}
 \end{tikzpicture}
-\caption{Read the top row left to right for values. Read the bottom row right to left for the gradient arriving at each variable. Save forward values until their last backward use.}
+\caption{One four-bit memory. Solid diagonal links favor equal signs and dashed links favor opposite signs. Each point at right represents all states with that many errors. The two equally deep minima are the record and its sign reversal.}
 \end{visual}
 
-For a scalar objective this reverse traversal shares intermediate work across all \mbox{parameters}. Once we know $\delta_i$, every weight entering unit $i$ can use it. Perturbing each parameter separately would require a fresh evaluation per perturbation. Reverse mode instead spends memory on saved values and typically a small multiple of the forward arithmetic on gradients.
-
-\subsection{One update, by hand}
-Reuse the two XOR detectors, so $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$, and $c=-0.5$. For $x=(1,0)^\top$ with $y=1$, we find $z=(1,-1)^\top$, $h=(1,0)^\top$ and $s=0.5$. The decision is correct but tentative. Since $p\approx0.6225$, the loss is about $0.4741$ and $r\approx-0.3775$. The ReLU slopes are $1$ and $0$. Hence
+\section{Why the loop terminates}
+Define a scalar energy for every state,
 \[
- \delta\approx\begin{bmatrix}-0.3775\\0\end{bmatrix},\qquad
- \nabla_W\mathcal L\approx\begin{bmatrix}-0.3775&0\\0&0\end{bmatrix}.
+ E(s)=-\tfrac12s^\top W s-b^\top s.
 \]
-Updating just $W$ by subtracting $0.1\nabla_W\mathcal L$ raises $W_{11}$ to about $1.0378$. The score rises. The other three weights saw either an inactive detector or a zero input. At the ReLU kink one must choose a convention for training, commonly slope zero.
-
-\section{Lab: make the features learn themselves}
-Run \texttt{python labs/05.py}. The script starts four hidden units with different random weights so that they can learn different functions. It uses $\tanh z$, whose derivative is $1-\tanh^2 z$, to avoid kinks during the gradient check. Rows of the data matrix hold the four possible examples. Each iteration averages their losses and takes one simultaneous gradient step. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
-
-Before training, the program compares every analytic derivative with the centered difference
+The factor $1/2$ compensates for the two appearances of each undirected edge. Hold all units except $i$ fixed. The terms involving $s_i$ collapse to $-s_i f_i$ by symmetry. Because $W_{ii}=0$, the field stays fixed while this bit changes. The exact difference is
 \[
- \frac{\mathcal L(\theta+\epsilon)-\mathcal L(\theta-\epsilon)}{2\epsilon}
+ \Delta E=-(s_i'-s_i) f_i.
 \]
-for one scalar weight or bias at a time. The largest absolute discrepancy should fall below $10^{-7}$. After 2,000 steps the mean loss is approximately $0.0063$. All four decisions are correct. This checks that the network can represent the truth table and that this run finds a solution. There are no unseen inputs in this test.
+Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist. Recomputing each field from scratch requires $n-1$ neighbor contributions per visit, or $n(n-1)$ per sweep in a fully connected network. Four bits cost 12 contributions per sweep. Convergence alone tells us little about how many sweeps to budget.
 
-Try replacing $\tanh$ by the identity and its derivative by ones. The gradient check should still pass. Training cannot classify every point correctly. A correct derivative and a useful hypothesis class are separate requirements.
+The same argument has a calculus interpretation. Temporarily let the entries of $s$ vary continuously. The two places where $s$ appears in the quadratic contribute $Ws$ and $W^\top s$, giving
+\[
+ \nabla_s E=-\tfrac12(W+W^\top)s-b=-Ws-b.
+\]
+The field is the negative gradient. The binary update chooses the better endpoint of a line segment because energy is affine along each coordinate. No derivative of a sign function was needed.
 
-\checkit{Why does initializing all hidden weights and biases and all output weights to zero stall the original lab at $p=1/2$ when $c=0$?}{Every hidden activation is zero, so $rh$ vanishes. The output weights are zero, so no error reaches the hidden layer. The balanced labels make the mean output bias gradient zero as well.}
+\subsection{When parallelism breaks the proof}
+Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. With sequential updates the first flip immediately resolves the disagreement. Changing a loop to a vectorized assignment changed the algorithm.
+
+\section{Write a memory into the weights}
+Let $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is Hebbian association in matrix form. Units with matching signs reinforce each other. For the corrupted state $s=(-1,-1,1,-1)^\top$, unit one reads
+\[
+ f_1=(-1/4)(-1)+(1/4)(1)+(-1/4)(-1)=3/4.
+\]
+Its flip changes the energy by $-2(3/4)=-1.5$. To check the diagram, write $W=(\xi\xi^\top-I)/4$. If $k$ bits are incorrect, $\xi^\top s=4-2k$ and $s^\top s=4$, so
+\[
+ E(s)=\frac{4-(4-2k)^2}{8}.
+\]
+A single error is recoverable. Three errors lead to the reversed record. With two errors the first update determines which way the network goes.
+
+For multiple memories, add their outer products with a $1/n$ factor and clear the diagonal. Each memory contributes a vote weighted by its overlap with the cue. Unrelated votes can interfere. Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. A proof of termination offers no guarantee of factual recall.
+
+\section{From recall to generation}
+Ackley, Hinton and Sejnowski (1985) studied learning in stochastic networks called Boltzmann machines. Separate the state into visible variables $v$ and hidden variables $h$. Only the visible variables are directly observed. In a general Boltzmann machine, symmetric links can also run within each group. At temperature $T>0$, assign each complete state probability
+\[
+ p(v,h)=\frac{\exp[-E(v,h)/T]}{Z},\qquad
+ Z=\sum_{v,h}\exp[-E(v,h)/T].
+\]
+The normalizer $Z$ makes the probabilities sum to one. Holding the other spins fixed, the energies for $+1$ and $-1$ differ by $-2f_i$. Their odds ratio is $\exp(2f_i/T)$, hence
+\[
+ p(s_i=+1\mid s_{\ne i})=\frac{1}{1+\exp(-2f_i/T)}.
+\]
+Sampling from this conditional allows uphill moves. A cold network usually follows the local field. A hot one approaches a fair coin. The factor two comes from our choice of signs instead of zero and one.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \u/\name in {0/clamped,6.7/free}{
+\begin{scope}[xshift=\u cm]
+\foreach \i in {1,2,3}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
+\foreach \j in {1,2}{\node[hot] (h\j) at (1.45*\j+.725,1.65) {$h_{\j}$};}
+\foreach \i in {1,2,3}{\foreach \j in {1,2}{\draw[teal] (v\i)--(h\j);}}
+\draw[teal] (h1)--(h2) (v1)--(v2)--(v3);
+\node at (2.9,2.48) {\name};
+\end{scope}}
+\draw[rust,rounded corners] (.8,-.49) rectangle (5,.49);
+\node at (2.9,-.95) {visible values fixed to data};
+\node at (9.6,-.95) {all units sampled};
+\end{tikzpicture}
+\caption{Two ways to run the same Boltzmann machine. Measure pairwise correlations in each regime. The difference gives a learning signal.}
+\end{visual}
+
+\subsection{A gradient with two expectations}
+Set $T=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. For a given observation, $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. The resulting normalized sums are
+\[
+ \frac{\partial\log p(v)}{\partial w}
+ =\mathbb E_{h\mid v}[s_i s_j]-\mathbb E_{v,h}[s_i s_j].
+\]
+For likelihood ascent, strengthen correlations that occur more frequently under the data than under the free model. The second term is expensive. Exact enumeration doubles in size for every added bit, and sampling can remain trapped near one attractive configuration.
+
+For two visible spins with one coupling and no bias, the two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\ln(3)/2$. The weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
+
+\labsection{break the update schedule}
+Run \texttt{python labs/05.py}. The script corrupts each of four bits in turn and checks that every trajectory falls from energy zero to $-1.5$. Next it reproduces the two-spin cycle. Finally it enumerates all four states to check the likelihood derivative by finite differences. Change the cue to two errors and reverse the visiting order. Compare the final energies as well as the recovered records.
+
+\checkit{Can the network prefer the record over its reversal with zero bias and symmetric pairwise couplings alone?}{No. Both minus signs cancel in $(-s)^\top W(-s)$. A bias $b=\epsilon\xi$ for $\epsilon>0$ lowers the intended record's energy relative to its reversal by $2\epsilon n$.}
+
+The pairwise rules came straight from a known pattern. In the next chapter, we know only whether the final answer was right. How much credit should the intermediate calculations get?
 
 \section{Primary reading}
-\paper{https://doi.org/10.1007/BF01931367}{Linnainmaa, 1976}{Taylor expansion of the accumulated rounding error}{Follow how the effect of a local perturbation is traced to the final result.}
-\paper{https://werbos.com/Neural/SensitivityIFIPSeptember1981.pdf}{Werbos, 1982}{Applications of Advances in Nonlinear Sensitivity Analysis}{Look for ordered derivatives and their connection to learning in networks.}
-\paper{https://www.nature.com/articles/323533a0}{Rumelhart, Hinton and Williams, 1986}{Learning representations by back-propagating errors}{Compare the hidden features learned for family relationships with the hand-built features for XOR.}
+\paper{https://pmc.ncbi.nlm.nih.gov/articles/PMC346238/}{Hopfield, 1982}{Neural Networks and Physical Systems with Emergent Collective Computational Abilities}{Trace the connection between asynchronous dynamics and content-addressable recall.}
+\paper{https://www.cs.utoronto.ca/~hinton/absps/cogscibm.pdf}{Ackley, Hinton and Sejnowski, 1985}{A Learning Algorithm for Boltzmann Machines}{Compare the two equilibrium distributions in the learning rule and track the authors' binary convention.}
 
 \section{Further reading}
-\further{griewank2012who}{Traces reverse-mode differentiation from Linnainmaa's 1970 thesis through its later rediscoveries and explains why a gradient costs only a small multiple of one function evaluation.}
-\further{werbos1990backpropagation}{Restates backpropagation as ordered derivatives over a fixed sequence of computations, then unrolls a recurrent network through time so the same rule trains it.}
-\further{lecun1998efficient}{Gives concrete rules for making gradient descent on a multilayer network converge: normalize the inputs, scale initial weights by fan-in, pick a symmetric sigmoid, and set learning rates per weight.}
-\further{hornik1989multilayer}{Proves that one hidden layer of squashing units can approximate any continuous function on a compact set to any accuracy, given enough units.}
-\further[Chapter 14]{stewart2020calculus}{Works the multivariable chain rule with tree diagrams, the same sum over paths that the backward pass computes at each node.}
-\further[Chapter 5]{deisenroth2020mathematics}{Derives gradients with respect to vectors and matrices, then covers backpropagation and automatic differentiation for deep networks.}
+\further{kirkpatrick1983optimization}{Shows how sampling at a slowly falling temperature escapes poor local minima on chip placement and the traveling salesman problem, the same annealing idea the Boltzmann machine borrows.}
+\further{hopfield1984neurons}{Replaces the two-state units with continuous sigmoid units driven by differential equations and proves that an energy function still decreases along every trajectory.}
+\further{geman1984stochastic}{Introduces the Gibbs sampler for image restoration and proves that a logarithmic cooling schedule reaches the lowest-energy states, which is the sampling step behind this chapter's free phase.}
+\further{amit1985storing}{Uses spin-glass methods to compute how many random patterns a Hebbian network can hold, finding that recall collapses near $0.14n$ memories for $n$ units.}
+\further{hinton2002training}{Replaces the expensive free-phase expectation with a few Gibbs steps started from the data, the contrastive divergence shortcut that made Boltzmann-style training practical.}
+\further[Chapter 13]{russell2021artificial}{Works through approximate inference in Bayesian networks by Markov chain simulation, a gentler route to the sampling this chapter uses.}
 
-\nocite{linnainmaa1976taylor,werbos1982applications,rumelhart1986learning}
+\nocite{hopfield1982neural,ackley1985learning}
 \chapterrefs

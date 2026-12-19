@@ -1,133 +1,121 @@
-\begingroup
-\setlength\parskip{3pt plus 1pt}\setlength\intextsep{7pt}\setlength\textfloatsep{10pt}
-\lesson{Mixtures of local experts}{1991--1994}{A steering log records two excellent ways around an obstacle. The average command drives straight into it. How can a network learn both maneuvers?}
-\brush{Conditional probability, least squares and logarithms. A probability conditioned on $x$ becomes a different quantity once you also observe $y$. The derivative of $\log u$ is $1/u$ for $u>0$.}
+\lesson{Recurrent networks and time}{1986--1994}{Two streams end in the same symbol. How can a program give different answers based on what came before?}
+Read the bits 0, 1, 1. Starting with the second bit, print the previous bit. Save the first zero in a variable. On the second step, print zero and replace it with one. On the third, print one. What goes wrong if you replace the variable before printing it?
 
-Suppose a camera sees a crate in the road. Half the drivers turned one unit left and half turned one unit right. A model that minimizes expected squared error chooses the conditional mean. Differentiate the risk of a scalar command $m$ to see why.
+You print one twice and lose the first zero. The order of the updates matters. A \emph{recurrent network} also carries a value, called its \emph{state}, from one step to the next. Examples teach it how to combine the old state with the incoming bit. If it overwrites something too soon, later steps may have no way to recover it.
+
+\brush{A Jacobian $J$ stores partial derivatives, with one row per output and one column per input. For a small change $d x$, the output changes by approximately $J\,d x$. Appendix~\ref{ch:A} explains how to read a Jacobian.}
+
+\section{A loop with learned state}
+For a delay of one bit we could just keep the last two inputs and return the older one. Now consider a stream in which a special marker means “report the bit after the last marker.” The separation between markers varies. Whatever fixed window you choose, there could be a longer gap. An ordinary program can store a bit and a flag. Can a neural network learn what to store from examples of the desired output?
+
+Feedback already existed in associative memories. There a network might iterate on one corrupted input until it settled. Sequence processing gives each iteration a new observation and may demand an answer before the next one arrives. Michael Jordan's 1986 work fed information from outputs back into a network. Jeffrey Elman (1990) copied the previous hidden activation into context units. The latter design allows the network to retain information that the previous output did not have to reveal.
+
+Elman's experiments ranged from a temporal version of XOR to predicting words in artificial sentences. Even when several next words were plausible, words with similar grammatical roles could leave similar patterns of activation. Inspecting the hidden states provided a way to ask what regularities the prediction task had encouraged the network to learn.
+
+\section{One function, many invocations}
+Let $x_t\in\mathbb R^d$ be the observation at step $t$ and $h_t\in\mathbb R^m$ the state after consuming it. Take $h_0=0$. A common modern version of the simple recurrent neural network (RNN) uses a hyperbolic tangent and a scalar readout for binary prediction.
 \[
- R(m)=\tfrac12(m+1)^2+\tfrac12(m-1)^2=m^2+1,
- \qquad R'(m)=2m .
+ a_t=Ux_t+Wh_{t-1}+b,\quad h_t=\tanh(a_t),\quad
+ s_t=v^\top h_t+c,\quad p_t=\sigma(s_t).
 \]
-The unique minimum is zero. A larger hidden layer cannot repair this mismatch between the training objective and the decision. A useful predictor might instead tell the controller that there are two likely commands. A separate planning rule can then assess safety and commit to one.
-
-Jacobs, Jordan, Nowlan and Hinton (1991) asked how separately trained skills could emerge from a common stream of examples. Their design included competing predictors and a learned gate. Their experiments included vowel discrimination. The steering example here illustrates the mathematics of their probabilistic objective. It also exposes a distinction that matters decades later when transformers use expert layers.
-
-\section{Assign probability before and after the answer}
-
-Let $x\in\mathbb R^d$ contain observable features. A gate generates $K$ logits $a=Ax+b$, with $A\in\mathbb R^{K\times d}$. Its softmax gives the probabilities of a hidden expert index $z$.
-\[
- g_k=P(z=k\mid x)=\frac{\exp a_k}{\sum_j\exp a_j}.
-\]
-For a scalar target, expert $k$ predicts a mean $\mu_k=w_k^\top x+b_k$ and we assume shared Gaussian noise of standard deviation $\sigma>0$. More elaborate experts may use whole networks. Write $p_k$ for the density evaluated at the observed target $y$. Marginalizing the hidden index means summing over all ways to generate that observation.
-\[
- p_k=\frac{1}{\sqrt{2\pi}\sigma}
- \exp\!\left[-\frac{(y-\mu_k)^2}{2\sigma^2}\right],
- \quad p(y\mid x)=\sum_k g_k p_k,
- \quad \mathcal L=-\log p(y\mid x).
-\]
+The input projection $U$ has shape $m\times d$. The recurrent matrix $W$ is $m\times m$, and $v,b$ each have $m$ entries. The parameter count $md+m^2+2m+1$ is independent of the stream length. With one input and four state entries we get $4+16+8+1=29$ parameters. Dropping both biases removes five, leaving 24. Each extra step still requires another multiplication by $W$, which takes $m^2$ multiplications for a dense matrix. For streaming inference, the previous state can be discarded after the next state is computed. Remember to reset state between unrelated streams. Otherwise the first item in one file can change its prediction when you reorder files.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (input) at (0,0) {$x$};
-\node[box] (gate) at (3,1.3) {Gate $g_1,g_2$};
-\node[box] (E) at (3,0) {Expert 1};
-\node[box] (F) at (3,-1.3) {Expert 2};
-\node[hot] (mix) at (7,0) {$g_1 p_1+g_2 p_2$};
-\node[box] (post) at (11,0) {Credits $r_1,r_2$};
-\foreach \n in {gate,E,F}{\draw[flow] (input) -- (\n.west); \draw[flow] (\n.east) -- (mix);}
-\draw[flow] (mix) -- (post);
-\node at (7,-1.45) {Observe $y$ to score each density};
+\node[statebox] (init) at (0,0) {$h_0$};
+\foreach \t in {1,2,3}{
+ \node[statebox] (h\t) at (3.1*\t,0) {$h_{\t}$};
+ \node (x\t) at (3.1*\t,-1.45) {$x_{\t}$};
+ \node[hot] (l\t) at (3.1*\t,1.55) {$\ell_{\t}$};
+ \draw[flow] (x\t) -- node[right] {$U$} (h\t);
+ \draw[flow] (h\t) -- node[right] {readout} (l\t);
+}
+\foreach \a/\b in {init/h1,h1/h2,h2/h3}{
+ \draw[flow] (\a) -- node[above] {$W$} (\b);
+}
+\draw[flow,rust,dashed] (l3.east) --++(1.7,0) |- (h3.east);
+\draw[flow,rust,dashed] (h3.south west) to[bend left=18] (h2.south east);
+\draw[flow,rust,dashed] (h2.south west) to[bend left=18] (h1.south east);
 \end{tikzpicture}
-\caption{The gate sees the input alone. Training also uses the observed target to normalize the two contributions to its density and assign credit.}
+\caption{Unrolling replaces a loop with a finite graph. All three uses of $W$ refer to one matrix. The dashed path shows how a late loss can reach the first state even when the first two losses are absent.}
 \end{visual}
 
-After seeing $y$, Bayes' rule supplies a training signal called the \emph{responsibility},
+A CNN applies a shared rule at multiple locations. This RNN applies a shared rule at multiple times. The parallelism differs. Two adjacent CNN windows in one layer can be processed independently once the input is available. In this RNN, computing $h_{t+1}$ needs the result $h_t$. Batching independent sequences helps throughput but leaves this dependency intact.
+
+\section{Backpropagation through time}
+The architecture tells us what to compute. Training raises a further question. Should we treat the previous state as a fixed input, or differentiate through the computation that produced it? Elman's context-copy procedure used the former approach. Backpropagation through time (BPTT), described systematically by Werbos in 1990, follows the graph through earlier invocations. A contemporary alternative, real-time recurrent learning (Williams and Zipser, 1989), propagated state sensitivities forward as observations arrived.
+
+For full BPTT let $\mathcal L=\sum_{t=1}^T\ell_t$ with binary cross-entropy at supervised steps. Set $r_t=\partial\ell_t/\partial s_t=p_t-y_t$ there and zero elsewhere. Denote $\nabla_{a_t}\mathcal L$ by $\delta_t$ and initialize $\delta_{T+1}=0$. Iterate backwards.
 \[
- r_k=P(z=k\mid x,y)=\frac{g_kp_k}{\sum_j g_jp_j}.
+ \delta_t=(v r_t+W^\top\delta_{t+1})\odot(1-h_t^2).
 \]
-Think of the gate as a forecast of who should handle this case. Responsibilities are the revised odds after inspecting the outcome. Using them to choose a route at prediction time would leak the answer.
-
-\section{Where specialization comes from}
-
-Differentiate the log of the sum first. For a parameter affecting only the $k$th expert, the denominator from the logarithm combines with its contribution to form $r_k$.
+The square is elementwise. The readout contributes $v r_t$. The next invocation consumed $h_t$ through $W$, so later losses contribute $W^\top\delta_{t+1}$. Add them before multiplying by the local slope of $\tanh$. An unsupervised step can have a large gradient through that second term.
 \[
- \frac{\partial\mathcal L}{\partial\mu_k}
- =-\frac{g_kp_k}{\sum_j g_jp_j}\,
-   \frac{\partial\log p_k}{\partial\mu_k}
- =r_k\,\frac{\mu_k-y}{\sigma^2},
- \qquad
- \nabla_{w_k}\mathcal L=\frac{\partial\mathcal L}{\partial\mu_k}x.
+ \nabla_W\mathcal L=\sum_{t=1}^T\delta_t h_{t-1}^\top,\quad
+ \nabla_U\mathcal L=\sum_{t=1}^T\delta_t x_t^\top,\quad
+ \nabla_v\mathcal L=\sum_{t=1}^T r_t h_t.
 \]
-For the gate, every probability depends on every logit. Since
-$\partial\log g_j/\partial a_k=\mathbf 1_{j=k}-g_k$, we obtain
+If the objective averages over supervised predictions, divide by their count once. The code does so at the readout. The sums accumulate derivatives for repeated uses of the same parameters. Apply the update only after accumulating the terms.
+
+\subsection{Credit for a silent step}
+Take a scalar state, $U=0.5$, $W=0.8$, $v=1$, both biases zero, and $(x_1,x_2)=(1,0)$. Supervise only the second output with target one. The forward pass gives
 \[
- \frac{\partial\mathcal L}{\partial a_k}
- =-\sum_j r_j(\mathbf 1_{j=k}-g_k)=g_k-r_k,
- \quad \nabla_A\mathcal L=(g-r)x^\top .
+ h_1=\tanh(0.5)\approx0.4621,\quad
+ h_2=\tanh(0.8h_1)\approx0.3537,\quad p_2\approx0.5875.
 \]
-That last outer product has shape $K\times d$. A gate learns to anticipate how credit will be distributed. An expert receives a weighted residual. When one expert already predicts a case well, other experts often have little incentive to move toward that same target.
-
-Take equal gate probabilities, $\mu_1=-1$, $\mu_2=1$, $\sigma=1$ and $y=1$. The common Gaussian normalizer cancels. The likelihoods are proportional to $e^{-2}$ and $1$, so $r_1\approx0.119$ and $r_2\approx0.881$. Expert one's mean gradient is $-0.238$, while expert two's is zero. The first gate gradient is $0.381$, so gradient descent lowers its logit. A single update can therefore move a weak expert slightly closer to the answer while decreasing the probability of choosing it.
-
-\subsection{A trap in the implementation}
-
-It is easy to compute the weighted output $\bar\mu=\sum_k g_k\mu_k$ and then train on $\tfrac12(\bar\mu-y)^2$. Its derivative with respect to $\mu_k$ is $g_k(\bar\mu-y)$. All active experts see the same signed residual. This is a valid architecture, with quite different incentives. Modern sparse expert blocks commonly combine hidden vectors in this fashion before evaluating a downstream objective. They need no Gaussian model of the target. The historical connection is learned routing. The exact loss and the cost of evaluating every expert have changed.
-
-\section{From gradients to alternating fits}
-
-Jordan and Jacobs (1994) arranged gates in a tree. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the expectation--maximization (EM) algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then freeze those weights and maximize
+Then $\delta_2=(p_2-1)(1-h_2^2)\approx-0.3609$ and $\delta_1=0.8\delta_2(1-h_1^2)\approx-0.2270$. Thus
 \[
- Q=\sum_{i,k}r_{ik}\left(\log g_k(x_i)+\log p_k(y_i\mid x_i)\right).
+ \partial_W\mathcal L=\delta_2 h_1\approx-0.1668,\qquad
+ \partial_U\mathcal L=\delta_1 x_1+\delta_2 x_2\approx-0.2270.
 \]
-The identity $\log\sum_k u_k\geq\sum_k r_k\log(u_k/r_k)$ follows from concavity of the logarithm for positive normalized weights. Equality holds at $r_k=u_k/\sum_j u_j$. Thus the first step makes a lower bound tight and the second raises that bound. With exact updates, observed log likelihood cannot decrease. There is no promise of a global optimum.
+The only useful input arrived at a step with no label. Treating $h_1$ as fixed would give a zero derivative for $U$. The network would miss precisely the instruction to change how it stored the clue.
 
-With fixed variance and linear experts, each expert fit becomes weighted least squares. Multiply each design row and its target by $\sqrt{r_{ik}}$ so that squaring the scaled residual supplies exactly one factor of $r_{ik}$. Append a column of ones for an intercept. Use a least-squares solver to avoid explicitly inverting a nearly singular matrix. For a gate independent of $x$, the update is simply the mean responsibility. With a learned input-dependent gate one instead fits a soft-label classifier.
-
-\section{Lab: Recover two lines from mixed observations}
-
-Run \texttt{labs/08.py}. For each integer $x$ from $-3$ to $3$, the data contain three copies of $y=x$ and one of $y=-x$. The script hides their provenance and fits two lines with $\sigma=0.4$. With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, weights near $0.75$ and $0.25$, and a nondecreasing likelihood. At $x=0$ the lines agree and the gate alone allocates credit.
-
-Run the second initialization with identical slopes. Both settle at $0.5$, the slope of the conditional mean. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition and can wash away specialization. For larger residuals, implement the calculation in log space by subtracting the largest joint log score per row before exponentiation. Otherwise all the unnormalized weights can round to zero.
-
-\checkit{If all experts initially give identical densities for every example, what gradient reaches the gate?}{Each common density cancels in Bayes' rule, so $r=g$ and the gate gradient is zero. Equal gate weights and identical expert parameters can preserve this symmetry indefinitely.}
-
-\clearpage
-\section{A routing audit before you scale}
-Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
-\[
- G_A=\begin{bmatrix}.5&.5\\.5&.5\\.5&.5\\.5&.5\end{bmatrix},
- \qquad G_B=\begin{bmatrix}.99&.01\\.99&.01\\.01&.99\\.01&.99\end{bmatrix}.
-\]
-Both column means are $(.5,.5)$. The first gate expresses no preference. The second makes strong choices that happen to balance over this batch. A dashboard showing just mean weights cannot tell the difference.
-
-For each row compute entropy $H(g)=-\sum_i g_i\log g_i$. The first gate has entropy $\log 2\approx .693$ nats per row. The second has about $.056$. Subtracting mean row entropy from the entropy of the mean gives the mutual information between the uniformly chosen input index and an expert sampled from its row. The gap is zero for $A$ and about $.637$ nats for $B$.
+\section{Why long distances hurt}
+Each step contributes a Jacobian $J_t=\operatorname{diag}(1-h_t^2)W$. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse. If every matrix shrinks every vector by a factor of at most $0.8$, then after twenty steps at most $0.8^{20}\approx0.0115$ of its norm remains. In a scalar path with gain $1.2$ per step, the same calculation gives roughly $38.3$. These are illustrative local gains. A large weight alone does not guarantee growth, since a saturated $\tanh$ has a tiny slope.
 
 \begin{visual}
-\begin{tikzpicture}
-\foreach \x/\txt in {0/Gate A,6/Gate B}{
-\node at (\x+2,1) {\txt};
-\foreach \i in {1,...,4}{
-\pgfmathsetmacro{\cut}{\x==0?2:(\i<3?3.96:.04)}
-\fill[teal] (\x,{.8-.55*\i}) rectangle ++(\cut,.36);
-\fill[apricot] (\x+\cut,{.8-.55*\i}) rectangle (\x+4,{1.16-.55*\i});
-}}
+\begin{tikzpicture}[x=.46cm,y=.85cm]
+\foreach \q in {-2,-1,0,1,2}{
+ \draw[ink!15] (0,\q) -- (20,\q);
+ \node[left] at (0,\q) {$10^{\q}$};
+}
+\foreach \t in {0,5,10,15,20}
+ \node[below] at (\t,-2.1) {\t};
+\draw[signal] (0,0)--(20,-1.9382) node[right,ink] {$0.8^{20}\approx0.012$};
+\draw[comparison] (0,0)--(20,1.5836) node[right,ink] {$1.2^{20}\approx38.34$};
+\foreach \t in {5,10,15,20}{
+ \draw[draw=navy,fill=jade] (\t,-.09691*\t) circle (2.5pt);
+ \draw[draw=navy,fill=coral] (\t,.07918*\t) ++(-2.5pt,-2.5pt) rectangle ++(5pt,5pt);}
+
+\node at (10,-3.05) {steps traversed};
 \end{tikzpicture}
-\caption{Each bar splits one input's probability between experts. The same total area of each color conceals two different routing policies.}
+\caption{The vertical axis shows relative sensitivity on a logarithmic scale. A small difference in the local multiplier compounds into a large difference in credit.}
 \end{visual}
 
-\checkit{What happens if deployment takes only the largest weight and breaks ties by lowest index?}{All four inputs at gate $A$ go to the first expert. Gate $B$ still sends two to each. Always report executed counts separately from soft probabilities. Chapter 20 revisits this distinction when experts have finite capacity.}
+Bengio, Simard and Frasconi (1994) analyzed the difficulty of learning distant dependencies. Gradient clipping caps an excessively large update signal. It cannot reconstruct a contribution that has already faded. Truncated BPTT limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. A clue can survive in that state even when a later loss has no direct gradient path back to the operation that stored it. This distinction motivates architectures with more controllable memory.
+
+\labsection{remove the memory}
+Run \texttt{python labs/08.py}. The program enumerates all 64 length-six sequences over $\{-1,+1\}$. A four-unit, bias-free network predicts the previous sign, encoded as a binary target, at steps two through six. Rows are sequences. The reverse loop accumulates gradients over all five supervised positions and back into the first state.
+
+After 300 updates the network gets all 320 decisions right. Resetting the state before each step drops accuracy to exactly $50\%$. Every current sign occurs equally often with either previous sign. This controlled intervention tests whether the recurrence carries information. The program exhausts the training domain, so test longer, newly generated sequences separately before claiming that the learned rule generalizes.
+
+\checkit{What happens to the derivative of the first input projection in the two-step example if we cut the graph between steps but preserve the numerical state?}{The probability remains $0.5875$. The gradient through the first use of $U$ becomes zero, and the second use contributes zero because $x_2=0$. Prediction and learning see different effective histories.}
+
+Memory helped because the previous bit settled the question. Sometimes even a full record leaves two good answers. What happens if a program averages them?
+
 \section{Primary reading}
-\paper{https://www.cs.toronto.edu/~hinton/absps/jjnh91.pdf}{Jacobs et al., 1991}{Adaptive Mixtures of Local Experts}{Compare the objectives for cooperative averaging and competition.}
-\paper{https://doi.org/10.1162/neco.1994.6.2.181}{Jordan and Jacobs, 1994}{Hierarchical Mixtures of Experts and the EM Algorithm}{Follow a path through the hierarchy and identify the weighted regression problems.}
+\paper{https://doi.org/10.1162/NECO.1989.1.2.270}{Williams and Zipser, 1989}{A Learning Algorithm for Continually Running Fully Recurrent Neural Networks}{Compare online sensitivity tracking with storing a trajectory.}
+\paper{https://doi.org/10.1016/0364-0213(90)90002-E}{Elman, 1990}{Finding Structure in Time}{Inspect the clusters of hidden states in the word prediction experiments.}
+\paper{https://doi.org/10.1109/5.58337}{Werbos, 1990}{Backpropagation Through Time: What It Does and How to Do It}{Follow the backward recursion for a dynamic system.}
+\paper{https://doi.org/10.1109/72.279181}{Bengio, Simard and Frasconi, 1994}{Learning Long-Term Dependencies with Gradient Descent Is Difficult}{Read the argument linking robust memory to the difficulty of learning it.}
 
 \section{Further reading}
-\further{dempster1977maximum}{States the E and M steps for general incomplete-data problems and proves that each iteration cannot lower the likelihood, the result behind this chapter's lower-bound argument.}
-\further{jordan1995convergence}{Shows that an EM update for a mixture of experts is a gradient step scaled by a positive-definite matrix and gives its rate of convergence.}
-\further{jacobs1993learning}{Uses gated experts to control a robot arm carrying payloads of different masses, a control problem close to this chapter's steering example.}
-\further{yuksel2012twenty}{Surveys gate designs, EM and variational training, and classification and regression uses of mixtures of experts from 1991 to 2012.}
-\further[Chapter 11]{deisenroth2020mathematics}{Derives EM for a Gaussian mixture, the special case where the gate ignores $x$ and reduces to fixed mixing weights.}
+\further{pearlmutter1995gradient}{Derives backpropagation through time, real-time recurrent learning, and their variants in one notation, with the time and storage each needs.}
+\further{williams1990efficient}{Defines truncated backpropagation through time: the backward pass stops after a fixed number of steps so training can run online on an unbounded stream.}
+\further{jordan1997serial}{Reprints Jordan's 1986 report, in which the network's outputs feed back as state; compare it with Elman's choice to copy the hidden layer instead.}
+\further{hochreiter1998vanishing}{Bounds how fast an error signal shrinks or grows along a recurrent path, then surveys remedies for the vanishing case.}
+\further[Chapter 14]{stewart2020calculus}{Works through the multivariable chain rule that BPTT applies when it adds up the gradient from every use of the shared matrix $W$.}
+\further[Chapter 6]{strang2023introduction}{Shows how powers of a matrix grow or shrink with its eigenvalues, the effect that decides whether a product of recurrent Jacobians explodes or fades.}
 
-\nocite{jacobs1991adaptive,jordan1994hierarchical}
+\nocite{williams1989learning,elman1990finding,werbos1990backpropagation,bengio1994learning}
 \chapterrefs
-
-\clearpage\endgroup

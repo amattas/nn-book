@@ -1,119 +1,118 @@
-\lesson{Making depth trainable}{2010--2016}{A network with twenty layers can represent an identity map. Why might it train worse than a network with ten, even on the training set?}
-\brush{A second moment is the average square. For a zero-mean variable it equals the variance. A Jacobian lists all output derivatives with respect to all inputs. Backpropagation multiplies an incoming gradient by its transpose.}
+\lesson{Autoencoders and deep pretraining}{2006--2008, with roots in the 1980s}{Two sensors report a temperature every second. If you can save just one number per second, how much of the original data can you recover?}
+Suppose the sensors read 20 and 22 degrees. Save their average, 21. To rebuild the pair, write 21 twice. Both guesses miss by one degree. Now swap the readings. Can you tell from the saved number which sensor ran hotter?
 
-Suppose your training run produces a flat loss curve. Adding more examples might improve generalization, yet the system cannot even fit its current examples. Start by measuring the signal at each layer. Are the activations nearly constant? Does the first layer receive a useful gradient? Can an extra block preserve an already good representation?
+An \emph{autoencoder} learns both functions in this little program. Its encoder turns the readings into a short code. Its decoder tries to rebuild the readings from that code. You already have the right answers in the original file, so nobody has to label the data. Training rewards close guesses. If the sensors usually agree, saving the average may work well, even though it loses the very clue you need to spot a faulty sensor.
 
-These questions distinguish several interventions often bundled together as a training recipe. Glorot and Bengio (2010) examined signal propagation at initialization. Rectifiers made it possible for an active unit to transmit a derivative of one. Dropout attacked overfitting, Adam changed update scales, batch normalization changed intermediate coordinates, and residual connections changed the graph itself. They solve different problems and interact. Their development overlapped the generative and language models in the next few chapters.
+To train the pair of functions, run each stored reading through both. Square each miss so errors in opposite directions add up. For our two misses, the total is two. Adjust the functions to drive that total down across the file. In the mid-2000s, researchers used reconstruction to train individual layers before training a whole network on a harder task.
 
-\section{A budget for signal power}
-Take one row of a weight matrix $W\in\mathbb R^{m\times n}$. With zero bias, preactivation $z_i=\sum_{j=1}^n W_{ij}x_j$. Suppose the newly drawn weights are mutually independent, symmetric about zero, independent of the input, and have variance $v$. If each input has second moment $q$, then
+\brush{For a unit vector $w$, the scalar $w^\top x$ is the signed length of the projection of $x$ onto $w$. A symmetric covariance matrix has perpendicular eigenvectors with real eigenvalues measuring variance along those directions. See Appendix~\ref{ch:A}.}
+
+\section{The architecture and its loopholes}
+
+For an input $x\in\mathbb R^d$, code $h\in\mathbb R^k$ and reconstruction $\hat x$, one hidden layer gives
 \[
- \mathbb E[z_i^2]=\sum_j\mathbb E[W_{ij}^2 x_j^2]
- +\sum_{j\ne k}\mathbb E[W_{ij}W_{ik}x_jx_k]=nvq.
+ h=\phi(Ax+b),\qquad \hat x=Bh+c,\qquad
+ \mathcal L=\tfrac12\|\hat x-x\|_2^2,
 \]
-The cross terms cancel because distinct weights have zero expected product. The inputs themselves may be correlated. For a linear layer, $v=1/n$ preserves forward power. The analogous backward calculation under an independence approximation suggests $1/m$. Glorot initialization compromises with $2/(n+m)$ for approximately linear activations.
+where $A$ has shape $k\times d$ and $B$ has shape $d\times k$. The bias vectors $b$ and $c$ have lengths $k$ and $d$. The reconstruction has length $d$. In the four-input example, $d=4$ and $k=2$. Two dense maps use $2dk=16$ weights plus six biases. Sharing the weights cuts the number of distinct weights to eight, but you still need both matrix products.
 
-Now apply a rectified linear unit, $r(z)=\max(0,z)$. Symmetry puts half the expected squared signal on each side of zero. Therefore $\mathbb E[r(z_i)^2]=nvq/2$. He and colleagues (2015) chose $v=2/n$ to compensate. This argument preserves a second moment, which differs from variance once the output has positive mean. Training changes the weight distribution, so initialization alone cannot guarantee stable signals.
+A linear output permits negative values, which is useful for centered measurements. A sigmoid output with binary cross-entropy could model binary observations. The loss specifies which mistakes the model should care about. If one sensor reports in millidegrees and the other in degrees, equally large physical errors have a million-fold difference in squared numerical cost. Scale the data deliberately.
 
 \begin{visual}
 \begin{tikzpicture}
-\draw[->] (-1.8,0)--(2,0) node[right] {$z$};
-\draw[->] (0,-.5)--(0,2) node[above] {$r(z)$};
-\draw[teal,very thick] (-1.6,0)--(0,0)--(1.6,1.6);
-\node[below] at (-1,.0) {$r'=0$};
-\node[right] at (.95,.71) {$r'=1$};
-\begin{scope}[shift={(4.2,1.75)}]
-\draw[->] (0,-2.3)--(0,.5) node[above] {$\log_{10}(q_\ell/q_0)$};
-\draw[->] (0,0)--(6,0) node[right] {layer};
-\draw[teal,very thick] (0,0)--(5.4,0) node[pos=.68,above] {$2/n$};
-\draw[rust,very thick] (0,0)--(5.4,-2.1) node[right] {$1/n$};
-\node[left] at (0,-2.1) {$-6$};
-\draw[dashed,ink] (0,-2.1)--(5.4,-2.1)--(5.4,0);
-\node[above] at (5.4,.35) {20};
-\end{scope}
+\foreach \x/\n in {0/a,10/b}{
+\foreach \y in {0,1,2,3}{
+\node[draw=navy,fill=jade!62,circle,minimum size=5mm,inner sep=0pt] (\n\y) at (\x,\y) {};}}
+\foreach \y in {0,1}{
+\node[hot] (h\y) at (5,.8+1.4*\y) {$h_{\y}$};
+\foreach \j in {0,1,2,3}{
+\draw[flow,teal!85] (a\j)--(h\y);
+\draw[flow,teal!85] (h\y)--(b\j);}}
+\node at (0,3.7) {Input $x$};
+\node at (5,3.7) {Code};
+\node at (10,3.7) {Reconstruction $\hat x$};
+\node at (2.5,-.5) {Encode with $A$};
+\node at (7.5,-.5) {Decode with $B$};
 \end{tikzpicture}
-\caption{A rectifier passes only the positive half. The idealized expected power after twenty layers with weight variance $1/n$ is $2^{-20}$ of its starting value.}
+\caption{Four measurements compressed to two coordinates. The decoder receives only the code. Tying $B=A^\top$ makes each parameter participate on both sides.}
 \end{visual}
 
-For a concrete backward pass, take $x=(2,-1)^\top$, $w=(1,1)^\top$, $y=r(w^\top x)$ and loss $(y-3)^2/2$. The score is one and the upstream derivative is $-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the score becomes negative. The loss rises but the local gradient vanishes. A unit on the negative side for every example can stay dead. At exactly zero a conventional implementation returns derivative zero.
+If $k\ge d$ and both layers are linear, an identity map can solve the task exactly. Even a narrow nonlinear code may memorize a finite training set. A small reconstruction error on held-out samples tests whether the compression generalizes. To investigate downstream utility, freeze the encoder and fit a simple classifier to a small labeled subset. Compare with the same classifier on raw inputs, using identical splits.
 
-\section{Changing the training computation}
-\subsection{Regularizing by omission}
-Srivastava and colleagues (2014) studied training randomly thinned networks. In the common inverted-dropout convention, draw a mask $d_i$ independently from a Bernoulli distribution with keep probability $p>0$ and use $\tilde x_i=d_ix_i/p$. For fixed $x_i$,
-\[
- \mathbb E[\tilde x_i]=x_i,\qquad
- \mathbb E[\tilde x_i^2]=x_i^2/p,\qquad
- \frac{\partial\tilde x_i}{\partial x_i}=d_i/p.
-\]
-Keeping half the units doubles the surviving values. At evaluation, disable masking and use $x$ unchanged. The expected input to a subsequent linear layer is preserved. Passing that input through a nonlinear function need not reproduce the average prediction of the thinned networks. Watch the second moment when mixing dropout with initialization rules.
+\section{Why a linear bottleneck finds principal components}
 
-\subsection{Normalizing a batch}
-Ioffe and Szegedy (2015) normalized each feature across a mini-batch. For one feature and $B$ examples, let $\mu=B^{-1}\sum_i x_i$ and $s^2=B^{-1}\sum_i(x_i-\mu)^2$. Compute
+Bourlard and Kamp (1988) examined the connection between auto-association and singular value decomposition. Consider centered data, zero biases and one linear unit. Tie the weights and initially constrain $w$ to unit length. Then $h=w^\top x$ and $\hat x=ww^\top x$. The residual is perpendicular to the projection. Pythagoras gives
 \[
- \hat x_i=(x_i-\mu)/\sqrt{s^2+\epsilon},\qquad
- y_i=\gamma\hat x_i+\beta .
+ \|x-ww^\top x\|^2=\|x\|^2-(w^\top x)^2 .
 \]
-Learned scale and offset can restore useful ranges. The inputs $1,3$ become approximately $-1,1$ before the affine transform. Replace $3$ by $1$ and both normalized values become zero. One example now affects the other's output and gradient. Writing $g_i=\partial\mathcal L/\partial y_i$ and bars for batch averages, the chain rule through both statistics gives
-\[
- \frac{\partial\mathcal L}{\partial x_i}=
- \frac{\gamma}{\sqrt{s^2+\epsilon}}
- \big(g_i-\bar g-\hat x_i\,\overline{g\hat x}\big).
-\]
-The derivatives sum to zero, as they must because adding a constant to every input leaves the normalized batch unchanged. Standard evaluation uses stored running statistics. Poorly estimated statistics or a shift in population can hurt deployment. Layer normalization instead computes statistics within an example across features, useful when sequence batches vary.
+For $N$ observations let $C=N^{-1}\sum_i x_ix_i^\top$. Averaging the second term gives $w^\top Cw$. Minimizing reconstruction error therefore maximizes variance captured by a unit direction. Differentiating $w^\top Cw-\lambda(w^\top w-1)$ with respect to $w$ yields $2Cw-2\lambda w=0$. At a stationary point, $Cw=\lambda w$ and captured variance equals $\lambda$. Choose the largest eigenvalue.
 
-\subsection{Rescaling an update}
-Adam (Kingma and Ba, 2014) tracks moving averages of gradients $g_t$ and their coordinatewise squares. Starting at zero, with $t$ beginning at one,
-\begin{align*}
- m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,&
- v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2,\\
- \hat m_t&=m_t/(1-\beta_1^t),&
- \hat v_t&=v_t/(1-\beta_2^t),\\
- \theta_t&=\theta_{t-1}-\eta\,\hat m_t/(\sqrt{\hat v_t}+\epsilon).
-\end{align*}
-All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero. For a first gradient $(-4,2)$ the parameter change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$. Adam still needs a suitable learning rate and cannot revive an identically zero gradient from a cold start.
+With $k$ orthonormal directions the corresponding projection uses the leading $k$ principal components. An untied linear network can learn different coordinates for the same subspace. Insert any invertible code transform $R$ in the encoder and its inverse in the decoder. The composite map $(BR^{-1})(RA)$ is unchanged. A low loss alone cannot identify the meaning of each coordinate.
 
-\section{Give the signal a short path}
-He and colleagues (2015, published 2016) observed higher training error in some deeper plain networks. Their residual block learns a correction $F$ to an existing state. For matching dimensions and no activation after addition,
+\section{Two gradient paths for one parameter}
+
+Drop the unit-length constraint and train the tied network directly. Define $e=wh-x$. A small change $dw$ affects both uses of the vector.
 \[
- y=x+F(x),\qquad \nabla_x\mathcal L=g+J_F(x)^\top g,\qquad g=\nabla_y\mathcal L.
+ dh=x^\top dw,\qquad
+ d\mathcal L=e^\top(h\,dw+w\,dh),\qquad
+ \nabla_w\mathcal L=h e + (w^\top e)x.
 \]
+The first term is the direct decoder contribution. The second flows through the code. For $x=(2,2)^\top$ and $w=(0.5,0)^\top$, the code is $1$, the reconstruction is $(0.5,0)^\top$ and $e=(-1.5,-2)^\top$. The gradient is $(-1.5,-2)^\top-0.75(2,2)^\top=(-3,-3.5)^\top$. A step of size $0.1$ moves $w$ to $(0.8,0.35)^\top$. The loss falls from $3.125$ to about $0.727$ on this example. Initializing at zero instead makes both gradient terms vanish despite a large error.
+
+\section{How pretraining made depth practical}
+
+Hinton, Osindero and Teh (2006) described greedy learning for deep belief networks. A restricted Boltzmann machine (RBM) has visible and hidden binary units with connections between the two sets and none within either set. For visible vector $v$ and hidden vector $h$, a common energy is
+\[
+ E(v,h)=-a^\top v-b^\top h-h^\top Wv,\qquad
+ P(v,h)\propto\exp(-E(v,h)).
+\]
+Holding $v$ fixed, switching $h_j$ from zero to one changes the energy by $-b_j-(Wv)_j$. The resulting odds yield $P(h_j=1\mid v)=\sigma(b_j+(Wv)_j)$. These independent conditional probabilities give a practical representation to pass to the next layer. Learning the joint distribution involves comparing data and model statistics, often approximately. An RBM and a deterministic reconstruction network have distinct training objectives.
+
+Hinton and Salakhutdinov (2006) used a stack of pretrained layers to initialize a deep autoencoder. Train the first RBM, transform data through it, and train another on those representations. Continue until reaching a compact code. Unfold the stack into encoder and decoder halves, initialize the reverse weights from the forward ones, and fine-tune the whole reconstruction with backpropagation. Local tasks give each layer a starting signal before a gradient must pass through the whole network.
+
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {state $x$};
-\node[hot] (f) at (4,0) {learned correction $F$};
-\node[draw,circle] (a) at (7.4,0) {$+$};
-\node[box] (y) at (10,0) {state $y$};
-\draw[flow] (x)--(f); \draw[flow] (f)--(a); \draw[flow] (a)--(y);
-\draw[flow] (x.north)--++(0,1) -| (a.north);
-\node[above] at (3.7,1.28) {identity path};
+\node[box] (x) at (0,1.5) {Data};
+\node[statebox] (h) at (3,1.5) {First features};
+\node[hot] (c) at (6,1.5) {Code};
+\draw[flow] (x)--node[above]{Fit 1}(h);\draw[flow] (h)--node[above]{Fit 2}(c);
+\node[box] (x2) at (0,0) {$x$};
+\node[statebox] (h2) at (3,0) {$h_1$};
+\node[hot] (c2) at (6,0) {$h_2$};
+\node[statebox] (h3) at (9,0) {$\hat h_1$};
+\node[box] (x3) at (12,0) {$\hat x$};
+\draw[flow] (x2)--(h2);\draw[flow] (h2)--(c2);\draw[flow] (c2)--(h3);\draw[flow] (h3)--(x3);
+\draw[flow,rust] (x3.south)--(12,-1) -- node[above] {Fine-tune all layers using reconstruction loss} (0,-1)--(x2.south);
 \end{tikzpicture}
-\caption{An equal-width residual block. A change of width requires a compatible shortcut such as a learned projection.}
+\caption{Greedy pretraining above and the unfolded network below. The decoder starts from the reverse maps. The gradient then reaches the entire stack.}
 \end{visual}
-Setting the correction to zero now implements identity directly. The original ResNet also used a rectifier after the addition, which gates the entire expression. Even in the ungated equation the two gradient terms can cancel. An identity route helps, but it confers no mathematical immunity to instability.
 
-\section{Lab: instrument a stack}
-Run \texttt{labs/12.py}. The script feeds 32 random examples through twenty width-64 layers. It saves the active masks and propagates the derivative of a random linear readout backward. With identical random draws, switching variance from $1/n$ to $2/n$ multiplies both measured power ratios by exactly $2^{20}$ up to rounding. Positive rescaling preserves every mask. The seeded forward ratios are about $1.29\times10^{-6}$ and $1.35$. Individual runs need not equal the expectation.
+Vincent and colleagues (2008) explored a different local task. Corrupt $x$ into $\tilde x$, for example by randomly setting coordinates to zero, and train the decoder to reconstruct clean $x$. If the target were corrupted too, copying would again be rewarded. For squared loss, the best unconstrained reconstruction at each damaged input is the conditional mean $\mathbb E[x\mid\tilde x]$. For a fixed damaged input, call the proposed output $u\in\mathbb R^d$. The expected half-squared loss has gradient $u-\mathbb E[x\mid\tilde x]$ and identity Hessian. Setting that gradient to zero gives the unique minimum. For equally likely clean readings of 20 and 22, the best guess is 21. When several clean explanations fit, that mean can blur details. A deterministic autoencoder also supplies no general rule for sampling plausible new codes. Later generative models address this additional problem.
 
-The final test zeros every residual branch and measures ratios of one. Try a nonzero gain with the shortcut enabled. Adding many unscaled corrections can increase signal power dramatically. Measure before assuming a shortcut fixes the problem.
+\labsection{recover a principal direction}
 
-\checkit{Why is a batch-normalization scale parameter useful when a later linear layer could absorb it?}{A nonlinearity may intervene. Scaling and shifting before a rectifier changes which signals pass its threshold. A later linear map cannot recover discarded values.}
+Run \texttt{labs/12.py}. The four points are $\pm(2,2)$ and $\pm(1,-1)$. Their covariance has diagonal entries $2.5$ and off-diagonal entries $1.5$. Its eigenvalues are four and one. The best line captures the first, leaving average half-squared loss $1/2$. The script trains the tied model from $(0.2,0.1)$ and checks the loss. Starting at zero leaves the loss at $2.5$.
+
+Replace the short pair with $\pm(3,-3)$ and predict the result before adjusting the assertions. The principal line rotates by ninety degrees, the discarded variance becomes four and the optimal loss becomes two. The encoder now keeps the difference between the readings and loses their average.
+
+\checkit{Suppose the classification label is the sign of the sensor difference for inputs that disagree. Can the optimal one-dimensional code in the original lab distinguish the two disagreeing points?}{Both project to zero along $(1,1)$. The classifier receives identical codes for opposite labels. Preserving average energy discarded exactly the information needed by this task.}
+
+Once you stack several trained encoders, how do you keep the last one from undoing useful work by the first?
 
 \section{Primary reading}
-\paper{https://proceedings.mlr.press/v9/glorot10a.html}{Glorot and Bengio, 2010}{Understanding the difficulty of training deep feedforward neural networks}{Compare forward and backward scale requirements.}
-\paper{https://proceedings.mlr.press/v15/glorot11a.html}{Glorot et al., 2011}{Deep Sparse Rectifier Neural Networks}{Inspect the role of exact zeros.}
-\paper{https://jmlr.org/papers/v15/srivastava14a.html}{Srivastava et al., 2014}{Dropout: A Simple Way to Prevent Neural Networks from Overfitting}{Compare test-time scaling conventions.}
-\paper{https://arxiv.org/abs/1412.6980}{Kingma and Ba, 2014}{Adam: A Method for Stochastic Optimization}{Trace Algorithm 1 for one coordinate.}
-\paper{https://arxiv.org/abs/1502.01852}{He et al., 2015}{Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification}{Find the factor of two in the initialization derivation.}
-\paper{https://proceedings.mlr.press/v37/ioffe15.html}{Ioffe and Szegedy, 2015}{Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift}{Compare training and inference statistics.}
-\paper{https://arxiv.org/abs/1512.03385}{He et al., 2015}{Deep Residual Learning for Image Recognition}{Compare plain and residual training curves.}
+\paper{https://pubmed.ncbi.nlm.nih.gov/3196773/}{Bourlard and Kamp, 1988}{Auto-association by Multilayer Perceptrons and Singular Value Decomposition}{Identify the assumptions behind the low-rank solution.}
+\paper{https://pubmed.ncbi.nlm.nih.gov/16764513/}{Hinton, Osindero and Teh, 2006}{A Fast Learning Algorithm for Deep Belief Nets}{Trace the role of each successive layer in greedy training.}
+\paper{https://pubmed.ncbi.nlm.nih.gov/16873662/}{Hinton and Salakhutdinov, 2006}{Reducing the Dimensionality of Data with Neural Networks}{Compare pretrained initialization and end-to-end fine-tuning.}
+\paper{https://www.cs.toronto.edu/~larocheh/publications/denoising_autoencoders_tr1316.pdf}{Vincent et al., 2008}{Extracting and Composing Robust Features with Denoising Autoencoders}{Track which copy of each sample is corrupted and which one supplies the target.}
 
 \section{Further reading}
-\further{lecun1998efficient}{Explains why you should center and scale the inputs and draw initial weights with variance tied to fan-in, advice that Glorot and He later derived layer by layer.}
-\further{he2016identity}{Moves batch normalization and the rectifier ahead of the addition so the shortcut stays a pure identity, then traces the gradient through a stack of such blocks.}
-\further{huang2023normalization}{Compares batch, layer, group, and weight normalization by which axes each one averages over, and covers the gap between training and inference statistics.}
-\further{bottou2018optimization}{Proves convergence results for stochastic gradient descent and places diagonally scaled methods such as AdaGrad and Adam within that theory.}
-\further[Chapter 5]{deisenroth2020mathematics}{Works through Jacobians and backpropagation on a computation graph, the tools behind this chapter's batch-normalization and residual gradients.}
-\further[Chapter 6]{deisenroth2020mathematics}{Covers expectation, variance, and independence, which is everything the initialization argument in this chapter uses.}
+\further{baldi1989neural}{Proves that a linear autoencoder's squared-error surface has no local minima: the global minimum projects onto the leading eigenvectors of the covariance, and every other critical point is a saddle.}
+\further{hinton2002training}{Derives contrastive divergence, the cheap approximate gradient that trains each RBM in the greedy stack by comparing data statistics with statistics after one step of Gibbs sampling.}
+\further{bengio2007greedy}{Pretrains deep networks layer by layer with RBMs, with plain autoencoders and with a supervised criterion, then compares how each initialization fine-tunes.}
+\further{bengio2013representation}{Surveys RBMs, denoising and contractive autoencoders and the manifold view of reconstruction, and asks which properties make a learned code useful downstream.}
+\further[Chapter 10]{deisenroth2020mathematics}{Derives PCA twice, as maximum captured variance and as minimum reconstruction error, the same equivalence this chapter shows for one tied linear unit.}
+\further[Chapter 7]{strang2023introduction}{Works through the singular value decomposition behind Bourlard and Kamp's result, including how the singular vectors of the data matrix give the principal components.}
 
-\nocite{glorot2010understanding,glorot2011deep,srivastava2014dropout,kingma2014adam,he2015delving,ioffe2015batch,he2016deep}
+\nocite{bourlard1988autoassociation,hinton2006fast,hinton2006reducing,vincent2008extracting}
+\clearpage
 \chapterrefs

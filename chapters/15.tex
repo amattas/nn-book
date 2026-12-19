@@ -1,107 +1,137 @@
-\lesson{Sequence translation and attention}{2014--2015}{A translator encounters a name early and must reproduce it much later. Can the decoder look back at the source when it needs the name?}
-\brush{The probability chain rule decomposes a joint probability into conditional factors. A weighted average with nonnegative weights summing to one lies inside the convex hull of its inputs. Softmax creates such weights from arbitrary real scores.}
+\lesson{Generative adversarial networks}{2014--2017}{You have a folder of real photographs. How can you teach a program to make new ones when you have no answer key for what it should draw?}
+Imagine a folder of faces. A program called the \emph{generator} takes random numbers and draws a face. Mix its pictures with real photos and keep a record of which is which. A second program, the \emph{discriminator}, guesses where each picture came from. Your record gives you an answer key for that job.
 
-English puts the adjective first in \emph{the red house}. A French translation, \emph{la maison rouge}, places the corresponding adjective last. A translator that emits exactly one word for each input word, immediately and in order, cannot even handle this short example reliably. Other translations change length, omit words or introduce new ones.
+Suppose every generated picture has a white border. Once the discriminator learns to spot it, the generator can improve its score by fading the border. Now the discriminator has to find another clue. The two programs take turns learning in this game.
 
-Cho and colleagues (2014) trained a recurrent encoder--decoder to score phrase pairs within a statistical translation system. Sutskever, Vinyals and Le (2014) demonstrated sequence translation with deep LSTMs. These approaches separated reading from writing. Bahdanau, Cho and Bengio (2014) gave a recurrent decoder a learned way to revisit different source positions for each prediction. These papers appeared within months of one another. Their conceptual progression is easier to follow than a strict publication ordering.
-
-\section{One vector for a sentence}
-Let $x_1,\ldots,x_S$ be source token IDs and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$.
-\begin{align*}
- h_j &= f(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
- s_t &= g(s_{t-1},E_y[y_{t-1}]),&
- p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+c)_{y_t}.
-\end{align*}
-Here $E_x[x_j]$ denotes a lookup returning a column vector. The start symbol $y_0$ is supplied by the program. For encoder width $d_h$, decoder width $d_s$ and target vocabulary size $V$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$.
-
-The probability chain rule gives a training objective with one loss per output token,
-\[
- -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
-\]
-Training commonly supplies the correct previous target token, a technique called teacher forcing. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. Greedy decoding chooses the most probable next token. Beam search keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins.
+What if the generator finds one convincing face and keeps drawing it? A single picture might pass inspection. Look at a whole folder and the problem is obvious.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \i/\word in {1/the,2/red,3/house}{
-\node[box] (h\i) at (2.15*\i,0) {$h_{\i}$};
-\node[above] at (2.15*\i,.45) {\word};
-}
-\foreach \i/\word in {1/la,2/maison,3/rouge}{
-\node[hot] (s\i) at (7+2.15*\i,0) {$s_{\i}$};
-\node[above] at (7+2.15*\i,.45) {\word};
-}
-\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3);
-\draw[flow] (h3)--node[below] {via $s_0$}(s1);
-\draw[flow] (s1)--(s2); \draw[flow] (s2)--(s3);
-\draw[dashed,rust] (h3.south)--++(0,-.6) node[below] {fixed summary};
+\foreach \y/\name in {2.2/Training set,0/Generated}{
+\node[paneltitle,anchor=east] at (-.3,\y) {\name};
+\foreach \i in {0,...,4}{
+\begin{scope}[shift={(2.18*\i,\y)}]
+\draw[sampleframe,fill=sky!10] (0,-.94) rectangle (1.92,.94);
+\pgfmathtruncatemacro{\styleid}{\y>0?\i:2}
+\begin{scope}
+\clip (0,-.94) rectangle (1.92,.94);
+\ifcase\styleid \def\shirt{sky}\or\def\shirt{jade}\or\def\shirt{sun}\or\def\shirt{rose}\or\def\shirt{iris}\fi
+\draw[fill=\shirt,draw=navy] (.96,-1.09) ellipse (.78 and .64);
+\draw[navy,fill=apricot!45] (.96,.05) ellipse (.54 and .67);
+\ifcase\styleid
+ \fill[navy] (.39,.05) to[out=80,in=200] (1.18,.51)--(1.5,.11) .. controls (1.56,1.08) and (.28,1.03)..cycle;
+\or
+ \foreach \a in {0,30,...,180}{\fill[navy] (.96,.23) ++(\a:.48) circle (.19);}
+\or
+ \fill[navy] (.39,.08) .. controls (.59,.83) and (1.2,.14) .. (1.5,.35) .. controls (1.41,1.01) and (.28,.92)..cycle;
+\or
+ \draw[navy,very thick] (.43,.07)--(1.49,.07);
+ \foreach \a in {.73,1.19}{\draw[navy,fill=white] (\a,.07) circle (.18);}
+\or
+ \fill[navy] (.4,.23)--(.4,.55) arc (180:0:.56 and .27)--(1.52,.23)--(1.15,.51)--(.95,.29)--(.8,.47)--cycle;
+\fi
+\foreach \a in {.73,1.19}{\fill[navy] (\a,.07) circle (.047);}
+\draw[navy,thick] (.79,-.21) to[bend right=36] (1.13,-.21);
+\end{scope}
+\end{scope}}}
 \end{tikzpicture}
-\caption{A fixed-context translation model. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
+\caption{Cover four columns. Would you reject the remaining portrait? Uncover the row and compare five different random starts. The generator has learned one face. This failure is called \emph{mode collapse}.}
 \end{visual}
 
-Sutskever and colleagues reversed the order of source words in their experiments. This shortened some dependencies between corresponding early source and target words. It left an important constraint intact. Every detail of the input still had to pass through one fixed-width interface.
+\brush{A binary classifier converts a logit $a$ to $\sigma(a)=1/(1+e^{-a})$. Its derivative is $\sigma(a)(1-\sigma(a))$. In a two-player game, each player can change the objective facing the other. See Appendix~\ref{ch:A}.}
 
-\section{A distinct read for each write}
-Bahdanau and colleagues kept all source annotations. Their bidirectional encoder concatenated forward and backward states at each position. Thus $h_j$ could contain clues from both sides of word $j$. A bidirectional source encoder assumes the source is available in advance. A left-to-right target decoder must still avoid future target information.
+Why go to the trouble of a second network? Try matching each random input to a real photo picked independently. For a pixel equally likely to be black (0) or white (1), predicting gray ($0.5$) costs $0.25$ in mean squared error. Predicting either endpoint costs $0.5$. The best prediction is a shade you never saw.
 
-At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network. A common additive form is
-\begin{align*}
- e_{tj}&=v^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
- \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
- &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
-\end{align*}
-For alignment width $a$, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. Supply $c_t$ to the decoder transition alongside the previous state and token embedding. A new query can now retrieve different details at every step.
+The same argument applies to every pixel. For a fixed random input, write the generated image as a list of pixel values $u$ and the training photo as another list $X$ of the same length. The gradient of $\mathbb E\|u-X\|^2$ is $2(u-\mathbb E X)$. It vanishes at the same average image for every input. The generative adversarial network (GAN) of Goodfellow and colleagues (2014) avoids this pairing. The discriminator grades the generator's pictures against the collection as a whole.
+
+\section{One graph, two updates}
+Draw $z\in\mathbb R^k$ from a simple noise distribution. The generator $G_\theta:\mathbb R^k\to\mathbb R^d$ returns a synthetic observation. The discriminator $D_\psi(x)=\sigma(a_\psi(x))$ maps a $d$-vector to an estimated probability of a real origin under equal sampling odds. A batch commonly contains equal numbers from each source. Only the discriminator sees the origin labels.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \j/\w in {1/the,2/red,3/house}{
-\node at (2*\j,0) {\w};
-}
-\foreach \i/\w in {1/la,2/maison,3/rouge}{
-\node[anchor=east] at (.85,-.85*\i) {\w};
-}
-\foreach \i/\j/\p in {1/1/80,1/2/10,1/3/10,2/1/10,2/2/15,2/3/75,3/1/5,3/2/90,3/3/5}{
-\fill[teal!\p!white] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
-\ifnum\p>50 \node[white] at (2*\j,-.85*\i) {\p\%};
-\else \node[ink] at (2*\j,-.85*\i) {\p\%};\fi
-}
-\node[hot,align=center] (a) at (10.5,-2.55) {read for \emph{rouge}\\$0.05 h_1+0.90 h_2+0.05 h_3$};
-\draw[flow] (7,-2.55)--(a);
+\node[samplebox] (z) at (0,0) {noise $z$};
+\node[hot] (g) at (3,0) {generator $G$};
+\node[box] (x) at (3,1.55) {real data $x$};
+\node[box] (d) at (7.6,.8) {discriminator $D$};
+\node[rewardbox] (s) at (11,.8) {score};
+\draw[flow] (z)--(g); \draw[flow] (g.east)--(d.south west);
+\draw[flow] (x.east)--(d.north west); \draw[flow] (d)--(s);
+\draw[flow,dashed,rust] (s.south)--(11,-1.2)--(3,-1.2)--(g.south);
+\node[below] at (7,-1.2) {generator update through fixed $D$};
 \end{tikzpicture}
-\caption{Illustrative attention weights, with each row normalized across the source. The strongest weights cross the diagonal because the noun and adjective switch order.}
+\caption{The discriminator applies the same function to real and generated examples. The dashed path represents an input derivative through that function.}
 \end{visual}
 
-This construction gives a short differentiable path from the current output to a distant source position. It also costs $ST$ score evaluations for a full translation, and the recurrent decoder remains sequential. Luong and colleagues (2015) compared global and local alignment strategies and several scoring functions, including dot products. The weighted read could survive a change of scoring function or even a replacement of the recurrent networks themselves.
+During a discriminator step, detach generated samples so that the generator parameters stay unchanged. During a generator step, keep the discriminator parameters fixed but retain its derivative with respect to its input. Detaching the discriminator output at that point would sever the learning signal. This distinction between freezing parameters and stopping differentiation matters in any system that optimizes through another network.
 
-\section{How a read learns to move}
-Drop the target index for clarity. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian has entries $\partial\alpha_j/\partial e_k=\alpha_j(\delta_{jk}-\alpha_k)$, where $\delta_{jk}$ is one for equal indices and zero otherwise. An incoming derivative $g=\nabla_c\mathcal L$ gives
+The original minimax formulation is
 \[
- \frac{\partial\mathcal L}{\partial e_k}
- =g^\top\sum_j h_j\alpha_j(\delta_{jk}-\alpha_k)
- =\alpha_k\,g^\top(h_k-c).
+ \min_\theta\max_\psi V=
+ \mathbb E_{x\sim p_{\rm data}}\log D_\psi(x)
+ +\mathbb E_z\log\big(1-D_\psi(G_\theta(z))\big).
 \]
-Increasing a score shifts the context toward that annotation. Whether this helps depends on its difference from the current weighted average. Each annotation also receives a direct gradient $\alpha_k g$ from its role as a value, plus contributions through the scoring network.
+The discriminator ascends both terms. The generator descends only the second, since its parameters have no influence on the first. An implementation using a minimizing optimizer for both players must negate the discriminator objective.
 
-Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $g=-1$. The score derivatives are $0.75,-0.75$. Descent increases the second score and decreases the first. The derivatives sum to zero because adding a common constant leaves softmax unchanged. The model can learn alignment from the translation loss without an explicit dictionary of position pairs. A learned weight describes a read from a contextual vector, so interpreting it as a complete causal explanation of the output is risky.
+\section{What an ideal discriminator measures}
+For intuition, imagine discrete observations with true probability $p$ and generated probability $q$ at a particular point. If a discriminator can set its output independently there, its contribution is
+\[
+ f(D)=p\log D+q\log(1-D),\qquad
+ f'(D)=\frac pD-\frac q{1-D}.
+\]
+For positive $p,q$, the second derivative is negative. Setting the first derivative to zero gives $D^*=p/(p+q)$. The same pointwise calculation applies to densities relative to a common measure. With $p=0.3$ and $q=0.1$, a sample at this location has optimal real probability $0.75$. Where both masses vanish the score is unconstrained.
 
-\section{Lab: learn a reverse read}
-Run \texttt{labs/15.py}. Isolate the alignment mechanism by fitting a table of four-by-four scores directly. Each row should read the source in reverse position order. With one-hot source values the read itself is a probability distribution. Cross-entropy against the desired source position gives the gradient $\alpha-\text{target}$ per row. After 100 updates the intended positions receive about $0.9924$ each.
+For distributions $P,Q$ and their midpoint $M=(P+Q)/2$, substitution yields
+\[
+ V(D^*,G)=-\log 4+
+ D_{\rm KL}(P\|M)+D_{\rm KL}(Q\|M).
+\]
+Each logarithm contributes a $-\log 2$ when the denominator $p+q$ is replaced by twice the midpoint density. The remaining sum equals twice the Jensen--Shannon divergence. Its minimum occurs when the distributions agree, at which point the optimal discriminator gives one half on their support. A weak discriminator can also return one half everywhere. Its accuracy alone cannot certify success.
 
-Replace the one-hot values with $5,-2,9,3$. The same alignment yields approximately $3.01,8.95,-1.94,4.99$. Masking the last position before softmax makes the first read uniform across the remaining three. Never mask an entire row without defining a fallback. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
+\section{When an excellent classifier teaches badly}
+Let $a=a_\psi(G_\theta(z))$ and $D=\sigma(a)$. Compare two generator losses. The first is the original minimax term. The second is the non-saturating alternative also described in the original paper.
+\begin{align*}
+ L_{\rm sat}&=\log(1-D), &\frac{dL_{\rm sat}}{da}&=-D,\\
+ L_{\rm ns}&=-\log D, &\frac{dL_{\rm ns}}{da}&=D-1.
+\end{align*}
+Suppose the discriminator gives a fake sample probability $0.01$ of being real. The first derivative has magnitude $0.01$, the second $0.99$. Both encourage raising the logit. The second supplies 99 times the local signal. The two objectives have different dynamics, so the ideal minimax derivation does not describe every practical update.
 
-\checkit{What happens if the scoring function is $u^\top s_{t-1}+v^\top h_j$ without an interaction or nonlinearity?}{The first term is constant across positions and cancels in the softmax. Every target step receives the same alignment for a fixed source. Additive attention puts a nonlinearity after combining the projections, enabling the query to change their ranking.}
+For $P_\theta$ generator parameters, the generator Jacobian has shape $d\times P_\theta$. The full gradient for a single sample is
+\[
+ \nabla_\theta L_{\rm ns}=
+ J_{G_\theta}(z)^\top \nabla_x a_\psi(x)\,(D-1),
+ \qquad x=G_\theta(z),
+\]
+where the Jacobian is taken with respect to parameters. If the logit is $2x-3$ and $G_\theta(z)=z+\theta$ returns $x=1.5$, then $D=0.5$ and the scalar derivative is $1\cdot 2\cdot(-0.5)=-1$. A descent step of size $0.1$ raises $\theta$ by $0.1$. Even a non-saturating objective provides no direction if the discriminator's input gradient vanishes.
+
+\section{Coverage, stability and architecture}
+A generator might produce excellent portraits of a single face from many seeds. This is an example of mode collapse. Examine diversity alongside fidelity, compare frequencies of well-defined groups against held-out data and inspect nearest training neighbors. A gallery of selected outputs can hide missing groups and memorization.
+
+Radford, Metz and Chintala (2015) explored convolutional GANs for images. A generator reshapes its latent representation into a small spatial grid and learns to increase spatial resolution with transposed convolutions. A discriminator learns strided convolutions that reduce spatial resolution. A transposed convolution applies the transpose of a convolution's linear map, which generally has no exact inverse. The architecture brings image locality into both players.
+
+Arjovsky, Chintala and Bottou (2017) changed the comparison itself. In Wasserstein GANs a real-valued critic seeks a large difference between average real and generated scores subject to a Lipschitz constraint. Intuitively, moving a point mass one unit now costs less than moving it ten units. By contrast two distinct point masses have maximal Jensen--Shannon divergence however close they are. Enforcing the critic constraint well is a separate engineering challenge.
+
+\labsection{learn a translation by playing a game}
+Run \texttt{labs/15.py}. The real observations are $1$ and $3$ with equal probability. Noise is $-1$ or $1$ and $G_\theta(z)=z+\theta$. The discriminator has logit $wx+b$. Both expectations are evaluated exactly. The program alternates one discriminator ascent step with one non-saturating generator descent step, recomputing scores in between.
+
+At learning rate $0.1$ the shift reaches about $2.00003$ after 1,200 iterations and both discriminator parameters approach zero. At rate $2$ the printed values explode. Compare this behavior to a scalar optimizer chasing a fixed minimum. Here every update changes the other player's next gradient.
+
+Try replacing the real observations with $0$ and $4$. Their mean is still two, yet the generator cannot match their spread. A linear logistic discriminator at the matched mean has zero gradient at $w=b=0$. Add a quadratic feature and predict how its score could expose the difference.
+
+\checkit{At initialization $w=b=\theta=0$, why update the discriminator first?}{Every sample receives probability one half, and the input derivative of the logit is $w=0$. The generator therefore receives zero gradient. The discriminator slope gradient is half the difference of means, which is one. Its first update creates a direction.}
+
+For a translation, a fluent sentence can still be wrong about who did what. Chapter~\ref{ch:16} shows how a translator checks the source as it writes.
 
 \section{Primary reading}
-\paper{https://arxiv.org/abs/1406.1078}{Cho et al., 2014}{Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation}{Locate the phrase score in the larger translation system.}
-\paper{https://arxiv.org/abs/1409.3215}{Sutskever et al., 2014}{Sequence to Sequence Learning with Neural Networks}{Read the source reversal experiment.}
-\paper{https://arxiv.org/abs/1409.0473}{Bahdanau et al., 2014}{Neural Machine Translation by Jointly Learning to Align and Translate}{Compare their alignment plots to the illustrative matrix here.}
-\paper{https://aclanthology.org/D15-1166/}{Luong et al., 2015}{Effective Approaches to Attention-based Neural Machine Translation}{Compare the score functions and local attention windows.}
+\paper{https://arxiv.org/abs/1406.2661}{Goodfellow et al., 2014}{Generative Adversarial Networks}{Read the optimal discriminator argument alongside the practical generator loss.}
+\paper{https://arxiv.org/abs/1511.06434}{Radford et al., 2015}{Unsupervised Representation Learning with Deep Convolutional Generative Adversarial Networks}{Trace the generator's changing spatial resolution.}
+\paper{https://arxiv.org/abs/1701.07875}{Arjovsky et al., 2017}{Wasserstein GAN}{Compare distances for distributions on separated supports.}
 
 \section{Further reading}
-\further{galassi2021attention}{Sorts attention layers by compatibility function, distribution function and input encoding, so this chapter's additive and dot-product scores appear as two cases of one model.}
-\further{chaudhari2021attentive}{Classifies attention models by how many sequences, positions, representations and abstraction levels they attend over, and follows the idea from translation into vision, speech and recommendation.}
-\further{koehn2017six}{Measures where attention-based translation still failed in 2017: long sentences, rare words, attention weights that drift from word alignments, and beam search that gets worse as the beam widens.}
-\further{sennrich2016neural}{Splits rare words into byte-pair subword units, which lets a translator like Bahdanau's copy or transliterate names it never saw whole in training.}
-\further[Chapter 24]{russell2021artificial}{Presents sequence-to-sequence models, attention and beam-search decoding in textbook notation, then the transformer that replaced the recurrent parts.}
+\further{goodfellow2020generative}{The original authors return six years later to restate the game and explain why reaching its equilibrium is harder than minimizing one loss.}
+\further{creswell2018generative}{Surveys the conditional, convolutional and Wasserstein variants and the training tricks used to keep both players learning.}
+\further{gui2023review}{Groups GAN objectives by the divergence or distance each one minimizes, so you can place this chapter's Jensen--Shannon and Wasserstein versions among their relatives.}
+\further{karras2019style}{Feeds a learned mapping of the noise vector into every resolution of a convolutional generator, a direct descendant of the DCGAN design in this chapter.}
+\further[Chapter 21]{russell2021artificial}{Places generative models inside a textbook treatment of deep learning, in its section on unsupervised learning.}
 
-\nocite{cho2014learning,sutskever2014sequence,bahdanau2014neural,luong2015effective}
+\nocite{goodfellow2014generative,radford2015unsupervised,arjovsky2017wasserstein}
 \chapterrefs

@@ -4,23 +4,36 @@ Instructions for any coding agent working on this repository. `CLAUDE.md` import
 
 ## What this is
 
-*A History of Neural Networks*: a LaTeX textbook that traces the field from the single perceptron to today's multimodal mixture-of-experts models, with a closing chapter on open research. Each chapter covers one major step (an architecture, or an enabling technique such as tokenizers and vectorizers), in the order the idea changed practice. Every chapter has a matching NumPy lab.
+*A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The five groups in `navigation.tex` follow decisions and representations, shared weights and routing, generation and attention, large-model training, and multimodal systems and open research. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
+
+The current release is **Version 2027.0 Beta**. Keep that wording in `cover.tex` and `README.md` when updating the version. Preserve the author's first-person voice and biographical details in `foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
 
 ## Readers
 
-Write every chapter for two readers at once.
+Each chapter starts at high school level and builds to master's-level computer science.
 
-1. **General programmer.** Can read a loop, debug a program and reason about runtime. No assumed calculus or linear algebra. This reader must be able to follow each chapter's motivation, the architecture, why it mattered, and how it leads to the next chapter, without working the derivations.
-2. **BS/MS in computer science, rusty on math.** Wants the actual mechanics: shapes, gradients, objective functions, complexity, parameter counts, and the failure mode that motivated the next idea.
+1. **High school student with basic CS.** Assume variables, conditionals, loops, lists, and functions. Assume no machine learning, calculus, linear algebra, probability theory, or formal analysis of algorithms. A reader who stops at the math refresher should be able to explain what problem prompted the idea, trace how it works on a small example, and say what it fixes and where it still fails.
+2. **Master's student in computer science.** The later sections should let this reader implement the mechanism, justify its behavior, and evaluate its limits. Show the derivation, array shapes, training objective, and computational costs where they apply. Work through a failure case or tradeoff and name the assumptions behind the result.
 
-How to serve both:
+These readers mark the ends of one progression. Give readers a way to follow every step in between.
 
-- Open with a concrete question and a plain-language intuition before any symbol. The `\lesson` opening question and the first paragraphs must stand alone for reader 1.
-- Introduce every symbol in words when it first appears. State the shape of every array.
-- Put prerequisites in the `\brush` math refresher, and point to the appendix (`reference.tex`) rather than re-deriving basics.
-- Then go deep: full derivations with the calculus and linear algebra shown, not asserted. Do not water down the math to serve reader 1; layer it after the intuition.
-- Prefer programming analogies (state machines, symbol tables, caches, type signatures) over biological ones.
-- Each section should end at a point where reader 1 can skip ahead without losing the thread.
+- Start with a concrete question in `\lesson`. Walk through a familiar input, the operation, and the result in ordinary language before introducing notation. Define unfamiliar terms as you use them. Let the student predict a result or catch a mistake.
+- Carry the example into an algorithm a programmer could implement. Trace what changes in memory, work a small calculation, then give the general rule. Explain why each new abstraction helps before naming it. When you change examples, explain which question demands a new one.
+- Build on earlier chapters. Recall a familiar operation in a phrase and spend the space on what changes. Avoid a second introduction after the refresher, repeated summaries, audience labels, and identical section patterns across chapters.
+- Place `\brush` after the introductory explanation, at the transition to technical material. Point to the working math reference in Appendix A. The overview may use its timelines and table before this transition.
+- Introduce symbols in words, state array shapes, and show the calculus and linear algebra behind the results. Keep the full technical treatment. Use a worked number wherever possible.
+- End technical sections with the practical meaning of the result. Make it easy to skip a derivation and return for the lab or the question that leads to the next chapter.
+- Prefer familiar programming examples. Explain advanced analogies such as caches or type signatures before relying on them.
+- During revision, read across section and chapter boundaries. Repair jumps in difficulty and cut repeated explanations. Check that the math and lab answer the question the reader has been following.
+
+### The first pass through the book
+
+Tell readers in the guide that they can stop partway through a chapter and come back. Give them a concrete stopping point. Once they can trace an example and explain what the method still gets wrong, they have enough to keep reading.
+
+- Treat each opening as part of a continuous history. Before the math refresher, show why the idea mattered and give readers a reason to follow the next development. Leave room for a question. Avoid a formulaic recap or a summary of the next chapter.
+- Use the shared Going deeper cue once, through `\brush`. It offers a choice to continue with the math, jump to the lab, or move ahead. Keep the refresher specific to the example. Keep the printed page numbers, PDF links, arrow, and text together so the cue works without color.
+- Read the openings in sequence with everything from each cue onward hidden. If a later opening relies on vocabulary, results, or code introduced only in a skipped section, explain the missing idea where the reader needs it. Then read the full chapters and cut any repeated setup.
+- Verify that every cue reaches its own lab and the next chapter. The last chapter points to the appendix. Check the links and printed page numbers after the final build.
 
 ## Layout
 
@@ -28,9 +41,13 @@ How to serve both:
 |---|---|
 | `book.tex` | Root document. Front matter, `contents.tex`, appendix. |
 | `design.tex` | Page geometry, fonts, colors, TikZ styles, and all custom commands. The template. |
-| `cover.tex`, `guide.tex`, `navigation.tex` | Cover, "How to use this book", grouped contents page. |
-| `contents.tex` | `\input`s `chapters/01.tex` … `chapters/26.tex` in order. |
-| `objectives.tex` | Companion timeline ("who supplies the target?"). |
+| `cover.tex`, `foreword.tex`, `guide.tex`, `navigation.tex` | Cover, author's foreword, "How to use this book", grouped contents page. |
+| `contents.tex` | `\input`s `chapters/01.tex` … `chapters/31.tex` in order. |
+| `objectives.tex`, `branches.tex`, `efficiency.tex` | Chapter 1 companion timelines for training targets, architectures and compute costs. |
+| `video/timeline.py` | Exports the main timeline as a horizontal overview, a continuous pan and three individual scenes. |
+| `preview/character-proposal/` | Character generator, video assets, palette and TeX exporter. Keep this directory when cleaning up previews. |
+| `characters.tex` | Generated PGF artwork loaded by `design.tex`. |
+| `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
 | `chapters/NN.tex` | One chapter fragment each. No preamble. |
 | `reference.tex` | Appendix A: working math reference and debugging checklist. |
 | `labs/NN.py` | Lab for chapter NN. NumPy only, CPU, assertion-checked. |
@@ -38,7 +55,7 @@ How to serve both:
 | `results.txt` | Reference output of a full lab run. |
 | `readings.csv` | Every linked reading: chapter, attribution, title, URL, reading prompt. |
 | `references.bib` | The single bibliography for every chapter. |
-| `.claude/skills/humanize/SKILL.md` | Prose-editing rules every agent applies to book prose. |
+| `.agents/skills/humanize/SKILL.md` | The humanize skill (Agent Skills format): prose-editing rules every agent applies to book prose. `.claude/skills/humanize/SKILL.md` is an identical copy for Claude Code. |
 | `fonts/` | IBM Plex Sans (OFL). Do not move or rename. |
 
 ## Chapter anatomy
@@ -46,16 +63,16 @@ How to serve both:
 Every chapter uses the commands defined in `design.tex`. Do not hand-format what a command already does.
 
 1. `\lesson{Title}{Date range}{Opening question}`: creates the chapter and its `ch:N` label.
-2. `\brush{...}`: the math to brush up on for this chapter.
+2. `\brush{...}`: the math refresher after the introductory walkthrough described in Readers.
 3. Body sections: the architecture, why it mattered, and the math (derivations, shapes, costs). Section titles are specific to the content, often questions.
-4. Figures, normally two per chapter and never none, each a TikZ diagram inside the `visual` environment with a `\caption`. Use the shared styles `box`, `hot`, `flow` and the palette colors (`ink`, `navy`, `teal`, `rust`, `mist`, `mint`, `apricot`). No external image files.
-5. `\section{Lab: ...}`: describes `labs/NN.py`, what it asserts, and the numbers to expect.
+4. Figures, normally two per chapter and never none, each a TikZ diagram inside the `visual` environment with a `\caption`. Use the shared styles `box`, `hot`, `flow` and the colors in Style palette and accessibility. No external image files.
+5. `\labsection{...}`: describes `labs/NN.py`, what it asserts, and the numbers to expect.
 6. `\checkit{question}{worked answer}`: at least one per chapter.
 7. `\section{Primary reading}`: the quintessential papers, each as `\paper{URL}{Attribution, year}{Title}{Reading prompt}`.
 8. `\section{Further reading}`: one `\further[Chapter N]{bibkey}{what the reader gets}` per entry; see below. The optional argument is for shelf-book chapter pointers.
 9. `\nocite{...}` listing the keys of the Primary reading papers, then `\chapterrefs`, which prints the chapter's numbered References section in APA style.
 
-Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 26 is the outlook; forecasts are labeled as hypotheses.
+Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 2 is a worked introduction to math and statistics. Keep its notation sheet on one page and use the same notation in Appendix A. Chapter 18 compares text, image, audio and video tokenization using the same recording. Chapter 31 separates published work from hypotheses and proposes ways to test them.
 
 ## Further reading
 
@@ -102,7 +119,7 @@ Book (XeLaTeX is required because `design.tex` uses `fontspec`; `latexmk` runs `
 latexmk -xelatex -halt-on-error book.tex
 ```
 
-Labs (Python 3.10+, NumPy; use the project conda env, not base):
+Labs require Python 3.10+ and NumPy from `requirements.txt`. Use the project conda environment `nn-book` when available, or a compatible non-base conda environment. Keep assertions enabled.
 
 ```bash
 python run_labs.py
@@ -110,32 +127,81 @@ python run_labs.py
 
 Before calling a change done:
 
+- The `humanize` skill has been applied to every prose file the change touched (see "Writing style").
 - The book compiles with no errors, no undefined references, and no overfull boxes introduced by the change.
-- `python run_labs.py` ends with `All 26 labs passed.`
+- `python run_labs.py` ends with `All 31 labs passed.`
 - For any chapter with changed figures or layout, open the PDF and look at the affected pages.
+- Check all 62 Going deeper destinations and printed page numbers after pagination changes. Check linked years against the correct chapter bibliography. Compare each chapter's primary and further reading entries with its zero-padded rows in `readings.csv`.
+- Keep the lab count and release instructions in this file and `README.md` current. Keep the two humanize skill files byte-identical.
 
 ## Adding or reordering a chapter
 
 1. Copy an existing chapter fragment as the starting point and add the matching `labs/NN.py`.
 2. Update `contents.tex` and the groups in `navigation.tex`.
-3. Update the range and the final message in `run_labs.py`, and the chapter lists in `guide.tex`.
+3. Update the lab count in `run_labs.py`, the last chapter in `\brush` and the reading guide.
 4. Renumbering shifts every `ch:N` label, lab filename, `readings.csv` chapter number, and cross-reference ("Chapter 14"). Search for all of them.
-5. Add the chapter to the timeline in `chapters/01.tex` and, where relevant, `objectives.tex`.
+5. Add the chapter to the timeline in `chapters/01.tex` and, where relevant, the companion maps of targets, architectures and efficiency. For a foundations chapter, link it from the opening and guide. Keep the main map and video in sync.
+
+## Timeline and video
+
+- In `chapters/01.tex`, edit each `\itemrow` once inside `\milestones`. It supplies the row, horizontal offset, label side, color, month and two-digit year, improvement name, chapter number and explanation. The map and its reference table share those records. Name the improvement on the map and explain the model or experiment in the table. Identify preprints, releases and hypotheses accurately.
+- Keep the 31 milestones distinct from the 31 chapters. Several milestones can point to one chapter. If the event count or order changes, review the TikZ paths, marker positions, video scene boundaries, date range and label offsets. The exporter parses the first TikZ diagram and the literal row syntax.
+- Run `python video/timeline.py` with FontTools after changes to the main map, palette or fonts. Keep `video/timeline.svg` as one wide branching diagram on a white 1920 × 1080 frame. Check the 5760 × 1080 pan and each of the three 1920 × 1080 scenes for cropped labels and continuity. Refresh the PNGs with `rsvg-convert -w 3840 video/timeline.svg -o video/timeline-4k.png` and `rsvg-convert video/timeline-pan.svg -o video/timeline-pan.png`.
+
+## Style palette and accessibility
+
+Keep all cover headings white on deep navy with thin multicolored connections. Keep the named colors and reusable commands in `design.tex`. Use a white page, dark type, and bright accents. Reuse the same role throughout a figure and its key. Each companion timeline has its own labeled key.
+
+| Color | Hex | Chapter use | History map marker and role |
+|---|---|---|---|
+| `ink` | #182C3D | Body text, axes, and outlines | |
+| `navy` | #10273C | Headings and text on light fills | |
+| `covernavy` | #050E2B | Cover background and node centers | |
+| `teal` | #006E70 | Links, subheadings, and standard paths | |
+| `rust` | #AB431D | Emphasis outlines and comparison paths | |
+| `coral` | #FF7A33 | Chapter label and tinted operation boxes | Circle, main path |
+| `jade` | #2DD4BF | Section numbers, solutions, and tinted data boxes | Up triangle, vision |
+| `sky` | #4DA8FF | Math refresher | Square, text |
+| `sun` | #FFC233 | Try it | Hexagon, generation |
+| `iris` | #B197FC | Sequence models | Diamond, memory and sequences |
+| `rose` | #F77FB4 | Expert routing | Pentagon, experts |
+| `lime` | #9BD63F | Learning from outcomes | Down triangle, feedback |
+| `slate` | #9AA8BC | Graph models | Wide rectangle, graphs |
+| `plum` | #7A5C9E | Repeated blocks | Star, loops |
+| `mist` | #E2F2EF | Light background | |
+| `mint` | #62E3CA | Light accents on navy | |
+| `apricot` | #FF9868 | Warm details in worked examples | |
+
+- Choose the shared TikZ style by what a node represents. `box` for data, `hot` for a highlighted operation, `wordbox` for text, `statebox` for memory, `expertbox` for experts, `samplebox` for samples, `rewardbox` for rewards. Use `signal` and `comparison` for bright curves with dark edges. Distinguish series with labels, markers or dashes.
+- Use `\accentlabel` for labeled highlights. Keep the text in navy on light tints. Use a pale tint of plum under dark text. Reserve white text for verified dark backgrounds.
+- Aim for at least 4.5:1 contrast for text and 3:1 for meaningful graphic boundaries against adjacent backgrounds. Check the actual mixed colors. Give bright paths a dark edge with `edged`. Keep gaps visible where paths cross.
+- Pair color with words, marker shapes, line patterns, or position. Name the quantity or landmark in prose. Use the same markers in the figure, key, and table. For example, the square on the history map marks text and the square on the objectives map marks reconstruction.
+- Inspect changed pages at reading size in color and grayscale. Trace each path and match its labels without relying on hue. Check red-green and blue-yellow color vision simulations when adding or changing a palette. Fix ambiguous crossings, faint labels, and missing distinctions before delivery.
+
+## Characters
+
+- Use `\historynote{portrait}{color}{name}{bibkey}{text}` for a sourced history note. The year links to the paper in the chapter references. Credit collaborators and distinguish the historical result from the classroom example. Keep invented dialogue out of the portraits.
+- Use `\readerpair{thought}{reply}` sparingly. Mina thinks aloud and Leo responds. Give readers a prediction to make or a small experiment to try. Cut nearby prose that gives away the answer. Keep each bubble to three short lines.
+- Use `frank` (Rosenblatt, Ch. 3), `karen` (Spärck Jones, Ch. 4), `geoffrey` (Hinton, Ch. 6) and `fei` (Li, Ch. 7) for the four portraits. Introduce fictional readers Mina and Leo in the guide. Keep bubble text selectable in the PDF.
+- Edit `preview/character-proposal/draw.cjs` for changes to the cast, clothing, hair, skin tones or bubbles. From the repository root, run `node preview/character-proposal/draw.cjs` with librsvg installed, then `python3 preview/character-proposal/export_tex.py`. Commit the updated SVGs, PNGs, palette files and generated `characters.tex` together. Check portrait colors, bubble fit and source links after rebuilding.
 
 ## Figures
 
 Figures should be something a reader wants to look at, not boxes joined by straight arrows.
 
 - Show flow with curved, weighted paths. Branches that split and merge (the Chapter 1 timeline, `objectives.tex`, any lineage or data-flow figure) are drawn as smooth bands or Bézier curves whose width or color carries meaning, in the manner of a Sankey or alluvial diagram, not as elbowed connector lines.
+- Let the reader follow one example through a change. Show the input and result together when the difference is hard to picture. Use the caption to point to the evidence or ask a question the reader can answer from the drawing.
 - One idea per figure. Generous whitespace, a clear reading direction, few labels, and labels placed on or beside what they name rather than in a legend.
-- Use the palette for meaning, consistently across the book: one hue per lineage or role, soft fills, darker strokes of the same hue. No rainbow, no pure black lines.
+- Use the palette for meaning, consistently across the book: one hue per lineage or role, bright fills and dark outlines. Keep labels in ink or navy. Avoid decorative color changes and pure black lines.
 - Architecture figures show shapes and data movement: tensors as blocks with their dimensions, operations as the links between them.
 - Put reusable styles in `design.tex` (`\tikzset`), not in each chapter.
+- Use the Chapter 1 timeline and `objectives.tex` as references. Keep one milestone per row in date order. Show only the name and month/year on the map. Put details and chapter links in the table or in separate columns. Use `waypoint` and `\lanedot` for matching markers and `\event` for compact companion maps via `\maprow`. Verify dates against the publisher or preprint record.
 - Every figure is checked in the compiled PDF at page size. Overlapping labels, clipped nodes, and text below about 7pt are defects.
 
 ## Writing style
 
-- Apply the humanize skill (`.claude/skills/humanize/SKILL.md`) to all prose you write or change in `chapters/`, `guide.tex`, `objectives.tex`, and `reference.tex`, before the work is reported done. Read that file first if your tool does not load skills. Leave math, TikZ, citations, and LaTeX commands alone.
+- **Always run the `humanize` skill on book prose.** It is a project skill in Agent Skills format at `.agents/skills/humanize/SKILL.md`. Invoke it by name if your client loads skills; otherwise read that file and follow it. This is required, not optional: after you write or change prose in `chapters/`, `foreword.tex`, `guide.tex`, `objectives.tex`, `branches.tex`, `efficiency.tex` or `reference.tex`, apply it once per file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations, and LaTeX commands alone.
+- `.agents/skills/humanize/SKILL.md` is the source. `.claude/skills/humanize/SKILL.md` is a plain copy of it (no symlinks in this repo). If you change the skill, edit the source and copy it over the other so the two stay byte-identical.
 - Direct, concrete, second person where it helps. Short sentences. No filler, no hype.
 - Show a worked number next to every formula that admits one.
 - Keep notation consistent with `reference.tex` and earlier chapters; define anything new.

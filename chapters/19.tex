@@ -1,120 +1,116 @@
-\lesson{Pretraining, transfer and scale}{2018--2022}{How can a model trained on ordinary text learn something useful for a task whose labels it has never seen?}
-\brush{The probability chain rule factors a joint distribution into conditional probabilities. Negative logs turn that product into a sum. For a power law, $d(x^{-a})/dx=-ax^{-a-1}$. All logs here are natural.}
+\lesson{Learning on graphs}{2005--2019}{You have a list of atoms and a list of bonds. If you sort the atoms by name, should a program change its prediction about the molecule?}
+Take a water molecule. Label its atoms \texttt{H1}, \texttt{O}, and \texttt{H2}. Each hydrogen has a bond to the oxygen. Give every atom a counter set to zero. For each bond, add one to the counter at each end. Oxygen finishes with two and each hydrogen with one.
 
-A static embedding table returns the same row for \emph{bank} in a story about a loan and a description of a river. Downstream networks could already use context to resolve the ambiguity. What changed was the decision to pretrain much of that context-processing machinery once and reuse it across tasks.
+Now put oxygen first in the file. As long as the bonds still point to the same atoms, the counts follow their atoms. The biggest count is still two. A \emph{graph} stores items called nodes and the links between them, called edges. Here each atom is a node and each bond is an edge.
 
-In 2018, ELMo combined internal representations from forward and backward recurrent language models, letting a downstream model learn a mixture of layers. ULMFiT showed how to adapt a recurrent language model to a domain and then a classification task. The first GPT applied generative pretraining and supervised fine-tuning to a Transformer decoder stack. BERT, announced later that year, trained a Transformer encoder to reconstruct partially corrupted text. These systems made a compelling case for spending compute before the final task was known.
+In a graph neural network, neighbors send each other numbers along those edges. Training determines what to send and how to use it. One round reaches only direct neighbors. Can the two hydrogens exchange information in one round, or must a message go through oxygen first?
 
-\section{One text, two prediction problems}
-A causal language model assigns a probability to an ordered sequence. Including a start context and, for complete documents, an end symbol, write
+\brush{An adjacency matrix stores edges. A permutation matrix $P$ shuffles rows, and $P^\top$ undoes that shuffle. Multiplying a matrix on the left by a diagonal matrix scales its rows. See Appendix~\ref{ch:A}.}
+
+Try a second round in which each atom adds up its neighbors' old counts. Both hydrogens should now get two. Keep two lists of counters. Read the old list while you write the new one. If you overwrite oxygen's counter before the second hydrogen reads it, the answer can depend on the order of your loop.
+
+Scarselli and colleagues studied repeated updates until the numbers settle. Bruna and colleagues studied filters on graphs, and Kipf and Welling derived a local update from that approach. The message-passing framework that Gilmer and colleagues described in 2017 lets us write many such updates with one loop.
+
+\section{A network inside a neighborhood}
+Give node $i$ a column vector $h_i$ and edge $j\to i$ attributes $e_{ji}$. A layer can compute
 \[
- p_\theta(x_{1:T})=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
- \qquad \mathcal L_{\rm causal}=-\sum_{t=1}^{T}\log p_\theta(x_t\mid x_{<t}).
+ m_i=\sum_{j\in\mathcal N(i)} M(h_i,h_j,e_{ji}),\qquad
+ h'_i=U(h_i,m_i).
 \]
-Training can evaluate all terms in one masked forward pass using the known prefix at each position. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
+For example, take a state with $d$ entries, an edge with $b$ attributes, and a message with $r$ entries. Concatenating the inputs gives $M$ a vector of length $2d+b$. The sum still has length $r$, so $U$ reads $d+r$ entries and can return $d$. With $d=4$, $b=1$, and $r=3$, the two input lengths are nine and seven regardless of how many neighbors a node has.
 
-For masked language modeling, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
-\[
- \mathcal L_{\rm mask}=-\sum_{t\in M}\log p_\theta(x_t\mid\tilde x).
-\]
-Original BERT selected about 15 percent of WordPiece positions. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. Targets always referred to the original tokens. BERT also used a next-sentence prediction task. The masked objective alone does not give the left-to-right factorization above.
+$M$ builds a message and $U$ writes the new state. Both might be small multilayer networks shared across nodes. For a molecule, the message function might use a different weight matrix for each bond type. For a software dependency graph, the direction of the dependency could select a matrix. Mixing incoming and outgoing edges indiscriminately loses that distinction.
+
+The counter example sets $M$ to return one on every bond and $U$ to keep the sum. To implement a learned version, gather source states along an edge list, apply $M$, and add each message to the destination's buffer. After $k$ synchronous local rounds, a node can use evidence from at most $k$ edges away.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[anchor=east] at (-1.3,0) {Causal};
-\node[box] (a) at (0,0) {the};
-\node[hot] (b) at (3,0) {bank?};
-\node[text=ink!55] at (6,0) {lent};
-\draw[flow] (a)--(b);
-\node[anchor=west] at (7,0) {Prefix only};
-\node[anchor=east] at (-1.3,-1.6) {Masked};
-\node[box] (c) at (0,-1.6) {the};
-\node[hot] (d) at (3,-1.6) {[MASK]};
-\node[box] (e) at (6,-1.6) {lent};
-\draw[flow] (c)--(d);
-\draw[flow] (e)--(d);
-\node[anchor=west] at (7,-1.6) {Both sides};
+\foreach \t/\name in {0/Input,1/One round,2/Two rounds}{
+\node at (5*\t,1.6) {\name};
+\foreach \i in {0,...,4}{
+\ifnum\i>\t
+\node[draw=ink!70,circle,minimum size=6mm] (v\t\i) at (5*\t+\i*.87-1.74,0) {\i};
+\else
+\node[draw=navy,thick,fill=jade!77,circle,minimum size=6mm] (v\t\i) at (5*\t+\i*.87-1.74,0) {\i};
+\fi
+}
+\foreach \i/\j in {0/1,1/2,2/3,3/4}{\draw[ink] (v\t\i)--(v\t\j);}
+\draw[flow,rust] (5*\t-1.74,1.1)--(v\t0);
+}
 \end{tikzpicture}
-\caption{The target is the same word. The conditioning information changes. The grayed word is unavailable to the causal predictor at this decision.}
+\caption{Filled circles mark the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}
 \end{visual}
 
-This distinction matters in evaluation. Perplexity is the exponential of the mean causal negative log probability per token. A model uniformly choosing among four possibilities has perplexity four. A masked predictor allowed to see the following word may face a much easier task. Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For lossless encodings of the same corpus, compare total negative log probability of the encoded sequences divided by the number of original bytes and by $\log 2$ to get bits per byte.
-
-\section{From a hidden state to a gradient}
-A hidden column $h\in\mathbb R^d$ produces logits $z=Wh+b$, where $W\in\mathbb R^{V\times d}$. Some models tie $W$ to the input embedding table. This saves parameters and gives a token's row two sources of gradient. For true class $y$ and $p=\operatorname{softmax}(z)$,
+\section{From a filter to a sparse multiply}
+For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A_{ij}$, the normalized Laplacian is $L=I-D^{-1/2}AD^{-1/2}$. A real symmetric matrix has an orthonormal eigenbasis, so $L=U\Lambda U^\top$. The columns of $U$ play a role like Fourier modes. In particular,
 \[
- \ell=-z_y+\log\sum_j e^{z_j},\qquad
- \nabla_z\ell=p-e_y,\qquad
- \nabla_W\ell=(p-e_y)h^\top,\quad \nabla_h\ell=W^\top(p-e_y).
+ x^\top Lx=\tfrac12\sum_{i,j} A_{ij}
+ \left(\frac{x_i}{\sqrt{D_{ii}}}-\frac{x_j}{\sqrt{D_{jj}}}\right)^2.
 \]
-Differentiating the log-sum-exp returns the normalized exponentials. Subtracting the true-class logit contributes the negative one-hot vector.
+A low eigenvalue corresponds to little variation of the degree-adjusted signal along edges. A filter $Ug(\Lambda)U^\top x$ changes the gain of each mode. A polynomial $g$ of degree $k$ gives the same result through powers of $L$ up to $k$. That observation connects frequency selection to repeated local operations and avoids storing a dense eigenbasis.
 
-Suppose two candidates, \emph{bat} and \emph{bank}, receive logits $(0,\log 3)$ and the answer is \emph{bank}. The loss is $-\log(3/4)\approx0.288$ nats. For $h=(1,2)^\top$ the gradient is
+A practical graph convolutional network (GCN) adds self-loops and recomputes degrees. With $n$ nodes, row-stacked features $X\in\mathbb R^{n\times d}$ and weights $W\in\mathbb R^{r\times d}$,
 \[
- \nabla_W\ell=\begin{pmatrix}0.25&0.50\\-0.25&-0.50\end{pmatrix}.
+ \tilde A=A+I,\quad \tilde D_{ii}=\sum_j\tilde A_{ij},\quad
+ S=\tilde D^{-1/2}\tilde A\tilde D^{-1/2},\quad
+ H=\sigma(SXW^\top).
 \]
-A descent step raises the correct row's dot product with this hidden state. Backpropagation through $\nabla_h\ell$ also trains the network that assembled the context.
-
-\section{Three ways to reuse the work}
-A frozen feature extractor supplies representations to a new head. To classify a document, pool states into one vector or use a designated classification position and train a linear map to class logits. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
-
-Fine-tuning also updates some or all of the underlying parameters. It can reshape representations for a task but may overfit small data or degrade existing behavior. Hold out entire documents or source groups before creating examples. Overlapping windows from one document in training and evaluation can make a weak transfer method look excellent.
-
-GPT-3 popularized a third route in 2020. Place examples in the prompt and ask the model to continue the pattern. This in-context adaptation changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
-
-\section{How much model can the data support?}
-Kaplan and colleagues measured smooth empirical trends in language-model loss as model size, training data and computation varied. Hoffmann and colleagues revisited the allocation problem in 2022. Their 70-billion-parameter Chinchilla model, trained on roughly 1.4 trillion tokens, illustrated the value of spending more of a fixed budget on data. Treat the resulting ratio as a historical design point. It depends on data quality, the architecture and the cost one is trying to minimize.
-
-A simplified fit for dense training uses parameter count $N$, tokens processed $D$, positive fitted constants and approximate training operations $C$,
-\[
- L=E+A N^{-\alpha}+B D^{-\beta},\qquad C\approx6ND.
-\]
-The factor six estimates two operations per weight per token for a forward matrix multiply and roughly twice that for backward propagation. Attention at long contexts, embeddings and sparse routing complicate the approximation. Set $K=C/6$, substitute $D=K/N$ and differentiate with respect to $\log N$ using $d/d\log N=N\,d/dN$.
-\[
- \frac{dL}{d\log N}=-\alpha A N^{-\alpha}+\beta B(N/K)^\beta,
- \qquad
- N_*=\left(\frac{\alpha A}{\beta B}K^\beta\right)^{1/(\alpha+\beta)} .
-\]
-At the minimum the marginal gain from more weights balances the cost of fewer training tokens. With equal exponents and equal coefficients, $N_*=D_*=\sqrt K$ in the chosen units. Quadrupling compute then doubles both quantities. Different coefficients change the ratio.
+Each edge contributes a factor $1/\sqrt{\tilde D_{ii}\tilde D_{jj}}$. This symmetric normalization need not give rows summing to one. The added self-loop also gives an isolated node a valid update. For a sparse graph, propagating $d$ features costs order $(n+|E|)d$ operations, apart from the learned projection. Associativity lets you project first when $r$ is much smaller than $d$.
 
 \begin{visual}
-\begin{tikzpicture}[x=1.5cm,y=1.1cm]
-\draw[flow] (-3,0)--(3.35,0) node[right] {$\log_2(N/N_*)$};
-\draw[flow] (-3,0)--(-3,3.5) node[above right]{Excess loss};
-\draw[teal,very thick,domain=-3:3,samples=61] plot (\x,{2^(-.43*\x)+2^(.43*\x)});
-\draw[rust,dashed] (0,0)--(0,2);
-\fill[rust] (0,2) circle (2pt);
-\node[above] at (0,2.08) {Balanced};
-\foreach \i in {-2,-1,0,1,2}{\node[below] at (\i,0) {$\i$};}
-\node[align=center] at (-1.9,1.06) {Too few\\weights};
-\node[align=center] at (1.9,1.06) {Too few\\tokens};
+\begin{tikzpicture}
+\node[box] (a) at (0,0) {$x_0=1$};
+\node[hot] (b) at (3.9,0) {$x_1=0$};
+\node[box] (c) at (7.8,0) {$x_2=2$};
+\draw[flow] (a)--node[above]{$1/\sqrt 6$}(b);
+\draw[flow] (c)--node[above]{$1/\sqrt 6$}(b);
+\draw[flow] (b) to[loop below] node[below]{$1/3$} (b);
+\node[anchor=west,align=left] at (9.1,0) {Center sum\\$3/\sqrt 6$};
 \end{tikzpicture}
-\caption{Illustrative fixed-compute curve $2^{-0.43x}+2^{0.43x}$ with $x=\log_2(N/N_*)$. The exponent is chosen for illustration. These are synthetic values.}
+\caption{One row of the normalized operator for a three-node path. Self-loops increase the endpoint degrees to two and the center degree to three.}
 \end{visual}
 
-For deployment, a smaller model trained longer can be attractive if inference dominates total cost. A loss fit also cannot certify factual accuracy or reliable behavior on a specific workload. Those claims require separate evaluations.
+\section{Training from one labeled node}
+Use identity activation and the scalar input in the figure. Only the center has a target of 1. The propagated features are $m=SX=(1/2,3/\sqrt 6,1)^\top$. A scalar weight $w$ gives
+\[
+ \mathcal L=\tfrac12(wm_1-1)^2,\qquad
+ \frac{d\mathcal L}{dw}=(wm_1-1)m_1.
+\]
+At $w=1$ this derivative is $1.5-3/\sqrt6\approx0.2753$. It is positive, so a descent step reduces $w$. The endpoints have no direct loss but their features determine the entire update. Their predictions can still be poor. Sharing computation does not guarantee that the one available target is representative.
 
-\section{Lab: measure the value of one clue}
-Run \texttt{python labs/19.py}. The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Two linear softmax probes try to recover the middle word. One receives only a constant representing \emph{the}. The other also gets a signed feature for the right-hand verb. This isolates the information available to each objective without training a Transformer.
+For a full layer let $G$ be the gradient at the preactivation, including the activation derivative. Reverse the two matrix multiplications to obtain
+\[
+ \nabla_W\mathcal L=G^\top(SX),\qquad
+ \nabla_X\mathcal L=S^\top GW .
+\]
+The transpose sends credit backward across edges. This is particularly important on directed graphs, where the incoming and outgoing neighborhoods differ.
 
-After 200 steps the prefix probe stays at $\log 2$ nats. Opposing gradients cancel on the balanced batch. The second reaches about $0.005$ nats. Swap the right-hand verbs at test time to expose its dependence on a single cue. The script also checks the equal-coefficient, equal-exponent allocation at $6\times10^{18}$ operations.
+\section{Which distinctions survive?}
+Relabel by $P$. The new operator is $PSP^\top$, since degrees are shuffled too. Applying the layer to $PX$ gives $\sigma(PSP^\top PXW^\top)=PH$. This is \emph{equivariance}. Predictions follow their nodes. A sum over node outputs gives \emph{invariance}, suitable for a graph-level property such as total energy. A mean discards size, which can be undesirable when two copies of a system should contribute twice as much.
 
-\checkit{A causal model assigns probabilities $1/2$ and $1/8$ to the two observed tokens. What is its perplexity?}{Their joint probability is $1/16$. The inverse geometric mean is $\sqrt{16}=4$. Averaging the inverse probabilities instead would give 5 and would disagree with the log-loss definition.}
+Graph attention networks learn neighbor weights with a softmax over allowed edges. That can favor informative neighbors, but even learned attention faces a symmetry limit. Consider a six-cycle and two disconnected triangles. Give every vertex the same feature. Each sees two identical neighbors. By induction every vertex receives the same update in both graphs forever under the shared message rule above. Even a sum readout sees six copies of the same vector. A triangle-count feature would break the tie by supplying additional structural knowledge.
+
+Another failure occurs when repeated smoothing erases useful differences. If linked users tend to take opposite roles, averaging their features can destroy the signal in a single round. Compare a feature-only model against a graph model before trusting an improvement from added depth.
+
+\labsection{test the relabeling guarantee}
+Run \texttt{python labs/19.py}. The script checks a three-node permutation, verifies the scalar gradient by finite differences and takes 20 updates of size $0.3$. Expect $w\approx0.8165$ and center prediction near 1. It then compares the two regular graphs. Replace the constant features with a single marked vertex. After two rounds, compare the number of vertices that have received any of that signal. The six-cycle reaches five vertices including the source, while the triangles reach only three.
+
+\checkit{What breaks if you shuffle the rows of $X$ and leave $A$ untouched?}{Features are reassigned to different graph positions. A permutation test must shuffle both axes of the adjacency matrix and carry node-level labels along with their rows.}
+A bond tells you who can send a message. For a sentence, what if every word could receive a message from every other word and learn how much to use?
+
 \section{Primary reading}
-\paper{https://arxiv.org/abs/1802.05365}{Peters et al., 2018}{Deep Contextualized Word Representations}{Find the task-specific mixture of recurrent layers.}
-\paper{https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf}{Radford et al., 2018}{Improving Language Understanding by Generative Pre-Training}{Compare the unsupervised and supervised objectives.}
-\paper{https://aclanthology.org/N19-1423/}{Devlin et al., 2019}{BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding}{Check the corruption probabilities and downstream input formats.}
-\paper{https://arxiv.org/abs/2005.14165}{Brown et al., 2020}{Language Models are Few-Shot Learners}{Distinguish demonstrations in context from parameter updates.}
-\paper{https://arxiv.org/abs/2001.08361}{Kaplan et al., 2020}{Scaling Laws for Neural Language Models}{Inspect the ranges over which power laws are fitted.}
-\paper{https://arxiv.org/abs/2203.15556}{Hoffmann et al., 2022}{Training Compute-Optimal Large Language Models}{Compare three ways to estimate an allocation at fixed compute.}
+\paper{https://doi.org/10.1109/TNN.2008.2005605}{Scarselli et al., 2009}{The Graph Neural Network Model}{Compare recurrent convergence with a fixed stack of propagation layers.}
+\paper{https://arxiv.org/abs/1609.02907}{Kipf and Welling, 2017}{Semi-Supervised Classification with Graph Convolutional Networks}{Follow the spectral approximation and self-loop renormalization.}
+\paper{https://proceedings.mlr.press/v70/gilmer17a.html}{Gilmer et al., 2017}{Neural Message Passing for Quantum Chemistry}{Identify the message, update and readout in different architectures.}
+\paper{https://arxiv.org/abs/1710.10903}{Veličković et al., 2018}{Graph Attention Networks}{Look at how masking limits softmax to neighbors.}
+\paper{https://arxiv.org/abs/1810.00826}{Xu et al., 2019}{How Powerful Are Graph Neural Networks?}{Study which multisets different aggregators can distinguish.}
 
 \section{Further reading}
-\further{howard2018universal}{Shows the recurrent route to transfer: pretrain an LSTM language model on Wikipedia text, fine-tune it on the target domain, then unfreeze the classifier one layer at a time so early layers keep what they learned.}
-\further{rogers2020primer}{Collects probing and ablation studies of what BERT's layers and attention heads encode, and explains why a probe that succeeds may not reflect what the model itself uses.}
-\further{liu2023pretrain}{Puts GPT-3-style demonstrations, hand-written templates, and learned prompts into one notation, so you can see which parameters each method changes and which it leaves fixed.}
-\further{qiu2020pretrained}{Sorts pretrained language models by architecture, pretraining objective, and adaptation method; its tables place ELMo, GPT, and BERT beside their successors.}
-\further[Chapter 24]{russell2021artificial}{Covers word embeddings, the Transformer, and pretraining with transfer learning, if you want a second explanation of this chapter's models.}
-\further[Chapter 6]{deisenroth2020mathematics}{States the sum and product rules of probability that the causal factorization in this chapter applies once per token.}
+\further{gori2005new}{The six-page conference paper that introduced the recurrent fixed-point graph network, four years before the journal version in Primary reading.}
+\further{shuman2013emerging}{Builds the graph Fourier transform from Laplacian eigenvectors and shows why a degree-$k$ polynomial filter mixes only nodes within $k$ hops.}
+\further{bronstein2017geometric}{Covers spectral graph networks, Chebyshev polynomial filters and spatial methods on graphs and meshes in one framework, with Bruna among the authors.}
+\further{morris2019weisfeiler}{Proves that message passing can tell apart no more graphs than the one-dimensional Weisfeiler--Leman test, the limit behind the six-cycle and two-triangle example, then builds higher-order networks that get past it.}
+\further[Chapter 6]{strang2023introduction}{Works through the eigendecomposition of a symmetric matrix that gives $L=U\Lambda U^\top$ its orthonormal basis.}
 
-\nocite{peters2018deep,radford2018improving,devlin2019bert,brown2020language,kaplan2020scaling,hoffmann2022training}
+\nocite{scarselli2009graph,kipf2017semisupervised,gilmer2017neural,velickovic2018graph,xu2018powerful}
 \chapterrefs

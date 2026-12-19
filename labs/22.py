@@ -1,36 +1,31 @@
-"""A toy paired retrieval task. Fit a linear image-to-text projection."""
+"""Two fixed-context probes trained on a balanced disambiguation task."""
 import numpy as np
-rng = np.random.default_rng(22)
-images = np.array([[1.,0.],[0.,1.],[-1.,0.],[0.,-1.]])
-texts = np.roll(images, 1, axis=0)
-W = np.eye(2) + 0.1*rng.normal(size=(2,2))
-def softmax(a):
-    e = np.exp(a-a.max(axis=1, keepdims=True))
-    return e/e.sum(axis=1, keepdims=True)
 
-def evaluate(W, target):
-    h = images @ W.T
-    lengths = np.linalg.norm(h, axis=1, keepdims=True)
-    u = h/lengths
-    scores = u @ target.T / .25
-    p, q = softmax(scores), softmax(scores.T)
-    loss = -0.5*(np.log(np.diag(p))+np.log(np.diag(q))).mean()
-    ds = (p+q.T-2*np.eye(4))/8
-    du = ds @ target / .25
-    dh = (du-u*(du*u).sum(axis=1, keepdims=True))/lengths
-    return loss, dh.T @ images, p.argmax(axis=1)
+# ('the', hidden word, right clue), class 0 = bat, 1 = bank
+samples = [('the', 'bat', 'flew'), ('the', 'bank', 'lent')] * 16
+y = np.array([int(word == 'bank') for left, word, right in samples])
+t = np.eye(2)[y]
+left = np.ones((len(y), 1))
+right = np.array([[1 if clue == 'lent' else -1]
+                  for _, _, clue in samples])
+for name, x in [('prefix', left), ('masked', np.hstack([left, right]))]:
+    w = np.zeros((2, x.shape[1]))
+    for step in range(201):
+        logits = x @ w.T
+        p = np.exp(logits - logits.max(axis=1, keepdims=True))
+        p /= p.sum(axis=1, keepdims=True)
+        loss = -np.log(p[np.arange(len(y)), y]).mean()
+        if step < 200:
+            w -= .5 * (p-t).T @ x / len(y)
+    print(name, loss, "nats", np.exp(loss), "effective alternatives")
+    if name == "prefix":
+        assert np.isclose(loss, np.log(2))
+    else:
+        assert loss < .01
 
-d = np.array([[1e-5, 0.],[0.,0.]])
-fd = (evaluate(W+d,texts)[0]-evaluate(W-d,texts)[0])/2e-5
-assert np.isclose(fd, evaluate(W,texts)[1][0,0])
-for step in range(61):
-    loss, grad, ids = evaluate(W,texts)
-    if step in (0, 10, 60):
-        print("step", step, "loss", loss, "retrieval", ids)
-    W -= .15*grad
-assert np.array_equal(ids,np.arange(4))
-duplicate = texts.copy()
-duplicate[1] = duplicate[0]
-pred = evaluate(W,duplicate)[2]
-print("with duplicate captions", pred)
-assert np.sum(pred==np.arange(4)) <= 3
+# Illustrative equal-exponent compute allocation.
+budget = 6e18
+opt_n = np.sqrt(budget/6)
+opt_d = budget/(6*opt_n)
+print("illustrative optimal parameters and tokens", opt_n, opt_d)
+assert np.isclose(opt_n, 1e9) and np.isclose(opt_d, 1e9)

@@ -1,83 +1,118 @@
-\lesson{What should a model remember?}{2020--2025}{An operator corrects a device setting halfway through a long recording. Which memory should supply the current setting, and which one can prove what the operator originally said?}
-\brush{An outer product $uv^\top$ makes a matrix with entry $u_i v_j$. Acting on a vector $x$, it returns $u(v^\top x)$. The inner product controls how much of $u$ passes through. A geometric series with ratio $a$ accumulates powers of $a$.}
+\lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
+A code editor sees \texttt{return total}. A sales report says \emph{the total rose}. A rule that looks only at the spelling of \emph{total} sends both cases to the same place.
 
-\section{Three contracts for memory}
-A database can keep the entire change history, a cache can retain recent records, and a program can overwrite a single variable. Each is a good design for a different query. A long-context neural system faces the same choice. Saying it “has memory” is about as informative as saying a server “has storage.”
+A \emph{router} reads what the network has learned about the word and its surroundings so far. It scores each specialist, called an \emph{expert}. Suppose the scores for three experts are 8, 2, and 6. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely. The sales report might get different scores.
 
-In retrieval-augmented generation (RAG), a retriever scores stored passages and a generator conditions on evidence. Lewis and colleagues in 2020 modeled the selected document as a latent variable. A simplified sequence-level approximation is
+Now send ten words to the same two experts. Each expert can take six calls.
+
+\readerpair{Ten words, six slots. Do four calls have to wait?}{Each word calls two experts. Count the queues separately.}
+
+Four calls overflow at each busy expert, eight in all. The third expert sits idle. A useful router has to deal with traffic as well as meaning.
+
+\brush{With six slots per batch, seven calls need two batches. Rounding the quotient up gives the batch count. Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. A derivative taken with those indices fixed describes a local change only.}
+
+Collect the scores into a table with one row per token and one column per expert. In the row for \texttt{total}, keep the entries 8 and 6. Send a copy of the input to each winner along with the row number. When the results come back, the row number tells you where to add them. Keep the scores too, since they determine how much each result counts.
+
+The gate in Chapter~\ref{ch:9} could give an expert almost no weight and still pay for the call. In 2017 Shazeer and colleagues skipped unselected experts between recurrent layers. They added noise to the scores during training to give other experts a chance to compete.
+
+\section{Replace a feed-forward sublayer}
+
+Suppose the residual stream carries a column $x\in\mathbb R^d$ after normalization. A router matrix $W_r\in\mathbb R^{E\times d}$ produces $E$ scores $z=W_rx$. Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The experts can have identical architectures and independently learned parameters. A common sparse rule is
 \[
- p(y\mid x)\approx \sum_{d\in D_k(x)} \tilde p(d\mid x)\,p_\theta(y\mid x,d),
+ S=\operatorname{TopK}(z,k),\qquad
+ g_i=\frac{\exp z_i}{\sum_{j\in S}\exp z_j}\quad(i\in S),\qquad
+ y=\sum_{i\in S} g_iF_i(x).
 \]
-where $D_k$ is a shortlist and the tilde denotes renormalization on it. A common implementation today simply concatenates passages into a prompt. That makes a different computation. Both fail when the relevant correction misses the shortlist. Inspect retrieval recall separately from answer accuracy.
-
-Full causal attention stores earlier keys and values during incremental decoding. With $L$ layers, $T$ tokens, $H$ key/value heads, head width $d$ and $b$ bytes per scalar, a straightforward cache for one sequence needs $2LTHdb$ bytes. For $32$ layers, $32{,}768$ tokens, eight KV heads, width $128$ and two-byte entries, this is $4$ GiB. It excludes weights, temporary buffers and allocator overhead. A new query can address any earlier cached entry, at a cost growing with $T$. The cache preserves access. A learned query can still attend to the wrong revision.
-
-A recurrent state instead pays for its size once per stream. It can track the current setting indefinitely in principle while losing the evidence needed to reconstruct the first one. Asking for a quote exposes that trade immediately.
+The block adds $y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. For the two-matrix experts above, storing the router and experts takes $Ed+2Edh$ weights. One token uses $Ed+2kdh$ of them, ignoring biases.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \y/\lab/\middle/\out in {2.8/Retrieval/Indexed passages/Select documents,1.4/Attention/Keys and values/Weight positions,0/Recurrence/Updated state/Read summary}{
-\node[anchor=west] at (0,\y) {\lab};
-\node[box,minimum width=3.7cm] (x) at (5,\y) {\middle};
-\node[hot,minimum width=3.9cm] (y) at (10.5,\y) {\out};
-\draw[flow] (x)--(y);}
+\node[box] (x) at (0,0) {$x$};
+\node[hot,align=center] (g) at (2.5,0) {score\\and select};
+\node[expertbox] (a) at (6,1.15) {$F_1(x)=2$};
+\node[expertbox] (b) at (6,0) {$F_2(x)=-1$};
+\node[draw=ink!70,dashed,rounded corners,inner sep=5pt] (c) at (6,-1.15) {$F_3$ skipped};
+\node[samplebox] (y) at (10,0) {$y=1.25$};
+\draw[flow] (x)--(g);
+\draw[flow] (g.east)--(a.west);
+\draw[flow] (g.east)--(b.west);
+\draw[flow] (a.east)--node[above,sloped] {$\times\,0.75$}(y.west);
+\draw[flow] (b.east)--node[below] {$\times\,0.25$}(y.west);
 \end{tikzpicture}
-\caption{The same query can search an external collection, address positions within a context, or read a state that earlier inputs have already modified.}
+\caption{A single token dispatches copies of its vector along two routes. The scalar outputs make the arithmetic visible. A production layer adds weighted vectors coordinate by coordinate.}
 \end{visual}
 
-\section{A dynamical system you can unroll}
-A linear state-space model (SSM) maps a stream $x_t$ into state $h_t$ and output $y_t$. For state width $n$ and scalar inputs and outputs,
+Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. A long batch may visit all eight experts. Memory for the complete model, shared attention, cache reads and communication remain in the budget. The ratio $8/2$ alone promises no particular speedup.
+
+\section{How a discrete choice learns}
+
+Within a region where $S$ is unchanged, differentiate the softmax. For $i,j\in S$,
+$\partial g_i/\partial z_j=g_i(\mathbf 1_{i=j}-g_j)$.
+Substitute into the weighted sum. If $u=\nabla_y\mathcal L$ is the incoming gradient, the router receives
 \[
- h_t=Ah_{t-1}+Bx_t,\qquad y_t=Ch_t,
- \quad A\in\mathbb R^{n\times n},\quad B,C^\top\in\mathbb R^n.
+ \frac{\partial y}{\partial z_j}=g_j(F_j(x)-y),\qquad
+ \frac{\partial\mathcal L}{\partial z_j}
+ =g_j u^\top(F_j(x)-y),\qquad
+ \nabla_{W_r}\mathcal L=(\nabla_z\mathcal L)x^\top .
 \]
-With $h_0=0$, expand three steps. You get $y_3=C A^2 Bx_1+CABx_2+CBx_3$. Read this again as a causal convolution. For fixed parameters the lag-$j$ coefficient is $CA^jB$. Read it a third time as a derivative, $\partial y_t/\partial x_i=CA^{t-i}B$ for $i\le t$. The same object tells you what the filter remembers and how far the learning signal can travel.
+The subtraction compares an expert to the current mixture. For example, the input gradient before the residual addition is $W_r^\top\nabla_z\mathcal L+\sum_{i\in S}g_i J_i^\top u$, where $J_i$ is the $d\times d$ derivative of $F_i$ at $x$. Under this normalization an unselected score receives zero task gradient through the gate. A selected expert's output receives $g_j u$.
 
-Where does a decay come from? A reservoir obeying $\dot h=-\lambda h+u$, with input held constant for an interval $\Delta$, has exact update
-\[
- h(t+\Delta)=e^{-\lambda\Delta}h(t)
- +\frac{1-e^{-\lambda\Delta}}{\lambda}u,\qquad \lambda>0.
-\]
-Multiply the differential equation by $e^{\lambda t}$ and integrate to obtain it. Taking $\lambda=\log 2$ and $\Delta=1$ halves the old state. A unit impulse already stored has only $1/1024$ of its strength after ten silent steps. If the silence contains irrelevant tokens, why pay this cost?
+For $z=(\log 3,0,\log 0.5)^\top$ the selected weights are $3/4$ and $1/4$. With the pictured outputs and target $1$, the squared loss $\tfrac12(y-1)^2$ sends back $u=0.25$. The first score's derivative is $0.75(0.25)(2-1.25)=0.140625$. Gradient descent lowers that score, reducing the influence of the expert that overshoots. At a tie for the final slot the selected function can jump. A finite difference crossing that boundary tests a different question.
 
-Gu and Dao's Mamba makes selected parameters, including the effective step size, depend on input. This allows content to influence preservation and writing. A single fixed convolution kernel no longer suffices. Parallel training is still possible because affine maps compose associatively. Apply $(A_1,b_1)$ then $(A_2,b_2)$ to obtain $(A_2 A_1,A_2 b_1+b_2)$. A parallel prefix scan groups such compositions in a tree. Efficient implementations impose structure on the matrices and limit transfers between memory and compute units. Merely writing a Python loop does not buy the hardware speedup.
+\subsection{The top-one trap}
 
-\section{An old learning rule inside the forward pass}
-A different recurrent design keeps a matrix $S\in\mathbb R^{d_v\times d_k}$ that maps a key $k$ to a predicted value $Sk$. Fit the current pair by one descent step on $\ell=\|Sk-v\|^2/2$. Since $d\ell=(Sk-v)^\top(dS)k$, its matrix gradient is $(Sk-v)k^\top$. Hence
-\[
- S'=S+\beta(v-Sk)k^\top.
-\]
-This is the delta rule of Chapter 2 used to edit temporary state during inference. The network parameters that produced the key and value can stay frozen. For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$. For another key $q$, the change is $\beta(v-Sk)(k^\top q)$. Orthogonal addresses survive. Similar addresses interfere.
+Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. Switch Transformers (Fedus and colleagues, 2021 preprint) instead compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. The winner now has a differentiable amplitude. For the same scores its probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
 
-Gated DeltaNet combines directed writes with forgetting. In a simplified form replace $S$ by $\alpha S$ everywhere on the right before updating. Even an orthogonal read now decays when $\alpha<1$. Hybrid designs interleave compact updates with attention layers so that some layers can still address positions explicitly. Their full-attention layers still accumulate cache.
+\section{The slowest queue sets the pace}
+
+For $T$ tokens, a simple static implementation allocates
+$C=\lceil cTk/E\rceil$ slots to each expert, with capacity factor $c$. Tokens are grouped by destination, exchanged across devices if necessary, processed in batches and gathered back into their original positions. If too many assignments land on one device, the others may wait. A capped implementation can discard overflowing expert contributions while retaining the residual path. Alternatives allocate variable-sized buffers or reroute tokens. Each policy changes either cost or behavior.
 
 \begin{visual}
-\begin{tikzpicture}
-\node[box] (s) at (0,0) {Old state $S$};
-\node[box] (p) at (3,0) {Read $Sk$};
-\node[hot] (e) at (6,0) {Error $v-Sk$};
-\node[box] (w) at (9.5,0) {Write $\beta(v-Sk)k^\top$};
-\node[hot] (o) at (9.5,-1.3) {New state $S'$};
-\draw[flow] (s)--(p);\draw[flow] (p)--(e);\draw[flow] (e)--(w);\draw[flow] (w)--(o);\draw[flow] (s)|-(o);
+\begin{tikzpicture}[x=1.15cm,y=.62cm]
+\foreach \i/\n in {1/5,2/1,3/1,4/1}{
+\node[anchor=east] at (0,-\i) {Expert \i};
+\foreach \j in {1,2}{\draw[ink!70] (\j-.9,-\i-.35) rectangle (\j-.1,-\i+.35);}
+\foreach \j in {1,...,\n}{
+\ifnum\j>2 \draw[overflowcell] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);
+\else \draw[activecell] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);\fi}}
+\draw[dashed,ink] (2,0)--(2,-4.6);
+\node[anchor=west] at (2.1,0) {Beyond capacity};
+\node[anchor=west,align=left] at (5.2,-2.5) {3 assignments overflow\\3 slots remain idle};
 \end{tikzpicture}
-\caption{The ungated update adds a rank-at-most-one correction. The lower path keeps a copy of the old state until the correction is ready.}
+\caption{Eight top-one assignments fit eight slots in aggregate. The locations of the slots matter. Empty outlines represent reserved capacity.}
 \end{visual}
 
-\section{Lab: the cost of a correction}
-Run \texttt{labs/24.py}. Store the value $2$ at key $(1,0)^\top$. Write $5$ to $(0.6,0.8)^\top$. Before the write the second read is $1.2$. Its residual $3.8$ displaces the first answer by $2.28$, so that answer becomes $4.28$. Compare against a perpendicular key. The script also checks the filter derivative by finite differences. Sweep the angle between keys and plot the old answer. It can shift in either direction.
-\checkit{What happens if the new key has norm two and $\beta=1$?}{The read moves by four times the residual. Its error changes sign and triples in magnitude. Normalizing the key or dividing the step by its squared norm restores an exact write for nonzero keys.}
+A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier. Still, equal counts say little about the usefulness or diversity of the learned functions.
+
+Mixtral 8x7B (Jiang and colleagues, 2024) used two of eight experts per token per layer. Its routing analysis cautions against naming an expert after a subject based on a handful of prompts. DeepSeek-V3 added always-active shared capacity and adjusted per-expert biases to favor less busy routes. The biases affect selection while the mixture weights come from the original affinity scores. The report also describes a small sequence-level balancing loss. Inspect both batch averages and individual sequences when debugging a similar system.
+
+\labsection{catch a silent router}
+
+Run \texttt{labs/24.py}. The program isolates the router with three fixed scalar experts. Central differences recover $0.140625$, zero and $4/27$ under the three conventions above. Change the third logit to just below zero and increase the difference step for the \emph{second} coordinate until it swaps places with the third. The derivative estimate becomes sensitive to step size. Restore the original scores before checking the assertions.
+
+A useful debugging routine logs the selected indices, pre-normalization probabilities and post-normalization weights separately. If the gate's task gradient suddenly disappears when you reduce $k$, inspect those values before blaming the optimizer. The task loss can continue to fall because the experts still receive gradients. A smooth loss curve may hide a gate that has stopped changing.
+
+The queue experiment sweeps $c$ from one to $2.5$. Count how many extra slots you purchased to remove the final overflow. In a real implementation, record the per-device timing alongside that count.
+
+\checkit{If every token selects the same two experts, does increasing the other six experts' hidden width cure overflow?}{The selected queues receive exactly the same traffic. Wider idle experts consume additional memory. Changing the routing, placement or available slots addresses the bottleneck.}
+
+Even a cheap call adds up if you make it dozens of times per picture. Why would an image generator choose to do that?
+
+
 \section{Primary reading}
-\paper{https://arxiv.org/abs/2005.11401}{Lewis et al., 2020}{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}{Compare the sequence and token marginalizations.}
-\paper{https://arxiv.org/abs/2312.00752}{Gu and Dao, 2023}{Mamba: Linear-Time Sequence Modeling with Selective State Spaces}{Identify which parameters depend on input.}
-\paper{https://arxiv.org/abs/2405.21060}{Dao and Gu, 2024}{Transformers are SSMs}{Study the structured matrices linking recurrence and attention.}
-\paper{https://arxiv.org/abs/2412.06464}{Yang, Kautz and Hatamizadeh, 2024}{Gated Delta Networks}{Separate memory decay from the correction of a particular key.}
+\paper{https://arxiv.org/abs/1701.06538}{Shazeer et al., 2017}{Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer}{Trace the noisy gate and the distinction between load and importance.}
+\paper{https://arxiv.org/abs/2101.03961}{Fedus et al., 2021}{Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity}{Check where the top-one probability enters the output.}
+\paper{https://arxiv.org/abs/2401.04088}{Jiang et al., 2024}{Mixtral of Experts}{Compare routing patterns across domains and adjacent positions.}
+\paper{https://arxiv.org/abs/2412.19437}{DeepSeek-AI, 2024}{DeepSeek-V3 Technical Report}{Separate the balancing bias from the actual gate weight.}
 
 \section{Further reading}
-\further{kwon2023efficient}{Stores the key/value cache behind this chapter's $2LTHdb$ estimate in fixed-size pages, the way an operating system pages virtual memory, so a serving system wastes less GPU memory and fits more requests in a batch.}
-\further{liu2024lost}{Moves the document that holds the answer through a long prompt and shows accuracy falling when it sits in the middle, even though attention can reach every position.}
-\further{blelloch1989scans}{Defines the scan over any associative operator and gives the tree algorithm, with linear work and logarithmic depth, that lets Mamba compose its affine updates in parallel.}
-\further{yang2024parallelizing}{Rewrites the delta-rule update $S'=S+\beta(v-Sk)k^\top$ as a product of Householder-like matrices so training runs in parallel chunks instead of one token at a time.}
-\further[Chapter 6]{strang2023introduction}{Diagonalizing $A$ turns the lag coefficient $CA^jB$ into a sum of eigenvalue powers, so you can read off which modes of the state decay and how fast.}
+\further{yuksel2012twenty}{Surveys the gate designs, EM and gradient training rules, and hierarchical mixtures that came before sparse routing.}
+\further{he2022fastermoe}{Models the cost of all-to-all dispatch under skewed routing and copies popular experts to more devices to shorten the slowest queue.}
+\further{singh2023hybrid}{Combines tensor, expert, and data parallelism in one training system and cuts the communication that expert dispatch adds.}
+\further{cai2025survey}{Sorts recent sparse language models by gating rule, expert design, and system support, so you can place Mixtral and DeepSeek-V3 among their neighbors.}
+\further[Chapter 5]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
+\further[Chapter 5]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
 
-\nocite{lewis2020retrieval,gu2024mamba,dao2024transformers,yang2025gated}
+\nocite{shazeer2017outrageous,fedus2021switch,jiang2024mixtral,deepseekai2024deepseekv3}
 \chapterrefs

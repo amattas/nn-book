@@ -1,96 +1,148 @@
-\lesson{Generative adversarial networks}{2014--2017}{Could a model learn to synthesize pictures from a collection of real photographs without a target photograph for each random input?}
-\brush{A binary classifier converts a logit $a$ to $\sigma(a)=1/(1+e^{-a})$. Its derivative is $\sigma(a)(1-\sigma(a))$. In a two-player game, each player can change the objective facing the other.}
+\lesson{Variational autoencoders}{2013--2014}{You taught a program to redraw handwritten digits. What numbers should you give it to draw a new one?}
+Imagine that the program squeezes each drawing into two numbers, its code. The part that draws from the code is the \emph{decoder}. Suppose the first number for each handwritten three is near 20 and the second is near minus 6. Try giving the decoder two zeros. It may never have seen a code anywhere near that point.
 
-A generator receives a vector of noise and returns a photograph. Which photograph should be used to grade the result? Pair each random seed with an independent training image and minimize mean squared error, and the best rule in expectation returns the same pixelwise average for every seed. For a fixed seed and proposed output $u$, the gradient of $\mathbb E\|u-X\|^2$ is $2(u-\mathbb E X)$. The optimum ignores the seed.
+A \emph{variational autoencoder} starts with a rule for picking random codes. For example, draw two numbers independently, with values near zero more common than distant ones. During training, the encoder gives each drawing a center and a spread for each number. If the first center is 1 and the spread is small, one pass might use 0.9 and another 1.1. The decoder tries to redraw the same digit from either sample.
 
-Goodfellow and colleagues (2014) proposed training a second network to grade samples. It sees examples from two sources and learns to classify their origin. The generator then changes to make its samples harder to distinguish from real ones. The comparison takes place at the level of distributions, without requiring a known pairing. The resulting generative adversarial network, or GAN, can sample even when evaluating a normalized density for a generated image is impractical.
+Training adds up two costs. One measures how badly the decoder misses the original drawing. The other penalizes the encoder for straying from the original sampling rule. Too much of the second penalty can give every digit the same rule. How could the decoder then tell a three from an eight?
 
-\section{One graph, two updates}
-Draw $z\in\mathbb R^k$ from a simple noise distribution. The generator $G_\theta:\mathbb R^k\to\mathbb R^d$ returns a synthetic observation. The discriminator $D_\psi(x)=\sigma(a_\psi(x))$ maps a $d$-vector to an estimated probability of a real origin under equal sampling odds. A batch commonly contains equal numbers from each source. Only the discriminator sees the origin labels.
+To make a fresh drawing, skip the encoder. Pick two numbers by the original rule and send them straight to the decoder.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (z) at (0,0) {noise $z$};
-\node[hot] (g) at (3,0) {generator $G$};
-\node[box] (x) at (3,1.55) {real data $x$};
-\node[box] (d) at (7.6,.8) {discriminator $D$};
-\node[hot] (s) at (11,.8) {score};
-\draw[flow] (z)--(g); \draw[flow] (g.east)--(d.south west);
-\draw[flow] (x.east)--(d.north west); \draw[flow] (d)--(s);
-\draw[flow,dashed,rust] (s.south)--(11,-1.2)--(3,-1.2)--(g.south);
-\node[below] at (7,-1.2) {generator update through fixed $D$};
+\foreach \x/\name in {0/Separate centers,7.25/Identical centers and spreads}{
+\begin{scope}[xshift=\x cm]
+\node[paneltitle] at (2.9,3.45) {\name};
+\draw[trace] (0,.15)--(5.9,.15) node[pos=.5,below,note] {First number};
+\draw[trace] (0,.15)--(0,3.05) node[midway,above,sloped,note] {Second};
+\foreach \a/\b/\digit/\col in {1.6/1.15/3/sky,4.25/2.1/8/coral}{
+\ifdim\x pt>0pt \def\a{2.95}\def\b{1.62}\fi
+\begin{scope}[shift={(\a,\b)}]
+\ifnum\digit=3
+ \draw[navy,fill=sky!24] (0,0) ellipse (1.14 and .71);
+ \foreach \u/\v in {-.5/.16,-.28/-.21,.41/-.17,.08/.29,.64/.19}{
+ \draw[draw=navy,fill=sky] (\u,\v) circle (3pt);}
+ \node[note] at (0,1) {Threes};
+\else
+ \draw[rust,dashed,thick] (0,0) ellipse (1.14 and .71);
+ \foreach \u/\v in {-.68/-.17,-.27/.26,.14/-.16,.5/.12,.07/.48}{
+ \draw[draw=navy,fill=coral] (\u,\v) ++(-2.7pt,-2.7pt) rectangle ++(5.4pt,5.4pt);}
+ \node[note] at (0,-1) {Eights};
+\fi
+\end{scope}}
+\end{scope}}
 \end{tikzpicture}
-\caption{The discriminator applies the same function to real and generated examples. The dashed path represents an input derivative through that function.}
+\caption{Each mark is one possible code for a three (circle) or an eight (square). On the right both drawings use the same sampling rule. Can a decoder that sees just one point tell which digit to draw?}
 \end{visual}
 
-During a discriminator step, detach generated samples so that the generator parameters stay unchanged. During a generator step, keep the discriminator parameters fixed but retain its derivative with respect to its input. Detaching the discriminator output at that point would sever the learning signal. This distinction between freezing parameters and stopping differentiation matters in any system that optimizes through another network.
+\brush{For a density $p$, the expectation of $f$ is $\int p(z)f(z)\,dz$. A Gaussian is specified by its mean and covariance. An identity covariance gives independent coordinates of unit variance. All logs here are natural. See Appendix~\ref{ch:A}.}
 
-The original minimax formulation is
+Kingma and Welling (2013) and Rezende, Mohamed and Wierstra (2014) connected neural networks to variational inference. The original sampling rule gives the \emph{prior}, the distribution of codes before you see a drawing. Once you have a drawing, which codes could have produced it? The encoder approximates that distribution, called the \emph{posterior}. The same inference network serves many observations. This reuse of computation is called \emph{amortized inference}.
+
+\section{Two routes through one decoder}
+Write the observation as $x\in\mathbb R^D$ and the hidden cause as $z\in\mathbb R^k$. The generative story runs forward. Draw $z\sim p(z)=\mathcal N(0,I_k)$, then draw $x$ from $p_\theta(x\mid z)$. A neural decoder produces the parameters of this conditional distribution. For binary pixels it might output $D$ Bernoulli probabilities. For continuous measurements it could predict a mean vector and use a fixed observation variance.
+
+Inference runs in the opposite direction. For a given $x$, an encoder outputs two $k$-vectors $\mu_\phi(x)$ and $\ell_\phi(x)$. The latter contains log variances, so unrestricted real outputs give positive variances after exponentiation. Define
 \[
- \min_\theta\max_\psi V=
- \mathbb E_{x\sim p_{\rm data}}\log D_\psi(x)
- +\mathbb E_z\log\big(1-D_\psi(G_\theta(z))\big).
+ q_\phi(z\mid x)=\mathcal N\!\left(\mu_\phi(x),
+ \operatorname{diag}(\exp\ell_\phi(x))\right).
 \]
-The discriminator ascends both terms. The generator descends only the second, since its parameters have no influence on the first. An implementation using a minimizing optimizer for both players must negate the discriminator objective.
+The diagonal assumption makes each coordinate conditionally independent under $q$. Even if the true posterior places mass along a curved ridge, this approximation fits an axis-aligned cloud.
 
-\section{What an ideal discriminator measures}
-For intuition, imagine discrete observations with true probability $p$ and generated probability $q$ at a particular point. If a discriminator can set its output independently there, its contribution is
-\[
- f(D)=p\log D+q\log(1-D),\qquad
- f'(D)=\frac pD-\frac q{1-D}.
-\]
-For positive $p,q$, the second derivative is negative. Setting the first derivative to zero gives $D^*=p/(p+q)$. The same pointwise calculation applies to densities relative to a common measure. With $p=0.3$ and $q=0.1$, a sample at this location has optimal real probability $0.75$. Where both masses vanish the score is unconstrained.
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {data $x$};
+\node[box] (enc) at (2.5,0) {encoder};
+\node[statebox] (mu) at (5,0) {$\mu,\ell$};
+\node[samplebox] (z) at (7.5,0) {sample $z$};
+\node[box] (dec) at (10,0) {decoder};
+\node[box] (out) at (12.6,0) {$p_\theta(x\mid z)$};
+\node (eps) at (7.5,1.35) {noise $\epsilon$};
+\node[samplebox] (prior) at (7.5,-1.55) {fresh $z\sim p(z)$};
+\draw[flow] (x)--(enc); \draw[flow] (enc)--(mu); \draw[flow] (mu)--(z);
+\draw[flow] (eps)--(z); \draw[flow] (z)--(dec); \draw[flow] (dec)--(out);
+\draw[flow] (prior)-|(dec);
+\node[left] at (5.5,-1.55) {generation only};
+\end{tikzpicture}
+\caption{During training the encoder defines a distribution for each observation. During generation a fresh prior sample enters the trained decoder directly.}
+\end{visual}
 
-For distributions $P,Q$ and their midpoint $M=(P+Q)/2$, substitution yields
-\[
- V(D^*,G)=-\log 4+
- D_{\rm KL}(P\|M)+D_{\rm KL}(Q\|M).
-\]
-Each logarithm contributes a $-\log 2$ when the denominator $p+q$ is replaced by twice the midpoint density. The remaining sum equals twice the Jensen--Shannon divergence. Its minimum occurs when the distributions agree, at which point the optimal discriminator gives one half on their support. A weak discriminator can also return one half everywhere. Its accuracy alone cannot certify success.
-
-\section{When an excellent classifier teaches badly}
-Let $a=a_\psi(G_\theta(z))$ and $D=\sigma(a)$. Compare two generator losses. The first is the original minimax term. The second is the non-saturating alternative also described in the original paper.
+\section{Where the objective comes from}
+Maximum likelihood asks us to increase $p_\theta(x)=\int p_\theta(x\mid z)p(z)\,dz$. A complex decoder makes the integral expensive. Insert $q=q_\phi(z\mid x)$ by multiplying and dividing inside it. Because the logarithm is concave, Jensen's inequality gives
 \begin{align*}
- L_{\rm sat}&=\log(1-D), &\frac{dL_{\rm sat}}{da}&=-D,\\
- L_{\rm ns}&=-\log D, &\frac{dL_{\rm ns}}{da}&=D-1.
+ \log p_\theta(x)
+ &=\log\mathbb E_{q}\!\left[\frac{p_\theta(x\mid z)p(z)}{q_\phi(z\mid x)}\right]\\
+ &\geq \mathbb E_q[\log p_\theta(x\mid z)]
+       -D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p(z)\big)
+       =\operatorname{ELBO}(x).
 \end{align*}
-Suppose the discriminator gives a fake sample probability $0.01$ of being real. The first derivative has magnitude $0.01$, the second $0.99$. Both encourage raising the logit. The second supplies 99 times the local signal. The two objectives have different dynamics, so the ideal minimax derivation does not describe every practical update.
-
-For $P_\theta$ generator parameters, the generator Jacobian has shape $d\times P_\theta$. The full gradient for a single sample is
+The evidence lower bound, or ELBO, rewards plausible reconstructions and charges for moving the approximate posterior away from the prior. Here $D_{\mathrm{KL}}(q\|p)=\mathbb E_q[\log q-\log p]$ measures an average log density ratio. It is nonnegative and generally asymmetric. The gap between log evidence and the bound is another divergence. Substitute Bayes' rule to see that
 \[
- \nabla_\theta L_{\rm ns}=
- J_{G_\theta}(z)^\top \nabla_x a_\psi(x)\,(D-1),
- \qquad x=G_\theta(z),
+ \log p_\theta(x)-\operatorname{ELBO}(x)
+ =D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p_\theta(z\mid x)\big).
 \]
-where the Jacobian is taken with respect to parameters. If the logit is $2x-3$ and $G_\theta(z)=z+\theta$ returns $x=1.5$, then $D=0.5$ and the scalar derivative is $1\cdot 2\cdot(-0.5)=-1$. A descent step of size $0.1$ raises $\theta$ by $0.1$. Even a non-saturating objective provides no direction if the discriminator's input gradient vanishes.
+The rightmost distribution is the true posterior under the current decoder. A flexible encoder can narrow the gap. Even a perfectly optimized diagonal encoder can leave one.
 
-\section{Coverage, stability and architecture}
-A generator might produce excellent portraits of a single face from many seeds. This is an example of mode collapse. Examine diversity alongside fidelity, compare frequencies of well-defined groups against held-out data and inspect nearest training neighbors. A gallery of selected outputs can hide missing groups and memorization.
+To minimize a loss, negate the bound. With unit-variance Gaussian observations, the first cost is expected squared reconstruction error divided by two, up to an additive constant. For Bernoulli pixels use binary cross-entropy. Averaging reconstruction error over pixels while summing the divergence over coordinates changes their relative importance. That implementation detail can decide whether the decoder pays attention to its input.
 
-Radford, Metz and Chintala (2015) explored convolutional GANs for images. A generator reshapes its latent representation into a small spatial grid and learns to increase spatial resolution with transposed convolutions. A discriminator learns strided convolutions that reduce spatial resolution. A transposed convolution applies the transpose of a convolution's linear map, which generally has no exact inverse. The architecture brings image locality into both players.
+\section{Backpropagating through a draw}
+Instead of drawing directly from an encoder-dependent distribution, sample independent noise $\epsilon\sim\mathcal N(0,I_k)$ and compute
+\[
+ \sigma=\exp(\ell/2),\qquad z=\mu+\sigma\odot\epsilon.
+\]
+The symbol $\odot$ denotes coordinatewise multiplication. Hold $\epsilon$ fixed during a backward pass. Every transformation from the learned parameters to the sampled point is now differentiable. The random variable has the same desired distribution. Under the usual integrability and smoothness conditions, averaging such gradients estimates the derivative of the expectation.
 
-Arjovsky, Chintala and Bottou (2017) changed the comparison itself. In Wasserstein GANs a real-valued critic seeks a large difference between average real and generated scores subject to a Lipschitz constraint. Intuitively, moving a point mass one unit now costs less than moving it ten units. By contrast two distinct point masses have maximal Jensen--Shannon divergence however close they are. Enforcing the critic constraint well is a separate engineering challenge.
+For a standard normal prior, taking the expectation of the Gaussian log density ratio gives
+\[
+ D_{\mathrm{KL}}=\tfrac12\sum_j
+ \left(\mu_j^2+\exp\ell_j-1-\ell_j\right).
+\]
+In each coordinate the quadratic in the prior contributes $\mathbb E[z_j^2]=\mu_j^2+\exp\ell_j$. The standardized quadratic in $q$ has expectation one. The normalizing constants supply the log variance. This analytic term needs no sampled estimate.
 
-\section{Lab: learn a translation by playing a game}
-Run \texttt{labs/14.py}. The real observations are $1$ and $3$ with equal probability. Noise is $-1$ or $1$ and $G_\theta(z)=z+\theta$. The discriminator has logit $wx+b$. Both expectations are evaluated exactly. The program alternates one discriminator ascent step with one non-saturating generator descent step, recomputing scores in between.
+Suppose $g$ is the derivative of the sampled reconstruction cost with respect to $z$. The decoder has already multiplied by its transposed Jacobian to produce $g$. For one sample, combine both costs to get
+\[
+ \nabla_\mu\mathcal L=g+\mu,\qquad
+ \nabla_\ell\mathcal L=
+ \tfrac12 g\odot\sigma\odot\epsilon+\tfrac12(\exp\ell-1).
+\]
+With $x=2$, a scalar identity decoder of unit observation variance, $\mu=1$, $\ell=0$, and $\epsilon=-0.5$, the sample is $z=0.5$. The reconstruction cost is $1.125$, the divergence is $0.5$, and $g=z-x=-1.5$. Thus the mean derivative is $-0.5$ and the log-variance derivative is $0.375$. A descent step moves the mean upward and shrinks the variance for this draw. A different draw can disagree.
 
-At learning rate $0.1$ the shift reaches about $2.00003$ after 1,200 iterations and both discriminator parameters approach zero. At rate $2$ the printed values explode. Compare this behavior to a scalar optimizer chasing a fixed minimum. Here every update changes the other player's next gradient.
+\section{A model you can solve exactly}
+Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z,1)$. The terms in twice the negative log posterior that depend on $z$ come from
+\[
+ z^2+(x-z)^2=2(z-x/2)^2+x^2/2.
+\]
+Read off a Gaussian centered at $x/2$ with variance $1/2$. The posterior mean lies between the prior mean and the measurement because both have equal precision. This tiny case gives an unusually strong debugging test. We know exactly what a successful encoder should learn.
 
-Try replacing the real observations with $0$ and $4$. Their mean is still two, yet the generator cannot match their spread. A linear logistic discriminator at the matched mean has zero gradient at $w=b=0$. Add a quadratic feature and predict how its score could expose the difference.
+Real decoders introduce another problem. A sufficiently expressive decoder may predict the data well while ignoring $z$. Then the encoder can return the prior and pay zero divergence. This failure is called posterior collapse. Inspect per-coordinate divergence and compare reconstructions before and after shuffling the latents among examples. Similar performance suggests that little information travels through the code. A small divergence alone does not diagnose the cause.
 
-\checkit{At initialization $w=b=\theta=0$, why update the discriminator first?}{Every sample receives probability one half, and the input derivative of the logit is $w=0$. The generator therefore receives zero gradient. The discriminator slope gradient is half the difference of means, which is one. Its first update creates a direction.}
+\subsection{How do you bend a Gaussian?}
+Our example has a Gaussian posterior. Suppose instead that the likely codes for a digit lie along a curved arc. Start with a pair $(u,v)$ of independent standard normal draws and return $(u,2v+u^2)$. The center of each vertical slice now follows a parabola. You can recover $v$ by subtracting $u^2$ from the second coordinate and dividing by two.
+
+The stretch doubles each slice's height, so its density must halve to preserve probability. For example, $(1,0)$ moves to $(1,1)$ and its density drops from about $0.097$ to $0.048$. A \emph{normalizing flow} chains invertible changes like this to give the encoder a more flexible posterior \parencite{rezende2015variational}. For a smooth step $z'=f(z)$ with nonsingular Jacobian $J_f$, use
+\[
+ \log q'(z'\mid x)=\log q(z\mid x)-\log|\det J_f(z)|.
+\]
+Our triangular Jacobian has diagonal entries 1 and 2, so the correction subtracts $\log 2\approx0.693$. Keep that correction at every step. The training objective needs the density of the code you actually feed to the decoder.
+
+\labsection{recover the posterior}
+Run \texttt{labs/14.py}. Fit the encoder $\mu=ax$, $\ell=b$ on observations $-2,-1,1,2$ while holding the decoder fixed. The program compares analytic gradients against centered finite differences and then takes 300 descent steps. It should report slope $0.5$ and variance $0.5$.
+
+The program uses two equally weighted noise values $-1$ and $1$. These match the first two moments of standard normal noise, so they integrate this quadratic reconstruction loss exactly. They would generally bias the result for a nonlinear decoder. Replace them with a large fixed array of Gaussian samples, shared across finite-difference evaluations. Measure how the optimum shifts as sample size changes.
+
+\checkit{If observation variance increases to four, what should happen to the fitted encoder?}{Combine the prior precision $1$ and measurement precision $1/4$. Posterior variance becomes $1/(1+1/4)=0.8$, and the mean becomes $0.8x/4=0.2x$. A noisier observation deserves less weight.}
+
+For a fresh drawing you have no original to compare against. Could you train a second network to judge whether the picture looks real?
 
 \section{Primary reading}
-\paper{https://arxiv.org/abs/1406.2661}{Goodfellow et al., 2014}{Generative Adversarial Networks}{Read the optimal discriminator argument alongside the practical generator loss.}
-\paper{https://arxiv.org/abs/1511.06434}{Radford et al., 2015}{Unsupervised Representation Learning with Deep Convolutional Generative Adversarial Networks}{Trace the generator's changing spatial resolution.}
-\paper{https://arxiv.org/abs/1701.07875}{Arjovsky et al., 2017}{Wasserstein GAN}{Compare distances for distributions on separated supports.}
+\paper{https://arxiv.org/abs/1312.6114}{Kingma and Welling, 2013}{Auto-Encoding Variational Bayes}{Compare the two gradient estimators and the analytic Gaussian divergence in the appendix.}
+\paper{https://proceedings.mlr.press/v32/rezende14.html}{Rezende et al., 2014}{Stochastic Backpropagation and Approximate Inference in Deep Generative Models}{Trace the recognition model and the treatment of stochastic layers.}
 
 \section{Further reading}
-\further{goodfellow2020generative}{The original authors return six years later to restate the game and explain why reaching its equilibrium is harder than minimizing one loss.}
-\further{creswell2018generative}{Surveys the conditional, convolutional and Wasserstein variants and the training tricks used to keep both players learning.}
-\further{gui2023review}{Groups GAN objectives by the divergence or distance each one minimizes, so you can place this chapter's Jensen--Shannon and Wasserstein versions among their relatives.}
-\further{karras2019style}{Feeds a learned mapping of the noise vector into every resolution of a convolutional generator, a direct descendant of the DCGAN design in this chapter.}
-\further[Chapter 21]{russell2021artificial}{Places generative models inside a textbook treatment of deep learning, in its section on unsupervised learning.}
+\further{kingma2019introduction}{The original authors rederive the ELBO and the reparameterized gradient at greater length, then show how normalizing flows give the encoder a posterior richer than a diagonal Gaussian.}
+\further{jordan1999introduction}{Derives the same lower bound for graphical models fourteen years before neural encoders, with mean-field approximations for Boltzmann machines and sigmoid belief networks.}
+\further{blei2017variational}{Works through variational inference without neural networks: coordinate-ascent updates for conjugate models and stochastic optimization for large datasets.}
+\further{zhang2019advances}{Surveys what followed the 2013--2014 papers, including amortized inference, lower-variance gradient estimators, and divergences other than the KL used here.}
+\further[Chapter 6]{deisenroth2020mathematics}{Covers Gaussian conditioning, Bayes' theorem, and change of variables, which is enough to rederive this chapter's closed-form divergence and the exact posterior of the solvable model.}
 
-\nocite{goodfellow2014generative,radford2015unsupervised,arjovsky2017wasserstein}
+\nocite{kingma2013autoencoding,rezende2014stochastic}
 \chapterrefs

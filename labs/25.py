@@ -1,27 +1,26 @@
-"""Two temporal reads and a sparse answer head. All parameters are synthetic."""
+"""Fit the best linear denoiser on a Gaussian and integrate its flow."""
 import numpy as np
+rng = np.random.default_rng(21)
+noise, data = rng.normal(size=(2, 50000))
+data *= 2
+x = 0.8*data + 0.6*noise
+w = (x @ noise)/(x @ x)
+print("fitted noise coefficient", w, "population", .6/2.92)
+assert abs(w-.6/2.92) < .01
 
-def softmax(z):
-    e = np.exp(z - np.max(z))
-    return e / e.sum(axis=-1, keepdims=True)
+# Path (1-t)*noise + t*data. The optimal velocity is a(t)*x.
+def a(t):
+    return (4*t-(1-t))/((1-t)**2+4*t**2)
 
-def answer(times, g=np.log(3.)):
-    reads = softmax(np.eye(2)*np.log(3.)) @ np.array(times)
-    d = 2*(reads[1]-reads[0])
-    logits = np.array([g, 0., -2.])
-    active = np.argsort(-logits)[:2]
-    weights = softmax(logits[active])
-    slopes = np.array([4., 2., -1.])
-    z = weights @ (slopes[active]*d)
-    return 1/(1+np.exp(-z))
+def scale(n):
+    y = 1.
+    for i in range(n):
+        y += y*a(i/n)/n
+    return y
 
-x = [.2, .8]
-p = answer(x)
-for times in [x, x[::-1], [0., 0.], [10.2, 10.8], [.8, .8]]:
-    print(times, answer(times))
-assert np.allclose([answer(x[::-1]), answer([0., 0.]), answer([10.2, 10.8])], [1-p, .5, p])
-g, h = np.log(3.), 1e-5
-fd = (-np.log(answer(x, g+h))+np.log(answer(x, g-h)))/(2*h)
-grad = (p-1)*1.2*.75*.25
-print("router derivative", fd, grad)
-assert np.isclose(fd, grad) and np.isclose(p, .89090318)
+errors = []
+for n in (1, 4, 16, 64, 256):
+    s = scale(n)
+    print(n, "Euler steps, scale", s, "sample std", (s*noise).std())
+    errors.append(abs(s-2))
+assert scale(1)==0 and errors[-1]<.02 and np.all(np.diff(errors)<0)

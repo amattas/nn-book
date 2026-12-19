@@ -1,113 +1,119 @@
-\lesson{Recurrent networks and time}{1986--1994}{Two streams end in exactly the same symbol. How can a network give a different answer depending on what came before it?}
-\brush{A state is the information a program carries from one loop iteration into the next. A Jacobian $J$ stores partial derivatives, with one row per output and one column per input. For a small change $d x$, the output changes by approximately $J\,d x$.}
+\lesson{Convolutional networks}{1980--2012}{A program learns to spot a vertical stroke in the middle of a picture. Will it recognize the same stroke in a corner?}
+Draw a black line three pixels tall on a white grid. Slide a three-by-three window over the picture, moving one square at a time. At each stop count the black pixels in the middle column. When the column covers the line, you score three. Turn the line sideways. The best score drops to one.
 
-\section{A loop with learned state}
-Build a one-bit delay. At every step after the first, print the bit you saw immediately before the current one. A stream ending in $01$ requires output zero. A stream ending in $11$ requires output one. A classifier that sees only the current bit receives identical inputs and conflicting instructions.
+Use the same counting rule at every stop. Now you can move the upright line anywhere the window fits and still get three. A \emph{convolutional network} learns which pixels to reward or penalize from examples. If you keep only the highest score, you can tell that the line is present. Can you tell which corner it was in?
 
-A two-element input window would fix this particular problem. Now consider a stream in which a special marker means “report the bit after the last marker.” The separation between markers varies. Whatever fixed window you choose, there could be a longer gap. An ordinary program can store a bit and a flag. Can a neural network learn what to store from examples of the desired output?
+\brush{The dot product is a sum of pairwise products. A tensor here is a multidimensional array. An index specifies which image channel, row and column to read. When one variable is used repeatedly, its derivative collects a contribution from each use. See Appendix~\ref{ch:A} for array shapes and gradients for shared weights.}
 
-Feedback already existed in associative memories. There a network might iterate on one corrupted input until it settled. Sequence processing gives each iteration a new observation and may demand an answer before the next one arrives. Michael Jordan's 1986 work fed information from outputs back into a network. Jeffrey Elman (1990) copied the previous hidden activation into context units. The latter design allows the network to retain information that the previous output did not have to reveal.
+\section{Reuse the detector}
+Implement the counter with nine weights. Put ones in the middle column and zeros elsewhere. Represent black pixels by one and white pixels by zero. Multiply each weight by the pixel under it and add the nine products. You get the same count as before. To try another detector, change the weights and leave the loop alone.
 
-Elman's experiments ranged from a temporal version of XOR to predicting words in artificial sentences. Even when several next words were plausible, words with similar grammatical roles could leave similar patterns of activation. Inspecting the hidden states provided a way to ask what regularities the prediction task had encouraged the network to learn.
+A convolutional neural network (CNN) builds in two assumptions. A useful early feature can be computed from a small neighborhood, the unit's \emph{receptive field}. A detector useful at one location can reuse its coefficients elsewhere, called \emph{weight sharing}. Think of a function that accepts a small array and returns a number. Map that same function over overlapping windows and lay out the results in a new grid. That grid is a feature map. Different functions give different channels.
 
-\section{One function, many invocations}
-Let $x_t\in\mathbb R^d$ be the observation at step $t$ and $h_t\in\mathbb R^m$ the state after consuming it. Take $h_0=0$. A common modern version of the simple recurrent neural network (RNN) uses a hyperbolic tangent and a scalar readout for binary prediction.
-\[
- a_t=Ux_t+Wh_{t-1}+b,\quad h_t=\tanh(a_t),\quad
- s_t=v^\top h_t+c,\quad p_t=\sigma(s_t).
-\]
-The input projection $U$ has shape $m\times d$. The recurrent matrix $W$ is $m\times m$, and $v,b$ each have $m$ entries. The parameter count $md+m^2+2m+1$ is independent of the stream length. For streaming inference, the previous state can be discarded after the next state is computed. Remember to reset state between unrelated streams. Otherwise the first item in one file can change its prediction when you reorder files.
+Fukushima's 1980 neocognitron alternated stages of selective S-cells and more position-tolerant C-cells. Inspired by the organization of visual cortex, it used a self-organizing learning procedure. A separate historical thread supplied a way to train a hierarchy on the final task. In 1989 LeCun and colleagues used backpropagation with constrained connections to recognize handwritten ZIP code digits. These threads explain why the history of CNNs overlaps the history of backpropagation. The geometry of the network and its learning algorithm developed partly independently.
+
+\section{Slide one filter by hand}
+Take a single-channel image $X$ and a filter $K$. We will multiply overlapping values and sum, with no flipping of the filter. Strictly this operation is cross-correlation. Deep learning libraries commonly call it convolution. With learned, unconstrained coefficients, flipping merely reorders which coefficients the learner must fit.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (init) at (0,0) {$h_0$};
-\foreach \t in {1,2,3}{
- \node[box] (h\t) at (3.1*\t,0) {$h_{\t}$};
- \node (x\t) at (3.1*\t,-1.45) {$x_{\t}$};
- \node[hot] (l\t) at (3.1*\t,1.55) {$\ell_{\t}$};
- \draw[flow] (x\t) -- node[right] {$U$} (h\t);
- \draw[flow] (h\t) -- node[right] {readout} (l\t);
-}
-\foreach \a/\b in {init/h1,h1/h2,h2/h3}{
- \draw[flow] (\a) -- node[above] {$W$} (\b);
-}
-\draw[flow,rust,dashed] (l3.east) --++(1.7,0) |- (h3.east);
-\draw[flow,rust,dashed] (h3.south west) to[bend left=18] (h2.south east);
-\draw[flow,rust,dashed] (h2.south west) to[bend left=18] (h1.south east);
+\foreach \dx/\j/\answer/\title in {0/0/4/Left,7.35/1/0/Right}{
+\begin{scope}[xshift=\dx cm]
+\node[paneltitle] at (1.2,3.05) {\title\ window};
+\foreach \x/\y/\v in {0/2/1,1/2/3,2/2/3,0/1/0,1/1/2,2/1/2,0/0/1,1/0/1,2/0/1}{
+ \draw[guidegrid,fill=sky!\the\numexpr\v*18\relax] (.8*\x,.8*\y) rectangle ++(.8,.8);
+ \node at (.8*\x+.4,.8*\y+.4) {\v};}
+\draw[rust,line width=1.6pt] (.8*\j,.8) rectangle ++(1.6,1.6);
+\draw[trace] (2.63,1.6)--(3.65,1.6);
+\foreach \x/\y/\v in {0/1/4,1/1/0,0/0/2,1/0/0}{
+ \draw[guidegrid] (3.9+.8*\x,.8+.8*\y) rectangle ++(.8,.8);
+ \node at (4.3+.8*\x,1.2+.8*\y) {\v};}
+\draw[draw=rust,fill=coral!64,thick] (3.9+.8*\j,1.6) rectangle ++(.8,.8) node[midway] {\strut\answer};
+\ifnum\j=0 \node at (4.3,.28) {$(3-1)+(2-0)=4$};
+\else \node at (4.3,.28) {$(3-3)+(2-2)=0$};\fi
+\end{scope}}
 \end{tikzpicture}
-\caption{Unrolling replaces a loop with a finite graph. All three uses of $W$ refer to one matrix. The dashed path shows how a late loss can reach the first state even when the first two losses are absent.}
+\caption{Slide the frame one column right. The filter $K=\left(\begin{smallmatrix}-1&1\\-1&1\end{smallmatrix}\right)$ subtracts the left pixel from the right in each row, then adds the differences. The brighter patch gives zero because its columns match.}
 \end{visual}
 
-A CNN applies a shared rule at multiple locations. This RNN applies a shared rule at multiple times. The parallelism differs. Two adjacent CNN windows in one layer can be processed independently once the input is available. In this RNN, computing $h_{t+1}$ needs the result $h_t$. Batching independent sequences helps throughput but leaves this dependency intact.
-
-\section{Backpropagation through time}
-The architecture tells us what to compute. Training raises a further question. Should we treat the previous state as a fixed input, or differentiate through the computation that produced it? Elman's context-copy procedure used the former approach. Backpropagation through time (BPTT), described systematically by Werbos in 1990, follows the graph through earlier invocations. A contemporary alternative, real-time recurrent learning (Williams and Zipser, 1989), propagated state sensitivities forward as observations arrived.
-
-For full BPTT let $\mathcal L=\sum_{t=1}^T\ell_t$ with binary cross-entropy at supervised steps. Set $r_t=\partial\ell_t/\partial s_t=p_t-y_t$ there and zero elsewhere. Denote $\nabla_{a_t}\mathcal L$ by $\delta_t$ and initialize $\delta_{T+1}=0$. Iterate backwards.
+For $C$ input channels and $F$ output channels, a bank of square filters has shape $F\times C\times k\times k$. For step size (stride) one and no border padding, using zero-based spatial indices,
 \[
- \delta_t=(v r_t+W^\top\delta_{t+1})\odot(1-h_t^2).
+ Z_{fij}=b_f+\sum_{c=1}^{C}\sum_{u=0}^{k-1}\sum_{v=0}^{k-1}
+ K_{fcuv}X_{c,i+u,j+v}.
 \]
-The square is elementwise. The readout contributes $v r_t$. The next invocation consumed $h_t$ through $W$, so later losses contribute $W^\top\delta_{t+1}$. Add them before multiplying by the local slope of $\tanh$. An unsupervised step can have a large gradient through that second term.
-\[
- \nabla_W\mathcal L=\sum_{t=1}^T\delta_t h_{t-1}^\top,\quad
- \nabla_U\mathcal L=\sum_{t=1}^T\delta_t x_t^\top,\quad
- \nabla_v\mathcal L=\sum_{t=1}^T r_t h_t.
-\]
-If the objective averages over supervised predictions, divide by their count once. The code does so at the readout. The sums accumulate derivatives for repeated uses of the same parameters. Apply the update only after accumulating the terms.
+Each output channel sees all input channels in this version. The learned bias is shared across the map. An activation such as $\max(0,Z)$ can then retain positive responses. To detect the reverse edge too, a second filter can learn the opposite sign.
 
-\subsection{Credit for a silent step}
-Take a scalar state, $U=0.5$, $W=0.8$, $v=1$, both biases zero, and $(x_1,x_2)=(1,0)$. Supervise only the second output with target one. The forward pass gives
+With stride $s$ and $p$ zeros added on each side, the output height is
 \[
- h_1=\tanh(0.5)\approx0.4621,\quad
- h_2=\tanh(0.8h_1)\approx0.3537,\quad p_2\approx0.5875.
+ H'=1+\left\lfloor\frac{H+2p-k}{s}\right\rfloor .
 \]
-Then $\delta_2=(p_2-1)(1-h_2^2)\approx-0.3609$ and $\delta_1=0.8\delta_2(1-h_1^2)\approx-0.2270$. Thus
-\[
- \partial_W\mathcal L=\delta_2 h_1\approx-0.1668,\qquad
- \partial_U\mathcal L=\delta_1 x_1+\delta_2 x_2\approx-0.2270.
-\]
-The only useful input arrived at a step with no label. Treating $h_1$ as fixed would give a zero derivative for $U$. The network would miss precisely the instruction to change how it stored the clue.
+The last window must start no later than row $H+2p-k$. Count the multiples of $s$ from zero to that limit, including zero. The width follows identically. For a $32\times32$ color image, sixteen $3\times3$ filters and no padding give $16\times30\times30$ outputs from just $16(3\cdot 3^2+1)=448$ parameters. Local connections with separate weights at every site would require $448\cdot900=403{,}200$. Sharing saves storage and pools evidence across sites. A direct implementation still multiplies each of 27 weights per filter at 900 windows. With 16 filters that costs $27\cdot900\cdot16=388{,}800$ multiplications, just as many as with separate weights.
 
-\section{Why long distances hurt}
-Each step contributes a Jacobian $J_t=\operatorname{diag}(1-h_t^2)W$. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse. If every matrix shrinks every vector by a factor of at most $0.8$, then after twenty steps at most $0.8^{20}\approx0.0115$ of its norm remains. In a scalar path with gain $1.2$ per step, the same calculation gives roughly $38.3$. These are illustrative local gains. A large weight alone does not guarantee growth, since a saturated $\tanh$ has a tiny slope.
+\subsection{What exactly survives a shift?}
+Translating the input translates a stride-one feature map by the same amount on an infinite grid. This property is \emph{equivariance}. Translating and then taking the same maximum over all sites leaves a score unchanged when no responses are lost. That property is \emph{invariance}. A classifier might want the second. A detector drawing a box around a pedestrian needs the first.
+
+Local max pooling keeps the largest activation in each window. A small movement inside one window may have no effect. Moving across a window boundary can change two outputs at once. Striding discards samples, and padding introduces artificial boundaries. For a production model, measure sensitivity to a one-pixel translation before promising shift invariance.
+
+\section{The backward pass adds votes}
+Write $G_{ij}=\partial\mathcal L/\partial Z_{ij}$ for one filter and one input channel. Each application of $K_{uv}$ multiplies one pixel. Summing the paths through the output grid gives
+\[
+ \frac{\partial\mathcal L}{\partial K_{uv}}
+ =\sum_{i,j}G_{ij}X_{i+u,j+v},
+ \qquad \frac{\partial\mathcal L}{\partial b}=\sum_{i,j}G_{ij}.
+\]
+Take the illustrated response and target zero everywhere, with $\mathcal L=\tfrac12\sum_{ij}Z_{ij}^2=10$. Then $G=Z$. Only the two windows on the left contribute. The gradient is
+\[
+ \nabla_K\mathcal L=
+ 4\begin{bmatrix}1&3\\0&2\end{bmatrix}
+ +2\begin{bmatrix}0&2\\1&1\end{bmatrix}
+ =\begin{bmatrix}4&16\\2&10\end{bmatrix}.
+\]
+To pass a gradient to an earlier layer, distribute each $G_{ij}K$ back into the corresponding input window and add overlaps. The center pixel occurs in all four windows. It receives $4(1)+0(-1)+2(1)+0(-1)=6$. This is the transpose of the linear map implemented by the sliding filter. An inverse would have to reconstruct the original image, which the two-by-two output generally cannot do.
+
+\section{From digits to natural images}
+LeNet-5, described by LeCun and colleagues in 1998, alternated convolution and subsampling. Its subsampling units learned a scale and a bias on local sums. Stacking neighborhoods lets later units combine evidence over wider regions. Two consecutive stride-one $3\times3$ layers see a $5\times5$ area because their windows overlap.
 
 \begin{visual}
-\begin{tikzpicture}[x=.46cm,y=.85cm]
-\foreach \q in {-2,-1,0,1,2}{
- \draw[ink!15] (0,\q) -- (20,\q);
- \node[left] at (0,\q) {$10^{\q}$};
+\begin{tikzpicture}
+\foreach \x/\w/\h/\n/\txt/\dims in {0/2/2/0/Input/{1\times32^2},2.95/1.75/1.75/2/C1/{6\times28^2},5.9/.9/.9/2/S2/{6\times14^2},8.85/.7/.7/4/C3/{16\times10^2},11.8/.38/.38/4/S4/{16\times5^2}}{
+ \foreach \i in {0,...,\n}{
+ \draw[navy,fill=jade!62] (\x-\w/2+.08*\i,-\h/2+.08*\i) rectangle ++(\w,\h);}
+ \node at (\x,-1.45) {\txt};
+ \node at (\x,-2) {$\dims$};
 }
-\foreach \t in {0,5,10,15,20}
- \node[below] at (\t,-2.1) {\t};
-\draw[teal,very thick] (0,0)--(20,-1.9382) node[right] {$0.8^{20}$};
-\draw[rust,very thick] (0,0)--(20,1.5836) node[right] {$1.2^{20}$};
-\node at (10,-3.05) {steps traversed};
+\foreach \a/\b in {1.33/1.92,4.18/5.25,6.7/8.28,9.75/11.3}
+ \draw[flow] (\a,0)--(\b,0);
 \end{tikzpicture}
-\caption{The vertical axis shows relative sensitivity on a logarithmic scale. A small difference in the local multiplier compounds into a large difference in credit.}
+\caption{The early stages of LeNet-5. Labels give channels times spatial area. Stacks suggest channel depth schematically. The C3 layer used selected channel connections.}
 \end{visual}
 
-Bengio, Simard and Frasconi (1994) analyzed the difficulty of learning distant dependencies. Gradient clipping caps an excessively large update signal. It cannot reconstruct a contribution that has already faded. Truncated BPTT limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. A clue can survive in that state even when a later loss has no direct gradient path back to the operation that stored it. This distinction motivates architectures with more controllable memory.
+Krizhevsky, Sutskever and Hinton (2012) brought five convolutional layers and three fully connected layers to ImageNet classification. AlexNet combined GPU computation, rectifiers, augmentation such as random crops, and dropout in the dense portion. On the 2012 challenge their seven-network ensemble had a top-five test error of $15.3\%$, compared with $26.2\%$ for the runner-up. The result belongs to the whole ensemble.
 
-\section{Lab: remove the memory}
-Run \texttt{python labs/07.py}. The program enumerates all 64 length-six sequences over $\{-1,+1\}$. A four-unit, bias-free network predicts the previous sign, encoded as a binary target, at steps two through six. Rows are sequences. The reverse loop accumulates gradients over all five supervised positions and back into the first state.
+\historynote{fei}{jade}{Fei-Fei Li}{russakovsky2015imagenet}{Li, Olga Russakovsky and their colleagues described how the ImageNet challenge scored predictions. If the correct label ranks fifth, the model gets credit. Move it down one place and the same photo counts as a top-five error.}
 
-After 300 updates the network gets all 320 decisions right. Resetting the state before each step drops accuracy to exactly $50\%$. Every current sign occurs equally often with either previous sign. This controlled intervention tests whether the recurrence carries information. The program exhausts the training domain, so test longer, newly generated sequences separately before claiming that the learned rule generalizes.
+\labsection{teach a filter in one location}
+Run \texttt{python labs/07.py}. The entire training set consists of two $9\times9$ images, each with a centered three-pixel bar, one vertical and one horizontal. The program flattens each local patch into a row of a $49\times9$ matrix. Multiplying by two flattened filters gives two scores per site. A global maximum per channel and a softmax give class probabilities.
 
-\checkit{What happens to the derivative of the first input projection in the two-step example if we cut the graph between steps but preserve the numerical state?}{The probability remains $0.5875$. The gradient through the first use of $U$ becomes zero, and the second use contributes zero because $x_2=0$. Prediction and learning see different effective histories.}
+During the backward pass only the winning patch per channel receives its score derivative. The code selects the first winner on ties. Inspect the learned filters. One may place its strongest stripe along an edge of the filter. Global pooling lets the best-matching window shift to compensate.
+
+After 200 steps both orientations classify correctly at all 24 held-out centers, giving 48 correct answers. The centers leave room for the learned offset. Now try centers only one pixel from the border. The bar still fits, but some previously winning windows no longer exist. This experiment isolates translation. It tells us little about noise, rotation or new shapes.
+
+\checkit{How many parameters does a $1\times1$ convolution mapping 64 channels to 32 require, with one bias per output channel? What can it learn?}{$32(64+1)=2{,}080$. It learns the same affine mixture of channels at every site. It cannot directly compare adjacent sites, although its input channels may already encode neighborhoods.}
+
+The filter uses the same weights at every location. For a stream of readings, we can reuse one function at every tick. Chapter~\ref{ch:8} gives that function a way to remember the previous tick.
 
 \section{Primary reading}
-\paper{https://doi.org/10.1162/NECO.1989.1.2.270}{Williams and Zipser, 1989}{A Learning Algorithm for Continually Running Fully Recurrent Neural Networks}{Compare online sensitivity tracking with storing a trajectory.}
-\paper{https://doi.org/10.1016/0364-0213(90)90002-E}{Elman, 1990}{Finding Structure in Time}{Inspect the clusters of hidden states in the word prediction experiments.}
-\paper{https://doi.org/10.1109/5.58337}{Werbos, 1990}{Backpropagation Through Time: What It Does and How to Do It}{Follow the backward recursion for a dynamic system.}
-\paper{https://doi.org/10.1109/72.279181}{Bengio, Simard and Frasconi, 1994}{Learning Long-Term Dependencies with Gradient Descent Is Difficult}{Read the argument linking robust memory to the difficulty of learning it.}
+\paper{https://doi.org/10.1007/BF00344251}{Fukushima, 1980}{Neocognitron: A self-organizing neural network model for a mechanism of pattern recognition unaffected by shift in position}{Trace increasing tolerance across stages.}
+\paper{https://ieeexplore.ieee.org/abstract/document/6795724}{LeCun et al., 1989}{Backpropagation Applied to Handwritten Zip Code Recognition}{See how task knowledge constrains the connections.}
+\paper{https://doi.org/10.1109/5.726791}{LeCun et al., 1998}{Gradient-Based Learning Applied to Document Recognition}{Compare the LeNet-5 subsampling layers with modern pooling.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf}{Krizhevsky, Sutskever and Hinton, 2012}{ImageNet Classification with Deep Convolutional Neural Networks}{Use Table 2 to distinguish single-model validation error from ensemble test error.}
 
 \section{Further reading}
-\further{pearlmutter1995gradient}{Derives backpropagation through time, real-time recurrent learning, and their variants in one notation, with the time and storage each needs.}
-\further{williams1990efficient}{Defines truncated backpropagation through time: the backward pass stops after a fixed number of steps so training can run online on an unbounded stream.}
-\further{jordan1997serial}{Reprints Jordan's 1986 report, in which the network's outputs feed back as state; compare it with Elman's choice to copy the hidden layer instead.}
-\further{hochreiter1998vanishing}{Bounds how fast an error signal shrinks or grows along a recurrent path, then surveys remedies for the vanishing case.}
-\further[Chapter 14]{stewart2020calculus}{Works through the multivariable chain rule that BPTT applies when it adds up the gradient from every use of the shared matrix $W$.}
-\further[Chapter 6]{strang2023introduction}{Shows how powers of a matrix grow or shrink with its eigenvalues, the effect that decides whether a product of recurrent Jacobians explodes or fades.}
+\further{hubel1962receptive}{Records single cells in cat visual cortex and sorts them into simple and complex types, the cells that Fukushima's S-cells and C-cells imitate.}
+\further{zeiler2014visualizing}{Projects feature-map activations back to pixel space, so you can see which image patterns each layer of an AlexNet-style network responds to, and how that view led the authors to shrink AlexNet's first-layer filters and stride.}
+\further{russakovsky2015imagenet}{Explains how the ImageNet challenge images were collected and labeled and how top-five error is scored, with results from 2010 to 2014.}
+\further{lecun2015deep}{Reviews backpropagation, convolutional networks and recurrent networks in nine pages, written by LeCun, Bengio and Hinton three years after AlexNet.}
+\further[Chapter 21]{russell2021artificial}{Gives a second textbook treatment of convolution, pooling and stride, next to the other layer types used in deep networks.}
 
-\nocite{williams1989learning,elman1990finding,werbos1990backpropagation,bengio1994learning}
+\nocite{fukushima1980neocognitron,lecun1989backpropagation,lecun1998gradient,krizhevsky2012imagenet}
 \chapterrefs

@@ -1,31 +1,41 @@
-"""Two fixed-context probes trained on a balanced disambiguation task."""
+"""Shared graph convolution, finite differences and a relabeling test."""
 import numpy as np
 
-# ('the', hidden word, right clue), class 0 = bat, 1 = bank
-samples = [('the', 'bat', 'flew'), ('the', 'bank', 'lent')] * 16
-y = np.array([int(word == 'bank') for left, word, right in samples])
-t = np.eye(2)[y]
-left = np.ones((len(y), 1))
-right = np.array([[1 if clue == 'lent' else -1]
-                  for _, _, clue in samples])
-for name, x in [('prefix', left), ('masked', np.hstack([left, right]))]:
-    w = np.zeros((2, x.shape[1]))
-    for step in range(201):
-        logits = x @ w.T
-        p = np.exp(logits - logits.max(axis=1, keepdims=True))
-        p /= p.sum(axis=1, keepdims=True)
-        loss = -np.log(p[np.arange(len(y)), y]).mean()
-        if step < 200:
-            w -= .5 * (p-t).T @ x / len(y)
-    print(name, loss, "nats", np.exp(loss), "effective alternatives")
-    if name == "prefix":
-        assert np.isclose(loss, np.log(2))
-    else:
-        assert loss < .01
 
-# Illustrative equal-exponent compute allocation.
-budget = 6e18
-opt_n = np.sqrt(budget/6)
-opt_d = budget/(6*opt_n)
-print("illustrative optimal parameters and tokens", opt_n, opt_d)
-assert np.isclose(opt_n, 1e9) and np.isclose(opt_d, 1e9)
+def normalize(a):
+    a = a + np.eye(len(a))
+    d = a.sum(axis=1)**(-.5)
+    return d[:, None] * a * d[None, :]
+
+
+a = np.array([[0., 1., 0.], [1., 0., 1.], [0., 1., 0.]])
+x = np.array([[1.], [0.], [2.]])
+s = normalize(a)
+m = s @ x
+w = 1.
+p = np.eye(3)[[2, 0, 1]]
+assert np.allclose(normalize(p @ a @ p.T) @ (p @ x), p @ m)
+print("aggregated features", m.ravel())
+
+
+def loss(w):
+    return .5 * (m[1, 0] * w - 1)**2
+
+
+def grad(w):
+    return m[1, 0] * (m[1, 0] * w - 1)
+
+
+eps = 1e-5
+print("gradient", grad(w))
+assert np.isclose(grad(w), (loss(w+eps)-loss(w-eps))/(2*eps))
+for _ in range(20):
+    w -= .3 * grad(w)
+print("weight and predictions", w, (m*w).ravel())
+assert loss(w) < 1e-10
+
+# Compare a 6-cycle to disconnected triangles with constant input.
+cycle = np.roll(np.eye(6), 1, axis=0)
+tri = np.kron(np.eye(2), np.ones((3, 3))) - np.eye(6)
+u = np.ones((6, 1))
+assert np.allclose(normalize(cycle+cycle.T) @ u, normalize(tri) @ u)

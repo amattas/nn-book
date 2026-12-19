@@ -1,0 +1,127 @@
+\lesson{Inside a multimodal mixture of experts}{2025--2026}{The microphone puts the click at 0.2 seconds and the camera puts the flash at 0.8 seconds. Can you trust the answer to Chapter 1's question now?}
+Subtract the times. The click leads by six tenths of a second. Start both clocks ten seconds earlier and you get the same gap. But suppose the microphone clock reads a full second ahead of the camera clock. A click at 0.2 on the camera's clock would then appear at 1.2. Your program would report the wrong order.
+
+\section{A system with several clocks}
+Imagine merging two lists of events. Compare the first unused time in each list, copy the earlier entry to the output, and advance in that list. Keep the time and the source with each entry. This works even if the microphone records thousands of samples between camera frames, provided both devices agree on the time.
+
+A \emph{multimodal} network handles several kinds of input. Before merging the streams, it turns short stretches of sound and regions of images into lists of numbers. To answer the question it must find the two events in that sequence. Attention helps it choose which entries to read. A router then picks a few of the available functions, called experts, to process the result. A better router still can't fix an unknown clock offset from those two times alone.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \y/\x/\t/\title in {1.65/1.4/0.2/Clocks agree,0/8.4/1.2/Microphone ahead}{
+ \node[paneltitle,anchor=east] at (-.35,\y) {\title};
+ \draw[trace] (0,\y)--(9.5,\y);
+ \draw[draw=sky,edged=1.45pt,line join=round] (\x-.56,\y)--++(.29,0)--++(.08,.16)--++(.08,-.42)--++(.11,.69)--++(.12,-.62)--++(.12,.19)--++(.38,0);
+ \node[note] at (\x,\y+.68) {Click \t\ s};
+ \node[mark plum,draw=navy,fill=sun,minimum size=14pt,inner sep=0pt] at (5.6,\y) {};
+ \node[note] at (5.6,\y-.49) {Flash 0.8 s};}
+\draw[navy,densely dashed] (5.6,.22)--(5.6, .87);
+\end{tikzpicture}
+\caption{Read each clock from left to right. The same recording gives opposite answers when the microphone adds a second to its timestamps. The camera still reports 0.8 seconds.}
+\end{visual}
+
+\brush{Keep seconds, sequence positions, and bytes separate. A weighted average of two times lies between them when the weights are nonnegative and sum to one. See Appendix~\ref{ch:A} for matrix products and softmax, which converts scores into weights.}
+
+In Chapter~\ref{ch:18} we chose a window of 20 milliseconds. How much sound fits in one entry after a real encoder combines windows? The 2026 Qwen3.5-Omni report gives enough detail to estimate that for one system. It builds on the 2025 Qwen3-Omni design.
+
+The vision encoder turns visual inputs into features. For audio, the AuT encoder first uses convolutional blocks to reduce the rate of filter-bank features, then contextualizes them with self-attention. The report describes $16\times$ downsampling and an output rate of $6.25$ representations per second. Interleaving audio and visual representations with explicit timestamps gives the model evidence of their relative timing. The text question contributes token embeddings.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[statebox] (a) at (0,1.45) {Audio\\AuT};
+\node[box] (v) at (0,0) {Video\\Vision encoder};
+\node[wordbox] (t) at (0,-1.45) {Question\\Text tokens};
+\node[hot] (i) at (3.45,.7) {Interleave\\with times};
+\node[expertbox] (m) at (6.75,0) {Thinker\\Hybrid MoE};
+\node[wordbox] (l) at (10.25,1.2) {Text answer};
+\node[expertbox] (s) at (10.25,-1.2) {Talker\\Hybrid MoE};
+\node[samplebox] (o) at (10.25,-2.6) {Speech codes};
+\draw[flow] (a.east)--(i.north west);\draw[flow] (v.east)--(i.south west);
+\draw[flow] (i)--(m);\draw[flow] (t.east)-|(m.south);
+\draw[flow] (m.east)--(l.west);\draw[flow] (m.east)--(s.west);
+\draw[flow] (l)--(s);\draw[flow] (s)--(o);
+\end{tikzpicture}
+\caption{A simplified reading of Qwen3.5-Omni. Speech generation is conditioned on more than rendered words. The sketch omits buffering, waveform decoding and internal prediction modules.}
+\end{visual}
+
+The Thinker produces text and internal representations. The Talker can use contextual signals as well as text to generate streaming speech codes. Several codebooks together describe sound at a step. Think of a coarse approximation followed by codes for remaining detail. A waveform decoder turns those codes into audible samples. This avoids forcing every cue about tone or pacing through a plain-text transcript.
+
+Both components combine attention, gated delta updates, and expert routing. If the router often picks the same expert for speech, how could you tell whether it specializes in sound? Try disabling it and measuring the effect on speech and text while matching language, token frequency, position, and load.
+
+\subsection{Which earlier tokens should a layer read?}
+Imagine looking up a name near the start of a long transcript. A running state may have lost the spelling. Full attention can check every token, but most of the transcript has nothing to do with the name.
+
+The December 2026 release of Qwen4-35B-A3B illustrates a third option \parencite{qwen2026qwen4}. In each group of four layers, three update a running state with Gated DeltaNet. The fourth scores groups of earlier tokens and reads individual tokens in the groups it selects. The router still chooses experts. The two choices answer different questions. Where should the model look, and which weights should process what it finds?
+
+\section{A budget before a benchmark}
+At the reported audio rate, 80 seconds contribute about 500 audio representations before boundary overhead. Imagine a separate visual encoder yielding 64 vectors per sampled frame at two frames per second. Add 60 text positions. Our hypothetical sequence has
+\[
+ T=500+80\cdot 2\cdot64+60=10{,}800.
+\]
+One full square attention head has $116{,}640{,}000$ score locations. Sampling one frame per second instead yields $5{,}680$ positions and $32{,}262{,}400$ locations. These are counts of possible pairs, not a prediction of latency. Causal masks, fused kernels, cached states and hybrid layers change the realized cost. More importantly, a brief flash may disappear between sampled frames.
+
+A $6.25$ Hz representation advances about every $160$ ms. This spacing alone gives no hard guarantee about temporal resolution. A vector could encode where a transient lay \emph{inside} its window. Conversely, even a high frame rate cannot repair an unknown clock offset. To evaluate temporal reasoning, vary event separation and deliberately shift one stream by known amounts.
+
+\section{One answer position by hand}
+For the rest of this chapter we build a transparent surrogate. Give a click and a flash keys $k_c=(1,0)^\top$, $k_f=(0,1)^\top$ and scalar values equal to their times $t_c,t_f$. Think of these as positions already processed by encoders. Two attention heads at the question use scores $(\log 3,0)$ and $(0,\log 3)$ after scaling. Their value reads are
+\[
+ \begin{bmatrix}r_c\\r_f\end{bmatrix}
+ =\begin{bmatrix}.75&.25\\.25&.75\end{bmatrix}
+ \begin{bmatrix}t_c\\t_f\end{bmatrix},\qquad
+ d=2(r_f-r_c)=t_f-t_c.
+\]
+Subtract the first row from the second. The coefficients are $(-.5,.5)$, so doubling cancels the mixing. More generally, let each head give its own event weight $a$ and the other event $1-a$. Then
+\[
+ r_f-r_c=(a-(1-a))t_f+((1-a)-a)t_c=(2a-1)(t_f-t_c).
+\]
+A shared clock shift cancels for every $a$. To recover the gap, divide by $2a-1$. At $a=.51$ that multiplies any error in the difference by $50$. At $a=.5$ the rows coincide and the gap disappears. These are the two directions of the mixing matrix. It passes a common shift unchanged and scales a difference by $2a-1$.
+
+Return to $a=.75$. For $t_c=0.2$ and $t_f=0.8$ seconds, the two reads are $0.35$ and $0.65$. Supply $d=0.6$ to three experts with slopes $4,2,-1$. Let a fixed router assign logits $(\log 3,0,-2)$, keep the top two and normalize over those two. This illustrates sparse execution. A real router usually computes scores from the hidden state. The answer logit here is
+\[
+ z=.75(4d)+.25(2d)=2.1,\qquad p=\sigma(z)\simeq .891.
+\]
+The answer is yes. The third expert did no work. The numerical probability is a consequence of hand-picked slopes and has no claim to empirical calibration.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (q) at (0,0) {Two reads\\$.35,\ .65$};
+\node[box] (d) at (3,0) {Difference\\$d=.6$};
+\node[expertbox] (a) at (6,1.2) {$4d=2.4$};
+\node[expertbox] (b) at (6,0) {$2d=1.2$};
+\node[box,draw=ink!75,text=ink!80,fill=white,dashed] (c) at (6,-1.2) {Skipped};
+\node[samplebox] (o) at (10,0) {Logit $2.1$};
+\draw[flow] (q)--(d);\draw[flow] (d)--(a);\draw[flow] (d)--(b);
+\draw[dashed,ink!75] (d)--(c);
+\draw[flow] (a)--node[above,sloped] {$0.75$}(o);
+\draw[flow] (b)--node[below] {$0.25$}(o);
+\end{tikzpicture}
+\caption{Two different weighted sums. Attention combines evidence from input positions. The mixture combines functions evaluated at the answer position.}
+\end{visual}
+
+\section{Which parameters receive blame?}
+Use the positive-label loss $\mathcal L=-\log p$. Inside a fixed selected set, $d\mathcal L/dz=p-1$. If $g$ is the first router logit, the normalized first router weight is $\alpha=\sigma(g)$ with second logit zero. Then $z=4d\alpha+2d(1-\alpha)$, so a change in $\alpha$ changes $z$ at rate $2d$. Multiplying by the sigmoid derivative $\alpha(1-\alpha)$ and the loss derivative gives
+\[
+ \frac{\partial\mathcal L}{\partial g}
+ =(p-1)(4d-2d)\alpha(1-\alpha)\simeq -0.02455.
+\]
+Increasing this logit locally favors the expert that gives a stronger correct answer. At a routing boundary a tiny change can swap experts, invalidating this smooth derivative. In this example the skipped slope receives zero task gradient. Its future utility cannot be inferred from that silence.
+
+\labsection{break the alignment}
+Run \texttt{labs/29.py}. It checks the router derivative by a central difference, reverses the two events and then removes time. The answer probability should move from about $0.891$ to $0.109$ to $0.5$. Finally the script adds the same offset to both clocks. Only the difference matters, so the answer stays put. Add the offset to just one stream and find where the answer flips.
+\checkit{How much delay on the click clock would make the example ambiguous?}{A positive $0.6$ second offset makes the times equal. The model returns $0.5$. A production system needs a tie or uncertainty policy, especially if sampling and clock drift can exceed the event gap.}
+If the clocks agree but the first answer looks wrong, what could the program do with another second to think?
+
+\section{Primary reading}
+\paper{https://arxiv.org/abs/2509.17765}{Xu et al., 2025}{Qwen3-Omni Technical Report}{Trace speech generation from the Thinker's hidden states.}
+\paper{https://arxiv.org/abs/2604.15804}{Qwen team, 2026}{Qwen3.5-Omni Technical Report}{Read Figure 2 and the sections on audio, timestamps and hybrid MoE. Separate reported measurements from architectural descriptions.}
+\paper{https://arxiv.org/abs/2602.02276}{Kimi team, 2026}{Kimi K2.5: Visual Agentic Intelligence}{Compare a visual agent's outputs and training tasks with streaming speech.}
+
+\section{Further reading}
+\further{yuksel2012twenty}{Surveys mixture-of-experts models from 1991 to 2012, covering gating functions, EM training and hierarchical mixtures.}
+\further{cai2025survey}{Covers sparse top-$k$ gating, load-balancing losses and the systems work of placing experts across devices in large language models, the full-scale version of this chapter's three-expert router.}
+\further{zeghidour2022soundstream}{Builds a streaming neural audio codec on residual vector quantization, where each codebook encodes what the earlier ones left out, the same coarse-then-detail idea as the Talker's speech codes.}
+\further{baltrusaitis2019multimodal}{Splits multimodal learning into representation, translation, alignment, fusion and co-learning, with examples of each, so you can place the timestamp and interleaving choices in this chapter.}
+\further[Chapter 5]{deisenroth2020mathematics}{Works through gradients of vector-valued functions and backpropagation, enough to check the router derivative in this chapter by hand.}
+
+\nocite{xu2025qwen3omni,qwenteam2026qwen35omni,kimiteam2026kimi}
+\chapterrefs

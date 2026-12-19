@@ -1,116 +1,131 @@
-\lesson{Neural language models and embeddings}{2003--2013}{A program has seen \emph{the cat sleeps} and \emph{the dog runs}. Can learning how to predict a word after \emph{cat} also improve a prediction after \emph{dog}?}
-\brush{A one-hot vector has one entry equal to one and the rest zero. Multiplying a matrix by it selects a column. Recall that $\nabla_v(u^\top v)=u$ with $u$ fixed.}
+\lesson{Gated recurrent memory}{1997--2014}{A file starts with a line that says whether temperatures use Celsius or Fahrenheit. How can a program remember that choice hundreds of lines later?}
+Read a file that starts with \emph{Celsius}, followed by 18, 19, and 20. Save the unit in a variable. Each time a number arrives, leave the variable alone. When asked for the last reading, return 20 degrees Celsius. A new header saying \emph{Fahrenheit} should replace the saved unit. An ordinary reading should never replace it.
 
-Assigning integer identifiers to words is convenient for storage. It would be absurd to assume that word 858 means twice as much as word 429. Identifiers supply addresses. A model still needs a representation on which distance or addition has a defensible interpretation.
+A \emph{gate} controls how much information passes through. A network can learn separate controls for keeping a value, writing a new one, and letting the answer use it. Unlike an on-off switch, a gate can open partway. If it keeps only half of a stored signal each time and writes nothing new, after three readings just one eighth remains. After enough lines, the program may lose track of the unit.
 
-A document retrieval system can already represent a word by counts across documents. Words with similar usage may then have similar vectors. The neural twist is to make those coordinates trainable parameters of a prediction problem. If changing a coordinate helps predict what comes next, the training algorithm has a reason to change it. Which similarities emerge depends on the prediction task.
+\readerpair{Could I just guess the unit from the last number?}{Try two files that end in 20. Change only the header.}
 
-\section{A probability distribution over sentences}
+\brush{Elementwise multiplication $u\odot v$ pairs corresponding coordinates. For the logistic sigmoid $\sigma(a)=1/(1+e^{-a})$, the slope is $\sigma(a)(1-\sigma(a))$. For $\tanh a$ it is $1-\tanh^2 a$. See Appendix~\ref{ch:A} for the chain rule.}
 
-The probability chain rule gives a starting point. Include a stop symbol so the model can assign probability to ending a sentence.
+Suppose the program reports the wrong unit on the last line. How strongly can that error affect what it learns about the header? Start with one state value $h_t$ at step $t$. Multiply the previous value by $w$, add the input $x_t$ times its weight $u$, and apply $\tanh$ to keep the result between $-1$ and $1$. This gives $h_t=\tanh(wh_{t-1}+u x_t)$. The slope with respect to the previous state is $w(1-h_t^2)$. To trace the effect of the header at step $s$ on the last reading at step $T$, multiply one slope for each intervening update.
 \[
- P(w_1,\ldots,w_T)=\prod_{t=1}^T P(w_t\mid w_1,\ldots,w_{t-1}).
+ \frac{\partial h_T}{\partial h_s}=\prod_{t=s+1}^T w(1-h_t^2).
 \]
-This identity makes no independence assumption. A fixed-window model approximates the full prefix with its last $n$ tokens, using start symbols when necessary. A table with $V$ possible symbols needs up to $V^n$ history rows. Many histories will never occur in training. Classical smoothing and backoff deal with sparse counts by pooling evidence, for example by falling back to shorter histories.
+Even if every factor is $0.9$, one hundred transitions reduce a signal to about $0.000027$ of its starting value. Simply increasing $w$ risks large products in the linear regime and strong saturation elsewhere. An input can disrupt the stored value and simultaneously cut off the gradient needed to learn that it should have been ignored.
 
-Bengio and colleagues (2003) proposed a neural probabilistic language model that learns a shared representation along with a predictor. Here is a simplified version without the optional direct connection to the output. Let the embedding table $E\in\mathbb R^{V\times d}$ store a row per symbol. The column vector $v_i=E^\top e_i$ is a row lookup expressed as algebra. Concatenate the selected vectors in order.
+Hochreiter and Schmidhuber's 1997 long short-term memory (LSTM) architecture protected a path through time with a fixed self-connection of weight one. Gates controlled writing and reading. A problem arose in streams without clean boundaries between examples. Old values could persist after they had become useless. Gers, Schmidhuber and Cummins (2000) introduced a learned forget gate. The equations below describe a widely used later formulation with that gate and ordinary backpropagation through time. The original paper used different details, including a specialized learning procedure.
+
+\section{A register with three controls}
+
+An LSTM carries two vectors of length $m$. The cell state $c_t$ holds memory. The hidden state $h_t$ is the exposed output, also used in forming the next controls. Concatenate input $x_t\in\mathbb R^d$ and the previous output to obtain $q_t=[x_t;h_{t-1}]$. A single matrix multiplication computes four sets of preactivations.
+\[
+ \begin{bmatrix}a_f\\a_i\\a_o\\a_g\end{bmatrix}
+ =Wq_t+b,\qquad W\in\mathbb R^{4m\times(d+m)},\quad b\in\mathbb R^{4m}.
+\]
+Apply $\sigma$ to the first three blocks to get $f_t,i_t,o_t$ and apply $\tanh$ to the last to get a proposed value $g_t$. Each gate has a different value for each coordinate. None has to sum to one.
+\[
+ c_t=f_t\odot c_{t-1}+i_t\odot g_t,\qquad
+ h_t=o_t\odot\tanh(c_t).
+\]
+
+\begin{visual}
+\begin{tikzpicture}
+\node[statebox] (c) at (0,1.8) {$c_{t-1}$};
+\node[hot] (f) at (2.2,1.8) {$\times f_t$};
+\node[box] (a) at (5.3,1.8) {$+$};
+\node[statebox] (ct) at (11.5,1.8) {$c_t$};
+\node[box] (p) at (.4,-.2) {$x_t,h_{t-1}$};
+\node[box] (w) at (2.8,-.2) {$Wq_t+b$};
+\node[hot] (i) at (5.3,-.2) {$i_t\odot g_t$};
+\node[box] (th) at (7.3,.6) {$\tanh$};
+\node[hot] (o) at (9.3,.6) {$\times o_t$};
+\node[statebox] (out) at (11.5,.6) {$h_t$};
+\draw[flow] (c)--(f);\draw[flow] (f)--(a);\draw[flow] (a)--(ct);
+\draw[flow] (p)--(w);\draw[flow] (w)--(i);\draw[flow] (i)--(a);
+\draw[flow] (7.3,1.8)--(th);\draw[flow] (th)--(o);\draw[flow] (o)--(out);
+\draw[flow] (w.north) -- (2.8,.8) -| (f.south);
+\draw[flow] (w.south) -- (2.8,-1.05) -| (o.south);
+\end{tikzpicture}
+\caption{One LSTM step. Across the top, old memory is scaled and a write is added. The output gate affects the exposed branch. A closed output can hide information while the cell retains it.}
+\end{visual}
+
+For example, suppose one coordinate has old value $0.8$, retain fraction $0.95$, input gate $0.1$, candidate $-0.6$ and output gate $0.5$. It becomes $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. The old and new coefficients sum to $1.05$. Independent controls can accumulate repeated evidence and push $c_t$ beyond the interval $[-1,1]$, even though $h_t$ remains bounded. A large positive cell may retain information while becoming difficult to read precisely through a saturated $\tanh$.
+
+\section{Trace the gradient on the diagram}
+
+Use a bar for the gradient of a scalar loss with respect to a vector. Imagine running the forward pass and saving all gates. During the backward pass, $\bar h_t$ includes the incoming gradient from later uses of $h_t$. Let $u_t$ denote the incoming contribution to the cell from its direct continuation into the next cell. Add the contribution through the output branch.
+\[
+ \bar c_t=u_t+\bar h_t\odot o_t\odot(1-\tanh^2 c_t),
+ \qquad u_{t-1}=\bar c_t\odot f_t .
+\]
+A multiplication passes to each operand the gradient times the other operand. The forget logit therefore receives
+\[
+ \bar a_f=\bar c_t\odot c_{t-1}\odot f_t\odot(1-f_t).
+\]
+Using the preceding numbers, set $u_t=0$ and $\bar h_t=1$. Then $\bar c_t\approx0.3174$ and $\bar a_f\approx0.0121$. A near-open gate transports gradients efficiently along memory yet its own sigmoid can be slow to tune. Those are two different derivative paths.
+
+Collect the four logit gradients into a column $\bar a$. The local weight gradient is $\bar a q_t^\top$. Sum these outer products over steps, since the weights are shared. The last $m$ entries of $W^\top\bar a$ feed back into $h_{t-1}$. This last route explains why multiplying forget gates alone describes only the direct memory path in a general LSTM. A full derivative also visits the gates through recurrent feedback. Truncating backpropagation at a boundary can sever those training signals even if the program carries cell values across it.
+
+\subsection{Choose a timescale}
+
+On the direct path, with constant $f$ and no writes, $c_{t+n}=f^n c_t$. A desired half-life of $H$ steps implies
+\[
+ f=2^{-1/H},\qquad b_f=\log\frac{f}{1-f}
+\]
+when all other contributions to that logit are zero. A hundred-step half-life calls for $f\approx0.9931$ and bias about $4.97$. This provides an interpretable initialization experiment. A long default lifetime can be a liability when the stream changes regimes every few symbols.
+
+\section{The gated recurrent unit}
+
+Cho and colleagues (2014) used a gated hidden unit in a neural encoder--decoder for translation. Their gated recurrent unit (GRU) merges memory and output. In the convention where $z_t$ measures retention, let
 \[
  \begin{aligned}
- x&=[v_{w_{t-n}};\ldots;v_{w_{t-1}}]\in\mathbb R^{nd},\\
- h&=\tanh(Wx+b),\qquad W\in\mathbb R^{m\times nd},\\
- s&=Uh+c,\qquad U\in\mathbb R^{V\times m},\\
- p_j&=\frac{\exp(s_j)}{\sum_{\ell=1}^{V}\exp(s_\ell)} .
+ z_t&=\sigma(W_zq_t+b_z),&r_t&=\sigma(W_rq_t+b_r),\\
+ \tilde h_t&=\tanh(Ux_t+V(r_t\odot h_{t-1})+b),\\
+ h_t&=z_t\odot h_{t-1}+(1-z_t)\odot\tilde h_t .
  \end{aligned}
 \]
-The same table serves all positions. Different blocks of $W$ let the predictor distinguish \emph{dog bites} from \emph{bites dog}. The computation after lookup costs roughly $mnd+Vm$ multiply-adds. For $V=50{,}000$ and $m=512$, the output map alone uses $25.6$ million weights. This cost motivated work on cheaper objectives and output structures.
+Both $W_z$ and $W_r$ have shape $m\times(d+m)$. The gates, biases, and candidate each have $m$ entries. Here $U$ maps $d$ inputs to $m$ outputs, and $V$ is $m\times m$. Reset $r_t$ limits how much history the candidate sees. The update couples retention and replacement. Some implementations reverse the naming of the update fractions or apply the reset after the matrix multiplication. The latter change matters because a general matrix and a diagonal gate do not commute.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (a) at (0,.7) {the};
-\node[box] (b) at (0,-.7) {cat};
-\node[box] (e) at (2.4,0) {Table $E$};
-\node[box] (va) at (4.5,.7) {$v_{\rm the}$};
-\node[box] (vb) at (4.5,-.7) {$v_{\rm cat}$};
-\node[hot] (cat) at (6.7,0) {Stack};
-\node[box] (h) at (8.4,0) {$h$};
-\node[box] (p) at (10.9,0) {Softmax};
-\draw[flow] (a)--(e);\draw[flow] (b)--(e);\draw[flow] (e)--(va);\draw[flow] (e)--(vb);
-\draw[flow] (va)--(cat);\draw[flow] (vb)--(cat);\draw[flow] (cat)--(h);\draw[flow] (h)--(p);
-\draw[flow,rust] (p.south) -- (10.9,-1.65) -- node[above] {Loss gradient to selected rows} (2.4,-1.65) -- (e.south);
+\node[statebox] (h) at (0,0) {$h_{t-1}$};
+\node[hot] (r) at (2.3,-.85) {Reset $r_t$};
+\node[statebox] (c) at (5,-.85) {Candidate};
+\node[hot] (wr) at (7.6,-.85) {$\times(1-z_t)$};
+\node[hot] (keep) at (5,.85) {$\times z_t$};
+\node[box] (a) at (9.6,0) {$+$};
+\node[statebox] (out) at (11.3,0) {$h_t$};
+\draw[flow] (h)--(r);\draw[flow] (r)--(c);\draw[flow] (c)--(wr);\draw[flow] (wr)--(a);
+\draw[flow] (h)--(keep);\draw[flow] (keep)--(a);\draw[flow] (a)--(out);
 \end{tikzpicture}
-\caption{A two-token history. A dense matrix operation on one-hot inputs reduces to gathering two rows. The reverse operation adds the corresponding gradients back into the table.}
+\caption{GRU state paths with controls already computed. The current input also enters the candidate. The same $z_t$ makes the two branch coefficients sum to one.}
 \end{visual}
 
-\section{One prediction updates several vectors}
+With one bias per block a GRU has $3m(d+m+1)$ parameters versus $4m(d+m+1)$ for this LSTM. Both still process a length-$T$ sequence through $T$ dependent transitions. For $d=8$ and $m=16$, each block needs $16(8+16+1)=400$ parameters. Switching to the GRU cuts the count from 1,600 to 1,200 while leaving the number of dependent steps unchanged.
 
-For target index $y$, minimize $\mathcal L=-\log p_y=-s_y+\log\sum_j e^{s_j}$. The log cancels the exponential on the target term. In the second term, differentiating a log divides by the sum while differentiating the selected exponential returns its numerator. Thus
+\labsection{Hide a pulse and recover it}
+
+Run \texttt{labs/10.py}. The single cell starts at zero. A pulse $a=\operatorname{arctanh}(0.8)$ with input gate $0.5$ writes $0.4$. The next hundred inputs are zero. The script checks the derivative of the final output with respect to $a$ using two nearby forward passes. With fixed gates and no recurrent feedback, the analytic result is
 \[
- \nabla_s\mathcal L=p-e_y,\quad
- \nabla_U\mathcal L=(p-e_y)h^\top,\quad
- \nabla_x\mathcal L=W^\top\!\left[(1-h^2)\odot U^\top(p-e_y)\right].
+ \frac{dh}{da}=\tfrac12(1-\tanh^2(0.4 f^{100}))f^{100}\tfrac12(1-0.8^2).
 \]
-The square acts coordinate by coordinate. Split $\nabla_x\mathcal L$ into $n$ length-$d$ pieces and add each to its corresponding row gradient. When a word appears twice, both contributions go to the same row. An implementation that overwrites the first gradient silently learns a different model.
+At $f=0.99$ expect a slope near $0.03225$. At $0.90$ it falls to $0.00000239$. Close the output gate during the wait and reopen it for the final read. The result is identical here. Adding a dependence of the forget gate on the previous output would break the guarantee.
 
-Take a one-word history and one hidden coordinate with $W=1$, $x=0$ and no biases. Let $U=(1,0,-1)^\top$, and suppose class one is correct. Then $h=0$, all probabilities are $1/3$, and
-\[
- \nabla_x\mathcal L=1\cdot(1-0)\cdot
- (1,0,-1)(-2/3,1/3,1/3)^\top=-1.
-\]
-With learning rate $0.1$, the selected entry becomes $0.1$. Holding the other parameters fixed, the first logit rises and the third falls. The output matrix itself receives zero gradient on this example because $h=0$. The shared network makes it possible for two different word vectors to induce similar predictions. It does not force synonyms to end up close.
+\checkit{A GRU has $z_t=0.99$ and $r_t$ near zero. Is old memory erased?}{Reset removes most history from the candidate. The direct path still carries $99\%$ of the old state, and the candidate receives only $1\%$ of the weight.}
 
-\subsection{Measure predictive performance}
-
-Average the held-out loss over $N$ target tokens and exponentiate to get perplexity, $\exp(\sum_t\mathcal L_t/N)$. A uniform predictor over $V$ tokens has perplexity $V$. A predictor assigning the true token probability $1/4$ every time scores four. Changing the tokenizer changes both the outcomes and $N$. For a fair comparison across segmentations, consider total negative log probability in bits divided by the number of original bytes under consistent reversible encoding and boundary conventions.
-
-\section{Word2vec changes the question}
-
-Mikolov and colleagues (2013) made learning useful word vectors the practical goal. Continuous bag of words (CBOW) combines surrounding vectors to predict a center word. Skip-gram reverses that direction. Its nearby words may be on either side of the center, so this task can use future words. It does not directly provide a left-to-right sentence probability.
-
-\begin{visual}
-\begin{tikzpicture}
-\foreach \x/\t in {0/the,2/cat,4/sleeps}{
-\node[box] at (\x,0) (l\x) {\t};
-\node[box] at (\x+7,0) (r\x) {\t};}
-\node[hot] at (2,-1.25) (avg) {Average};
-\draw[flow] (l0)--(avg);\draw[flow] (l4)--(avg);\draw[flow] (avg)--(l2);
-\draw[flow] (r2) to[bend right=34] (r0);
-\draw[flow] (r2) to[bend right=34] (r4);
-\node at (2,1) {CBOW};
-\node at (9,1) {Skip-gram};
-\node at (9,-1.25) {Two training pairs};
-\end{tikzpicture}
-\caption{With radius one, CBOW pools left and right evidence. Skip-gram trains on the ordered pairs (cat, the) and (cat, sleeps). A training window can cross many more positions.}
-\end{visual}
-
-A later 2013 paper introduced negative sampling for this setting. Use separate center and context tables, with vectors $v_i,u_j\in\mathbb R^d$. Score a pair by $s=u_j^\top v_i$. Given a genuine pair with label $\ell=1$ or a randomly constructed pair with label $\ell=0$, its binary loss is
-\[
- \mathcal L_{\rm pair}=\log(1+e^s)-\ell s,\qquad
- \nabla_{v_i}\mathcal L_{\rm pair}=(\sigma(s)-\ell)u_j .
-\]
-At score zero, a genuine pair moves $v_i$ toward $u_j$ by half the learning rate times that vector. Noise pushes in the opposite direction. With $k$ noise draws the work per genuine pair is proportional to $(k+1)d$. The sigmoid estimates a data-versus-noise decision under the sample construction. Its scores across the vocabulary need not sum to one.
-
-The geometry depends on the evidence. Opposites like \emph{hot} and \emph{cold} can both precede \emph{coffee}. A single static vector for \emph{bank} pools evidence from finance and rivers. Later contextual models compute a new hidden representation per occurrence while still beginning with a lookup table.
-
-\section{Lab: Build a four-word semantic space}
-
-Run \texttt{labs/10.py}. Rows denote cat, dog, bus and car. Columns denote eats, sleeps, moves and parks. Counts for cat are $(9,7,1,1)$ and for dog $(7,9,1,1)$. The vehicles favor the last two contexts. The experiment averages one uniform negative draw per observation analytically. Each row contains 18 observations, giving 4.5 expected negatives per column. This deliberately simplified distribution removes sampling noise.
-
-The two-dimensional fit lowers the loss per observation from about $1.386$ to $1.197$. The cosine between cat and dog approaches one, while cat and bus score around $-0.39$. Swap the dog and bus count rows and watch the learned neighbors change. The table has learned regularities supplied by the corpus. It has no independent information about animals.
-
-\checkit{If you rotate all center and context vectors by the same orthogonal matrix $R$, does the negative-sampling loss change?}{No. Every score becomes $u^\top R^\top Rv=u^\top v$. An individual coordinate has no uniquely determined semantic interpretation even when the pairwise scores are reliable.}
+Remembering a word and knowing how it relates to other words are different problems. If a program has seen a cat sleep, why might it predict that a dog sleeps too?
 
 \section{Primary reading}
-\paper{https://www.jmlr.org/papers/v3/bengio03a.html}{Bengio et al., 2003}{A Neural Probabilistic Language Model}{Find the shared feature table and the computational cost of normalizing predictions.}
-\paper{https://arxiv.org/abs/1301.3781}{Mikolov et al., 2013}{Efficient Estimation of Word Representations in Vector Space}{Compare the two training directions and their computational costs.}
-\paper{https://proceedings.neurips.cc/paper/2013/hash/9aa42b31882ec039965f3c4923ce901b-Abstract.html}{Mikolov et al., 2013}{Distributed Representations of Words and Phrases and their Compositionality}{Separate negative sampling from subsampling frequent words.}
+\paper{https://pubmed.ncbi.nlm.nih.gov/9377276/}{Hochreiter and Schmidhuber, 1997}{Long Short-Term Memory}{Locate the protected self-connection in the original cell.}
+\paper{https://pubmed.ncbi.nlm.nih.gov/11032042/}{Gers, Schmidhuber and Cummins, 2000}{Learning to Forget: Continual Prediction with LSTM}{Ask why continuous streams need learned resets.}
+\paper{https://arxiv.org/abs/1406.1078}{Cho et al., 2014}{Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation}{Trace the reset and update gates in the proposed unit.}
 
 \section{Further reading}
-\further{turney2010frequency}{Surveys the count-based word-context and term-document matrices that came before neural embeddings, including the weighting schemes and the SVD step used to compress them.}
-\further{pennington2014glove}{Fits word vectors by weighted least squares to the logarithm of global co-occurrence counts and derives that objective from ratios of co-occurrence probabilities.}
-\further{levy2015improving}{Ports skip-gram's preprocessing choices, such as context-distribution smoothing and subsampling, to PPMI and SVD vectors and finds that most of the gap between count-based and predictive methods closes.}
-\further{bojanowski2017enriching}{Builds each word vector as a sum of character n-gram vectors inside the skip-gram objective, so the model can produce vectors for words it never saw in training.}
-\further[Chapter 23]{russell2021artificial}{Covers n-gram language models and how to smooth them, the count-based baseline that the neural model in this chapter competes with.}
-\further[Chapter 24]{russell2021artificial}{Starts from word embeddings and carries them into recurrent and transformer language models.}
+\further{greff2017lstm}{Removes one LSTM component at a time across eight variants on speech, handwriting and music tasks; the forget gate and the output $\tanh$ matter most, and coupling the input and forget gates, as a GRU does, costs little.}
+\further{gers2001lstm}{Trains LSTM to recognize $a^nb^n$ and $a^nb^nc^n$, where the cell must count symbols and hold the count until the next block begins, the mode-flag problem that opens this chapter.}
+\further{graves2005framewise}{Trains LSTM with the full gradient through time, the formulation used in this chapter's backward pass, and runs it in both directions over speech frames to label phonemes.}
+\further{sherstinsky2020fundamentals}{Derives the recurrent network from a discretized differential equation and then writes out every LSTM forward and backward equation in one notation.}
+\further[Chapter 5]{deisenroth2020mathematics}{Works through the multivariable chain rule and backpropagation, which you need to check the gate gradients in ``Trace the gradient on the diagram.''}
 
-\nocite{bengio2003neural,mikolov2013efficient,mikolov2013distributed}
+\nocite{hochreiter1997long,gers2000learning,cho2014learning}
 \chapterrefs

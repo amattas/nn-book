@@ -1,19 +1,28 @@
-"""Recover the principal line by differentiating a tied autoencoder."""
+"""Expected negative-sampling objective on a tiny weighted corpus."""
 import numpy as np
 
-X = np.array([[2., 2.], [-2., -2.], [1., -1.], [-1., 1.]])
-v = np.array([1., 1.])/np.sqrt(2)
-def train(w):
-    for _ in range(200):
-        h = X @ w
-        err = np.outer(h, w) - X
-        direct = err.T @ h
-        via_code = X.T @ (err @ w)
-        w = w - .05*(direct + via_code)/len(X)
-    err = np.outer(X @ w, w) - X
-    loss = (err**2).sum()/(2*len(X))
-    print('w', w, 'alignment', abs(w @ v), 'loss', loss)
-    return loss
+words = ['cat', 'dog', 'bus', 'car']
+contexts = ['eats', 'sleeps', 'moves', 'parks']
+counts = np.array([[9, 7, 1, 1], [7, 9, 1, 1], [1, 1, 9, 7], [1, 1, 7, 9.]])
+# One uniformly sampled negative per positive, averaged analytically.
+neg = counts.sum(axis=1, keepdims=True) / len(contexts)
+rng = np.random.default_rng(42)
+E = rng.normal(0, .1, (4, 2))
+U = rng.normal(0, .1, (4, 2))
+def objective():
+    S = E @ U.T
+    return (counts*np.logaddexp(0, -S) + neg*np.logaddexp(0, S)).sum()/counts.sum()
 
-assert np.isclose(train(np.array([.2, .1])), .5)
-assert np.isclose(train(np.zeros(2)), 2.5)
+before = objective()
+for _ in range(1000):
+    S = E @ U.T
+    G = ((counts+neg)/(1+np.exp(-S))-counts)/counts.sum()
+    E, U = E - .5*(G @ U), U - .5*(G.T @ E)
+unit = E/np.linalg.norm(E, axis=1, keepdims=True)
+similarity = unit @ unit.T
+print('loss', before, objective())
+print(words)
+print(similarity.round(3))
+assert objective() < before
+assert similarity[0, 1] > similarity[0, 2] + .5
+assert similarity[2, 3] > similarity[2, 0] + .5

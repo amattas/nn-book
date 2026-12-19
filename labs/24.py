@@ -1,27 +1,31 @@
-"""Exact writes, cross-talk and a filter gradient."""
+"""Sparse gate gradients and capacity. Run with Python 3 and NumPy."""
 import numpy as np
 
-def write(S, k, v, beta=1., alpha=1.):
-    base = alpha*S
-    return base + beta*np.outer(v-base@k, k)
+def gate(z, k, renorm=True):
+    chosen = np.argsort(-z, kind="stable")[:k]
+    active = np.zeros(len(z), dtype=bool)
+    active[chosen] = True
+    probs = np.exp(z-z.max())
+    probs /= probs.sum()
+    weights = probs * active
+    return weights / weights.sum() if renorm else weights
 
-a = np.array([1., 0.])
-S = write(np.zeros((1, 2)), a, np.array([2.]))
-for cosine in [0., .6, 1.]:
-    b = np.array([cosine, np.sqrt(1-cosine**2)])
-    new = write(S, b, np.array([5.]))
-    print("cosine", cosine, "old and new reads", new@a, new@b)
-    assert np.allclose(new@b, 5)
-    assert np.allclose(new@a, 2+(5-2*cosine)*cosine)
+def loss(z, k, renorm):
+    # Fixed scalar expert outputs; target 1
+    y = gate(z, k, renorm) @ np.array([2., -1., 4.])
+    return 0.5*(y-1)**2
 
-def filter_end(x):
-    h = 0.
-    for u in x:
-        h = .5*h + u
-    return h
+z = np.log([3., 1., 0.5])
+for k, renorm, want in [(2, True, .140625), (1, True, 0.), (1, False, 4/27)]:
+    h = np.array([1e-5, 0., 0.])
+    grad = (loss(z+h,k,renorm)-loss(z-h,k,renorm))/(2*h[0])
+    print("k", k, "renorm", renorm, "weights", gate(z,k,renorm), "gradient", grad)
+    assert np.isclose(grad, want)
 
-x = np.arange(4.)
-dx = np.array([1e-5, 0., 0., 0.])
-slope = (filter_end(x+dx)-filter_end(x-dx))/(2*dx[0])
-print("impulse derivative", slope)
-assert np.isclose(slope, .5**3)
+# Eight top-1 assignments and four queues. No rerouting.
+loads = np.bincount([0, 0, 0, 0, 0, 1, 2, 3], minlength=4)
+for factor, want in [(1,3), (1.5,2), (2.5,0)]:
+    capacity = int(np.ceil(factor*loads.sum()/len(loads)))
+    excess = (loads-capacity).clip(min=0).sum()
+    print("slots per expert", capacity, "overflow", excess)
+    assert excess == want

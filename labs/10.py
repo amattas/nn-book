@@ -1,28 +1,22 @@
-"""Expected negative-sampling objective on a tiny weighted corpus."""
+"""A one-cell LSTM holds a pulse with fixed, programmable gates."""
 import numpy as np
 
-words = ['cat', 'dog', 'bus', 'car']
-contexts = ['eats', 'sleeps', 'moves', 'parks']
-counts = np.array([[9, 7, 1, 1], [7, 9, 1, 1], [1, 1, 9, 7], [1, 1, 7, 9.]])
-# One uniformly sampled negative per positive, averaged analytically.
-neg = counts.sum(axis=1, keepdims=True) / len(contexts)
-rng = np.random.default_rng(42)
-E = rng.normal(0, .1, (4, 2))
-U = rng.normal(0, .1, (4, 2))
-def objective():
-    S = E @ U.T
-    return (counts*np.logaddexp(0, -S) + neg*np.logaddexp(0, S)).sum()/counts.sum()
+def run(pulse, f, steps=100, close=False):
+    c = .5 * np.tanh(pulse)
+    h = .5 * np.tanh(c)
+    for t in range(steps):
+        c = f*c  # candidate is tanh(0), input gate still 0.5
+        o = 1e-6 if close and t < steps-1 else .5
+        h = o*np.tanh(c)
+        if close and t == 49:
+            assert abs(h) < 1e-6
+    return h
 
-before = objective()
-for _ in range(1000):
-    S = E @ U.T
-    G = ((counts+neg)/(1+np.exp(-S))-counts)/counts.sum()
-    E, U = E - .5*(G @ U), U - .5*(G.T @ E)
-unit = E/np.linalg.norm(E, axis=1, keepdims=True)
-similarity = unit @ unit.T
-print('loss', before, objective())
-print(words)
-print(similarity.round(3))
-assert objective() < before
-assert similarity[0, 1] > similarity[0, 2] + .5
-assert similarity[2, 3] > similarity[2, 0] + .5
+a = np.arctanh(.8)
+for f in (.90, .99, .999):
+    slope = .5*(1-np.tanh(.4*f**100)**2)*f**100*.5*(1-.8**2)
+    eps = 1e-5
+    fd = (run(a+eps, f)-run(a-eps, f))/(2*eps)
+    print('retention, cell ratio, output, slope', f, f**100, run(a, f), fd)
+    assert np.isclose(slope, fd, atol=1e-10, rtol=1e-7)
+    assert run(a, f, close=True) == run(a, f)

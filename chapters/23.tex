@@ -1,139 +1,120 @@
-\lesson{Learning from rewards and preferences}{1992--2025}{An answer passes a test, or a reader prefers it to another answer. How can one bit of feedback change a network that made hundreds of decisions?}
-\brush{Review expectations, geometric sums and log derivatives. If $p>0$, then $p\nabla\log p=\nabla p$. Treat a sampled action as a fixed index when differentiating its log probability.}
+\lesson{Compressing and adapting networks}{2015--2023}{Can rounding two numbers send a lost bag to the wrong desk?}
 
-A chess engine can lose after a beautiful opening. A program can pass ten tests for the wrong reason. A language model can write a correct paragraph and end with a disastrous recommendation. In each case the feedback arrives at a different granularity from the decisions. Assigning responsibility is the \emph{credit assignment} problem.
+A passenger writes, \emph{I left my bag on the coach.} The lost property office has three desks, one each for trains, buses and ferries. A coach could be a train carriage or a bus. In this town the bus desk usually gets these calls.
 
-Reinforcement learning (RL) has a long history alongside supervised learning. We return to it here because a Transformer decoder supplies a ready-made policy. During generation the state contains the prompt and prefix, the action is the next token, and the environment appends that token. At the end, a person, a learned model or a deterministic checker can judge the result. Changing the source of the signal can change behavior while leaving the deployed architecture intact.
+Suppose the office wants to run its message sorter on a small laptop. One way to fit more weights in memory is to give each weight fewer possible values. Try rounding each one to the nearest quarter. With just the word \emph{coach} to go on, our toy sorter reads three weights straight out of a list. The train desk scores 0.49, the bus desk 0.51 and the ferry desk zero. Which desk wins after rounding?
 
-\section{From pixels to action values}
+The first two desks tie at 0.50. If the program picks the first maximum in the list, the train desk gets the message. This way of storing numbers on a coarser scale is called \emph{quantization}. Even a small rounding error can change a close decision.
 
-Let $s_t$ be a state, $a_t$ an action and $r_t$ the reward after taking it. The discounted return is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, truncated at termination. With $\gamma=0.9$, a reward of ten two steps later contributes $8.1$ now. An action value $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
+You could keep a short list of corrections. When you see \emph{coach}, take 0.01 off the train score and add 0.01 to the bus score. That fixes this message. A second town might use the same program with a different correction. How many such changes can you afford before the corrections take up as much room as the original weights?
 
-Mnih and colleagues' Atari work (2013, 2015) combined convolutional features with Q-learning. A deep Q-network (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$. For a stored transition $(s,a,r,s',b)$, let $b=1$ mean a true terminal state. A simple squared-error version uses
+\brush{See Appendix~\ref{ch:A} for matrix products and derivatives. Each column of a matrix tells you the output when just that input is one and all others are zero. A matrix's rank counts how many independent output directions its columns supply.}
+
+\section{How much space does rounding save?}
+Count the words \emph{coach}, \emph{platform} and \emph{dock} in a column vector $x$. Keep the desks in the order above. For this example the original weights $W$ and the rounded weights $\widehat W$ are
 \[
- y=r+\gamma(1-b)\max_{a'} Q_{\bar\theta}(s',a'),
- \qquad \mathcal L=\tfrac12(Q_\theta(s,a)-y)^2 .
+ W=\begin{bmatrix}.49&1&0\\.51&0&0\\0&0&1\end{bmatrix},
+ \qquad
+ \widehat W=\begin{bmatrix}.50&1&0\\.50&0&0\\0&0&1\end{bmatrix}.
 \]
-The 2015 design holds a target network $\bar\theta$ fixed between periodic copies. Replay samples older transitions to reduce the correlation between adjacent updates. Both measures tackle instability when a learned predictor supplies its own training targets.
-
-With $r=1$, $b=0$ and best next value $4$, take $\gamma=0.9$. The target is $4.6$. A prediction of $3$ gives derivative $-1.6$ with respect to the chosen output. Only row $a$ of the linear head receives a direct gradient, $-1.6h^\top$. Shared features can still alter other actions. If the transition ended the episode, the target would be $1$ and the update would reverse direction.
+For \emph{coach at the platform}, $x=(1,1,0)^\top$. Adding the first two columns gives rounded scores $(1.5,0.5,0)^\top$. The extra word makes the decision much less sensitive to rounding.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (s) at (0,0) {state};
-\node[box] (p) at (3,0) {policy};
-\node[box] (a) at (6,0) {action};
-\node[hot] (e) at (9.5,0) {environment};
-\node[box] (v) at (3,-1.9) {value estimate};
-\node[hot] (g) at (7,-1.9) {advantage};
-\draw[flow] (s)--(p);
-\draw[flow] (p)--(a);
-\draw[flow] (a)--(e);
-\draw[flow] (e.north)--++(0,.85)-|node[pos=.25,above] {next state}(s.north);
-\draw[flow] (s.south)|-(v);
-\draw[flow] (e.south)|-node[pos=.25,right] {return}(g.east);
-\draw[flow] (v)--node[below] {subtract}(g);
-\draw[flow,rust] (g.north)--++(0,.55)-|node[pos=.25,above] {update}(p.south);
+\node[statebox] (w) at (0,0) {One column\\$0.49,\ 0.51,\ 0$};
+\node[hot] (q) at (4.3,.65) {Four-bit codes\\$2,\ 2,\ 0$};
+\node[box] (s) at (4.3,-.85) {Shared step $0.25$};
+\node[box] (y) at (8.7,0) {Decoded column\\$0.50,\ 0.50,\ 0$};
+\draw[flow,thick] (w.east) to[out=0,in=180] node[above,sloped]{round} (q.west);
+\draw[flow,thick] (q.east) to[out=0,in=150] (y.north west);
+\draw[flow,draw=rust,dashed] (s.east) to[out=0,in=210] (y.south west);
 \end{tikzpicture}
-\caption{An actor--critic loop. The actor chooses actions. The critic estimates how much reward the state normally earns, giving the actor a point of comparison.}
+\caption{The decoder multiplies each code by the step. Once two weights share a code, the decoder has no way to tell which was larger.}
 \end{visual}
 
-\section{Differentiate the policy directly}
+For a step $s>0$, store the nearest integer to $w/s$, clipped to the range $-8$ through $7$. Multiply that code by $s$ to read the weight back. At $s=0.25$ the largest value is $1.75$. A weight of $3$ loses $1.25$ to clipping. Increasing the step to fit that outlier makes every other weight in the group coarser.
 
-Williams's REINFORCE (1992) supplies a different route. For a single state let $J=\sum_a\pi_\theta(a)R(a)$. Assume rewards do not depend directly on the parameters. Move the derivative through the sum and use the log identity,
+Without clipping, each weight changes by at most $s/2$. For desk $i$, the triangle inequality bounds the change in its score by
 \[
- \nabla J=\sum_a\pi_\theta(a)R(a)\nabla\log\pi_\theta(a)
- =\mathbb E[(R(a)-b)\nabla\log\pi_\theta(a)] .
+ \left|\sum_j(\widehat W_{ij}-W_{ij})x_j\right|
+ \leq \frac{s}{2}\sum_j|x_j|.
 \]
-Here $b$ denotes an action-independent baseline. Its contribution cancels because $\sum_a\nabla\pi_\theta(a)=\nabla 1=0$. Subtracting an appropriate baseline can reduce sampling variance. When forming this policy gradient, stop gradients through the baseline.
+Two desks can move in opposite directions. For the two-word message, a lead greater than $2(0.25)=0.50$ guarantees the winner survives. The original lead is $1.49-0.51=0.98$. The single word's lead of $0.02$ has no such guarantee.
 
-For two answers let $p=\sigma(z)$ be the chance of choosing A. Give A reward one and B reward zero. At $z=\log 3$, $p=0.75$. The log derivatives for A and B are $1-p$ and $-p$. With baseline zero, A contributes $0.75(1)(0.25)=0.1875$ in expectation and B contributes zero. With baseline $0.75$, the contributions become $0.046875$ and $0.140625$. Same mean, different individual updates. A low-reward action can now supply a useful negative signal.
+With one 16-bit step per 64 weights, the packed values and step cost $64\cdot4+16=272$ bits instead of $64\cdot16=1024$. That saves space for weights. The laptop still needs memory for intermediate results, and unpacking the codes takes time.
 
-For a complete response $y$ to prompt $x$, $\log\pi(y\mid x)=\sum_t\log\pi(y_t\mid x,y_{<t})$. A single terminal reward can therefore weight a sum of token gradients. In a longer interaction an actor--critic method estimates an advantage for each action, often by comparing observed or bootstrapped returns with a learned state value. A terminal score alone rarely identifies the first mistaken token.
+\section{Can the laptop do less work?}
+\emph{Pruning} removes connections. A simple rule drops weights whose absolute values fall below a threshold. At a threshold of $0.50$, the train desk loses its connection to \emph{coach}. A report that mentions the word three times loses $3(0.49)=1.47$ points from that desk. To judge a connection, you also need to know how often its input fires. Han and colleagues trained a network, pruned connections and trained the survivors again.
 
-\section{From judgments to a training objective}
+Writing zeros into an ordinary array leaves the matrix multiplication unchanged. A sparse implementation can skip those entries, at the cost of recording where the others belong. With a 16-bit index and a 16-bit value per survivor, you have to remove more than half the entries to save space over dense 16-bit weights, even before counting row boundaries. Removing entire rows or attention heads can leave smaller dense operations that ordinary hardware already runs well.
 
-Christiano and colleagues (2017) learned rewards from comparisons of short behavior clips. InstructGPT (Ouyang and colleagues, 2022) combined demonstrations, comparison data and policy optimization. First fit a language policy to example answers. Next train a scalar reward model $r_\phi$ so that the probability of preferring $y_w$ over $y_l$ is modeled by $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. Then sample new answers, score them and improve the policy. This is one influential recipe for reinforcement learning from human feedback (RLHF).
+\section{What could a smaller sorter learn from a larger one?}
+A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \emph{distillation}. Imagine the teacher assigns probabilities $(0.45,0.54,0.01)$ to the three desks. The label \emph{bus} alone gives no hint that the rail desk was a close second.
 
-A typical objective penalizes drifting too far from a fixed reference model,
+Let $z$ be the student's raw scores. Call the teacher's scores $u$. Divide each set by a positive temperature $T$ before applying softmax. A two-point lead gives odds of $e^2\approx7.39$ at $T=1$ and $e^1\approx2.72$ at $T=2$. Raising the temperature brings those odds closer to even. Write $p=\mathrm{softmax}(z/T)$ and $q=\mathrm{softmax}(u/T)$. Hold the teacher fixed. The student's cross-entropy loss and its derivative are
 \[
- \max_\pi \ \mathbb E_{y\sim\pi}[r(x,y)]
- -\beta D_{\rm KL}(\pi(\cdot\mid x)\,\|\,\pi_{\rm ref}(\cdot\mid x)).
+ L=-\sum_i q_i\log p_i,\qquad
+ \frac{\partial L}{\partial z_j}
+ =-\frac{1}{T}\sum_i q_i(\delta_{ij}-p_j)
+ =\frac{p_j-q_j}{T}.
 \]
-The KL divergence is the expected log probability ratio under the new policy. The penalty discourages exploiting score errors far from the training distribution. It cannot guarantee truthful answers.
+Here $\delta_{ij}$ equals one when the desks match and zero otherwise. The last step uses $\sum_i q_i=1$. At $T=1$, if the student gives the ferry desk $0.11$, its gradient is $0.11-0.01=0.10$. Gradient descent lowers that score. A teacher that consistently misroutes messages can pass the mistake on. Evaluate the student against actual destinations as well as teacher predictions.
 
-Proximal policy optimization (PPO, Schulman and colleagues, 2017) addresses a separate concern. Let $\rho$ be the new action probability divided by the probability under the policy that collected the rollout. A clipped surrogate maximizes the sample average of
+\section{One correction shared across messages}
+Suppose each town wants its own sorter. A separate student per town would duplicate much of the work. Low-rank adaptation (LoRA) keeps a shared matrix fixed and trains two small matrices alongside it. Start with the correction from the opening. The row $A$ picks out the count of \emph{coach}. The column $B$ says how to change each score per occurrence.
 \[
- \min\{\rho A,\ \operatorname{clip}(\rho,1-\epsilon,1+\epsilon)A\}.
+ A=\begin{bmatrix}1&0&0\end{bmatrix},\quad
+ B=\begin{bmatrix}-.01\\.01\\0\end{bmatrix},\quad
+ y=\widehat W x+B(Ax).
 \]
-For $A=2$, $\epsilon=0.2$ and $\rho=1.5$, the contribution is capped at $2.4$. This limits the incentive for further increases on that example. The rollout policy changes as training proceeds. The reference in the preceding KL penalty can remain fixed throughout.
+For two occurrences, $Ax=2$ and the correction is $(-.02,.02,0)^\top$. Training $A$ lets other words trigger a fraction or a multiple of that same correction.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (pairs) at (0,0) {ranked pairs};
-\node[box] (r) at (3.55,1) {fit reward};
-\node[box] (roll) at (7.15,1) {score rollouts};
-\node[hot] (ppo) at (10.65,1) {PPO};
-\node[box] (lr) at (5.3,-1) {compare log ratios};
-\node[hot] (dpo) at (10.65,-1) {DPO};
-\draw[flow] (pairs.east)--(r.west);
-\draw[flow] (r)--(roll);
-\draw[flow] (roll)--(ppo);
-\draw[flow] (pairs.east)--(lr.west);
-\draw[flow] (lr)--(dpo);
+\node[box] (x) at (0,0) {$x$\\$3\times1$};
+\node[statebox] (w) at (4,.95) {Frozen $\widehat W$\\$3\times3$};
+\node[hot] (a) at (2.5,-.95) {Train $A$\\$1\times3$};
+\node[hot] (b) at (5.5,-.95) {Train $B$\\$3\times1$};
+\node[box] (sum) at (8,0) {Add};
+\node[box] (y) at (10,0) {$y$\\$3\times1$};
+\draw[flow,very thick] (x.east) to[out=25,in=180] (w.west);
+\draw[flow,very thick] (w.east) to[out=0,in=155] (sum.west);
+\draw[flow,draw=rust] (x.east) to[out=-25,in=180] (a.west);
+\draw[flow,draw=rust] (a.east) -- node[above] {$1$} (b.west);
+\draw[flow,draw=rust] (b.east) to[out=0,in=205] (sum.west);
+\draw[flow] (sum.east) -- (y.west);
 \end{tikzpicture}
-\caption{Two uses of preference data. The upper route samples fresh behavior to optimize a learned reward. The lower route can train directly on stored preference pairs.}
+\caption{For one occurrence of \emph{coach}, the lower path passes a single number between the two trainable matrices. The upper path supplies the three rounded scores.}
 \end{visual}
 
-\subsection{Eliminate the explicit reward model}
+For $n$ inputs and $m$ outputs, choose $r$ correction directions. Then $A$ has shape $r\times n$ and $B$ has shape $m\times r$. Every column of $BA$ is a combination of the $r$ columns of $B$, so its rank is at most $r$. We use a scale factor of one. A $4096\times4096$ layer with $r=8$ needs $8(4096+4096)=65{,}536$ trainable weights, a factor of 256 fewer than the full matrix. The frozen weights still occupy memory. Computing $B(Ax)$ adds $r(n+m)$ multiplications to the dense layer's $mn$ per input. For deployment you can fold $BA$ into a full-precision base once. Rounding the sum again can erase small corrections.
 
-For a fixed prompt, differentiate the KL-regularized objective with respect to each answer probability under a sum-to-one constraint. The stationarity condition gives $r(y)=\beta\log(\pi^*(y)/\pi_{\rm ref}(y))+\text{constant}$. The constant cancels in a reward difference. Direct preference optimization (DPO, Rafailov and colleagues, 2023) parameterizes that difference with the policy itself. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\rm ref}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Then
+To see how training starts, let $h=Ax$ and let $g$ be the column of loss derivatives with respect to $y$. Changing $B_{ij}$ changes output $i$ in proportion to $h_j$. The gradient reaching $h$ is $B^\top g$, so the two gradients are
 \[
- \mathcal L_{\rm DPO}=-\log\sigma(\beta\Delta),\qquad
- \frac{\partial\mathcal L_{\rm DPO}}{\partial\Delta}
- =-\beta\sigma(-\beta\Delta).
+ \nabla_B L=g h^\top,\qquad \nabla_A L=(B^\top g)x^\top.
 \]
-At a tie the derivative is $-\beta/2$. An already large positive margin produces a small update. DPO can reuse a fixed dataset without an online RL loop. The pairs still determine which mistakes the optimizer sees.
+Start $B$ at zero and keep the row $A$ above. For the single word, use half the sum of squared differences from the original scores. Then $g=\widehat W x-Wx=(.01,-.01,0)^\top$. Since $h=1$, subtracting the gradient with step size one gives exactly the column $B$ we wanted. On this step $A$ stays fixed. If both factors started at zero, both gradients would vanish.
 
-\section{When the answer can be checked}
+\section{Training with a four-bit base}
+LoRA works with an ordinary frozen matrix. QLoRA also compresses that matrix. Dettmers and colleagues store blocks of weights using a four-bit codebook called NormalFloat (NF4). Its 16 levels have uneven spacing suited to roughly normally distributed weights. They also quantize the block scales, a technique called double quantization. The system decodes the weights at higher precision for multiplication. Gradients pass through the frozen layer to reach earlier adapters. The optimizer keeps update history only for trainable parameters, and paged optimizers can move that history between device and host memory during peaks.
 
-DeepSeekMath (2024) introduced group relative policy optimization (GRPO), comparing multiple responses to one prompt to estimate relative advantage without a separate value network. DeepSeek-R1-Zero (2025) used rule-based rewards for accuracy and formatting. For binary scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$. A group of identical scores gives no relative signal and requires a numerical guard against division by zero.
+Our quarter-step example isolates the effect of rounding. It also shows why the number of correction directions matters. Change just the last weight from $1$ to $0.94$. It still rounds to $1$. Fixing \emph{dock} now requires moving the ferry score alone, a direction independent of the train and bus correction. Even with examples of every word, one direction cannot restore both columns exactly.
 
-A verifier can reward a program that passes a narrow test suite while failing the specification. Hold out independent tests, examine failures and measure actual success separately from training reward. The distinction becomes painfully visible in a two-action experiment.
+\labsection{Recover a close decision}
+Run \texttt{labs/23.py}. The script stores each four-bit code in a byte so you can inspect it. It checks the switch from bus to train, then fits six parameters to recover all nine original weights in one step. With the changed ferry weight, the same step leaves a dock error of $0.06$. The script checks that the required correction has rank two.
 
-\section{Lab: optimize a broken checker}
+\checkit{Would a rank-two adapter save trainable weights on this three-by-three layer?}{It needs $2(3+3)=12$ weights. Updating the original nine directly would cost less. The savings depend on the layer dimensions as well as the rank.}
 
-Run \texttt{labs/23.py}. A two-action bandit enumerates both possibilities exactly. Four baselines reproduce the same gradient $3/16$. Starting from equal odds, forty ascent steps with a correct checker raise true success to about $0.938$. A reversed checker drives it to $0.062$. A fixed A-over-B preference under DPO reaches roughly $0.949$. These numbers illustrate three objectives under one step size. They offer no general ranking of algorithms. Give both options identical rewards and predict the exact reward gradient before running again.
-
-\subsection{Extend the bandit to a two-token response}
-
-The final block in the lab replaces the single choice by two binary decisions. Reward only the sequence AB. Let the first choice use $p=\sigma(z)$ for A, and let $q=\sigma(w)$ give the probability of B after A. Use a fair coin for the second action after B. Enumerate AA, AB, BA and BB and multiply conditional probabilities along each path. The expected reward is $pq$, so
-\[
- \frac{\partial J}{\partial z}=p(1-p)q,\qquad
- \frac{\partial J}{\partial w}=pq(1-q).
-\]
-Start with both logits zero. Only one of the four paths pays, and each derivative is $1/8$. Check both numbers with central differences. Now set $z=-6$ and leave $w=0$. Even though the second decision remains maximally uncertain, its expected gradient is only about $0.00062$. The policy rarely reaches the prefix where learning that choice matters.
-
-This is a concrete reason to study exploration separately from the optimizer. Increasing the number of sampled completions can expose a rare success. If every sampled path receives zero, the unbaselined reward estimator produces an exactly zero update. A curriculum that starts from the prefix A directly changes how often the learner practices the difficult decision. Evaluate the full task again after removing that help.
-
-\checkit{If the correct answer's probability falls from $0.4$ to $0.3$ while the rejected answer falls from $0.2$ to $0.1$, can the DPO loss improve with a fixed reference?}{Yes. The odds between these answers rise from two to three. Other answers absorb probability mass. Pairwise improvement alone does not establish higher absolute accuracy.}
+The sorter still uses the whole frozen layer for each message. Could a model keep many more weights on hand and choose just a few groups for each token?
 
 \section{Primary reading}
-\paper{https://doi.org/10.1007/BF00992696}{Williams, 1992}{Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning}{Find the log derivative and baseline argument.}
-\paper{https://doi.org/10.1038/nature14236}{Mnih et al., 2015}{Human-level control through deep reinforcement learning}{Trace replay and target-network updates.}
-\paper{https://arxiv.org/abs/1706.03741}{Christiano et al., 2017}{Deep reinforcement learning from human preferences}{See how behavior clips become comparisons.}
-\paper{https://arxiv.org/abs/1707.06347}{Schulman et al., 2017}{Proximal Policy Optimization Algorithms}{Sketch the clipped objective for a negative advantage.}
-\paper{https://arxiv.org/abs/2203.02155}{Ouyang et al., 2022}{Training language models to follow instructions with human feedback}{Identify the distinct datasets used at each stage.}
-\paper{https://arxiv.org/abs/2305.18290}{Rafailov et al., 2023}{Direct Preference Optimization: Your Language Model is Secretly a Reward Model}{Follow the cancellation of the prompt-dependent normalizer.}
-\paper{https://arxiv.org/abs/2402.03300}{Shao et al., 2024}{DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models}{Compare group baselines with a learned critic.}
-\paper{https://arxiv.org/abs/2501.12948}{DeepSeek-AI, 2025}{DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning}{Distinguish the R1-Zero experiment from the multistage R1 recipe.}
+\paper{https://arxiv.org/abs/1503.02531}{Hinton et al., 2015}{Distilling the Knowledge in a Neural Network}{Compare the temperatures used for teacher predictions and class labels.}
+\paper{https://arxiv.org/abs/1506.02626}{Han et al., 2015}{Learning both Weights and Connections for Efficient Neural Networks}{Check what happens when the authors retrain the surviving connections.}
+\paper{https://arxiv.org/abs/2106.09685}{Hu et al., 2021}{LoRA: Low-Rank Adaptation of Large Language Models}{Find which factor starts at zero and explain the first update.}
+\paper{https://arxiv.org/abs/2305.14314}{Dettmers et al., 2023}{QLoRA: Efficient Finetuning of Quantized LLMs}{Separate the memory spent on weight codes from the memory spent on scales.}
 
 \section{Further reading}
-\further{barto1983neuronlike}{Builds the first actor--critic pair, two adaptive units that learn to balance a pole on a cart from a failure signal alone.}
-\further{watkins1992qlearning}{Proves that tabular Q-learning converges to the optimal action values when every action keeps being tried, the guarantee DQN gives up once a network replaces the table.}
-\further{tesauro1995temporal}{Shows a backgammon network trained by self-play with temporal-difference updates reaching expert strength, about twenty years before the Atari results.}
-\further{arulkumaran2017deep}{Puts value-based, policy-gradient and actor--critic deep RL methods up to 2017 in one notation, from DQN through trust-region and asynchronous actor--critic methods.}
-\further[Chapter 22]{russell2021artificial}{Covers temporal-difference learning, Q-learning and policy search on small grid worlds before any network appears.}
+\further{voita2019analyzing}{Follow the pruning of whole attention heads and see which ones still track rare words.}
 
-\nocite{williams1992simple,mnih2015human,christiano2017deep,schulman2017proximal,ouyang2022training,rafailov2023direct,shao2024deepseekmath,guo2025deepseekr1}
+\nocite{hinton2015distilling,han2015learning,hu2021lora,dettmers2023qlora}
 \chapterrefs

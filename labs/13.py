@@ -1,28 +1,31 @@
-"""Train an affine Gaussian encoder against a known Gaussian posterior."""
+"""Trace signal and gradient power through identically seeded ReLU stacks."""
 import numpy as np
 
-x = np.array([-2., -1., 1., 2.])
-noise = np.array([[-1.], [1.]])  # exact moments for this quadratic
 
-
-def objective(a, ell):
-    mu = a * x
-    sd = np.exp(ell / 2)
-    residual = mu + sd * noise - x
-    kl = (mu**2 + np.exp(ell) - 1 - ell) / 2
-    loss = np.mean(0.5 * residual**2 + kl)
-    da = np.mean((residual + mu) * x)
-    dell = np.mean(residual * sd * noise / 2 + (np.exp(ell) - 1) / 2)
-    return loss, np.array([da, dell])
+def trace(gain, residual=False, depth=20, width=64):
+    rng = np.random.default_rng(123)
+    # Rows are examples. W is output by input.
+    x = rng.normal(size=(32, width))
+    tape = []
+    initial = np.mean(x**2)
+    for _ in range(depth):
+        w = rng.normal(size=(width, width)) * np.sqrt(gain / width)
+        z = x @ w.T
+        tape.append((w, z > 0))
+        x = np.maximum(z, 0) + (x if residual else 0)
+    g = rng.normal(size=x.shape)  # derivative of a fixed linear readout
+    final = np.mean(g**2)
+    for w, active in reversed(tape):
+        g = (g * active) @ w + (g if residual else 0)
+    return np.mean(x**2) / initial, np.mean(g**2) / final
 
 
 if __name__ == "__main__":
-    theta = np.array([0., 0.])
-    delta = 1.e-5 * np.eye(2)
-    grad = [(objective(*(theta + d))[0] - objective(*(theta - d))[0])
-            / 2.e-5 for d in delta]
-    assert np.allclose(grad, objective(*theta)[1])
-    for _ in range(300):
-        theta -= .15 * objective(*theta)[1]
-    print("slope, variance:", theta[0], np.exp(theta[1]))
-    assert np.allclose(theta, [0.5, -np.log(2.)], atol=1.e-7)
+    a = trace(1)
+    b = trace(2)
+    print("forward and backward power ratios")
+    print("gain 1", *a)
+    print("gain 2", *b)
+    print("zero residual branch", *trace(0, True))
+    assert np.allclose(np.array(a) * 2**20, b)
+    assert trace(0, True) == (1., 1.)

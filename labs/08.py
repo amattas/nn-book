@@ -1,41 +1,47 @@
-"""Fit two lines with a learned constant gate by Gaussian EM."""
+"""Train an Elman-style RNN by full BPTT on a one-bit delay."""
+from itertools import product
 import numpy as np
 
-x = np.repeat(np.arange(-3., 4.), 4)
-y = np.where(np.arange(x.size) % 4 == 3, -x, x)
-X = np.column_stack((x, np.ones_like(x)))
-sigma = 0.4
+# Each row is a sequence. Each column is one time step.
+X = np.array(list(product((-1., 1.), repeat=6)))
+Y = (X[:, :-1] + 1) / 2
+rng = np.random.default_rng(7)
+U = rng.normal(0, .35, (4, 1))
+W = rng.normal(0, .35, (4, 4))
+v = rng.normal(0, .35, 4)
 
-def fit(start):
-    W = np.array([[start, 0.], [-start, 0.]])
-    gate = np.array([.5, .5])
-    trace = []
-    for _ in range(25):
-        err = y[:, None] - X @ W.T
-        joint = gate * np.exp(-.5 * (err/sigma)**2)
-        Z = joint.sum(axis=1, keepdims=True)
-        trace.append(np.log(Z).sum())  # omit the constant Gaussian normalizer
-        R = joint / Z
-        gate = R.mean(axis=0)
-        for k in range(2):
-            s = np.sqrt(R[:, k])
-            W[k] = np.linalg.lstsq(X*s[:, None], y*s, rcond=None)[0]
-    assert min(np.diff(trace)) > -1e-9
-    print('start', start, 'gate', gate, 'slopes', W[:, 0])
-    return W[:, 0], gate
 
-slopes, weights = fit(.3)
-assert np.allclose(slopes, [1, -1], atol=.001)
-assert abs(weights[0]-.75) < .001
-slopes, _ = fit(0.)
-assert np.allclose(slopes, [.5, .5])
+def evaluate(reset=False):
+    states = [np.zeros((len(X), len(v)))]
+    for x in X.T:
+        past = states[0] if reset else states[-1]
+        states.append(np.tanh(x[:, None] @ U.T + past @ W.T))
+    logits = np.stack(states[2:], axis=1) @ v
+    p = 1 / (1 + np.exp(-logits))
+    loss = np.mean(np.logaddexp(0, logits) - Y * logits)
+    if reset:
+        return loss, p, None
+    # No supervision at t=1. Later losses can still train the first step.
+    ds = np.zeros_like(X)
+    ds[:, 1:] = (p - Y) / Y.size
+    dU, dW, dv = np.zeros_like(U), np.zeros_like(W), np.zeros_like(v)
+    da = np.zeros_like(states[0])
+    for t in range(X.shape[1], 0, -1):
+        dv += states[t].T @ ds[:, t-1]
+        dh = np.outer(ds[:, t-1], v) + da @ W
+        da = dh * (1 - states[t]**2)
+        dW += da.T @ states[t-1]
+        dU += da.T @ X[:, [t-1]]
+    return loss, p, (dU, dW, dv)
 
-# Soft traffic can conceal an unbalanced hard dispatch.
-def entropy(prob):
-    return -(prob*np.log(prob)).sum(axis=-1)
-for G, expected in [(np.full((4, 2), .5), [4, 0]),
-                    (np.repeat([[.99, .01],[.01,.99]], 2, axis=0), [2, 2])]:
-    hard = np.bincount(np.argmax(G, axis=1), minlength=2)
-    information = entropy(G.mean(axis=0)) - entropy(G).mean()
-    print("soft", G.mean(axis=0), "hard", hard, "mutual information", information)
-    assert np.allclose(G.mean(axis=0), .5) and np.array_equal(hard, expected)
+
+if __name__ == "__main__":
+    for step in range(300):
+        loss, p, grads = evaluate()
+        for param, grad in zip((U, W, v), grads):
+            param -= .35 * grad
+    for reset in (False, True):
+        loss, p, _ = evaluate(reset)
+        acc = np.mean((p >= .5) == Y)
+        print("Reset each step", reset, "loss", loss, "accuracy", acc)
+        assert acc == (.5 if reset else 1.)

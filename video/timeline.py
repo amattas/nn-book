@@ -1,0 +1,164 @@
+"""Export Chapter 1's TikZ timeline for video. Run with Python 3 and fonttools."""
+import re
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.ttLib import TTFont
+
+OUT = Path(__file__).resolve().parent
+ROOT = OUT.parent
+chapter = (ROOT / 'chapters/01.tex').read_text()
+palette = dict(re.findall(r'\\definecolor{(\w+)}{HTML}{(\w+)}', (ROOT / 'design.tex').read_text()))
+events = re.findall(r'\\itemrow{(\d+)}{(-?\d+)}{-?1}{(\w+)}{([^}]+)}{([^}]+)}', chapter)
+assert len(events) == 31, 'Rebalance the three scenes if the milestone count changes.'
+# Translate the book's straight runs and cubic bends into horizontal paths.
+drawing = chapter.split(r'\begin{tikzpicture}', 1)[1].split(r'\def\itemrow', 1)[0]
+rails = re.findall(r'\\draw\[(\w+)(?:,(?:line width|edged)=\d+pt)?\] ([^;]+);', drawing)
+font = TTFont(ROOT / 'fonts/IBMPlexSans_700Bold.ttf')
+glyphs = font.getGlyphSet()
+cmap = font.getBestCmap()
+units = font['head'].unitsPerEm
+navy = '#' + palette['navy']
+
+
+def width(text, size):
+    return sum(glyphs[cmap[ord(c)]].width for c in text) * size / units
+
+
+def label(text, x, y, size, color=navy, anchor='center'):
+    """Outline the type so video editors need no installed fonts."""
+    x -= width(text, size) * {'center': .5, 'left': 0, 'right': 1}[anchor]
+    scale = size / units
+    pen = SVGPathPen(glyphs, ntos=lambda v: str(round(v, 2)))
+    for char in text:
+        glyph = glyphs[cmap[ord(char)]]
+        glyph.draw(TransformPen(pen, (scale, 0, 0, -scale, x, y + size * .34)))
+        x += glyph.width * scale
+    return f'<path aria-label="{escape(text)}" fill="{color}" d="{pen.getCommands()}"/>'
+
+
+# Ten milestones on each of the first two screens and eleven on the last.
+def xpos(row):
+    section = min(2, int((row - 1) // 10))
+    return section * 1920 + 212 + (row - 1 - section * 10) * 1496 / (9 if section < 2 else 10)
+
+
+def path_data(tikz, pitch, project=xpos):
+    def point(match):
+        lane, row = map(float, match.groups())
+        return f'{project(row):.2f} {lane * pitch / 6:.2f}'
+    path = re.sub(r'\(([-.\d]+),([-.\d]+)\)', point, tikz)
+    return 'M' + path.replace('--', 'L').replace('.. controls', 'C').replace('and', '').replace('..', '')
+
+
+# Manual spacing leaves room for names on neighboring branches.
+positions = (110, 230, 265, 295, 400, 560, 575, 590, 705, 715, 745,
+             765, 784, 925, 1004, 1010, 1040, 1070, 1090, 1180, 1250,
+             1310, 1350, 1370, 1410, 1430, 1550, 1620, 1690, 1760, 1810)
+
+
+def overview_x(row):
+    i = int(row) - 1
+    if i == len(positions) - 1:
+        return positions[i]
+    return positions[i] + (row-i-1) * (positions[i+1]-positions[i])
+
+
+def branches(pitch, weight, project):
+    shapes = []
+    for hue, line in rails:
+        if project is overview_x and hue == 'sky':
+            # Keep the fork clear of the Transformer label on the compact canvas.
+            line = line.replace('(-12,19.65) and (0,18.65)', '(-12,18.55) and (0,18.25)')
+        d = path_data(line, pitch, project)
+        w = weight * (1.8 if hue == 'coral' else 1)
+        shapes.append(f'<path d="{d}" fill="none" stroke="#{palette[hue]}" stroke-width="{w}"/>')
+    return shapes
+
+
+def overview_chart():
+    pitch = 94
+    shapes = branches(pitch, 10, overview_x)
+    below = {2, 4, 8, 9, 11, 12, 14, 15, 16, 17, 21, 23, 28, 30, 31}
+    shifts = {1: 30, 4: -26, 5: -14, 11: -70, 12: 30, 14: -12,
+              15: 60, 17: -23, 20: -8, 22: 10, 24: -26, 25: -20,
+              26: -32, 27: 113, 28: -18, 30: -34, 31: -78}
+    name_dx = {4: -28, 5: -39, 11: -38, 15: 32, 17: -48,
+               20: 2, 24: -25, 25: -14, 26: -11, 27: 83, 28: -26}
+    sizes = {1: 23, 5: 23, 6: 22, 11: 23, 14: 23, 20: 22, 21: 24, 24: 23, 26: 22, 27: 22, 28: 22, 31: 23}
+    for index, lane, hue, date, name in events:
+        row = int(index)
+        x, y = overview_x(row), int(lane)*pitch/6
+        color = '#' + palette[hue]
+        sign = 1 if row in below else -1
+        tx, ty = x+shifts.get(row, 0), y+sign*33
+        size = min(sizes.get(row, 25), 254/width(name, 1))
+        shapes.append(f'<g id="event-{row}"><title>{name} · {date}</title>')
+        if abs(tx-x) > 46:
+            shapes.append(f'<path d="M{x} {y} L{tx} {ty}" stroke="{color}" stroke-width="2.5"/>')
+        shapes.append(f'<circle cx="{x}" cy="{y}" r="12" fill="white" stroke="{color}" stroke-width="7"/>')
+        shapes.append(f'<rect x="{tx-39}" y="{ty-14}" width="78" height="28" rx="14" fill="white"/>')
+        shapes.append(f'<rect x="{tx-39}" y="{ty-14}" width="78" height="28" rx="14" fill="{color}" fill-opacity=".32"/>')
+        shapes.append(label(date, tx, ty, 20))
+        shapes.append(label(name, tx+name_dx.get(row, 0), ty+sign*29, size))
+        shapes.append('</g>')
+    return '\n'.join(shapes)
+
+
+def scene(section):
+    pitch, weight, radius = 46, 16, 22
+    shapes = branches(pitch, weight, xpos)
+    for index, lane, hue, date, name in events:
+        row = int(index)
+        if section is not None and min(2, (row - 1) // 10) != section:
+            continue
+        x, y = xpos(row), float(lane) * pitch / 6
+        color = '#' + palette[hue]
+        sign = -1 if row % 2 else 1
+        if name == 'RSI':
+            name = 'Recursive self-improvement'
+        size, date_size, offset = 40, 36, 292
+        dy = sign * offset
+        h, w = 62, 166
+        shapes.append(f'<g id="event-{row}"><title>{name} · {date}</title>')
+        shapes.append(f'<path d="M{x} {y} V{dy-sign*h/2}" stroke="{color}" stroke-width="4"/>')
+        shapes.append(f'<circle cx="{x}" cy="{y}" r="{radius}" fill="white" stroke="{color}" stroke-width="{weight*.8}"/>')
+        shapes.append(f'<rect x="{x-w/2}" y="{dy-h/2}" width="{w}" height="{h}" rx="{h/2}" fill="{color}" fill-opacity=".32"/>')
+        shapes.append(label(date, x, dy, date_size))
+        max_width = 270
+        lines = [name]
+        if width(name, size) > max_width:
+            words = name.split()
+            opts = [(' '.join(words[:i]), ' '.join(words[i:])) for i in range(1, len(words))]
+            if opts:
+                lines = min(opts, key=lambda pair: max(width(l, size) for l in pair))
+        size = min(size, max_width / max(width(l, 1) for l in lines))
+        for j, line in enumerate(lines):
+            cy = dy + sign * 80 + (j if sign > 0 else j+1-len(lines))*50
+            shapes.append(label(line, x, cy, size))
+        shapes.append('</g>')
+    return '\n'.join(shapes)
+
+
+def export(filename, overview=False, section=None):
+    width_px = 1920 if overview or section is not None else 5760
+    title = 'A history of neural networks'
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width_px}" height="1080" viewBox="0 0 {width_px} 1080" stroke-linecap="round" role="img">',
+           f'<title>{title}</title>', '<rect width="100%" height="100%" fill="white"/>']
+    if overview:
+        svg += [label(title, 80, 64, 54, anchor='left'),
+                label('1943 – 2026', 1840, 64, 38, '#006E70', 'right')]
+        svg += ['<path d="M80 109h1760" stroke="#CADEDF" stroke-width="2"/>',
+                '<g transform="translate(0 563)">', overview_chart(), '</g>']
+    else:
+        svg += [f'<g transform="translate({-1920*(section or 0)} 540)">', scene(section), '</g>']
+    (OUT / filename).write_text('\n'.join(svg + ['</svg>\n']))
+
+
+if __name__ == '__main__':
+    export('timeline.svg', overview=True)
+    export('timeline-pan.svg')
+    for i in range(3):
+        export(f'timeline-{i+1}.svg', section=i)

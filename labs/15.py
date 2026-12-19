@@ -1,27 +1,29 @@
-"""Learn a reverse-position alignment without recurrent states."""
+"""A GAN for one-dimensional translation. Use exact finite expectations."""
 import numpy as np
 
-n = 4
-# Rows of eye encode source symbols; target row i is source row n-1-i.
-target = np.eye(n)[::-1]
+noise = np.array([-1., 1.])
+real = noise + 2.
 
 
-def read(scores):
-    ex = np.exp(scores - np.max(scores, axis=1, keepdims=True))
-    return ex / ex.sum(axis=1, keepdims=True)
+def sigmoid(a):
+    return np.exp(-np.logaddexp(0., -a))
+
+
+def train(eta=.1, steps=1200, saturating=False):
+    w = b = theta = 0.
+    for step in range(steps):
+        fake = theta + noise
+        p, q = sigmoid(w * real + b), sigmoid(w * fake + b)
+        w += eta * np.mean((1 - p) * real - q * fake)
+        b += eta * np.mean(1 - p - q)
+        # Refresh scores with updated discriminator; differentiate w.r.t. theta.
+        q = sigmoid(w * fake + b)
+        theta += eta * w * np.mean(q if saturating else 1 - q)
+    return theta, w, b
 
 
 if __name__ == "__main__":
-    scores = np.zeros((n, n))
-    for _ in range(100):
-        scores -= read(scores) - target  # gradient of summed cross-entropy
-    alignment = read(scores)
-    print(np.round(alignment, 4))
-    values = np.array([5., -2., 9., 3.])
-    print("soft read", alignment @ values)
-    assert np.array_equal(alignment.argmax(axis=1), np.arange(n)[::-1])
-    assert np.max(abs(alignment @ values - values[::-1])) < .2
-    # A source padding mask must act before normalization.
-    scores[:, -1] = -np.inf
-    assert np.all(read(scores)[:, -1] == 0.)
-    print("masked first row", read(scores)[0])
+    print("shift, slope, intercept")
+    print(*train())
+    print("large step", *train(2.))
+    assert np.allclose(train(), [2., 0., 0.], atol=.01)

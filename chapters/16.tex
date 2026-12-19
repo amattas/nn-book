@@ -1,97 +1,117 @@
-\lesson{Subwords, bytes and token IDs}{1990s--2022}{A log line contains a hostname that nobody has seen before. How do you give the network a chance to read it without provisioning a vector for every hostname on Earth?}
-\brush{A dictionary lookup costs roughly constant time on average. A dynamic program caches answers for shorter prefixes. Recall also that $\log(ab)=\log a+\log b$, which lets us compare tiny products without underflow.}
+\lesson{Sequence translation and attention}{2014--2015}{How can a translator read \emph{the red house} and write \emph{la maison rouge} when the words come out in a different order?}
+Write the English words in a list. A loop that translates each word in turn gives you \emph{la rouge maison}. To get the order you want, read the first word, then the third, then the second. A rule that always swaps the last two words would make a mess of other sentences.
 
-Imagine translating a sentence about a new city. A fixed word dictionary might replace the city with an unknown symbol. Two different cities then give exactly the same input. No amount of extra capacity downstream can reconstruct which city was supplied from that symbol alone. Sending one character at a time preserves more evidence but makes the sequence longer. A subword vocabulary gives common strings shortcuts while retaining a way to spell rarer strings.
+A translator can keep a note about each source word as it reads. Each time it writes a word, it scores the notes and gives more influence to the ones with higher scores. This is \emph{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
 
-The idea has several ancestors. Gage described byte pair encoding (BPE) for compression in 1994. Schuster and Nakajima used wordpieces in speech recognition in 2012. Sennrich, Haddow and Birch adapted BPE for neural translation in 2016, when rare words were a conspicuous source of errors. A translation engine could now learn to reuse a name fragment or suffix across many words. Reuse is statistical. A frequent fragment may cut straight through a meaningful root.
+The program learns how to score notes from examples of translations. It can still make a mistake. If the sentence mentions a red house and a blue car, it might pick the wrong color.
 
-\section{The boundary between code and weights}
-A typical pipeline normalizes text, selects spans within which splitting or merging is allowed, segments those spans and emits integer IDs. Special symbols can delimit a document or reserve space for padding. Each step belongs to the model's input contract. A tokenizer that silently folds case can make two distinct identifiers indistinguishable. A decoder cannot recover discarded information.
+\readerpair{I could move the color word to the end every time.}{Try \emph{the red house by the river}. What would turn red?}
 
-For a vocabulary of $V$ entries and width $d$, let $E\in\mathbb R^{V\times d}$ be the learned embedding table. Write $S\in\{0,1\}^{n\times V}$ for a conceptual one-hot matrix with a single 1 per position. Then
+\brush{The probability chain rule decomposes a joint probability into conditional factors. A weighted average of two values falls between them when the weights are nonnegative and sum to one. Softmax creates such weights from arbitrary real scores. See Appendix~\ref{ch:A}.}
+
+The program that reads the source is the \emph{encoder}. The one that writes the translation is the \emph{decoder}. In 2014, Cho and colleagues trained this pair to score phrases, and Sutskever, Vinyals, and Le used deep LSTMs to translate sequences. Both passed a summary from reader to writer. To see what the individual notes buy us, first try the translation with just that summary.
+
+\section{One vector for a sentence}
+Let $x_1,\ldots,x_S$ be source token IDs and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$.
+\begin{align*}
+ h_j &= f(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
+ s_t &= g(s_{t-1},E_y[y_{t-1}]),&
+ p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+c)_{y_t}.
+\end{align*}
+Here $E_x[x_j]$ denotes a lookup returning a column vector. The start symbol $y_0$ is supplied by the program. For encoder width $d_h$, decoder width $d_s$ and target vocabulary size $V$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$.
+
+The probability chain rule gives a training objective with one loss per output token,
 \[
- X=SE,\qquad \nabla_E\mathcal L=S^\top\nabla_X\mathcal L.
+ -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
 \]
-A gather implements the forward pass. Its reverse adds the incoming gradients into the rows that were read. If positions one and three share ID 8 and receive $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. Swapping two addresses without also swapping the associated rows changes the model even if the vocabulary strings are identical.
+Training commonly supplies the correct previous target token, a technique called teacher forcing. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. Greedy decoding chooses the most probable next token. Beam search keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (a) at (0,0) {\texttt{l o w e r}};
-\node[box] (b) at (3.6,0) {\texttt{lo w e r}};
-\node[hot] (c) at (7.1,0) {\texttt{low e r}};
-\node[box] (d) at (10.6,0) {$[12,5,9]$};
-\draw[flow] (a)--node[above]{rank 1}(b);
-\draw[flow] (b)--node[above]{rank 2}(c);
-\draw[flow] (c)--node[above]{lookup}(d);
-\foreach \i/\lab in {0/12,1/5,2/9}{
-\node[anchor=east] at (8.8,-1.1-.49*\i) {$E_{\lab,:}$};
-\foreach \j in {0,...,4}{
-\pgfmathtruncatemacro{\shade}{15+mod(23*\j+35*\i,75)}
-\fill[teal!\shade] (8.9+.5*\j,-1.31-.49*\i) rectangle ++(.45,.43);
-}}
-\draw[flow] (d.south)--(10.6,-.8);
-\node[anchor=west,align=left] at (-.8,-1.5) {Rules and IDs are fixed during ordinary training.\\The five coordinates in each row can change.};
+\foreach \i/\word in {1/the,2/red,3/house}{
+\node[statebox] (h\i) at (2.15*\i,0) {$h_{\i}$};
+\node[above] at (2.15*\i,.45) {\word};
+}
+\foreach \i/\word in {1/la,2/maison,3/rouge}{
+\node[hot] (s\i) at (7+2.15*\i,0) {$s_{\i}$};
+\node[above] at (7+2.15*\i,.45) {\word};
+}
+\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3);
+\draw[flow] (h3)--node[below] {via $s_0$}(s1);
+\draw[flow] (s1)--(s2); \draw[flow] (s2)--(s3);
+\draw[dashed,rust] (h3.south)--++(0,-.6) node[below] {fixed summary};
 \end{tikzpicture}
-\caption{Two merge rules produce three positions. The small table uses illustrative IDs and arbitrary embedding values.}
+\caption{A fixed-context translation model. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
 \end{visual}
 
-\section{Three ways to pick the pieces}
-\subsection{BPE remembers a priority order}
-Start from the words \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount and merge \texttt{lo w}. Store those rules in order. At inference, apply the highest-priority available merge repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the user's prompt would define a different algorithm.
+Sutskever and colleagues reversed the order of source words in their experiments. This shortened some dependencies between corresponding early source and target words. It left an important constraint intact. Every detail of the input still had to pass through one fixed-width interface.
 
-The original translation adaptation began with characters and marked word boundaries. A byte-level version can start from all 256 byte values. A previously unseen Unicode character then has an encoding through its UTF-8 bytes. Some pieces in isolation will be invalid UTF-8, so reassemble bytes before decoding. ByT5 instead processes bytes directly. This removes the need to learn a merge vocabulary, with a substantial length cost on some scripts.
+\section{A distinct read for each write}
+Bahdanau, Cho, and Bengio (2014) kept a note for every word. These notes are called source annotations. Their bidirectional encoder concatenated forward and backward states at each position. Thus $h_j$ could contain clues from both sides of word $j$. A bidirectional source encoder assumes the source is available in advance. A left-to-right target decoder must still avoid future target information.
 
-\subsection{WordPiece can take a different path}
-A common BERT-style WordPiece encoder takes the longest available prefix and then the longest valid continuation, conventionally printed with \texttt{\#\#}. Suppose the vocabulary contains \texttt{a}, \texttt{ab}, \texttt{\#\#bc} but lacks \texttt{\#\#c}. Greedy decoding of \texttt{abc} takes \texttt{ab} and gets stuck. A standard implementation can emit one unknown symbol for the entire word despite the valid split after \texttt{a}. Vocabulary training and runtime segmentation are separate choices. Knowing that a system uses greedy lookup does not uniquely identify how it scored candidate pieces during training.
-
-\subsection{Unigram segmentation scores complete paths}
-Kudo's unigram model assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. With zero-based, half-open slices,
-\[
- F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in V_{\rm pieces}}
- F(i)\,p_{s[i:j]}.
-\]
-Every complete path has one final edge. Grouping paths by that edge explains the recurrence. Replacing the sum by a maximum and remembering the winning predecessor yields the best segmentation. Sampling paths during training exposes a model to different ways of spelling the same string. SentencePiece is software supporting multiple segmentation models including unigram and BPE.
+At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network. A common additive form is
+\begin{align*}
+ e_{tj}&=v^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
+ \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
+ &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
+\end{align*}
+For alignment width $a$, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. Supply $c_t$ to the decoder transition alongside the previous state and token embedding. A new query can now retrieve different details at every step.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \i in {0,1,2}{\node[box] (n\i) at (4*\i,0) {\i};}
-\draw[flow] (n0)--node[above]{\texttt{a} \quad $0.4$}(n1);
-\draw[flow] (n1)--node[above]{\texttt{b} \quad $0.4$}(n2);
-\draw[flow,rust] (n0) to[bend right=28] node[below]{\texttt{ab} \quad $0.2$} (n2);
+\foreach \j/\w in {1/the,2/red,3/house}{
+\node at (2*\j,0) {\w};
+}
+\foreach \i/\w in {1/la,2/maison,3/rouge}{
+\node[anchor=east] at (.85,-.85*\i) {\w};
+}
+\foreach \i/\j/\p in {1/1/80,1/2/10,1/3/10,2/1/10,2/2/15,2/3/75,3/1/5,3/2/90,3/3/5}{
+\fill[sky!\p!white!90!sky] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
+\ifnum\p>50
+\draw[fill=sky!\p,draw=navy] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
+\node[navy,font=\sffamily\small\bfseries] at (2*\j,-.85*\i) {\p\%};
+\else \node[ink] at (2*\j,-.85*\i) {\p\%};\fi
+}
+\node[hot,align=center] (a) at (10.5,-2.55) {read for \emph{rouge}\\$0.05 h_1+0.90 h_2+0.05 h_3$};
+\draw[flow] (7,-2.55)--(a);
 \end{tikzpicture}
-\caption{Nodes are character boundaries. The best path has weight $0.2$ and the sum of both paths is $0.36$.}
+\caption{Illustrative attention weights, with each row normalized across the source. The strongest weights cross the diagonal because the noun and adjective switch order.}
 \end{visual}
 
-\section{Differentiating the ambiguity}
-Ordinary BPE merges are discrete. The unigram sum illustrates how a probabilistic alternative permits calculus. Set $p=\operatorname{softmax}(z)$ over the three pieces in the figure and use the fixed-string objective $\mathcal L=-\log F(2)$, omitting any end symbol. Conditioning on the string gives path probabilities $5/9$ for the single piece and $4/9$ for the split. The expected path length is $13/9$.
+This construction gives a short differentiable path from the current output to a distant source position. It also costs $ST$ score evaluations for a full translation, and the recurrent decoder remains sequential. Luong and colleagues (2015) compared global and local alignment strategies and several scoring functions, including dot products. For 40 source positions and 50 output steps, global attention computes 2,000 scores. You can compute $W_hh_j$ once per source position and reuse those 40 results across all 50 steps. You still have to combine each result with the changing query.
 
-To see where the gradient comes from, differentiate the log of a sum of path weights. Each path contributes its log-weight derivative multiplied by its share of the sum. The derivative of $\log p_u$ with respect to $z_k$ is $\mathbf 1[u=k]-p_k$. For a path with $m$ pieces and $c_k$ occurrences of piece $k$, sum that derivative $m$ times and reverse the sign for the loss. Thus
+\section{How a read learns to move}
+Drop the target index for clarity. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian has entries $\partial\alpha_j/\partial e_k=\alpha_j(\delta_{jk}-\alpha_k)$, where $\delta_{jk}$ is one for equal indices and zero otherwise. An incoming derivative $g=\nabla_c\mathcal L$ gives
 \[
- \frac{\partial\mathcal L}{\partial z_k}
- =p_k\,\mathbb E[m]-\mathbb E[c_k],\qquad
- \frac{\partial\mathcal L}{\partial z_{\rm ab}}
- =0.2(13/9)-5/9=-4/15.
+ \frac{\partial\mathcal L}{\partial e_k}
+ =g^\top\sum_j h_j\alpha_j(\delta_{jk}-\alpha_k)
+ =\alpha_k\,g^\top(h_k-c).
 \]
-Gradient descent increases this logit. Production unigram training can estimate expected counts using forward and backward passes, reestimate probabilities and prune the vocabulary. This toy derivative holds the vocabulary fixed.
+Increasing a score shifts the context toward that annotation. Whether this helps depends on its difference from the current weighted average. Each annotation also receives a direct gradient $\alpha_k g$ from its role as a value, plus contributions through the scoring network.
 
-\section{Lab: inspect the input contract}
-Run \texttt{python labs/16.py}. It learns the two rules, then treats the entire test string as one span. Eleven bytes in \texttt{lowly café} become nine IDs represented by their byte strings. The script checks exact recovery and verifies the unigram derivative by a central difference. Reverse the tie break. The first learned piece changes even if the second merge still produces \texttt{low}. Test \texttt{lo} alone to expose the difference.
+Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $g=-1$. The score derivatives are $0.75,-0.75$. Descent increases the second score and decreases the first. The derivatives sum to zero because adding a common constant leaves softmax unchanged. The model can learn alignment from the translation loss without an explicit dictionary of position pairs. A learned weight describes a read from a contextual vector, so interpreting it as a complete causal explanation of the output is risky.
 
-For an operational comparison, measure bytes per token separately on prose, code and names. A larger vocabulary adds $d$ embedding parameters per extra entry and may enlarge the output projection. Shorter sequences can reduce attention work quadratically. Optimizing only the average length can hide a severe penalty for one group of users.
+\labsection{learn a reverse read}
+Run \texttt{labs/16.py}. Isolate the alignment mechanism by fitting a table of four-by-four scores directly. Each row should read the source in reverse position order. With one-hot source values the read itself is a probability distribution. Cross-entropy against the desired source position gives the gradient $\alpha-\text{target}$ per row. After 100 updates the intended positions receive about $0.9924$ each.
 
-\checkit{Two encoders use 200 and 300 tokens for the same document. What happens to the size of a full attention score matrix?}{The second has $300^2/200^2=2.25$ times as many entries per head. This ratio describes the score matrix alone. Projections and embedding lookups scale differently.}
+Replace the one-hot values with $5,-2,9,3$. The same alignment yields approximately $3.01,8.95,-1.94,4.99$. Masking the last position before softmax makes the first read uniform across the remaining three. Never mask an entire row without defining a fallback. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
+
+\checkit{What happens if the scoring function is $u^\top s_{t-1}+v^\top h_j$ without an interaction or nonlinearity?}{The first term is constant across positions and cancels in the softmax. Every target step receives the same alignment for a fixed source. Additive attention puts a nonlinearity after combining the projections, enabling the query to change their ranking.}
+
+On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
+
 \section{Primary reading}
-\paper{https://aclanthology.org/P16-1162/}{Sennrich et al., 2016}{Neural Machine Translation of Rare Words with Subword Units}{Trace the changes needed to use a compression algorithm for translation.}
-\paper{https://aclanthology.org/2021.emnlp-main.160/}{Song et al., 2021}{Fast WordPiece Tokenization}{Separate longest-match semantics from the runtime of the lookup algorithm.}
-\paper{https://aclanthology.org/P18-1007/}{Kudo, 2018}{Subword Regularization: Improving Neural Network Translation Models with Multiple Subword Candidates}{Compare sampling and single-best segmentation.}
-\paper{https://arxiv.org/abs/2105.13626}{Xue et al., 2022}{ByT5: Towards a Token-Free Future with Pre-Trained Byte-to-Byte Models}{Check which tasks benefit from access to individual bytes.}
+\paper{https://arxiv.org/abs/1406.1078}{Cho et al., 2014}{Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation}{Locate the phrase score in the larger translation system.}
+\paper{https://arxiv.org/abs/1409.3215}{Sutskever et al., 2014}{Sequence to Sequence Learning with Neural Networks}{Read the source reversal experiment.}
+\paper{https://arxiv.org/abs/1409.0473}{Bahdanau et al., 2014}{Neural Machine Translation by Jointly Learning to Align and Translate}{Compare their alignment plots to the illustrative matrix here.}
+\paper{https://aclanthology.org/D15-1166/}{Luong et al., 2015}{Effective Approaches to Attention-based Neural Machine Translation}{Compare the score functions and local attention windows.}
 
 \section{Further reading}
-\further{schuster2012japanese}{Describes the first wordpiece inventory, grown one unit at a time by adding the piece that most raises training-data likelihood, for Japanese and Korean speech recognition.}
-\further{kudo2018sentencepiece}{Shows how SentencePiece trains BPE and unigram models straight from raw text by treating the space as an ordinary symbol, so decoding restores the input exactly.}
-\further{provilkov2020bpedropout}{Randomly skips BPE merges during training so the model sees several spellings of one word, the BPE counterpart to the unigram sampling in this chapter.}
-\further{bostrom2020byte}{Compares BPE and unigram vocabularies for language model pretraining and finds the unigram pieces track morphology more closely.}
-\further[Chapter 6]{knuth1998art3}{Covers tries and digital search trees, the data structures behind the fast longest-prefix lookup in WordPiece encoders.}
+\further{galassi2021attention}{Sorts attention layers by compatibility function, distribution function and input encoding, so this chapter's additive and dot-product scores appear as two cases of one model.}
+\further{chaudhari2021attentive}{Classifies attention models by how many sequences, positions, representations and abstraction levels they attend over, and follows the idea from translation into vision, speech and recommendation.}
+\further{koehn2017six}{Measures where attention-based translation still failed in 2017: long sentences, rare words, attention weights that drift from word alignments, and beam search that gets worse as the beam widens.}
+\further{sennrich2016neural}{Splits rare words into byte-pair subword units, which lets a translator like Bahdanau's copy or transliterate names it never saw whole in training.}
+\further[Chapter 24]{russell2021artificial}{Presents sequence-to-sequence models, attention and beam-search decoding in textbook notation, then the transformer that replaced the recurrent parts.}
 
-\nocite{sennrich2016neural,song2021fast,kudo2018subword,xue2022byt5}
+\nocite{cho2014learning,sutskever2014sequence,bahdanau2014neural,luong2015effective}
 \chapterrefs

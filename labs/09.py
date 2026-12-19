@@ -1,22 +1,41 @@
-"""A one-cell LSTM holds a pulse with fixed, programmable gates."""
+"""Fit two lines with a learned constant gate by Gaussian EM."""
 import numpy as np
 
-def run(pulse, f, steps=100, close=False):
-    c = .5 * np.tanh(pulse)
-    h = .5 * np.tanh(c)
-    for t in range(steps):
-        c = f*c  # candidate is tanh(0), input gate still 0.5
-        o = 1e-6 if close and t < steps-1 else .5
-        h = o*np.tanh(c)
-        if close and t == 49:
-            assert abs(h) < 1e-6
-    return h
+x = np.repeat(np.arange(-3., 4.), 4)
+y = np.where(np.arange(x.size) % 4 == 3, -x, x)
+X = np.column_stack((x, np.ones_like(x)))
+sigma = 0.4
 
-a = np.arctanh(.8)
-for f in (.90, .99, .999):
-    slope = .5*(1-np.tanh(.4*f**100)**2)*f**100*.5*(1-.8**2)
-    eps = 1e-5
-    fd = (run(a+eps, f)-run(a-eps, f))/(2*eps)
-    print('retention, cell ratio, output, slope', f, f**100, run(a, f), fd)
-    assert np.isclose(slope, fd, atol=1e-10, rtol=1e-7)
-    assert run(a, f, close=True) == run(a, f)
+def fit(start):
+    W = np.array([[start, 0.], [-start, 0.]])
+    gate = np.array([.5, .5])
+    trace = []
+    for _ in range(25):
+        err = y[:, None] - X @ W.T
+        joint = gate * np.exp(-.5 * (err/sigma)**2)
+        Z = joint.sum(axis=1, keepdims=True)
+        trace.append(np.log(Z).sum())  # omit the constant Gaussian normalizer
+        R = joint / Z
+        gate = R.mean(axis=0)
+        for k in range(2):
+            s = np.sqrt(R[:, k])
+            W[k] = np.linalg.lstsq(X*s[:, None], y*s, rcond=None)[0]
+    assert min(np.diff(trace)) > -1e-9
+    print('start', start, 'gate', gate, 'slopes', W[:, 0])
+    return W[:, 0], gate
+
+slopes, weights = fit(.3)
+assert np.allclose(slopes, [1, -1], atol=.001)
+assert abs(weights[0]-.75) < .001
+slopes, _ = fit(0.)
+assert np.allclose(slopes, [.5, .5])
+
+# Soft traffic can conceal an unbalanced hard dispatch.
+def entropy(prob):
+    return -(prob*np.log(prob)).sum(axis=-1)
+for G, expected in [(np.full((4, 2), .5), [4, 0]),
+                    (np.repeat([[.99, .01],[.01,.99]], 2, axis=0), [2, 2])]:
+    hard = np.bincount(np.argmax(G, axis=1), minlength=2)
+    information = entropy(G.mean(axis=0)) - entropy(G).mean()
+    print("soft", G.mean(axis=0), "hard", hard, "mutual information", information)
+    assert np.allclose(G.mean(axis=0), .5) and np.array_equal(hard, expected)

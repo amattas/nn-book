@@ -1,106 +1,175 @@
-\lesson{What comes next?}{Research outlook · December 2026}{Suppose the next hardware budget buys twice as many operations. Should you spend them on a larger model, a second attempt, a better memory or a simulation of what happens next?}
-\brush{For independent attempts, multiply failure probabilities to get the probability that all fail. A Jacobian maps a small input change to a first-order output change. A quadratic penalty assigns four times the cost to twice the displacement.}
+\lesson{From patches to multimodal dialogue}{2020--2025}{A search engine finds the photo of two dogs. Can the same representation answer which dog is standing behind the chair?}
+Suppose one photo shows a black dog behind a chair and a white dog beside it. In a second photo the dogs trade places. A search program saves three tags for each photo, \emph{black dog}, \emph{white dog}, and \emph{chair}. Both photos match a search for two dogs. Which dog is behind the chair? The tags say nothing about which dog the chair hides.
 
-A useful research forecast states what observation would change your mind. This chapter makes three bets about questions worth investigating. The cited papers are evidence that the mechanisms can be studied. The proposed experiments and judgments about promise are the author's synthesis. No experiment below establishes a universal successor to the Transformer.
+Try cutting each photo into a grid of small squares called \emph{patches}. Keep a list of what each patch shows and where it came from. For the first photo, follow the patches showing black fur. If the outline of the chair cuts across the black dog's body, you have evidence that the dog is behind it. In the second photo, the same check points to the white dog.
 
-\section{When should a system keep thinking?}
-Snell and colleagues studied allocating inference computation by problem difficulty. Work on verifier quality and on refinement versus resampling asks a related question. If another attempt costs money, should a model produce a different answer, revise the current one, call a checker or stop?
-
-A minimal system has a generator, a bank of candidates, a scoring function and a stopping rule. Its policy could estimate the increase in the probability of success and compare it with a cost per additional call. A fixed number of attempts is a useful baseline. It wastes work on easy problems and can also waste it on impossible ones.
-
-Suppose a generator independently solves a particular problem with probability $p$ per attempt. A perfect verifier needs only one success. The probability that at least one candidate is correct and the incremental benefit of another attempt are
-\[
- A_n=1-(1-p)^n,\qquad A_{n+1}-A_n=p(1-p)^n.
-\]
-If a first answer is worth one unit and each additional call costs $c$, another draw has positive expected marginal value when $p(1-p)^n>c$ under this fixed-budget comparison. This calculation assumes independent draws at fixed $p$ and oracle selection. Once a real checker certifies success you can stop immediately.
-
-\subsection{The verifier's blind spot}
-Imagine three types of candidate. An ordinary wrong answer occurs with probability $.63$, a correct answer with $.35$, and a persuasive wrong answer with $.02$. Assign scores $0,1,2$ respectively. The best-scoring answer is right only if the sample contains no persuasive error and at least one success. Subtract the event in which every answer is an ordinary error.
-\[
- B_n=.98^n-.63^n.
-\]
-For a continuous approximation, $B'(n)=.98^n\log(.98)-.63^n\log(.63)$. Setting it to zero gives
-\[
- n^*=\frac{\log\!\left(\log(.63)/\log(.98)\right)}{\log(.98/.63)}
- \approx 7.08.
-\]
-Compare the adjacent integers. Seven attempts yield about $82.9\%$ selected accuracy. At 64 it is only $27.4\%$, even though a correct candidate is almost certain to exist. The extreme scoring error eventually wins. This constructed failure is easy to miss when a paper reports only whether any sample succeeds.
-
-\begin{visual}
-\begin{tikzpicture}[x=.172cm,y=4.1cm]
-\foreach \y/\val in {0/0,.25/25,.5/50,.75/75,1/100}{
-\draw[ink!16] (0,\y)--(64,\y);
-\node[left] at (0,\y) {\val\%};}
-\draw[ink] (0,1)--(0,0)--(64,0);
-\foreach \x in {1,8,16,32,48,64}{\node[below] at (\x,0) {\x};}
-\draw[teal,very thick] plot[domain=1:64,samples=64] (\x,{1-pow(.65,\x)});
-\draw[rust,very thick] plot[domain=1:64,samples=64] (\x,{pow(.98,\x)-pow(.63,\x)});
-\fill[rust] (7,.82874) circle(2pt);
-\node[teal,below] at (42,1) {At least one correct};
-\node[rust,below] at (20,.45) {Selected answer correct};
-\node at (32,-.21) {Number of attempts};
-\end{tikzpicture}
-\caption{An exact calculation for a synthetic verifier. The orange line peaks at seven attempts. The gap between the curves measures selection failures.}
-\end{visual}
-
-\textbf{A test worth running.} Compare resampling with iterative revision on held-out programming tasks. Fix total generated tokens, account for checker calls, hide the evaluation tests and measure selected accuracy alongside candidate coverage. Group related problems before splitting. If candidates always repeat the same mistake, diversity matters more than a clever stopping policy. If correct answers are already present but lose, improve verification first.
-
-\section{Can a model update without erasing?}
-Retrieval supplies external evidence. A recurrent state changes within a stream. Updating parameters can change behavior on every future stream. A system that learns a revised protocol also needs to preserve its ability to interpret old logs under the correct version.
-
-Elastic weight consolidation (Kirkpatrick et al.) penalizes changes to parameters estimated to matter for earlier tasks. A diagonal approximation uses old weights $\theta^*$ and nonnegative importance estimates $F_i$, commonly based on squared log-likelihood gradients:
-\[
- J(\theta)=\mathcal L_{\rm new}(\theta)+
- \frac{\lambda}{2}\sum_i F_i(\theta_i-\theta_i^*)^2 .
-\]
-The extra gradient is $\lambda F_i(\theta_i-\theta_i^*)$. If the old scalar optimum is $0$, the new loss is $(\theta-1)^2/2$ and $\lambda F=3$, the joint optimum is $1/4$. This is a compromise. When two incompatible answers share exactly the same input, no coefficient solves the ambiguity. Add a version field or retrieve the dated rule.
-
-Recent self-probing work explores generating additional preservation examples from a small retained set. The hard question is coverage. A model may reproduce familiar cases and omit precisely the rare behavior the designer would most regret losing.
-
-\textbf{A test worth running.} Stream three versions of a file format. Evaluate a frozen model with retrieval, ordinary fine-tuning, replay and constrained updates under equal storage budgets. Keep a matrix $M_{ij}$ of accuracy on version $j$ after training stage $i$. Report both final accuracy and the drop $\max_{i\geq j} M_{ij}-M_{Tj}$ for each old version through final stage $T$. A model that never learns has little to forget, which is why both numbers matter.
-
-\section{Can prediction support action?}
-A video predictor can learn that a door usually opens after a person approaches. A planner needs a stronger answer. What happens if the person pulls instead of pushing? V-JEPA 2 studies learned video representations and action-conditioned prediction with robot interaction data. Prediction in feature space can avoid spending capacity on every texture, but the representation must preserve facts that matter to the chosen action.
+A model can learn to consult different patches for different questions. A summary that drops the patch locations too soon can still give you a convincing caption for both photos.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (z) at (0,0) {Encode $z_t$};
-\node[box] (u) at (3.35,1) {Try push};
-\node[box] (v) at (3.35,-1) {Try pull};
-\node[hot] (a) at (6.8,1) {Predict $z'_{\rm push}$};
-\node[hot] (b) at (6.8,-1) {Predict $z'_{\rm pull}$};
-\node[box] (o) at (10.5,0) {Choose action};
-\draw[flow] (z)--(u);\draw[flow] (z)--(v);\draw[flow] (u)--(a);\draw[flow] (v)--(b);
-\draw[flow] (a)--(o);\draw[flow] (b)--(o);
-\draw[flow] (o.south)--++(0,-1.95)-| (z.south);
-\node[fill=white] at (5,-1.95) {Act once, observe again};
+\foreach \dx/\first/\second/\letter in {0/navy/white/A,7.35/white/navy/B}{
+\begin{scope}[xshift=\dx cm]
+\draw[sampleframe,fill=sky!10] (0,0) rectangle (6.2,3.35);
+\fill[jade!16] (.02,.02) rectangle (6.18,.61);
+\foreach \x/\coat in {1.62/\first,4.55/\second}{
+\begin{scope}[xshift=\x cm]
+\draw[draw=navy,fill=\coat,line width=1pt] (-.62,.4) .. controls (-.73,1.6) and (-.49,1.98) .. (0,1.98) .. controls (.49,1.98) and (.73,1.6)..(.62,.4)--cycle;
+\foreach \side in {-1,1}{
+ \draw[draw=navy,fill=\coat] (.3*\side,.4) ellipse (.25 and .15);
+ \draw[navy,fill=\coat,thick] (.34*\side,2.67) .. controls (1.18*\side,2.81) and (1.1*\side,1.1) .. (.52*\side,1.77)--cycle;}
+\draw[navy,fill=\coat,thick] (0,2.19) ellipse (.67 and .65);
+\foreach \side in {-1,1}{
+ \draw[navy,fill=white] (.24*\side,2.31) circle (.114);
+ \fill[navy] (.24*\side,2.3) circle (.068);}
+\fill[mist] (0,1.99) ellipse (.34 and .24);
+\fill[navy] (0,2.05) ellipse (.119 and .074);
+\draw[navy] (0,2.01)--(0,1.92) to[bend right=25] (.13,1.94) (0,1.92) to[bend left=25] (-.13,1.94);
+\draw[draw=navy,fill=coral] (-.48,1.65) rectangle (.48,1.49);
+\end{scope}}
+\foreach \x in {.67,2.57}{\draw[navy,fill=apricot] (\x-.08,.14) rectangle ++(.16,1.64);}
+\draw[sampleframe,fill=sun] (.5,1.15) rectangle (2.74,1.61);
+\draw[sampleframe,fill=apricot] (.43,.67) rectangle (2.81,.94);
+\node[paneltitle] at (.37,3) {\letter};
+\end{scope}}
 \end{tikzpicture}
-\caption{A short planning loop. Both branches are simulations until the system executes the chosen action and receives a real observation.}
+\caption{Both pictures have the same three tags. Cover the lower half of each picture. What evidence do you lose about which dog stands behind the chair?}
 \end{visual}
 
-For a linearized predictor $z'=Az+Bu$ and desired state $g$, score a candidate action $u$ by $J=\|Az+Bu-g\|^2/2+\rho\|u\|^2/2$. Its gradient is $B^\top(Az+Bu-g)+\rho u$. For scalar $A=B=1,z=2,g=5,\rho=.5$, solve $1.5u-3=0$. The best action is $2$, short of the target because effort has a price. If the real actuator reverses direction, the same confident plan makes things worse.
+\brush{Reshaping changes how you index an array while keeping its entries. A cosine compares directions after dividing each vector by its length. See Appendix~\ref{ch:A} for shapes and gradients. Unit vectors have dot product one when they coincide, zero when orthogonal and minus one when opposed.}
 
-\textbf{A test worth running.} In a simulator, train on demonstrations where door color predicts hinge direction. Swap the colors at test time. Evaluate physical success and predicted success separately, then allow one low-cost probe before the final move. A useful world model should revise its prediction after seeing the probe. Good-looking video is an inadequate score for this task.
+Read the patches left to right, one row at a time. A grid with two rows and three columns gives you a list of six items. The fourth item sits directly below the first. Shuffle the list without saving positions and you lose that fact. A Vision Transformer marks each item with its position before mixing information across the list.
 
-\section{Lab: choose a budget under imperfect feedback}
-Run \texttt{labs/26.py}. It enumerates candidate budgets, checks the analytic optimum against simulation, then solves the retention and action examples. Change the persuasive-error rate from $.02$ to zero while keeping success fixed. Compare the best budget before and after. Then give every candidate in a batch the same outcome and explain why independent sampling was doing so much work.
-\checkit{A new verifier improves average classification accuracy. Must it improve selection at large budgets?}{No. Selection depends on which examples get the highest scores. A few extreme false positives can dominate even when a thresholded classifier is usually right. Inspect the upper tail at the intended budget.}
+Earlier captioning systems let a recurrent decoder consult different regions of a convolutional image map for each word. Once both words and patches fit into lists, the attention code from Chapter~\ref{ch:20} could process either one.
 
-The click and flash from Chapter 1 make a final research proposal. Vary their timing, reverse their order, hide a frame and shift one clock. Let the model request one extra measurement at a price. Record when it asks, when it abstains and when it confidently guesses. An architecture that can identify what information it lacks and cheaply obtain it would solve a problem that adding depth to a count vector never could.
+\section{Turn a grid into a sequence}
+
+The Vision Transformer (ViT, Dosovitskiy and colleagues, 2020 preprint) cuts an $H\times W$ image with $C$ channels into non-overlapping $P\times P$ patches. Assume both dimensions are divisible by $P$. Flatten each patch into $p_i\in\mathbb R^{P^2C}$ and project it to the network width $d$,
+\[
+ N=\frac{HW}{P^2},\qquad h_i=Ap_i+b+e_i,\qquad
+ A\in\mathbb R^{d\times P^2C}.
+\]
+The position vector $e_i$ distinguishes locations. The original classifier prepended a learned class token and used its final representation. For a $224\times224$ RGB input with $P=16$, each patch has 768 entries. There are $14^2=196$ patches and 197 positions including the class token. With $d=768$ the projection happens to be square. A different width works just as well algebraically.
+
+\begin{visual}
+\begin{tikzpicture}[x=.69cm,y=.69cm]
+\foreach \i/\j/\k/\col in {0/1/1/jade,1/1/2/coral,0/0/3/sky,1/0/4/sun}{
+\fill[\col!63] (2*\i,2*\j) rectangle ++(2,2);
+\draw[navy,thick] (2*\i,2*\j) rectangle ++(2,2);
+\node at (2*\i+1,2*\j+1) {$p_{\k}$};
+\fill[\col!63] (5+2*\k,1.3) rectangle ++(1.65,1.4);
+\draw[navy] (5+2*\k,1.3) rectangle ++(1.65,1.4);
+\node at (5.825+2*\k,2) {$h_{\k}$};}
+\draw[flow] (4.25,2)--node[above] {$A,b$}(6.7,2);
+\node at (2,-.65) {spatial order};
+\node at (10.8,-.65) {sequence with position vectors};
+\node[box] (e) at (10.8,4) {$e_1,\ e_2,\ e_3,\ e_4$};
+\draw[flow] (e)--(10.8,2.9);
+\end{tikzpicture}
+\caption{Four patches in raster order. Every patch uses the same projection. Position information enters separately, retaining a clue to the original geometry.}
+\end{visual}
+
+A programmer can implement the projection as a convolution with kernel and stride $P$. This observation explains what survives from CNNs. Translation by one whole patch reuses the projection at a new location. Translation by one pixel can change every patch boundary. A small object may also vanish during resizing. Halving $P$ quadruples the patch count and multiplies the patch-to-patch attention score count by sixteen. Resolution has a computational price.
+
+\section{Can patches share clues without attention?}
+Suppose the first column of a table records redness and the second records texture. Each row describes one patch. To compare the red in two patches, read down a column. To find a rough red surface, read across a row. MLP-Mixer alternates those two operations. An MLP is a multilayer perceptron.
+
+Take a table $X$ with $s$ patches and $c$ features per patch. The first MLP works on each length-$s$ column with the same weights. The second works on each length-$c$ row with its own shared weights. Each adds its result to its input. For a two-patch example, omit normalization and use a linear map that swaps the rows and halves them. Then add the first feature to the second in each row.
+\[
+ X=\begin{pmatrix}2&0\\0&4\end{pmatrix}
+ \ \longrightarrow\
+ \begin{pmatrix}2&2\\1&4\end{pmatrix}
+ \ \longrightarrow\
+ \begin{pmatrix}2&4\\1&5\end{pmatrix}.
+\]
+The lower right entry now carries a clue from the upper left. In the full block each MLP uses two linear maps with a nonlinear activation between them. With hidden widths $r$ for patches and $h$ for features, the maps use $2sr+2ch$ weights excluding biases. For $s=c=2$, $r=3$ and $h=4$, that gives 28 weights. Changing the patch count changes the shape of the first map. Attention can reuse its query and key projections at a new length.
+
+ResMLP uses a single linear map across patches. In gMLP one stream gates another by multiplying it by a spatially mixed signal. FNet mixes text positions and features with a fixed Fourier transform \parencite{touvron2021resmlp,liu2021pay,leethorp2022fnet}. Each choice changes how information travels within one example. How do you compare an image with a sentence?
+
+\section{Make matching pairs easy to find}
+
+CLIP (Radford and colleagues, 2021) trains two encoders. A vision encoder produces one projected vector per image and a language encoder produces one per caption. Their internals can differ. Normalize the outputs and stack them as rows of $U,V\in\mathbb R^{B\times d}$ for $B$ paired examples. With temperature $\tau>0$, the $B\times B$ score matrix and symmetric loss are
+\[
+ S=\frac{UV^\top}{\tau},\qquad
+ \mathcal L=-\frac{1}{2B}\sum_{i=1}^B
+ \left(\log\frac{e^{S_{ii}}}{\sum_j e^{S_{ij}}}
+       +\log\frac{e^{S_{ii}}}{\sum_j e^{S_{ji}}}\right).
+\]
+Each diagonal entry represents an observed pair. The first log term asks which caption belongs to an image, the second which image belongs to a caption. Small temperature $\tau>0$ magnifies differences. CLIP learns a logit scale. The lab fixes it to isolate the projection.
+
+Write $P_r$ for row-wise softmax of $S$ and $P_c$ for column-wise softmax. Differentiating the two log-sums yields
+\[
+ D=\nabla_S\mathcal L=\frac{P_r+P_c-2I_B}{2B},\qquad
+ \nabla_U\mathcal L=DV/\tau,\qquad \nabla_V\mathcal L=D^\top U/\tau.
+\]
+Normalization adds an easily missed factor. For one unnormalized column $a$ and $u=a/\|a\|$, the vector gradient becomes
+\[
+ \nabla_a\mathcal L=\frac{g-u(u^\top g)}{\|a\|},
+ \qquad g=\nabla_u\mathcal L.
+\]
+For nonzero $a$, let $r=\|a\|$. Differentiating $r^2=a^\top a$ gives $dr=u^\top da$, so $du=da/r-u\,dr/r$. Multiply by $g^\top$ to get the loss differential. It removes the component parallel to $u$. Changing length alone cannot improve cosine similarity. Production code guards against zero length.
+
+\subsection{Two pairs by hand}
+
+Take $U=V=I_2$ and $\tau=1$. In either direction the correct item has probability $e/(e+1)\approx0.731$, so loss is about $0.313$. The first row of $D$ is approximately $(-0.1345,0.1345)$. For the first unit image vector, normalization removes the first component of that row's gradient. A small descent step moves the vector away from the competing caption along the negative second axis. The right match already has cosine one. Further improvement comes from separating the wrong match.
+
+What if the two captions are identical? A deterministic text encoder gives both the same vector. For any image these two scores tie, so neither can receive more than half the row probability. Training treats an equally good paraphrase as competition when it appears off the diagonal. Duplicate detection and multiple-positive losses are substantive modeling choices.
+
+\section{Give words access to the evidence}
+
+A CLIP-style index can precompute image embeddings. It answers retrieval queries with dot products and can rank written class descriptions without fitting a new classifier. To generate a sentence, a language model needs a different interface. Consider two influential designs.
+
+\begin{visual}
+\begin{tikzpicture}
+\node[box] (i) at (0,0) {patches};
+\node[statebox] (r) at (3.2,1.05) {resampler};
+\node[box] (p) at (3.2,-1.05) {projector};
+\node[hot] (c) at (7.1,1.05) {cross-attention};
+\node[hot] (s) at (7.1,-1.05) {visual prefix};
+\node[wordbox] (o) at (11,0) {next token};
+\draw[flow] (i.east)--(r.west);
+\draw[flow] (i.east)--(p.west);
+\draw[flow] (r)--(c);
+\draw[flow] (p)--(s);
+\draw[flow] (c.east)--(o.west);
+\draw[flow] (s.east)--(o.west);
+\node[anchor=south] at (7.1,1.58) {text queries visual memory};
+\node[anchor=north] at (7.1,-1.58) {text follows visual positions};
+\end{tikzpicture}
+\caption{Two alternative interfaces. The upper route summarizes features into a dedicated memory. The lower one puts projected visual features into the language model's input sequence.}
+\end{visual}
+
+Flamingo (Alayrac and colleagues, 2022) uses a resampler to turn a variable number of visual features into a bounded set of latent vectors. Gated cross-attention layers let text positions query that memory. For $L$ text queries and $M$ visual keys, each head forms an $L\times M$ score matrix. A small $M$ limits cost but can bottleneck dense scenes.
+
+The original LLaVA (Liu and colleagues, 2023) learned a linear projection from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $A\in\mathbb R^{d_\ell\times d_v}$, $H_v A^\top$ supplies $N$ visual positions of width $d_\ell$. A teacher-forced loss can score only the answer tokens. Gradients still reach the projector because each answer attends to preceding visual positions. A projected patch is a continuous vector and need never be assigned an ID in the text vocabulary.
+
+Adding audio introduces a clock. A spectrogram groups short windows into time--frequency cells, and video brings frames sampled on another grid. Systems such as Qwen2.5-Omni (2025) explicitly encode timing to connect the streams. To test whether a model uses timing, keep the words and frames fixed and shift the soundtrack. A question like \emph{Which light flashed when the bell rang?} should change its answer under a carefully chosen shift. A generic caption often stays plausible either way.
+
+\labsection{learn a shared coordinate system}
+
+Run \texttt{labs/26.py}. Four image features lie on the coordinate axes. The paired caption features are rotated by a quarter turn. The program learns a $2\times2$ image projection, checks one derivative against central differences and prints the best caption index for each row. The fixed seed starts at $[1,2,3,0]$ and reaches $[0,1,2,3]$ with loss near $0.0365$. Replace one caption by a duplicate. No single deterministic tie-break can recover all four distinct target indices from the identical columns.
+
+The last two lines of output show the patch and feature updates from the Mixer example. Try reversing the operations. For these linear maps the order makes no difference because one multiplies on the left and one on the right. A nonlinear activation can change that result.
+
+\checkit{An application doubles both image dimensions with patch size fixed. How does the visual cost change for text cross-attention and for full patch self-attention?}{The patch count quadruples. With fixed text length, cross-attention score count quadruples and full visual self-attention score count grows sixteenfold. A fixed-size resampler can cap the later text-side cost.}
+
+Suppose two captions mention both dogs, but only one gets their positions right. Can the model learn from a reader picking the better caption, even if the reader never points out the mistake?
+
+
 \section{Primary reading}
-\paper{https://arxiv.org/abs/2408.03314}{Snell et al., 2024}{Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters}{Inspect the dependence on difficulty and budget.}
-\paper{https://arxiv.org/abs/2507.12399}{2025 preprint}{ROC-n-reroll: How verifier imperfection affects test-time scaling}{Examine how ranking errors affect selection.}
-\paper{https://arxiv.org/abs/2608.05643}{Bilal et al., 2026}{Refining Over Resampling}{Compare the compute accounting for breadth and revision.}
-\paper{https://arxiv.org/abs/1612.00796}{Kirkpatrick et al., 2017}{Overcoming catastrophic forgetting in neural networks}{Locate the diagonal approximation.}
-\paper{https://arxiv.org/abs/2609.32771}{2026 preprint}{Continual Learning via Self-Probe Gradients}{Ask which previous behaviors the probes can represent.}
-\paper{https://arxiv.org/abs/2506.09985}{Assran et al., 2025}{V-JEPA 2}{Distinguish video pretraining from learning action-conditioned dynamics.}
+\paper{https://arxiv.org/abs/2010.11929}{Dosovitskiy et al., 2020}{An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale}{Trace the patch projection and position embeddings.}
+\paper{https://arxiv.org/abs/2105.01601}{Tolstikhin et al., 2021}{MLP-Mixer: An all-MLP architecture for vision}{Trace the two transposes that let one network read columns.}
+\paper{https://arxiv.org/abs/2103.00020}{Radford et al., 2021}{Learning Transferable Visual Models From Natural Language Supervision}{Compare the pseudocode with the symmetric loss above.}
+\paper{https://arxiv.org/abs/2204.14198}{Alayrac et al., 2022}{Flamingo: a Visual Language Model for Few-Shot Learning}{Identify the trainable bridges between frozen components.}
+\paper{https://arxiv.org/abs/2304.08485}{Liu et al., 2023}{Visual Instruction Tuning}{Compare the two training stages and what is updated in each.}
+\paper{https://arxiv.org/abs/2503.20215}{Qwen Team, 2025}{Qwen2.5-Omni Technical Report}{Inspect the treatment of time across video and audio.}
 
 \section{Further reading}
-\further{li2022competition}{AlphaCode samples up to millions of programs per problem, filters them on the example tests and clusters the survivors to choose ten submissions, so you can see resample-then-select run at scale.}
-\further{mccloskey1989catastrophic}{Trains a backpropagation network on the ones addition facts, then the twos, and measures how much of the first set it loses: the original demonstration of the forgetting that the EWC penalty limits.}
-\further{parisi2019continual}{Sorts continual-learning methods into regularization (EWC among them), growing architectures and replay; regularization and replay are both baselines in this chapter's file-format test.}
-\further{schrittwieser2020mastering}{MuZero predicts reward, policy and value in a learned latent space without reconstructing observations, then plans by tree search over that model.}
-\further[Chapter 22]{russell2021artificial}{Includes adaptive dynamic programming, where an agent learns a transition model and plans with it before acting.}
+\further{antol2015vqa}{Defines the open-ended visual question answering task and dataset that later vision--language models report on, with baselines that pair a CNN image vector with an LSTM question encoder.}
+\further{anderson2018bottomup}{Replaces the uniform grid of attention locations with detected object regions, so the question about the dog behind the chair can attend to whole objects instead of fixed cells.}
+\further{liu2021swin}{Restricts self-attention to shifted local windows and merges patches between stages, which makes cost grow linearly with image area instead of quadratically.}
+\further{khan2022transformers}{Surveys how ViT-style patch sequences spread to detection, segmentation, video and multimodal tasks, with side-by-side tables of the main variants.}
+\further{baltrusaitis2019multimodal}{Sorts multimodal methods into representation, translation, alignment, fusion and co-learning, which gives you names for the design choices compared in this chapter.}
+\further[Chapter 5]{deisenroth2020mathematics}{Works through gradients of vector-valued functions and the multivariate chain rule used above to differentiate through normalization.}
 
-\nocite{snell2024scaling,dorner2025rocnreroll,bilal2026refining,kirkpatrick2017overcoming,cho2026continual,assran2025vjepa}
+\nocite{dosovitskiy2021image,tolstikhin2021mlp,radford2021learning,alayrac2022flamingo,liu2023visual,xu2025qwen25omni}
 \chapterrefs

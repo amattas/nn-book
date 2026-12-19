@@ -1,123 +1,171 @@
-\lesson{Gated recurrent memory}{1997--2014}{A parser reads a mode flag once and may need it hundreds of symbols later. How should a recurrent machine keep a value, overwrite it and decide when to expose it?}
-\brush{Elementwise multiplication $u\odot v$ pairs corresponding coordinates. For the logistic sigmoid $\sigma(a)=1/(1+e^{-a})$, the slope is $\sigma(a)(1-\sigma(a))$. For $\tanh a$ it is $1-\tanh^2 a$.}
+\begingroup
+\setlength\parskip{3pt plus 1pt}\setlength\intextsep{7pt}\setlength\textfloatsep{10pt}
+\lesson{Mixtures of local experts}{1991--1994}{Drivers steer either left or right around a crate. Why would a program trained on their steering records drive straight into it?}
+Read four steering commands. Two drivers turned one unit left and two turned one unit right. Give left turns a negative sign. The four commands add up to zero, so their average says to keep going straight. Nobody did that.
 
-A recurrent network can implement a state machine. Training it to preserve a particular bit is a separate problem. Consider a scalar recurrence $h_t=\tanh(wh_{t-1}+u x_t)$. The sensitivity of a late state to an earlier one is
+A \emph{mixture of experts} can keep the alternatives separate. One expert can learn the left turn and another the right turn. A small program called a \emph{gate} gives each expert a share of the prediction. Here it might give each a half chance. When a training record shows a left turn, the expert that predicted it well gets more credit. At the wheel, the program still needs a way to choose a safe route. Averaging the two steering commands would put us right back on course for the crate.
+
+\begin{visual}
+\begin{tikzpicture}
+\foreach \x/\title in {0/Choose a turn,7.2/Average the turns}{
+\begin{scope}[xshift=\x cm]
+\node[paneltitle] at (3,2.7) {\title};
+\fill[slate!12] (0,0) rectangle (6,2.25);
+\foreach \y in {0,2.25}{\draw[guidegrid] (0,\y)--(6,\y);}
+\draw[ink!55,dashed] (.1,1.125)--(5.9,1.125);
+\draw[draw=navy,fill=sun!60,thick] (2.65,.78) rectangle (3.35,1.47);
+\draw[navy] (2.65,.78)--(3.35,1.47) (2.65,1.47)--(3.35,.78);
+\ifdim\x pt=0pt
+ \foreach \y/\labeltext/\col in {1.9/$-1$/jade,.35/$+1$/sky}{
+ \draw[draw=\col,edged=3pt] (.35,1.125) .. controls (1.8,1.125) and (1.3,\y) .. (2.5,\y) -- (4.2,\y);
+ \draw[trace] (4.2,\y)--(4.65,\y) node[right] {\labeltext};}
+\else
+ \draw[trace,very thick] (.35,1.125)--(2.58,1.125);
+ \node[note,fill=slate!12] at (4.65,1.125) {Mean $=0$};
+\fi
+\draw[navy,fill=navy] (.35,1.125) circle (3pt);
+\end{scope}}
+\end{tikzpicture}
+\caption{Two drivers went left and two went right. Trace the mean command from the same starting point. It leads straight to the crate.}
+\end{visual}
+
+\brush{Conditional probability uses the information given. Observing the command $y$ can change the odds we assigned to a turn from the scene $x$ alone. The derivative of $\log u$ is $1/u$ for $u>0$. Appendix~\ref{ch:A} reviews probability and scores.}
+
+Give each prediction a penalty equal to the square of its distance from the recorded turn. Going straight costs one on every example. Always turning left costs zero on the left turns and four on the right turns, for an average of two. Let $m$ be the command, with $-1$ for left and $+1$ for right. The average penalty, or risk, is
 \[
- \frac{\partial h_T}{\partial h_s}=\prod_{t=s+1}^T w(1-h_t^2).
+ R(m)=\tfrac12(m+1)^2+\tfrac12(m-1)^2=m^2+1,
+ \qquad R'(m)=2m .
 \]
-Even if every factor is $0.9$, one hundred transitions reduce a signal to about $0.000027$ of its starting value. Simply increasing $w$ risks large products in the linear regime and strong saturation elsewhere. An input can disrupt the stored value and simultaneously cut off the gradient needed to learn that it should have been ignored.
+The unique minimum occurs at $m=0$, with risk one. A larger hidden layer cannot repair this mismatch between the training objective and the decision. A useful predictor might instead tell the controller that there are two likely commands. A separate planning rule can then assess safety and commit to one.
 
-Hochreiter and Schmidhuber's 1997 long short-term memory (LSTM) architecture protected a path through time with a fixed self-connection of weight one. Gates controlled writing and reading. A problem arose in streams without clean boundaries between examples. Old values could persist after they had become useless. Gers, Schmidhuber and Cummins (2000) introduced a learned forget gate. The equations below describe a widely used later formulation with that gate and ordinary backpropagation through time. The original paper used different details, including a specialized learning procedure.
+Jacobs, Jordan, Nowlan and Hinton (1991) asked how separately trained skills could emerge from a common stream of examples. Their design included competing predictors and a learned gate. Their experiments included vowel discrimination. The steering example here illustrates the mathematics of their probabilistic objective. It also exposes a distinction that matters decades later when transformers use expert layers.
 
-\section{A register with three controls}
+\section{Assign probability before and after the answer}
 
-An LSTM carries two vectors of length $m$. The cell state $c_t$ holds memory. The hidden state $h_t$ is the exposed output, also used in forming the next controls. Concatenate input $x_t\in\mathbb R^d$ and the previous output to obtain $q_t=[x_t;h_{t-1}]$. A single matrix multiplication computes four sets of preactivations.
+Let $x\in\mathbb R^d$ contain observable features. A gate generates $K$ logits $a=Ax+b$, with $A\in\mathbb R^{K\times d}$. The bias $b$ and score vector $a$ have $K$ entries each. The softmax converts those scores into probabilities of a hidden expert index $z$.
 \[
- \begin{bmatrix}a_f\\a_i\\a_o\\a_g\end{bmatrix}
- =Wq_t+b,\qquad W\in\mathbb R^{4m\times(d+m)},\quad b\in\mathbb R^{4m}.
+ g_k=P(z=k\mid x)=\frac{\exp a_k}{\sum_j\exp a_j}.
 \]
-Apply $\sigma$ to the first three blocks to get $f_t,i_t,o_t$ and apply $\tanh$ to the last to get a proposed value $g_t$. Each gate has a different value for each coordinate. None has to sum to one.
+For a scalar target, expert $k$ predicts a mean $\mu_k=w_k^\top x+b_k$ and we assume shared Gaussian noise of standard deviation $\sigma>0$. More elaborate experts may use whole networks. Write $p_k$ for the density evaluated at the observed target $y$. Marginalizing the hidden index means summing over all ways to generate that observation.
 \[
- c_t=f_t\odot c_{t-1}+i_t\odot g_t,\qquad
- h_t=o_t\odot\tanh(c_t).
+ p_k=\frac{1}{\sqrt{2\pi}\sigma}
+ \exp\!\left[-\frac{(y-\mu_k)^2}{2\sigma^2}\right],
+ \quad p(y\mid x)=\sum_k g_k p_k,
+ \quad \mathcal L=-\log p(y\mid x).
 \]
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (c) at (0,1.8) {$c_{t-1}$};
-\node[hot] (f) at (2.2,1.8) {$\times f_t$};
-\node[box] (a) at (5.3,1.8) {$+$};
-\node[box] (ct) at (11.5,1.8) {$c_t$};
-\node[box] (p) at (.4,-.2) {$x_t,h_{t-1}$};
-\node[box] (w) at (2.8,-.2) {$Wq_t+b$};
-\node[hot] (i) at (5.3,-.2) {$i_t\odot g_t$};
-\node[box] (th) at (7.3,.6) {$\tanh$};
-\node[hot] (o) at (9.3,.6) {$\times o_t$};
-\node[box] (out) at (11.5,.6) {$h_t$};
-\draw[flow] (c)--(f);\draw[flow] (f)--(a);\draw[flow] (a)--(ct);
-\draw[flow] (p)--(w);\draw[flow] (w)--(i);\draw[flow] (i)--(a);
-\draw[flow] (7.3,1.8)--(th);\draw[flow] (th)--(o);\draw[flow] (o)--(out);
-\draw[flow] (w.north) -- (2.8,.8) -| (f.south);
-\draw[flow] (w.south) -- (2.8,-1.05) -| (o.south);
+\node[box] (input) at (0,0) {$x$};
+\node[hot] (gate) at (3,1.3) {Gate $g_1,g_2$};
+\node[expertbox] (E) at (3,0) {Expert 1};
+\node[expertbox] (F) at (3,-1.3) {Expert 2};
+\node[hot] (mix) at (7,0) {$g_1 p_1+g_2 p_2$};
+\node[samplebox] (post) at (11,0) {Credits $r_1,r_2$};
+\foreach \n in {gate,E,F}{\draw[flow] (input) -- (\n.west); \draw[flow] (\n.east) -- (mix);}
+\draw[flow] (mix) -- (post);
+\node at (7,-1.45) {Observe $y$ to score each density};
 \end{tikzpicture}
-\caption{One LSTM step. Across the top, old memory is scaled and a write is added. The output gate affects the exposed branch. A closed output can hide information while the cell retains it.}
+\caption{The gate sees the input alone. Training also uses the observed target to normalize the two contributions to its density and assign credit.}
 \end{visual}
 
-For example, suppose one coordinate has old value $0.8$, retain fraction $0.95$, input gate $0.1$, candidate $-0.6$ and output gate $0.5$. It becomes $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. The old and new coefficients sum to $1.05$. Independent controls can accumulate repeated evidence and push $c_t$ beyond the interval $[-1,1]$, even though $h_t$ remains bounded. A large positive cell may retain information while becoming difficult to read precisely through a saturated $\tanh$.
-
-\section{Trace the gradient on the diagram}
-
-Use a bar for the gradient of a scalar loss with respect to a vector. Imagine running the forward pass and saving all gates. During the backward pass, $\bar h_t$ includes the incoming gradient from later uses of $h_t$. Let $u_t$ denote the incoming contribution to the cell from its direct continuation into the next cell. Add the contribution through the output branch.
+After seeing $y$, Bayes' rule supplies a training signal called the \emph{responsibility},
 \[
- \bar c_t=u_t+\bar h_t\odot o_t\odot(1-\tanh^2 c_t),
- \qquad u_{t-1}=\bar c_t\odot f_t .
+ r_k=P(z=k\mid x,y)=\frac{g_kp_k}{\sum_j g_jp_j}.
 \]
-A multiplication passes to each operand the gradient times the other operand. The forget logit therefore receives
+Think of the gate as a forecast of who should handle this case. Responsibilities are the revised probabilities after inspecting the outcome. If the gate splits evenly but the observed command has nine times the density under the left expert, its responsibility is $9/(9+1)=0.9$. Using them to choose a route at prediction time would leak the answer.
+
+\section{Where specialization comes from}
+
+Differentiate the log of the sum first. For a parameter affecting only the $k$th expert, the denominator from the logarithm combines with its contribution to form $r_k$.
 \[
- \bar a_f=\bar c_t\odot c_{t-1}\odot f_t\odot(1-f_t).
+ \frac{\partial\mathcal L}{\partial\mu_k}
+ =-\frac{g_kp_k}{\sum_j g_jp_j}\,
+   \frac{\partial\log p_k}{\partial\mu_k}
+ =r_k\,\frac{\mu_k-y}{\sigma^2},
+ \qquad
+ \nabla_{w_k}\mathcal L=\frac{\partial\mathcal L}{\partial\mu_k}x.
 \]
-Using the preceding numbers, set $u_t=0$ and $\bar h_t=1$. Then $\bar c_t\approx0.3174$ and $\bar a_f\approx0.0121$. A near-open gate transports gradients efficiently along memory yet its own sigmoid can be slow to tune. Those are two different derivative paths.
-
-Collect the four logit gradients into a column $\bar a$. The local weight gradient is $\bar a q_t^\top$. Sum these outer products over steps, since the weights are shared. The last $m$ entries of $W^\top\bar a$ feed back into $h_{t-1}$. This last route explains why multiplying forget gates alone describes only the direct memory path in a general LSTM. A full derivative also visits the gates through recurrent feedback. Truncating backpropagation at a boundary can sever those training signals even if the program carries cell values across it.
-
-\subsection{Choose a timescale}
-
-On the direct path, with constant $f$ and no writes, $c_{t+n}=f^n c_t$. A desired half-life of $H$ steps implies
+For the gate, every probability depends on every logit. Since
+$\partial\log g_j/\partial a_k=\mathbf 1_{j=k}-g_k$, we obtain
 \[
- f=2^{-1/H},\qquad b_f=\log\frac{f}{1-f}
+ \frac{\partial\mathcal L}{\partial a_k}
+ =-\sum_j r_j(\mathbf 1_{j=k}-g_k)=g_k-r_k,
+ \quad \nabla_A\mathcal L=(g-r)x^\top .
 \]
-when all other contributions to that logit are zero. A hundred-step half-life calls for $f\approx0.9931$ and bias about $4.97$. This provides an interpretable initialization experiment. A long default lifetime can be a liability when the stream changes regimes every few symbols.
+That last outer product has shape $K\times d$. A gate learns to anticipate how credit will be distributed. An expert receives a weighted residual. When one expert already predicts a case well, other experts often have little incentive to move toward that same target.
 
-\section{The gated recurrent unit}
+Take equal gate probabilities, $\mu_1=-1$, $\mu_2=1$, $\sigma=1$ and $y=1$. The common Gaussian normalizer cancels. The likelihoods are proportional to $e^{-2}$ and $1$, so $r_1\approx0.119$ and $r_2\approx0.881$. Expert one's mean gradient is $-0.238$, while expert two's is zero. The first gate gradient is $0.381$, so gradient descent lowers its logit. A single update can therefore move a weak expert slightly closer to the answer while decreasing the probability of choosing it.
 
-Cho and colleagues (2014) used a gated hidden unit in a neural encoder--decoder for translation. Their gated recurrent unit (GRU) merges memory and output. In the convention where $z_t$ measures retention, let
+\subsection{A trap in the implementation}
+
+It is easy to compute the weighted output $\bar\mu=\sum_k g_k\mu_k$ and then train on $\tfrac12(\bar\mu-y)^2$. Its derivative with respect to $\mu_k$ is $g_k(\bar\mu-y)$. All active experts see the same signed residual. This is a valid architecture, with quite different incentives. Modern sparse expert blocks commonly combine hidden vectors in this fashion before evaluating a downstream objective. They need no Gaussian model of the target. The historical connection is learned routing. The exact loss and the cost of evaluating every expert have changed.
+
+\section{From gradients to alternating fits}
+
+Jordan and Jacobs (1994) arranged gates in a tree. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the expectation--maximization (EM) algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then freeze those weights and maximize
 \[
- \begin{aligned}
- z_t&=\sigma(W_zq_t+b_z),&r_t&=\sigma(W_rq_t+b_r),\\
- \tilde h_t&=\tanh(Ux_t+V(r_t\odot h_{t-1})+b),\\
- h_t&=z_t\odot h_{t-1}+(1-z_t)\odot\tilde h_t .
- \end{aligned}
+ Q=\sum_{i,k}r_{ik}\left(\log g_k(x_i)+\log p_k(y_i\mid x_i)\right).
 \]
-Here $U$ maps $d$ inputs to $m$ outputs, and $V$ is $m\times m$. Reset $r_t$ limits how much history the candidate sees. The update couples retention and replacement. Some implementations reverse the naming of the update fractions or apply the reset after the matrix multiplication. The latter change matters because a general matrix and a diagonal gate do not commute.
+The identity $\log\sum_k u_k\geq\sum_k r_k\log(u_k/r_k)$ follows from concavity of the logarithm for positive normalized weights. Equality holds at $r_k=u_k/\sum_j u_j$. Thus the first step makes a lower bound tight and the second raises that bound. With exact updates, observed log likelihood cannot decrease. There is no promise of a global optimum.
+
+With fixed variance and linear experts, each expert fit becomes weighted least squares. Multiply each design row and its target by $\sqrt{r_{ik}}$ so that squaring the scaled residual supplies exactly one factor of $r_{ik}$. Append a column of ones for an intercept. Use a least-squares solver to avoid explicitly inverting a nearly singular matrix. For a gate independent of $x$, the update is simply the mean responsibility. With a learned input-dependent gate one instead fits a soft-label classifier.
+
+\labsection{Recover two lines from mixed observations}
+
+Run \texttt{labs/09.py}. For each integer $x$ from $-3$ to $3$, the data contain three copies of $y=x$ and one of $y=-x$. The script hides their provenance and fits two lines with $\sigma=0.4$. With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, weights near $0.75$ and $0.25$, and a nondecreasing likelihood. At $x=0$ the lines agree and the gate alone allocates credit.
+
+Run the second initialization with identical slopes. Both settle at $0.5$, the slope of the conditional mean. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition and can wash away specialization. For larger residuals, implement the calculation in log space by subtracting the largest joint log score per row before exponentiation. Otherwise all the unnormalized weights can round to zero.
+
+\checkit{If all experts initially give identical densities for every example, what gradient reaches the gate?}{Each common density cancels in Bayes' rule, so $r=g$ and the gate gradient is zero. Equal gate weights and identical expert parameters can preserve this symmetry indefinitely.}
+
+\clearpage
+\section{A routing audit before you scale}
+Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
+\[
+ G_A=\begin{bmatrix}.5&.5\\.5&.5\\.5&.5\\.5&.5\end{bmatrix},
+ \qquad G_B=\begin{bmatrix}.99&.01\\.99&.01\\.01&.99\\.01&.99\end{bmatrix}.
+\]
+Both column means are $(.5,.5)$. The first gate expresses no preference. The second makes strong choices that happen to balance over this batch. A dashboard showing just mean weights cannot tell the difference.
+
+For each row compute entropy $H(g)=-\sum_i g_i\log g_i$. The first gate has entropy $\log 2\approx .693$ nats per row. The second has about $.056$. Subtracting mean row entropy from the entropy of the mean gives the mutual information between the uniformly chosen input index and an expert sampled from its row. The gap is zero for $A$ and about $.637$ nats for $B$.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (h) at (0,0) {$h_{t-1}$};
-\node[hot] (r) at (2.3,-.85) {Reset $r_t$};
-\node[box] (c) at (5,-.85) {Candidate};
-\node[hot] (wr) at (7.6,-.85) {$\times(1-z_t)$};
-\node[hot] (keep) at (5,.85) {$\times z_t$};
-\node[box] (a) at (9.6,0) {$+$};
-\node[box] (out) at (11.3,0) {$h_t$};
-\draw[flow] (h)--(r);\draw[flow] (r)--(c);\draw[flow] (c)--(wr);\draw[flow] (wr)--(a);
-\draw[flow] (h)--(keep);\draw[flow] (keep)--(a);\draw[flow] (a)--(out);
+\foreach \x/\txt in {0/Gate A,7/Gate B}{
+\node[paneltitle] at (\x+2,1) {\txt};
+\foreach \i in {1,...,4}{
+\pgfmathsetmacro{\cut}{\x==0?2:(\i<3?3.96:.04)}
+\fill[rose] (\x,{.8-.55*\i}) rectangle ++(\cut,.36);
+\fill[sun] (\x+\cut,{.8-.55*\i}) rectangle (\x+4,{1.16-.55*\i});
+\draw[navy,thick] (\x+\cut,{.8-.55*\i})--++(0,.36);
+\draw[navy,thin] (\x,{.8-.55*\i}) rectangle ++(4,.36);
+\node[anchor=east,note] at (\x,{.98-.55*\i}) {\i};
+\pgfmathtruncatemacro{\share}{round(25*\cut)}
+\pgfmathtruncatemacro{\other}{100-\share}
+\node[note,anchor=west] at (\x+4.05,{.98-.55*\i}) {\share\% / \other\%};
+}}
 \end{tikzpicture}
-\caption{GRU state paths with controls already computed. The current input also enters the candidate. The same $z_t$ makes the two branch coefficients sum to one.}
+\caption{Each bar gives expert 1 the left share and expert 2 the rest. Cover the percentages and pick an expert for each input. Both gates split the batch weight evenly. Only one has four ties.}
 \end{visual}
 
-With one bias per block a GRU has $3m(d+m+1)$ parameters versus $4m(d+m+1)$ for this LSTM. Both still process a length-$T$ sequence through $T$ dependent transitions. Better memory does little to remove that serial dependency.
+\checkit{What happens if deployment takes only the largest weight and breaks ties by lowest index?}{All four inputs at gate $A$ go to the first expert. Gate $B$ still sends two to each. Always report executed counts separately from soft probabilities. Chapter~\ref{ch:24} revisits this distinction when experts have finite capacity.}
 
-\section{Lab: Hide a pulse and recover it}
-
-Run \texttt{labs/09.py}. The single cell starts at zero. A pulse $a=\operatorname{arctanh}(0.8)$ with input gate $0.5$ writes $0.4$. The next hundred inputs are zero. The script checks the derivative of the final output with respect to $a$ using two nearby forward passes. With fixed gates and no recurrent feedback, the analytic result is
-\[
- \frac{dh}{da}=\tfrac12(1-\tanh^2(0.4 f^{100}))f^{100}\tfrac12(1-0.8^2).
-\]
-At $f=0.99$ expect a slope near $0.03225$. At $0.90$ it falls to $0.00000239$. Close the output gate during the wait and reopen it for the final read. The result is identical here. Adding a dependence of the forget gate on the previous output would break the guarantee.
-
-\checkit{A GRU has $z_t=0.99$ and $r_t$ near zero. Is old memory erased?}{Reset removes most history from the candidate. The direct path still carries $99\%$ of the old state, and the candidate receives only $1\%$ of the weight.}
+Here the gate chooses how much to trust each expert. In Chapter~\ref{ch:10}, a gate decides how much of an old value a program should keep.
 
 \section{Primary reading}
-\paper{https://pubmed.ncbi.nlm.nih.gov/9377276/}{Hochreiter and Schmidhuber, 1997}{Long Short-Term Memory}{Locate the protected self-connection in the original cell.}
-\paper{https://pubmed.ncbi.nlm.nih.gov/11032042/}{Gers, Schmidhuber and Cummins, 2000}{Learning to Forget: Continual Prediction with LSTM}{Ask why continuous streams need learned resets.}
-\paper{https://arxiv.org/abs/1406.1078}{Cho et al., 2014}{Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation}{Trace the reset and update gates in the proposed unit.}
+\paper{https://www.cs.toronto.edu/~hinton/absps/jjnh91.pdf}{Jacobs et al., 1991}{Adaptive Mixtures of Local Experts}{Compare the objectives for cooperative averaging and competition.}
+\paper{https://doi.org/10.1162/neco.1994.6.2.181}{Jordan and Jacobs, 1994}{Hierarchical Mixtures of Experts and the EM Algorithm}{Follow a path through the hierarchy and identify the weighted regression problems.}
 
+\Needspace{6\baselineskip}
 \section{Further reading}
-\further{greff2017lstm}{Removes one LSTM component at a time across eight variants on speech, handwriting and music tasks; the forget gate and the output $\tanh$ matter most, and coupling the input and forget gates, as a GRU does, costs little.}
-\further{gers2001lstm}{Trains LSTM to recognize $a^nb^n$ and $a^nb^nc^n$, where the cell must count symbols and hold the count until the next block begins, the mode-flag problem that opens this chapter.}
-\further{graves2005framewise}{Trains LSTM with the full gradient through time, the formulation used in this chapter's backward pass, and runs it in both directions over speech frames to label phonemes.}
-\further{sherstinsky2020fundamentals}{Derives the recurrent network from a discretized differential equation and then writes out every LSTM forward and backward equation in one notation.}
-\further[Chapter 5]{deisenroth2020mathematics}{Works through the multivariable chain rule and backpropagation, which you need to check the gate gradients in ``Trace the gradient on the diagram.''}
+\further{dempster1977maximum}{States the E and M steps for general incomplete-data problems and proves that each iteration cannot lower the likelihood, the result behind this chapter's lower-bound argument.}
+\further{jordan1995convergence}{Shows that an EM update for a mixture of experts is a gradient step scaled by a positive-definite matrix and gives its rate of convergence.}
+\further{jacobs1993learning}{Uses gated experts to control a robot arm carrying payloads of different masses, a control problem close to this chapter's steering example.}
+\further{yuksel2012twenty}{Surveys gate designs, EM and variational training, and classification and regression uses of mixtures of experts from 1991 to 2012.}
+\further[Chapter 11]{deisenroth2020mathematics}{Derives EM for a Gaussian mixture, the special case where the gate ignores $x$ and reduces to fixed mixing weights.}
 
-\nocite{hochreiter1997long,gers2000learning,cho2014learning}
+\nocite{jacobs1991adaptive,jordan1994hierarchical}
 \chapterrefs
+
+\clearpage\endgroup

@@ -1,105 +1,171 @@
-\lesson{Sparse mixtures of experts}{2017--2024}{If a server can hold a hundred neural networks but can afford to execute only two per token, who picks the two?}
-\brush{Review sorting, the softmax Jacobian and ceiling division. A top-$k$ operation returns the indices of the $k$ largest scores. A derivative taken with those indices fixed describes a local change only.}
+\begingroup
+\setlength\parskip{3pt plus 1pt}\setlength\intextsep{7pt}\setlength\textfloatsep{10pt}
+\lesson{The Transformer}{2017--2022}{The keys to the cabinet by the window \ldots\ Should the next word be \emph{is} or \emph{are}?}
+Try a rule you could put in a loop. Walk backward until you find a noun. The first one is \emph{window}, so the rule picks \emph{is}. The subject is \emph{keys}, so you want \emph{are}. Change \emph{keys} to \emph{key} and the answer changes, even though the last six words stay the same.
 
-Imagine a code editor completing \texttt{return total}. The token \texttt{total} may appear in invoices, Python functions and explanations of baseball scores. A fixed dictionary assigning each spelling to a specialist would miss those distinctions. A router sees the contextual vector produced so far. The same spelling can take quite different paths, even at successive layers of one forward pass.
+A Transformer can look back at every word at once. Each position scores how useful the other words are and mixes the information they carry. This operation is called \emph{self-attention}. Suppose only two words contribute clues about whether the subject is plural. Give \emph{keys} three votes for plural and \emph{window} one for singular. The next layer gets a strong hint to choose \emph{are}. Reverse the votes and the hint points the wrong way. The model has to learn which words deserve weight.
 
-The early mixture of experts taught a gate to weight competing predictors. For the network to save compute, a small weight is insufficient. The runtime must actually skip the work. In 2017 Shazeer and colleagues put sparsely gated layers between recurrent layers in language systems. Their noisy gate encouraged exploration of alternative experts. This predates the widespread use of Transformers. It also exposed a systems problem that follows every sparse model into production. The more finely we divide the batch, the less efficient the small matrix multiplications can become.
+During training, every position can do its own lookup at the same time. Try counting the comparisons if each of ten words checks all ten, including itself. Doubling the sentence length takes you from 100 comparisons to 400.
 
-\section{Replace a feed-forward sublayer}
+\brush{See Appendix~\ref{ch:A} for array shapes and softmax. A dot product compares aligned coordinates. A matrix product computes a grid of dot products at once. Softmax exponentiates a row of scores and divides by their sum. Subtract the row maximum first for numerical stability.}
 
-Suppose the residual stream carries a column $x\in\mathbb R^d$ after normalization. A router matrix $W_r\in\mathbb R^{E\times d}$ produces $E$ scores $z=W_rx$. Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The experts can have identical architectures and independently learned parameters. A common sparse rule is
-\[
- S=\operatorname{TopK}(z,k),\qquad
- g_i=\frac{\exp z_i}{\sum_{j\in S}\exp z_j}\quad(i\in S),\qquad
- y=\sum_{i\in S} g_iF_i(x).
-\]
-The block adds $y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. The functions need no names or externally assigned subjects.
+To implement the vote, give each word a row in a table. A row holds one score for each word it can consult. Turn the scores into shares of a total, then use those shares to mix the words' contributions. Our three votes and one vote become shares of $0.75$ and $0.25$. The network learns to produce the scores that give those shares.
+
+Earlier translation models used attention to look up words in a source sentence. In 2017, Vaswani and colleagues used the same lookup within each sentence and removed the recurrent layers from their translation model. Which cells of the table should a translator be allowed to read?
+
+\section{Read the original circuit first}
+The original encoder turns a source sequence into context-dependent vectors. Each of six blocks applies self-attention, followed by a small network shared across positions. The six decoder blocks add a second attention module in between. Decoder self-attention reads only the allowed prefix. Cross-attention uses decoder queries to retrieve encoder information from the entire source. Each sublayer has a residual path and normalization. The base model used width 512, eight heads and a feed-forward hidden width of 2,048.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {$x$};
-\node[box,align=center] (g) at (2.5,0) {score\\and select};
-\node[box] (a) at (6,1.15) {$F_1(x)=2$};
-\node[box] (b) at (6,0) {$F_2(x)=-1$};
-\node[draw=ink!35,dashed,rounded corners,inner sep=5pt] (c) at (6,-1.15) {$F_3$ skipped};
-\node[hot] (y) at (10,0) {$y=1.25$};
-\draw[flow] (x)--(g);
-\draw[flow] (g.east)--(a.west);
-\draw[flow] (g.east)--(b.west);
-\draw[flow] (a.east)--node[above,sloped] {$\times\,0.75$}(y.west);
-\draw[flow] (b.east)--node[below] {$\times\,0.25$}(y.west);
+\node[wordbox,minimum width=4.4cm] (s) at (0,0) {Source IDs + positions};
+\node[box,minimum width=4.4cm] (sa) at (0,1.3) {Self-attention};
+\node[box,minimum width=4.4cm] (sf) at (0,2.55) {Feed-forward};
+\node[statebox,minimum width=4.4cm] (m) at (0,3.85) {Encoder memory};
+\node[wordbox,minimum width=4.7cm] (t) at (7.25,0) {Shifted target + positions};
+\node[box,minimum width=4.7cm] (ta) at (7.25,1.3) {Masked self-attention};
+\node[hot,minimum width=4.7cm] (tx) at (7.25,2.55) {Cross-attention};
+\node[box,minimum width=4.7cm] (tf) at (7.25,3.85) {Feed-forward};
+\node[samplebox,minimum width=4.7cm] (o) at (7.25,5.15) {Linear map + softmax};
+\foreach \a/\b in {s/sa,sa/sf,sf/m,t/ta,ta/tx,tx/tf,tf/o}{\draw[flow] (\a)--(\b);}
+\draw[flow,rust] (m.east)--(3.55,3.85) -- node[right]{$K,V$} (3.55,2.55)--(tx.west);
+\node[anchor=west] at (7.25,1.93) {$Q$};
+\node[align=center,text=teal] at (0,5.15) {Encoder and decoder\\each repeat their block six times};
 \end{tikzpicture}
-\caption{A single token dispatches copies of its vector along two routes. The scalar outputs make the arithmetic visible. A production layer adds weighted vectors coordinate by coordinate.}
+\caption{The 2017 translation model. Both streams use embeddings. Residuals and normalization are omitted. Encoder memory feeds each decoder block.}
 \end{visual}
 
-Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. A long batch may visit all eight experts. Memory for the complete model, shared attention, cache reads and communication remain in the budget. The ratio $8/2$ alone promises no particular speedup.
+Decoder-only language models keep the masked self-attention and feed-forward stack. A source document can be placed in the same stream as the answer. Encoder-only models retain bidirectional self-attention. None of those choices by itself tells you how the model was trained.
 
-\section{How a discrete choice learns}
-
-Within a region where $S$ is unchanged, differentiate the softmax. For $i,j\in S$,
-$\partial g_i/\partial z_j=g_i(\mathbf 1_{i=j}-g_j)$.
-Substitute into the weighted sum. If $u=\nabla_y\mathcal L$ is the incoming gradient, the router receives
+\section{One head, with dimensions}
+Stack $n$ input positions as rows of $X\in\mathbb R^{n\times d}$. A query describes what a position seeks. A key advertises what a position can match. A value carries content delivered if selected. For head width $k$ and value width $v$, use separate learned projections
 \[
- \frac{\partial y}{\partial z_j}=g_j(F_j(x)-y),\qquad
- \frac{\partial\mathcal L}{\partial z_j}
- =g_j u^\top(F_j(x)-y),\qquad
- \nabla_{W_r}\mathcal L=(\nabla_z\mathcal L)x^\top .
+ Q=XW_Q^\top,\qquad K=XW_K^\top,\qquad V=XW_V^\top.
 \]
-The subtraction compares an expert to the current mixture. Under this normalization an unselected score receives zero task gradient through the gate. A selected expert's output receives $g_j u$. When differentiating with respect to $x$, remember both paths, through the scores and through the expert functions themselves.
+Here $W_Q,W_K\in\mathbb R^{k\times d}$ and $W_V\in\mathbb R^{v\times d}$. Both $Q$ and $K$ have shape $n\times k$, and $V$ has shape $n\times v$. The mask $M$ adds zero to allowed scores and negative infinity to forbidden ones. Row $i$ compares query $i$ with every key $j$. Apply softmax across keys, separately for each query.
+\[
+ S=\frac{QK^\top}{\sqrt{k}}+M,\qquad
+ A_{ij}=\frac{\exp S_{ij}}{\sum_\ell \exp S_{i\ell}},\qquad Y=AV .
+\]
+$S$ and $A$ are $n\times n$, and $Y$ is $n\times v$. With cross-attention and $m$ source positions, the score grid becomes $n\times m$. A head produces a weighted average of values before dropout. The output projection can mix coordinates with negative coefficients, so the full block need not be an average.
 
-For $z=(\log 3,0,\log 0.5)^\top$ the selected weights are $3/4$ and $1/4$. With the pictured outputs and target $1$, the squared loss $\tfrac12(y-1)^2$ sends back $u=0.25$. The first score's derivative is $0.75(0.25)(2-1.25)=0.140625$. Gradient descent lowers that score, reducing the influence of the expert that overshoots. At a tie for the final slot the selected function can jump. A finite difference crossing that boundary tests a different question.
+Why divide by $\sqrt{k}$? Suppose query and key coordinates are independent, zero-mean and unit-variance. Each product has mean zero and variance one. Summing $k$ independent products gives variance $k$. Scaling restores variance one. Large unscaled logits can push softmax near a one-hot output, leaving very small derivatives. Learned coordinates need not obey those assumptions, but the calculation motivates a useful default.
 
-\subsection{The top-one trap}
-
-Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. Switch Transformers (Fedus and colleagues, 2021 preprint) instead compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. The winner now has a differentiable amplitude. For the same scores its probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
-
-\section{The slowest queue sets the pace}
-
-For $T$ tokens, a simple static implementation allocates
-$C=\lceil cTk/E\rceil$ slots to each expert, with capacity factor $c$. Tokens are grouped by destination, exchanged across devices if necessary, processed in batches and gathered back into their original positions. If too many assignments land on one device, the others may wait. A capped implementation can discard overflowing expert contributions while retaining the residual path. Alternatives allocate variable-sized buffers or reroute tokens. Each policy changes either cost or behavior.
+\subsection{A two-key lookup by hand}
+Take $k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and scalar values 2 and 6. The scaled scores are $(\log 3,0)$, so the weights are $(3/4,1/4)$. The head returns $3$. A stronger match to the first key would push that result toward $2$.
 
 \begin{visual}
-\begin{tikzpicture}[x=1.15cm,y=.62cm]
-\foreach \i/\n in {1/5,2/1,3/1,4/1}{
-\node[anchor=east] at (0,-\i) {Expert \i};
-\foreach \j in {1,2}{\draw[ink!40] (\j-.9,-\i-.35) rectangle (\j-.1,-\i+.35);}
-\foreach \j in {1,...,\n}{
-\ifnum\j>2 \fill[rust] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);
-\else \fill[teal] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);\fi}}
-\draw[dashed,ink] (2,0)--(2,-4.6);
-\node[anchor=west] at (2.1,0) {Beyond capacity};
-\node[anchor=west,align=left] at (5.2,-2.5) {3 assignments overflow\\3 slots remain idle};
+\begin{tikzpicture}
+\foreach \off/\lab in {0/Bidirectional,6.8/Causal}{
+\node at (\off+1.5,1.25) {\lab};
+\foreach \i in {0,...,4}{
+\node at (\off+.75*\i,.6) {\i};
+\node at (\off-.65,-.75*\i) {\i};
+\foreach \j in {0,...,4}{
+\pgfmathtruncatemacro{\hide}{(\off>0)*(\j>\i)}
+\ifnum\hide=1
+\fill[ink!10] (\off+.75*\j-.33,-.75*\i-.33) rectangle ++(.66,.66);
+\node[text=ink!80] at (\off+.75*\j,-.75*\i) {$\times$};
+\else
+\draw[activecell] (\off+.75*\j-.33,-.75*\i-.33) rectangle ++(.66,.66);
+\fi
+}}
+}
+\node[rotate=90] at (-1.42,-1.5) {Query position};
+\node at (4.9,-3.95) {Key position};
 \end{tikzpicture}
-\caption{Eight top-one assignments fit eight slots in aggregate. The locations of the slots matter. Empty outlines represent reserved capacity.}
+\caption{Allowed edges before softmax. In the causal grid query 2 can read keys 0, 1 and 2. The diagonal is safe when the target is shifted by one.}
 \end{visual}
 
-A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier. Still, equal counts say little about the usefulness or diversity of the learned functions.
+\section{The mask is part of the model}
+Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A causal mask excludes $j>i$. The model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
 
-Mixtral 8x7B (Jiang and colleagues, 2024) used two of eight experts per token per layer. Its routing analysis cautions against naming an expert after a subject based on a handful of prompts. DeepSeek-V3 added always-active shared capacity and adjusted per-expert biases to favor less busy routes. The biases affect selection while the mixture weights come from the original affinity scores. The report also describes a small sequence-level balancing loss. Inspect both batch averages and individual sequences when debugging a similar system.
+Apply a padding mask too when needed. A row with no legal keys leads to an undefined softmax. Handle ignored queries explicitly. Zeroing a forbidden weight after normalization also changes the result unless the remaining weights are renormalized. In the numerical example, forbidding key two should return 2. Merely erasing its contribution returns 1.5.
 
-\section{Lab: catch a silent router}
+\section{Where order and depth enter}
+Without positional features or an order-dependent mask, self-attention is equivariant to shuffling positions. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$. The original model added sine and cosine features to embeddings, using pairs
+\[
+ \left(\sin(t/10000^{2i/d}),\ \cos(t/10000^{2i/d})\right)
+\]
+for position $t$ and frequency index $i$. Multiple frequencies give a range of spatial scales. A later method, rotary position embedding (RoPE), rotates query and key coordinate pairs. At a fixed frequency, rotations obey
+\[
+ (R_iq)^\top(R_jk)=q^\top R_{j-i}k .
+\]
+The relative offset enters the score directly. This identity alone makes no promise about behavior beyond the lengths used in training.
 
-Run \texttt{labs/20.py}. The program isolates the router with three fixed scalar experts. Central differences recover $0.140625$, zero and $4/27$ under the three conventions above. Change the third logit to just below zero and increase the difference step for the \emph{second} coordinate until it swaps places with the third. The derivative estimate becomes sensitive to step size. Restore the original scores before checking the assertions.
+Each head has its own projections. Concatenate $h$ outputs and mix them using $W_O\in\mathbb R^{d\times hv}$. At $k=v=d/h$, the three input projections and output projection contain $4d^2$ weights in total, ignoring biases. Heads can learn distinct matching rules, but no constraint makes their roles unique or interpretable.
 
-A useful debugging routine logs the selected indices, pre-normalization probabilities and post-normalization weights separately. If the gate's task gradient suddenly disappears when you reduce $k$, inspect those values before blaming the optimizer. The task loss can continue to fall because the experts still receive gradients. A smooth loss curve may hide a gate that has stopped changing.
+For a single position $u$, the original feed-forward network computes
+\[
+ f(u)=W_2\max(0,W_1u+b_1)+b_2 .
+\]
+Attention moves information between positions. This network transforms the resulting features independently at each position. At hidden width $4d$, its two matrices contain $8d^2$ weights, twice the count of the attention projections. This is the expensive sublayer often replaced by a routed set of experts.
 
-The queue experiment sweeps $c$ from one to $2.5$. Count how many extra slots you purchased to remove the final overflow. In a real implementation, record the per-device timing alongside that count.
+The original post-normalization form gives $\operatorname{LN}(x+F(x))$ for sublayer $F$ with dropout suppressed. A common later form gives $x+F(\operatorname{LN}(x))$. In the second form an identity path carries gradients directly through the addition. Xiong and colleagues studied how normalization placement affects gradients at initialization.
 
-\checkit{If every token selects the same two experts, does increasing the other six experts' hidden width cure overflow?}{The selected queues receive exactly the same traffic. Wider idle experts consume additional memory. Changing the routing, placement or available slots addresses the bottleneck.}
+\subsection{What if the layers form a loop?}
+Imagine reading a program with four calls to the same function. Each call takes the previous call's output. A \emph{looped Transformer} works this way. The Universal Transformer reuses one block across depth \parencite{dehghani2019universal}. In Chapter~\ref{ch:8}, the recurrent network advances one token at a time. Here each pass updates all token positions in parallel.
 
+Suppose the block has a million weights. Four separate copies with independent weights would have four million. Four passes through one shared block still use a million weights, though you pay for all four passes. A model with \emph{recurrent depth} can spend extra computation on a difficult prediction by running more passes before it emits a token \parencite{geiping2025scaling}. The token count alone tells you little about how much work went into that answer.
+
+\section{Differentiate a retrieval decision}
+Let $a$ be one softmax row and $s$ its logits. The quotient rule gives
+\[
+ \frac{\partial a_j}{\partial s_\ell}
+ =a_j(\mathbf 1[j=\ell]-a_\ell),\qquad
+ g_s=a\odot(g_a-\langle a,g_a\rangle\mathbf 1).
+\]
+Here $g_a$ is the incoming derivative with respect to the weights. This vector formula saves constructing a separate Jacobian for every query. Its entries sum to zero because adding a constant to the entire score row changes nothing.
+
+Return to the two-key example. Use $\mathcal L=(y-4)^2/2$. At $y=3$ the incoming derivative is $-1$. Then $g_a=(-2,-6)$ and its weighted mean is $-3$. The score derivatives are $(0.75,-0.75)$. Descent lowers the first score and raises the second, shifting weight toward the larger value as required. The value gradients are $(-0.75,-0.25)$. A large attention weight by itself therefore tells only part of the story.
+
+For an entire head let $G=\nabla_Y\mathcal L$. Differentiate the products and insert the row calculation above between them.
+\[
+ \begin{aligned}
+ G_V&=A^\top G,& G_A&=GV^\top,\\
+ G_Q&=G_S K/\sqrt{k},& G_K&=G_S^\top Q/\sqrt{k},\\
+ G_{W_Q}&=G_Q^\top X,&
+ G_X&=G_QW_Q+G_KW_K+G_VW_V .
+ \end{aligned}
+\]
+To check the transpose in the weight update, vary one entry of $W_Q$. Since $Q_{ij}=\sum_r X_{ir}(W_Q)_{jr}$, the derivative with respect to $(W_Q)_{jr}$ sums $(G_Q)_{ij}X_{ir}$ over positions $i$. Each position contributes to the same weight. The last sum assumes self-attention. The same input participates in three projections, so all three paths contribute. Add the residual gradient separately.
+
+\section{Training and serving have different costs}
+For fixed width, the two pairwise products cost order $n^2d$ across heads. Projections cost order $nd^2$. At short lengths the dense projections and feed-forward network can dominate. FlashAttention tiles the exact attention computation and keeps running normalization statistics to reduce memory traffic. The dense pair count remains quadratic.
+
+During autoregressive generation, earlier causal states cannot depend on a new token. Cache their keys and values at every layer. With $L$ layers, $h$ key/value heads, equal key and value width $k$, and $b$ bytes per number, one sequence of length $n$ takes $2Lnhkb$ bytes of cache. For $L=32$, $n=4096$, $h=32$, $k=128$ and $b=2$, that is exactly 2 GiB. Sharing fewer key/value heads reduces cache size. Each new query must still inspect its available keys under full attention, and the next generated ID still depends on the previous sampling decision.
+
+\subsection{Can you check several guesses at once?}
+Suppose a small model drafts three tokens. The causal mask lets the larger model score all three in one pass, each with only its proper prefix. In \emph{speculative decoding}, check the drafts in order \parencite{leviathan2022fast}. If the draft distribution is $q$ and the larger model's distribution is $p$, accept a proposed token $i$ with probability $\min(1,p_i/q_i)$. On the first rejection, discard the remaining draft and draw a replacement with probabilities proportional to $\max(p_j-q_j,0)$. If all three pass, use the last output to sample one more token.
+
+For two choices, take $q=(0.8,0.2)$ and $p=(0.5,0.5)$. The first choice passes with probability $0.5/0.8=0.625$ when proposed. That leaves $0.8\times0.625=0.5$ of all draws on the first choice. The second keeps its $0.2$ and gets all $0.3$ of the rejected draws. In general, accepted tokens supply $\min(p_i,q_i)$ and the replacement fills each shortfall exactly. The result follows $p$. Whether it saves time depends on how often you can keep several drafts for the cost of one check.
+
+\labsection{catch a look-ahead bug}
+Run \texttt{python labs/20.py}. Five synthetic positions of width four feed two heads, an output projection and a residual sum. This isolates the attention sublayer. A squared loss against a fixed random target supplies gradients. The code checks all 16 query-projection derivatives by central differences, requiring absolute errors below $10^{-8}$, and verifies that one small descent step lowers loss.
+
+Next, add 10 to every coordinate at the last position. Earlier outputs must remain unchanged in causal mode. Without the mask the largest earlier change is about 2.45. Try normalizing across queries instead of keys. Even a triangular mask can then leak future information through the denominator. The gradient and prefix tests check different properties, which is why both belong in the test suite.
+
+\checkit{A head has only one legal key for its first query. Can that output teach the query to select a different key?}{Its softmax row is fixed at one on the sole allowed key. The score derivative is zero. The value and output projections still receive gradients, and later queries may train the shared query projection.}
+
+The sentence itself tells you whether the next word after \emph{window} was \emph{is} or \emph{are}. What can a program hide or change in a photograph to make its own training question? Chapter~\ref{ch:21} starts with two views of the same bird.
+
+\Needspace{6\baselineskip}
 \section{Primary reading}
-\paper{https://arxiv.org/abs/1701.06538}{Shazeer et al., 2017}{Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer}{Trace the noisy gate and the distinction between load and importance.}
-\paper{https://arxiv.org/abs/2101.03961}{Fedus et al., 2021}{Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity}{Check where the top-one probability enters the output.}
-\paper{https://arxiv.org/abs/2401.04088}{Jiang et al., 2024}{Mixtral of Experts}{Compare routing patterns across domains and adjacent positions.}
-\paper{https://arxiv.org/abs/2412.19437}{DeepSeek-AI, 2024}{DeepSeek-V3 Technical Report}{Separate the balancing bias from the actual gate weight.}
+\paper{https://arxiv.org/abs/1706.03762}{Vaswani et al., 2017}{Attention Is All You Need}{Trace the three attention uses in Figure 1 and the path-length comparison in Table 1.}
+\paper{https://arxiv.org/abs/2002.04745}{Xiong et al., 2020}{On Layer Normalization in the Transformer Architecture}{Compare gradients for pre- and post-normalization.}
+\paper{https://arxiv.org/abs/2104.09864}{Su et al., 2021 preprint}{RoFormer: Enhanced Transformer with Rotary Position Embedding}{Derive relative offsets from paired rotations.}
+\paper{https://arxiv.org/abs/1911.02150}{Shazeer, 2019}{Fast Transformer Decoding: One Write-Head Is All You Need}{Look for the bandwidth argument behind shared keys and values.}
+\paper{https://arxiv.org/abs/2205.14135}{Dao et al., 2022}{FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness}{Study how tiled softmax avoids storing a full score grid in slow memory.}
 
 \section{Further reading}
-\further{yuksel2012twenty}{Surveys the gate designs, EM and gradient training rules, and hierarchical mixtures that came before sparse routing.}
-\further{he2022fastermoe}{Models the cost of all-to-all dispatch under skewed routing and copies popular experts to more devices to shorten the slowest queue.}
-\further{singh2023hybrid}{Combines tensor, expert, and data parallelism in one training system and cuts the communication that expert dispatch adds.}
-\further{cai2025survey}{Sorts recent sparse language models by gating rule, expert design, and system support, so you can place Mixtral and DeepSeek-V3 among their neighbors.}
-\further[Chapter 5]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
-\further[Chapter 5]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
+\further{shaw2018selfattention}{Adds learned vectors for clipped relative offsets to the keys and values, a step between the 2017 sinusoids and RoPE.}
+\further{voita2019analyzing}{Prunes encoder heads from a trained translation model and finds that a few heads, some tracking syntax or rare words, carry most of the quality.}
+\further{tay2022efficient}{Sorts the sparse, low-rank and kernel variants that try to beat the $n^2$ score grid, and lists the time complexity of each.}
+\further{ainslie2023gqa}{Converts a multi-head checkpoint so groups of query heads share one key/value head, landing between multi-head and multi-query cache sizes.}
+\further{kwon2023efficient}{Stores the key/value cache in fixed-size pages, like virtual memory, so a server running many sequences wastes far less GPU memory.}
+\further[Chapter 5]{deisenroth2020mathematics}{Works through gradients of matrix expressions and backpropagation, the tools behind $G_Q$, $G_K$ and $G_V$ in this chapter.}
 
-\nocite{shazeer2017outrageous,fedus2021switch,jiang2024mixtral,deepseekai2024deepseekv3}
+\nocite{vaswani2017attention,xiong2020layer,su2024roformer,shazeer2019fast,dao2022flashattention}
 \chapterrefs
+
+\clearpage\endgroup

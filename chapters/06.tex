@@ -1,111 +1,119 @@
-\lesson{Convolutional networks}{1980--2012}{A recognizer learns a stroke in the middle of an image. What makes that knowledge useful in the corner?}
-\brush{The dot product is a sum of pairwise products. A tensor here is a multidimensional array. An index specifies which image channel, row and column to read. When one variable is used repeatedly, its derivative collects a contribution from each use.}
+\lesson{Multilayer networks and backpropagation}{1970--1986}{Two computers run the same check. How can a program learn to sound an alarm only when their answers disagree?}
+Suppose each computer returns one for yes and zero for no. Give one helper function the job of spotting a yes on the left and a no on the right. Give a second helper the opposite job. For the pair one, zero, the first helper returns one and the second returns zero. Add the results and sound the alarm if the sum is positive. What do the helpers return for two yeses?
 
-\section{A prior about the world}
-Take a sheet of handwritten postal codes and move it a millimeter under the scanner. Many pixel values change. The correct transcription probably stays the same. A fully connected first layer can learn separate detectors for the same stroke at different locations, but this places a peculiar burden on the training set. Why should the examples have to teach us that pen strokes obey similar rules on both sides of an envelope?
+Both return zero. These helpers form a \emph{hidden layer}. We can check the alarm against the right answer, but usually nobody supplies right answers for the helpers. \emph{Backpropagation} works backward through the calculation. If the alarm score is too low, it asks how changing each helper's output would affect that score. A helper whose output gets multiplied by zero has no effect on this attempt. It gets no correction through that connection.
 
-A convolutional neural network (CNN) builds in two assumptions. A useful early feature can be computed from a small neighborhood, the unit's \emph{receptive field}. A detector useful at one location can reuse its coefficients elsewhere, called \emph{weight sharing}. Think of a function that accepts a small array and returns a number. Map that same function over overlapping windows and lay out the results in a new grid. That grid is a feature map. Different functions give different channels.
+\brush{A column of $d$ numbers is a vector in $\mathbb R^d$. For $u\in\mathbb R^m$ and $v\in\mathbb R^d$, the outer product $uv^\top$ has entries $u_i v_j$. The chain rule multiplies slopes along a path. When paths meet, add their contributions. Appendix~\ref{ch:A} works through a backward pass.}
 
-Fukushima's 1980 neocognitron alternated stages of selective S-cells and more position-tolerant C-cells. Inspired by the organization of visual cortex, it used a self-organizing learning procedure. A separate historical thread supplied a way to train a hierarchy on the final task. In 1989 LeCun and colleagues used backpropagation with constrained connections to recognize handwritten ZIP code digits. These threads explain why the history of CNNs overlaps the history of backpropagation. The geometry of the network and its learning algorithm developed partly independently.
+\section{Four points that demand a change of coordinates}
+Could we skip the helpers? Call the two answers $x_1$ and $x_2$, and give them weights $w_1$ and $w_2$ with a shared offset $b$. For a linear score $w_1x_1+w_2x_2+b$ with an alarm above zero, the quiet cases require $b\leq 0$ and $w_1+w_2+b\leq 0$. The alarms require $w_1+b>0$ and $w_2+b>0$. Add each pair. The very same quantity $w_1+w_2+2b$ must be both positive and nonpositive. No learning rate fixes that contradiction.
 
-\section{Slide one filter by hand}
-Take a single-channel image $X$ and a filter $K$. We will multiply overlapping values and sum, with no flipping of the filter. Strictly this operation is cross-correlation. Deep learning libraries commonly call it convolution. With learned, unconstrained coefficients, flipping merely reorders which coefficients the learner must fit.
+The alarm computes exclusive OR (XOR). To implement the first helper, subtract the second bit from the first and replace any negative result with zero. Reverse the subtraction for the second helper. The two outputs are
+\[
+ h_1=\max(0,x_1-x_2),\qquad h_2=\max(0,x_2-x_1).
+\]
+Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two affine functions and passes each through the rectified linear unit (ReLU). The second takes an affine combination. We chose the weights by reasoning about the task.
 
 \begin{visual}
-\begin{tikzpicture}[x=.74cm,y=.74cm]
-\fill[mist] (0,1) rectangle (2,3);
-\fill[rust!13] (5,1) rectangle (7,3);
-\fill[mist] (10,2) rectangle (11,3);
-\draw[ink!40,step=.74cm] (0,0) grid (3,3);
-\draw[ink!40,step=.74cm] (5,1) grid (7,3);
-\draw[ink!40,step=.74cm] (10,1) grid (12,3);
-\draw[thick,teal] (0,1) rectangle (2,3);
-\draw[thick,teal] (10,2) rectangle (11,3);
-\foreach \i/\j/\v in {0/0/1,1/0/3,2/0/3,0/1/0,1/1/2,2/1/2,0/2/1,1/2/1,2/2/1,5/0/-1,6/0/1,5/1/-1,6/1/1,10/0/4,11/0/0,10/1/2,11/1/0}
- \node at (\i+.5,2.5-\j) {$\v$};
-\node at (4,2) {$\star$};
-\draw[flow] (7.5,2)--(9.5,2);
-\node at (1.5,-.65) {input $X$};
-\node at (6,-.65) {filter $K$};
-\node at (11,-.65) {response $Z$};
+\begin{tikzpicture}[x=2.15cm,y=2.15cm]
+\foreach \s/\a/\b in {0/x_1/x_2,3.5/h_1/h_2}{
+ \draw[flow] (\s,-.01) -- ++(1.36,0) node[right] {$\a$};
+ \draw[flow] (\s,0) -- ++(0,1.27) node[above] {$\b$};
+ \draw[draw=navy,fill=sky] (\s,1) circle (3pt) (\s+1,0) circle (3pt);
+ \draw[very thick,rust,fill=white] (\s,0) circle (3pt);
+}
+\draw[very thick,rust,fill=white] (1,1) circle (3pt);
+\draw[flow] (1.62,.5) -- node[above] {two ReLUs} (2.98,.5);
+\draw[dashed,thick,navy] (3.4,.6)--(4.1,-.1);
+\node[below] at (0.5,-.15) {input space};
+\node[below] at (4,-.15) {hidden space};
 \end{tikzpicture}
-\caption{The highlighted patch gives $(3-1)+(2-0)=4$. Move one column right and the response becomes zero even though the pixels are bright. This filter measures a directed change in brightness.}
+\caption{Filled points are alarms. Both quiet cases land on the same hollow point at the right. A line now separates the classes. Losing information can help if the lost distinction is irrelevant.}
 \end{visual}
 
-For $C$ input channels and $F$ output channels, a bank of square filters has shape $F\times C\times k\times k$. For step size (stride) one and no border padding, using zero-based spatial indices,
+If we omit the nonlinearity, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer will leave us in the same predicament. Nonlinear hidden features let different inputs experience different slopes. In the example the active unit changes as we cross the diagonal $x_1=x_2$.
+
+\section{The historical obstacle was assigning credit}
+A programmer can write the two disagreement detectors in seconds. What features should separate thirty kinds of handwritten symbol? Giving every hidden unit its own desired output would require someone to design the representation in advance.
+
+An answer came partly from numerical computing. In work begun in 1970 and published in journal form in 1976, Seppo Linnainmaa traced how individual rounding errors affected a final result. A computation can be recorded as a sequence of elementary operations and traversed backwards to find the sensitivity of one result to many inputs. Paul Werbos explored applications of nonlinear sensitivity analysis to learning.
+
+\historynote{geoffrey}{iris}{Geoffrey Hinton}{rumelhart1986learning}{Hinton, David Rumelhart and Ronald Williams trained a network on family relationships. One hidden unit picked up which generation a person belonged to. Nobody had supplied those labels.}
+
+The team used smooth activation functions. We chose rectifiers here so we could draw the change of coordinates.
+
+Keep three decisions separate. A multilayer perceptron (MLP) specifies the computation. Backpropagation computes derivatives of a chosen scalar objective through that computation. An optimizer decides what to do with those derivatives. Changing the optimizer leaves the forward function intact.
+
+\section{Differentiate a binary classifier}
+For one example $x\in\mathbb R^d$, take $m$ hidden units. Let $W\in\mathbb R^{m\times d}$, $b,v\in\mathbb R^m$, and $c\in\mathbb R$. The scalar $s$ is called a logit. The sigmoid maps it to a probability $p$.
 \[
- Z_{fij}=b_f+\sum_{c=1}^{C}\sum_{u=0}^{k-1}\sum_{v=0}^{k-1}
- K_{fcuv}X_{c,i+u,j+v}.
+ z=Wx+b,\quad h=\phi(z),\quad s=v^\top h+c,\quad p=\sigma(s)=\frac{1}{1+e^{-s}}.
 \]
-Each output channel sees all input channels in this version. The learned bias is shared across the map. An activation such as $\max(0,Z)$ can then retain positive responses. To detect the reverse edge too, a second filter can learn the opposite sign.
-
-With stride $s$ and $p$ zeros added on each side, the output height is
+Both $z$ and $h$ have $m$ entries. Apply $\phi$ element by element. For a binary label $y$, minimizing the negative log probability assigned to the correct answer gives binary cross-entropy. Substitution also gives a convenient implementation.
 \[
- H'=1+\left\lfloor\frac{H+2p-k}{s}\right\rfloor .
+ \mathcal L=-y\log p-(1-y)\log(1-p)=\log(1+e^s)-ys.
 \]
-The last window must start no later than row $H+2p-k$. Count the multiples of $s$ from zero to that limit, including zero. The width follows identically. For a $32\times32$ color image, sixteen $3\times3$ filters and no padding give $16\times30\times30$ outputs from just $16(3\cdot 3^2+1)=448$ parameters. Local connections with separate weights at every site would require $448\cdot900=403{,}200$. Sharing saves storage and pools evidence across sites. We still have to evaluate all 900 windows.
-
-\subsection{What exactly survives a shift?}
-Translating the input translates a stride-one feature map by the same amount on an infinite grid. This property is \emph{equivariance}. Translating and then taking the same maximum over all sites leaves a score unchanged when no responses are lost. That property is \emph{invariance}. A classifier might want the second. A detector drawing a box around a pedestrian needs the first.
-
-Local max pooling keeps the largest activation in each window. A small movement inside one window may have no effect. Moving across a window boundary can change two outputs at once. Striding discards samples, and padding introduces artificial boundaries. For a production model, measure sensitivity to a one-pixel translation before promising shift invariance.
-
-\section{The backward pass adds votes}
-Write $G_{ij}=\partial\mathcal L/\partial Z_{ij}$ for one filter and one input channel. Each application of $K_{uv}$ multiplies one pixel. Summing the paths through the output grid gives
-\[
- \frac{\partial\mathcal L}{\partial K_{uv}}
- =\sum_{i,j}G_{ij}X_{i+u,j+v},
- \qquad \frac{\partial\mathcal L}{\partial b}=\sum_{i,j}G_{ij}.
-\]
-Take the illustrated response and target zero everywhere, with $\mathcal L=\tfrac12\sum_{ij}Z_{ij}^2=10$. Then $G=Z$. Only the two windows on the left contribute. The gradient is
-\[
- \nabla_K\mathcal L=
- 4\begin{bmatrix}1&3\\0&2\end{bmatrix}
- +2\begin{bmatrix}0&2\\1&1\end{bmatrix}
- =\begin{bmatrix}4&16\\2&10\end{bmatrix}.
-\]
-To pass a gradient to an earlier layer, distribute each $G_{ij}K$ back into the corresponding input window and add overlaps. The center pixel occurs in all four windows. It receives $4(1)+0(-1)+2(1)+0(-1)=6$. This is the transpose of the linear map implemented by the sliding filter. An inverse would have to reconstruct the original image, which the two-by-two output generally cannot do.
-
-\section{From digits to natural images}
-LeNet-5, described by LeCun and colleagues in 1998, alternated convolution and subsampling. Its subsampling units learned a scale and a bias on local sums. Stacking neighborhoods lets later units combine evidence over wider regions. Two consecutive stride-one $3\times3$ layers see a $5\times5$ area because their windows overlap.
+Compute the logarithm of the sum with a stable routine such as \texttt{logaddexp(0,s)} to avoid overflow. Differentiate the right side. The first term yields $e^s/(1+e^s)=p$ and the second yields $-y$. Write $r=p-y$. The rest of the backward pass is
+\begin{align*}
+ \nabla_v\mathcal L&=rh, & \partial_c\mathcal L&=r,\\
+ \nabla_h\mathcal L&=rv, & \delta=\nabla_z\mathcal L&=(rv)\odot\phi'(z),\\
+ \nabla_W\mathcal L&=\delta x^\top, & \nabla_b\mathcal L&=\delta,\\
+ \nabla_x\mathcal L&=W^\top\delta. &&
+\end{align*}
+Here $\odot$ means elementwise multiplication. Read one entry of the weight derivative. Increasing $W_{ij}$ by a tiny amount changes $z_i$ in proportion to $x_j$. Each unit's local sensitivity $\delta_i$ therefore gets multiplied by the input that connection carried. In contrast, changing $x_j$ affects every unit. Summing $W_{ij}\delta_i$ over $i$ explains the transpose in the last line.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \x/\w/\h/\n/\txt/\dims in {0/2/2/0/Input/{1\times32^2},2.95/1.75/1.75/2/C1/{6\times28^2},5.9/.9/.9/2/S2/{6\times14^2},8.85/.7/.7/4/C3/{16\times10^2},11.8/.38/.38/4/S4/{16\times5^2}}{
- \foreach \i in {0,...,\n}{
- \draw[teal,fill=mist] (\x-\w/2+.08*\i,-\h/2+.08*\i) rectangle ++(\w,\h);}
- \node at (\x,-1.45) {\txt};
- \node at (\x,-2) {$\dims$};
-}
-\foreach \a/\b in {1.33/1.92,4.18/5.25,6.7/8.28,9.75/11.3}
- \draw[flow] (\a,0)--(\b,0);
+\node[box] (x) at (0,0) {$x$};
+\node[box] (z) at (3,0) {$z$};
+\node[box] (h) at (6,0) {$h$};
+\node[box] (s) at (9,0) {$s$};
+\node[hot] (l) at (12,0) {$\mathcal L$};
+\foreach \a/\b/\op in {x/z/{Wx+b},z/h/{\phi},h/s/{v^\top h+c},s/l/{\text{log loss}}}
+ \draw[flow] (\a) -- node[above] {$\op$} (\b);
+\foreach \a/\b/\op in {l/s/{p-y},s/h/{rv},h/z/{rv\odot\phi'(z)},z/x/{W^\top\delta}}
+ \draw[flow,rust] ([yshift=-8mm]\a.center) -- node[below] {$\op$} ([yshift=-8mm]\b.center);
 \end{tikzpicture}
-\caption{The early stages of LeNet-5. Labels give channels times spatial area. Stacks suggest channel depth schematically. The C3 layer used selected channel connections.}
+\caption{Read the top row left to right for values. Read the bottom row right to left for the gradient arriving at each variable. Save forward values until their last backward use.}
 \end{visual}
 
-Krizhevsky, Sutskever and Hinton (2012) brought five convolutional layers and three fully connected layers to ImageNet classification. AlexNet combined GPU computation, rectifiers, augmentation such as random crops, and dropout in the dense portion. On the 2012 challenge their seven-network ensemble had a top-five test error of $15.3\%$, compared with $26.2\%$ for the runner-up. A top-five error means the correct category appeared nowhere among the five highest scores. The headline number belongs to an ensemble, a crucial detail if you try to reproduce it with one network.
+For a scalar objective this reverse traversal shares intermediate work across all \mbox{parameters}. Once we know $\delta_i$, every weight entering unit $i$ can use it. Perturbing each parameter separately would require a fresh evaluation per perturbation. Reverse mode instead spends memory on saved values and typically a small multiple of the forward arithmetic on gradients. With two inputs and four hidden units, $W$ contains eight weights, $b$ and $v$ contribute four each, and $c$ adds one. A central difference check of all 17 parameters takes 34 forward evaluations. One backward pass after a single forward evaluation gives the analytic gradients.
 
-\section{Lab: teach a filter in one location}
-Run \texttt{python labs/06.py}. The entire training set consists of two $9\times9$ images, each with a centered three-pixel bar, one vertical and one horizontal. The program flattens each local patch into a row of a $49\times9$ matrix. Multiplying by two flattened filters gives two scores per site. A global maximum per channel and a softmax give class probabilities.
+\subsection{One update, by hand}
+Reuse the two XOR detectors, so $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$, and $c=-0.5$. For $x=(1,0)^\top$ with $y=1$, we find $z=(1,-1)^\top$, $h=(1,0)^\top$ and $s=0.5$. The decision is correct but tentative. Since $p\approx0.6225$, the loss is about $0.4741$ and $r\approx-0.3775$. The ReLU slopes are $1$ and $0$. Hence
+\[
+ \delta\approx\begin{bmatrix}-0.3775\\0\end{bmatrix},\qquad
+ \nabla_W\mathcal L\approx\begin{bmatrix}-0.3775&0\\0&0\end{bmatrix}.
+\]
+Updating just $W$ by subtracting $0.1\nabla_W\mathcal L$ raises $W_{11}$ to about $1.0378$. The score rises. The other three weights saw either an inactive detector or a zero input. At the ReLU kink one must choose a convention for training, commonly slope zero.
 
-During the backward pass only the winning patch per channel receives its score derivative. The code selects the first winner on ties. Inspect the learned filters. One may place its strongest stripe along an edge of the filter. Global pooling lets the best-matching window shift to compensate.
+\labsection{make the features learn themselves}
+Run \texttt{python labs/06.py}. The script starts four hidden units with different random weights so that they can learn different functions. It uses $\tanh z$, whose derivative is $1-\tanh^2 z$, to avoid kinks during the gradient check. Rows of the data matrix hold the four possible examples. Each iteration averages their losses and takes one simultaneous gradient step. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
 
-After 200 steps both orientations classify correctly at all 24 held-out centers, giving 48 correct answers. The centers leave room for the learned offset. Now try centers only one pixel from the border. The bar still fits, but some previously winning windows no longer exist. This experiment isolates translation. It tells us little about noise, rotation or new shapes.
+Before training, the program compares every analytic derivative with the centered difference
+\[
+ \frac{\mathcal L(\theta+\epsilon)-\mathcal L(\theta-\epsilon)}{2\epsilon}
+\]
+for one scalar weight or bias at a time. The largest absolute discrepancy should fall below $10^{-7}$. After 2,000 steps the mean loss is approximately $0.0063$. All four decisions are correct. This checks that the network can represent the truth table and that this run finds a solution. There are no unseen inputs in this test.
 
-\checkit{How many parameters does a $1\times1$ convolution mapping 64 channels to 32 require, with one bias per output channel? What can it learn?}{$32(64+1)=2{,}080$. It learns the same affine mixture of channels at every site. It cannot directly compare adjacent sites, although its input channels may already encode neighborhoods.}
+Try replacing $\tanh$ by the identity and its derivative by ones. The gradient check should still pass. Training cannot classify every point correctly. A correct derivative and a useful hypothesis class are separate requirements.
+
+\checkit{Why does initializing all hidden weights and biases and all output weights to zero stall the original lab at $p=1/2$ when $c=0$?}{Every hidden activation is zero, so $rh$ vanishes. The output weights are zero, so no error reaches the hidden layer. The balanced labels make the mean output bias gradient zero as well.}
+
+For an image, a useful helper might spot a pen stroke. Chapter~\ref{ch:7} asks how to train it once and use it anywhere on the page.
 
 \section{Primary reading}
-\paper{https://doi.org/10.1007/BF00344251}{Fukushima, 1980}{Neocognitron: A self-organizing neural network model for a mechanism of pattern recognition unaffected by shift in position}{Trace increasing tolerance across stages.}
-\paper{https://ieeexplore.ieee.org/abstract/document/6795724}{LeCun et al., 1989}{Backpropagation Applied to Handwritten Zip Code Recognition}{See how task knowledge constrains the connections.}
-\paper{https://doi.org/10.1109/5.726791}{LeCun et al., 1998}{Gradient-Based Learning Applied to Document Recognition}{Compare the LeNet-5 subsampling layers with modern pooling.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf}{Krizhevsky, Sutskever and Hinton, 2012}{ImageNet Classification with Deep Convolutional Neural Networks}{Use Table 2 to distinguish single-model validation error from ensemble test error.}
+\paper{https://doi.org/10.1007/BF01931367}{Linnainmaa, 1976}{Taylor expansion of the accumulated rounding error}{Follow how the effect of a local perturbation is traced to the final result.}
+\paper{https://werbos.com/Neural/SensitivityIFIPSeptember1981.pdf}{Werbos, 1982}{Applications of Advances in Nonlinear Sensitivity Analysis}{Look for ordered derivatives and their connection to learning in networks.}
+\paper{https://www.nature.com/articles/323533a0}{Rumelhart, Hinton and Williams, 1986}{Learning representations by back-propagating errors}{Compare the hidden features learned for family relationships with the hand-built features for XOR.}
 
 \section{Further reading}
-\further{hubel1962receptive}{Records single cells in cat visual cortex and sorts them into simple and complex types, the cells that Fukushima's S-cells and C-cells imitate.}
-\further{zeiler2014visualizing}{Projects feature-map activations back to pixel space, so you can see which image patterns each layer of an AlexNet-style network responds to, and how that view led the authors to shrink AlexNet's first-layer filters and stride.}
-\further{russakovsky2015imagenet}{Explains how the ImageNet challenge images were collected and labeled and how top-five error is scored, with results from 2010 to 2014.}
-\further{lecun2015deep}{Reviews backpropagation, convolutional networks and recurrent networks in nine pages, written by LeCun, Bengio and Hinton three years after AlexNet.}
-\further[Chapter 21]{russell2021artificial}{Gives a second textbook treatment of convolution, pooling and stride, next to the other layer types used in deep networks.}
+\further{griewank2012who}{Traces reverse-mode differentiation from Linnainmaa's 1970 thesis through its later rediscoveries and explains why a gradient costs only a small multiple of one function evaluation.}
+\further{werbos1990backpropagation}{Restates backpropagation as ordered derivatives over a fixed sequence of computations, then unrolls a recurrent network through time so the same rule trains it.}
+\further{lecun1998efficient}{Gives concrete rules for making gradient descent on a multilayer network converge: normalize the inputs, scale initial weights by fan-in, pick a symmetric sigmoid, and set learning rates per weight.}
+\further{hornik1989multilayer}{Proves that one hidden layer of squashing units can approximate any continuous function on a compact set to any accuracy, given enough units.}
+\further[Chapter 14]{stewart2020calculus}{Works the multivariable chain rule with tree diagrams, the same sum over paths that the backward pass computes at each node.}
+\further[Chapter 5]{deisenroth2020mathematics}{Derives gradients with respect to vectors and matrices, then covers backpropagation and automatic differentiation for deep networks.}
 
-\nocite{fukushima1980neocognitron,lecun1989backpropagation,lecun1998gradient,krizhevsky2012imagenet}
+\nocite{linnainmaa1976taylor,werbos1982applications,rumelhart1986learning}
 \chapterrefs

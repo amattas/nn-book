@@ -1,48 +1,48 @@
-"""Deterministic recall and an exact two-spin likelihood derivative."""
-from itertools import product
+"""A tiny lexical index, its cosine gradient, and a rank-one projection."""
 import numpy as np
+from collections import Counter
 
-def recall(W, cue):
-    s = cue.copy()
-    energy = lambda: -0.5 * s @ W @ s
-    trace = [energy()]
-    for _ in range(100):
-        previous = s.copy()
-        for i in range(len(s)):
-            f = W[i] @ s
-            if f != 0 and np.sign(f) != s[i]:
-                s[i] *= -1
-                trace.append(energy())
-                assert trace[-1] < trace[-2]
-        if np.array_equal(previous, s):
-            return s, trace
-    raise RuntimeError('No convergence')
-
-def log_prob(w):
-    p = np.array([a*b for a,b in product((-1,1), repeat=2)])
-    return w-np.log(np.exp(w*p).sum())  # log P(+,+)
+docs = ['log disk disk', 'log disk cache', 'log cache', 'log tape']
+vocab = sorted(set(' '.join(docs).split()))
+def counts(text):
+    c = Counter(text.split())
+    return np.array([c[w] for w in vocab], dtype=float)
+C = np.stack([counts(d) for d in docs], axis=1)
+idf = np.log(len(docs)/np.count_nonzero(C,axis=1))
+A = idf[:,None]*C
+def normalize(X):
+    n = np.linalg.norm(X,axis=0)
+    if np.any(n == 0):
+        raise ValueError('No searchable terms')
+    return X/n
+def retrieve(query):
+    return normalize(A).T @ normalize(idf*counts(query))
 
 if __name__ == '__main__':
-    memory = np.array([1,-1,1,-1])
-    W = np.outer(memory,memory)/len(memory)
-    np.fill_diagonal(W,0)
-    for i in range(4):
-        cue = memory.copy()
-        cue[i] *= -1
-        result, trace = recall(W,cue)
-        print(cue, '->', result, trace)
-        assert np.array_equal(result, memory)
-        assert np.allclose(trace,[0,-1.5])
-    W2 = np.array([[0,1],[1,0]])
-    start = np.array([1,-1])
-    step = np.sign(W2 @ start)
-    assert np.array_equal(step,-start)
-    assert np.array_equal(np.sign(W2 @ step),start)
-    print('sequential',recall(W2,start))
+    print(vocab, idf)
+    scores = retrieve('disk')
+    print('disk', scores)
+    assert np.allclose(scores,[1,2**-0.5,0,0])
+    assert np.allclose(retrieve('disk disk'),scores)
+    for bad in ('log','ssd'):
+        try:
+            retrieve(bad)
+        except ValueError as err:
+            print(bad,err)
+        else:
+            raise AssertionError('zero query accepted')
+    q = np.array([1.,0.])
+    x = np.array([1.,1.])
+    def score(y):
+        return q @ normalize(y)
+    grad = (q-score(x)*normalize(x))/np.linalg.norm(x)
     eps = 1e-5
-    w = np.log(3)/2
-    numerical = (log_prob(w+eps)-log_prob(w-eps))/(2*eps)
-    print('P(+,+)',np.exp(log_prob(w)), 'log gradient',numerical)
-    assert np.isclose(np.exp(log_prob(w)),3/8)
-    assert np.isclose(numerical,1-np.tanh(w))
-    assert np.isclose(numerical,0.5)
+    numeric = [(score(x+d*eps)-score(x-d*eps))/(2*eps) for d in np.eye(2)]
+    print('gradient',grad)
+    assert np.allclose(numeric, grad)
+    B = np.array([[1.,1.,0.],[0.,1.,1.]])
+    U,s,Vt = np.linalg.svd(B,full_matrices=False)
+    approx = (U[:,:1]*s[:1])@Vt[:1,:]
+    print('singular values',s,'reconstruction',approx,sep='\n')
+    assert np.allclose(approx,[[.5,1,.5],[.5,1,.5]])
+    assert np.isclose(np.linalg.norm(B-approx)**2, sum(s[1:]**2))

@@ -1,49 +1,48 @@
-"""Train an XOR classifier and test every gradient by finite differences."""
+"""Deterministic recall and an exact two-spin likelihood derivative."""
+from itertools import product
 import numpy as np
 
-X = np.array([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
-y = np.array([0., 1., 1., 0.])
-rng = np.random.default_rng(5)
-# Four hidden units. Rows of X are examples, rows of W are units.
-W = rng.normal(0, .6, (4, 2))
-b = np.zeros(4)
-v = rng.normal(0, .6, 4)
-c = np.zeros(1)
-params = [W, b, v, c]
+def recall(W, cue):
+    s = cue.copy()
+    energy = lambda: -0.5 * s @ W @ s
+    trace = [energy()]
+    for _ in range(100):
+        previous = s.copy()
+        for i in range(len(s)):
+            f = W[i] @ s
+            if f != 0 and np.sign(f) != s[i]:
+                s[i] *= -1
+                trace.append(energy())
+                assert trace[-1] < trace[-2]
+        if np.array_equal(previous, s):
+            return s, trace
+    raise RuntimeError('No convergence')
 
+def log_prob(w):
+    p = np.array([a*b for a,b in product((-1,1), repeat=2)])
+    return w-np.log(np.exp(w*p).sum())  # log P(+,+)
 
-def evaluate():
-    h = np.tanh(X @ W.T + b)
-    s = h @ v + c
-    p = 1 / (1 + np.exp(-s))
-    loss = np.mean(np.logaddexp(0., s) - y * s)
-    ds = (p - y) / len(y)
-    dz = np.outer(ds, v) * (1 - h*h)
-    return loss, p, [dz.T @ X, dz.sum(axis=0), h.T @ ds,
-                     np.array([ds.sum()])]
-
-
-def check():
-    eps, worst = 1e-5, 0.
-    for param, grad in zip(params, evaluate()[2]):
-        for i in np.ndindex(param.shape):
-            old = param[i]
-            param[i] = old + eps
-            plus = evaluate()[0]
-            param[i] = old - eps
-            minus = evaluate()[0]
-            param[i] = old
-            worst = max(worst, abs((plus - minus) / (2*eps) - grad[i]))
-    print("Worst gradient discrepancy", worst)
-    assert worst < 1e-7
-
-
-if __name__ == "__main__":
-    check()
-    for step in range(2000):
-        loss, p, grads = evaluate()
-        for param, grad in zip(params, grads):
-            param -= .2 * grad
-    loss, p, _ = evaluate()
-    print("Mean loss", loss, "probabilities", p.round(4))
-    assert loss < .02 and np.array_equal(p > .5, y)
+if __name__ == '__main__':
+    memory = np.array([1,-1,1,-1])
+    W = np.outer(memory,memory)/len(memory)
+    np.fill_diagonal(W,0)
+    for i in range(4):
+        cue = memory.copy()
+        cue[i] *= -1
+        result, trace = recall(W,cue)
+        print(cue, '->', result, trace)
+        assert np.array_equal(result, memory)
+        assert np.allclose(trace,[0,-1.5])
+    W2 = np.array([[0,1],[1,0]])
+    start = np.array([1,-1])
+    step = np.sign(W2 @ start)
+    assert np.array_equal(step,-start)
+    assert np.array_equal(np.sign(W2 @ step),start)
+    print('sequential',recall(W2,start))
+    eps = 1e-5
+    w = np.log(3)/2
+    numerical = (log_prob(w+eps)-log_prob(w-eps))/(2*eps)
+    print('P(+,+)',np.exp(log_prob(w)), 'log gradient',numerical)
+    assert np.isclose(np.exp(log_prob(w)),3/8)
+    assert np.isclose(numerical,1-np.tanh(w))
+    assert np.isclose(numerical,0.5)

@@ -1,46 +1,49 @@
-"""Learn 3 by 3 templates, holding out translated bars for the test."""
+"""Train an XOR classifier and test every gradient by finite differences."""
 import numpy as np
-from numpy.lib.stride_tricks import sliding_window_view
+
+X = np.array([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
+y = np.array([0., 1., 1., 0.])
+rng = np.random.default_rng(5)
+# Four hidden units. Rows of X are examples, rows of W are units.
+W = rng.normal(0, .6, (4, 2))
+b = np.zeros(4)
+v = rng.normal(0, .6, 4)
+c = np.zeros(1)
+params = [W, b, v, c]
 
 
-def bars(centers):
-    images, labels = [], []
-    for i, j in centers:
-        for cls in (0, 1):
-            a = np.zeros((9, 9))
-            if cls == 0:
-                a[i-1:i+2, j] = 1
-            else:
-                a[i, j-1:j+2] = 1
-            images.append(a)
-            labels.append(cls)
-    return sliding_window_view(np.array(images), (3, 3), axis=(1, 2)
-                               ).reshape(len(images), 49, 9), np.array(labels)
+def evaluate():
+    h = np.tanh(X @ W.T + b)
+    s = h @ v + c
+    p = 1 / (1 + np.exp(-s))
+    loss = np.mean(np.logaddexp(0., s) - y * s)
+    ds = (p - y) / len(y)
+    dz = np.outer(ds, v) * (1 - h*h)
+    return loss, p, [dz.T @ X, dz.sum(axis=0), h.T @ ds,
+                     np.array([ds.sum()])]
 
 
-def forward(P, y, K):
-    # Each example supplies 49 row vectors. One learned filter per class.
-    z = P @ K.T
-    sites = z.argmax(axis=1)
-    scores = z.max(axis=1)
-    prob = np.exp(scores - scores.max(axis=1, keepdims=True))
-    prob /= prob.sum(axis=1, keepdims=True)
-    ds = (prob - np.eye(2)[y]) / len(y)
-    patches = P[np.arange(len(y))[:, None], sites]
-    grad = (patches * ds[..., None]).sum(axis=0)
-    return prob, grad
+def check():
+    eps, worst = 1e-5, 0.
+    for param, grad in zip(params, evaluate()[2]):
+        for i in np.ndindex(param.shape):
+            old = param[i]
+            param[i] = old + eps
+            plus = evaluate()[0]
+            param[i] = old - eps
+            minus = evaluate()[0]
+            param[i] = old
+            worst = max(worst, abs((plus - minus) / (2*eps) - grad[i]))
+    print("Worst gradient discrepancy", worst)
+    assert worst < 1e-7
 
 
 if __name__ == "__main__":
-    train = bars([(4, 4)])
-    test = bars([(i, j) for i in range(2, 7) for j in range(2, 7)
-                 if (i, j) != (4, 4)])
-    K = np.random.default_rng(6).uniform(.03, .07, (2, 9))
-    for step in range(200):
-        _, grad = forward(*train, K)
-        K -= .3 * grad
-    prob, _ = forward(*test, K)
-    correct = (prob.argmax(axis=1) == test[1]).sum()
-    print("Filters", K.reshape(2, 3, 3).round(2))
-    print("Held-out translations", correct, "/", len(prob))
-    assert correct == 48
+    check()
+    for step in range(2000):
+        loss, p, grads = evaluate()
+        for param, grad in zip(params, grads):
+            param -= .2 * grad
+    loss, p, _ = evaluate()
+    print("Mean loss", loss, "probabilities", p.round(4))
+    assert loss < .02 and np.array_equal(p > .5, y)

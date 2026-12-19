@@ -1,111 +1,122 @@
-\lesson{Autoencoders and deep pretraining}{2006--2008, with roots in the 1980s}{If labels are expensive and inputs are plentiful, can we get a useful training target from the input itself? What stops the network from simply copying?}
-\brush{For a unit vector $w$, the scalar $w^\top x$ is the signed length of the projection of $x$ onto $w$. A symmetric covariance matrix has perpendicular eigenvectors with real eigenvalues measuring variance along those directions.}
+\lesson{Neural language models and embeddings}{2003--2013}{Your program has seen \emph{the cat sleeps} and \emph{the dog runs}. How could it guess that a dog might sleep?}
+Make a list of words that follow \emph{cat} and another for \emph{dog}. Looking up \emph{dog} gives you only \emph{runs}. Now suppose you read a hundred more sentences. Both \emph{cat} and \emph{dog} often precede \emph{eats} or \emph{plays}. In the same sentences, \emph{bus} usually precedes \emph{stops} or \emph{parks}. If you had to borrow a list for \emph{dog}, which would you pick?
 
-Imagine two temperature sensors mounted on the same machine. Their measurements mostly rise and fall together, with occasional disagreement. If the logger can store one number per timestamp, the average may let you reconstruct both readings reasonably well. But if the task is to detect a failing sensor, their tiny difference may be the only thing that matters. A useful representation always has an implicit definition of what counts as useful.
+A neural language model gives each word a short list of numbers called an \emph{embedding}. The same function takes any of these lists and scores possible next words. When the model guesses badly, training can change both the numbers in the list and the function that reads them. If the lists for \emph{cat} and \emph{dog} become similar, a change that raises the score of \emph{sleeps} for one can help the other.
 
-Autoencoders turn this compression problem into a training loop. An encoder maps a sample to a code, and a decoder tries to rebuild the original. The training target is freely available. A bottleneck, corrupted input or other constraint makes copying difficult. In the mid-2000s, learning intermediate features this way offered a practical route to initializing deeper networks when training many layers from scratch was often unreliable.
+Two sentences give the program little reason to group those animals together. To turn a longer text into practice questions, slide a window two words wide along it. For \emph{the cat sleeps}, look up the rows for \emph{the} and \emph{cat}, join the two lists, and score the next word. Slide one place. Now \emph{cat sleeps} should predict the end of the sentence.
 
-\section{The architecture and its loopholes}
+\brush{A one-hot vector has one entry equal to one and the rest zero. Multiplying a matrix by it selects a column. Recall that $\nabla_v(u^\top v)=u$ with $u$ fixed. See Appendix~\ref{ch:A}.}
 
-For an input $x\in\mathbb R^d$, code $h\in\mathbb R^k$ and reconstruction $\hat x$, one hidden layer gives
+\section{A probability distribution over sentences}
+
+To score a whole sentence, multiply the chances the model gave the actual words as they arrived. Include the stop symbol. If the chances for \emph{the}, \emph{cat}, \emph{sleeps}, and stop are respectively $0.5$, $0.2$, $0.4$, and $0.5$, the sentence gets $0.02$. Write the $T$ symbols as $w_1,\ldots,w_T$. The probability chain rule gives
 \[
- h=\phi(Ax+b),\qquad \hat x=Bh+c,\qquad
- \mathcal L=\tfrac12\|\hat x-x\|_2^2,
+ P(w_1,\ldots,w_T)=\prod_{t=1}^T P(w_t\mid w_1,\ldots,w_{t-1}).
 \]
-where $A$ has shape $k\times d$ and $B$ has shape $d\times k$. A linear output permits negative values, which is useful for centered measurements. A sigmoid output with binary cross-entropy could model binary observations. The loss specifies which mistakes the model should care about. If one sensor reports in millidegrees and the other in degrees, equally large physical errors have a million-fold difference in squared numerical cost. Scale the data deliberately.
+This identity makes no independence assumption. A fixed-window model approximates the full prefix with its last $n$ tokens, using start symbols when necessary. A table with $V$ possible symbols needs up to $V^n$ history rows. Many histories will never occur in training. Classical smoothing and backoff deal with sparse counts by pooling evidence, for example by falling back to shorter histories.
+
+Bengio and colleagues (2003) proposed a neural probabilistic language model that learns a shared representation along with a predictor. Here is a simplified version without the optional direct connection to the output. Let the embedding table $E\in\mathbb R^{V\times d}$ store a row per symbol. The column vector $v_i=E^\top e_i$ is a row lookup expressed as algebra. Concatenate the selected vectors in order.
+\[
+ \begin{aligned}
+ x&=[v_{w_{t-n}};\ldots;v_{w_{t-1}}]\in\mathbb R^{nd},\\
+ h&=\tanh(Wx+b),\qquad W\in\mathbb R^{m\times nd},\\
+ s&=Uh+c,\qquad U\in\mathbb R^{V\times m},\\
+ p_j&=\frac{\exp(s_j)}{\sum_{\ell=1}^{V}\exp(s_\ell)} .
+ \end{aligned}
+\]
+The same table serves all positions. Different blocks of $W$ let the predictor distinguish \emph{dog bites} from \emph{bites dog}. The computation after lookup costs roughly $mnd+Vm$ multiply-adds. For $V=50{,}000$ and $m=512$, the output map alone uses $25.6$ million weights. This cost motivated work on cheaper objectives and output structures.
 
 \begin{visual}
 \begin{tikzpicture}
-\foreach \x/\n in {0/a,10/b}{
-\foreach \y in {0,1,2,3}{
-\node[draw=teal,fill=mist,circle,minimum size=5mm,inner sep=0pt] (\n\y) at (\x,\y) {};}}
-\foreach \y in {0,1}{
-\node[hot] (h\y) at (5,.8+1.4*\y) {$h_{\y}$};
-\foreach \j in {0,1,2,3}{
-\draw[flow,teal!60] (a\j)--(h\y);
-\draw[flow,teal!60] (h\y)--(b\j);}}
-\node at (0,3.7) {Input $x$};
-\node at (5,3.7) {Code};
-\node at (10,3.7) {Reconstruction $\hat x$};
-\node at (2.5,-.5) {Encode with $A$};
-\node at (7.5,-.5) {Decode with $B$};
+\node[wordbox] (a) at (0,.7) {the};
+\node[wordbox] (b) at (0,-.7) {cat};
+\node[box] (e) at (2.4,0) {Table $E$};
+\node[box] (va) at (4.5,.7) {$v_{\rm the}$};
+\node[box] (vb) at (4.5,-.7) {$v_{\rm cat}$};
+\node[hot] (cat) at (6.7,0) {Stack};
+\node[statebox] (h) at (8.4,0) {$h$};
+\node[box] (p) at (10.9,0) {Softmax};
+\draw[flow] (a)--(e);\draw[flow] (b)--(e);\draw[flow] (e)--(va);\draw[flow] (e)--(vb);
+\draw[flow] (va)--(cat);\draw[flow] (vb)--(cat);\draw[flow] (cat)--(h);\draw[flow] (h)--(p);
+\draw[flow,rust] (p.south) -- (10.9,-1.65) -- node[above] {Loss gradient to selected rows} (2.4,-1.65) -- (e.south);
 \end{tikzpicture}
-\caption{Four measurements compressed to two coordinates. The decoder receives only the code. Tying $B=A^\top$ makes each parameter participate on both sides.}
+\caption{A two-token history. A dense matrix operation on one-hot inputs reduces to gathering two rows. The reverse operation adds the corresponding gradients back into the table.}
 \end{visual}
 
-If $k\ge d$ and both layers are linear, an identity map can solve the task exactly. Even a narrow nonlinear code may memorize a finite training set. A small reconstruction error on held-out samples tests whether the compression generalizes. To investigate downstream utility, freeze the encoder and fit a simple classifier to a small labeled subset. Compare with the same classifier on raw inputs, using identical splits.
+\section{One prediction updates several vectors}
 
-\section{Why a linear bottleneck finds principal components}
-
-Bourlard and Kamp (1988) examined the connection between auto-association and singular value decomposition. Consider centered data, zero biases and one linear unit. Tie the weights and initially constrain $w$ to unit length. Then $h=w^\top x$ and $\hat x=ww^\top x$. The residual is perpendicular to the projection. Pythagoras gives
+For target index $y$, minimize $\mathcal L=-\log p_y=-s_y+\log\sum_j e^{s_j}$. The log cancels the exponential on the target term. In the second term, differentiating a log divides by the sum while differentiating the selected exponential returns its numerator. Thus
 \[
- \|x-ww^\top x\|^2=\|x\|^2-(w^\top x)^2 .
+ \nabla_s\mathcal L=p-e_y,\quad
+ \nabla_U\mathcal L=(p-e_y)h^\top,\quad
+ \nabla_x\mathcal L=W^\top\!\left[(1-h^2)\odot U^\top(p-e_y)\right].
 \]
-For $N$ observations let $C=N^{-1}\sum_i x_ix_i^\top$. Averaging the second term gives $w^\top Cw$. Minimizing reconstruction error therefore maximizes variance captured by a unit direction. Differentiating $w^\top Cw-\lambda(w^\top w-1)$ with respect to $w$ yields $2Cw-2\lambda w=0$. At a stationary point, $Cw=\lambda w$ and captured variance equals $\lambda$. Choose the largest eigenvalue.
+The square acts coordinate by coordinate. Split $\nabla_x\mathcal L$ into $n$ length-$d$ pieces and add each to its corresponding row gradient. When a word appears twice, both contributions go to the same row. An implementation that overwrites the first gradient silently learns a different model.
 
-With $k$ orthonormal directions the corresponding projection uses the leading $k$ principal components. An untied linear network can learn different coordinates for the same subspace. Insert any invertible code transform $R$ in the encoder and its inverse in the decoder. The composite map $(BR^{-1})(RA)$ is unchanged. A low loss alone cannot identify the meaning of each coordinate.
-
-\section{Two gradient paths for one parameter}
-
-Drop the unit-length constraint and train the tied network directly. Define $e=wh-x$. A small change $dw$ affects both uses of the vector.
+Take a one-word history and one hidden coordinate with $W=1$, $x=0$ and no biases. Let $U=(1,0,-1)^\top$, and suppose class one is correct. Then $h=0$, all probabilities are $1/3$, and
 \[
- dh=x^\top dw,\qquad
- d\mathcal L=e^\top(h\,dw+w\,dh),\qquad
- \nabla_w\mathcal L=h e + (w^\top e)x.
+ \nabla_x\mathcal L=1\cdot(1-0)\cdot
+ (1,0,-1)(-2/3,1/3,1/3)^\top=-1.
 \]
-The first term is the direct decoder contribution. The second flows through the code. For $x=(2,2)^\top$ and $w=(0.5,0)^\top$, the code is $1$, the reconstruction is $(0.5,0)^\top$ and $e=(-1.5,-2)^\top$. The gradient is $(-1.5,-2)^\top-0.75(2,2)^\top=(-3,-3.5)^\top$. A step of size $0.1$ moves $w$ to $(0.8,0.35)^\top$. The loss falls from $3.125$ to about $0.727$ on this example. Initializing at zero instead makes both gradient terms vanish despite a large error.
+With learning rate $0.1$, the selected entry becomes $0.1$. Holding the other parameters fixed, the first logit rises and the third falls. The output matrix itself receives zero gradient on this example because $h=0$. The shared network makes it possible for two different word vectors to induce similar predictions. It does not force synonyms to end up close.
 
-\section{How pretraining made depth practical}
+\subsection{Measure predictive performance}
 
-Hinton, Osindero and Teh (2006) described greedy learning for deep belief networks. A restricted Boltzmann machine (RBM) has visible and hidden binary units with connections between the two sets and none within either set. For visible vector $v$ and hidden vector $h$, a common energy is
-\[
- E(v,h)=-a^\top v-b^\top h-h^\top Wv,\qquad
- P(v,h)\propto\exp(-E(v,h)).
-\]
-Holding $v$ fixed, switching $h_j$ from zero to one changes the energy by $-b_j-(Wv)_j$. The resulting odds yield $P(h_j=1\mid v)=\sigma(b_j+(Wv)_j)$. These independent conditional probabilities give a practical representation to pass to the next layer. Learning the joint distribution involves comparing data and model statistics, often approximately. An RBM and a deterministic reconstruction network have distinct training objectives.
+Average the held-out loss over $N$ target tokens and exponentiate to get perplexity, $\exp(\sum_t\mathcal L_t/N)$. A uniform predictor over $V$ tokens has perplexity $V$. A predictor assigning the true token probability $1/4$ every time scores four. Changing the tokenizer changes both the outcomes and $N$. For a fair comparison across segmentations, consider total negative log probability in bits divided by the number of original bytes under consistent reversible encoding and boundary conventions.
 
-Hinton and Salakhutdinov (2006) used a stack of pretrained layers to initialize a deep autoencoder. Train the first RBM, transform data through it, and train another on those representations. Continue until reaching a compact code. Unfold the stack into encoder and decoder halves, initialize the reverse weights from the forward ones, and fine-tune the whole reconstruction with backpropagation. Local tasks give each layer a starting signal before a gradient must pass through the whole network.
+\section{Word2vec changes the question}
+
+Mikolov and colleagues (2013) made learning useful word vectors the practical goal. Continuous bag of words (CBOW) combines surrounding vectors to predict a center word. Skip-gram reverses that direction. Its nearby words may be on either side of the center, so this task can use future words. It does not directly provide a left-to-right sentence probability.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (x) at (0,1.5) {Data};
-\node[box] (h) at (3,1.5) {First features};
-\node[hot] (c) at (6,1.5) {Code};
-\draw[flow] (x)--node[above]{Fit 1}(h);\draw[flow] (h)--node[above]{Fit 2}(c);
-\node[box] (x2) at (0,0) {$x$};
-\node[box] (h2) at (3,0) {$h_1$};
-\node[hot] (c2) at (6,0) {$h_2$};
-\node[box] (h3) at (9,0) {$\hat h_1$};
-\node[box] (x3) at (12,0) {$\hat x$};
-\draw[flow] (x2)--(h2);\draw[flow] (h2)--(c2);\draw[flow] (c2)--(h3);\draw[flow] (h3)--(x3);
-\draw[flow,rust] (x3.south)--(12,-1) -- node[above] {Fine-tune all layers using reconstruction loss} (0,-1)--(x2.south);
+\foreach \x/\t in {0/the,2/cat,4/sleeps}{
+\node[wordbox] at (\x,0) (l\x) {\t};
+\node[wordbox] at (\x+7,0) (r\x) {\t};}
+\node[hot] at (2,-1.25) (avg) {Average};
+\draw[flow] (l0)--(avg);\draw[flow] (l4)--(avg);\draw[flow] (avg)--(l2);
+\draw[flow] (r2) to[bend right=34] (r0);
+\draw[flow] (r2) to[bend right=34] (r4);
+\node at (2,1) {CBOW};
+\node at (9,1) {Skip-gram};
+\node at (9,-1.25) {Two training pairs};
 \end{tikzpicture}
-\caption{Greedy pretraining above and the unfolded network below. The decoder starts from the reverse maps. The gradient then reaches the entire stack.}
+\caption{With radius one, CBOW pools left and right evidence. Skip-gram trains on the ordered pairs (cat, the) and (cat, sleeps). A training window can cross many more positions.}
 \end{visual}
 
-Vincent and colleagues (2008) explored a different local task. Corrupt $x$ into $\tilde x$, for example by randomly setting coordinates to zero, and train the decoder to reconstruct clean $x$. If the target were corrupted too, copying would again be rewarded. For squared loss, the best unconstrained reconstruction at each damaged input is the conditional mean $\mathbb E[x\mid\tilde x]$. This follows by setting the expected residual to zero. When several clean explanations fit, that mean can blur details. A deterministic autoencoder also supplies no general rule for sampling plausible new codes. Later generative models address this additional problem.
+A later 2013 paper introduced negative sampling for this setting. Use separate center and context tables, with vectors $v_i,u_j\in\mathbb R^d$. Score a pair by $s=u_j^\top v_i$. Given a genuine pair with label $\ell=1$ or a randomly constructed pair with label $\ell=0$, its binary loss is
+\[
+ \mathcal L_{\rm pair}=\log(1+e^s)-\ell s,\qquad
+ \nabla_{v_i}\mathcal L_{\rm pair}=(\sigma(s)-\ell)u_j .
+\]
+The derivative of the log term with respect to $s$ is $e^s/(1+e^s)=\sigma(s)$. Subtract $\ell$ and multiply by the score derivative $u_j$. For $k=5$ noise draws and $d=100$, six dot products use 600 coordinate multiplications per observed pair.
 
-\section{Lab: Recover a principal direction}
+At score zero, a genuine pair moves $v_i$ toward $u_j$ by half the learning rate times that vector. Noise pushes in the opposite direction. With $k$ noise draws the work per genuine pair is proportional to $(k+1)d$. The sigmoid estimates a data-versus-noise decision under the sample construction. Its scores across the vocabulary need not sum to one.
 
-Run \texttt{labs/11.py}. The four points are $\pm(2,2)$ and $\pm(1,-1)$. Their covariance has diagonal entries $2.5$ and off-diagonal entries $1.5$. Its eigenvalues are four and one. The best line captures the first, leaving average half-squared loss $1/2$. The script trains the tied model from $(0.2,0.1)$ and checks the loss. Starting at zero leaves the loss at $2.5$.
+The geometry depends on the evidence. Opposites like \emph{hot} and \emph{cold} can both precede \emph{coffee}. A single static vector for \emph{bank} pools evidence from finance and rivers. Later contextual models compute a new hidden representation per occurrence while still beginning with a lookup table.
 
-Replace the short pair with $\pm(3,-3)$ and predict the result before adjusting the assertions. The principal line rotates by ninety degrees, the discarded variance becomes four and the optimal loss becomes two. This sharp change is a reminder that the representation responds to the variance in the training set.
+\labsection{Build a four-word semantic space}
 
-\checkit{Suppose the classification label is the sign of the sensor difference for inputs that disagree. Can the optimal one-dimensional code in the original lab distinguish the two disagreeing points?}{Both project to zero along $(1,1)$. The classifier receives identical codes for opposite labels. Preserving average energy discarded exactly the information needed by this task.}
+Run \texttt{labs/11.py}. Rows denote cat, dog, bus and car. Columns denote eats, sleeps, moves and parks. Counts for cat are $(9,7,1,1)$ and for dog $(7,9,1,1)$. The vehicles favor the last two contexts. The experiment averages one uniform negative draw per observation analytically. Each row contains 18 observations, giving 4.5 expected negatives per column. This deliberately simplified distribution removes sampling noise.
+
+The two-dimensional fit lowers the loss per observation from about $1.386$ to $1.197$. The cosine between cat and dog approaches one, while cat and bus score around $-0.39$. Swap the dog and bus count rows and watch the learned neighbors change. The table has learned regularities supplied by the corpus. It has no independent information about animals.
+
+\checkit{If you rotate all center and context vectors by the same orthogonal matrix $R$, does the negative-sampling loss change?}{No. Every score becomes $u^\top R^\top Rv=u^\top v$. An individual coordinate has no uniquely determined semantic interpretation even when the pairwise scores are reliable.}
+
+A sentence gives you a free answer key. Hide a word and predict it from its neighbors. What could serve as an answer key for a pair of sensor readings?
 
 \section{Primary reading}
-\paper{https://pubmed.ncbi.nlm.nih.gov/3196773/}{Bourlard and Kamp, 1988}{Auto-association by Multilayer Perceptrons and Singular Value Decomposition}{Identify the assumptions behind the low-rank solution.}
-\paper{https://pubmed.ncbi.nlm.nih.gov/16764513/}{Hinton, Osindero and Teh, 2006}{A Fast Learning Algorithm for Deep Belief Nets}{Trace the role of each successive layer in greedy training.}
-\paper{https://pubmed.ncbi.nlm.nih.gov/16873662/}{Hinton and Salakhutdinov, 2006}{Reducing the Dimensionality of Data with Neural Networks}{Compare pretrained initialization and end-to-end fine-tuning.}
-\paper{https://www.cs.toronto.edu/~larocheh/publications/denoising_autoencoders_tr1316.pdf}{Vincent et al., 2008}{Extracting and Composing Robust Features with Denoising Autoencoders}{Track which copy of each sample is corrupted and which one supplies the target.}
+\paper{https://www.jmlr.org/papers/v3/bengio03a.html}{Bengio et al., 2003}{A Neural Probabilistic Language Model}{Find the shared feature table and the computational cost of normalizing predictions.}
+\paper{https://arxiv.org/abs/1301.3781}{Mikolov et al., 2013}{Efficient Estimation of Word Representations in Vector Space}{Compare the two training directions and their computational costs.}
+\paper{https://proceedings.neurips.cc/paper/2013/hash/9aa42b31882ec039965f3c4923ce901b-Abstract.html}{Mikolov et al., 2013}{Distributed Representations of Words and Phrases and their Compositionality}{Separate negative sampling from subsampling frequent words.}
 
 \section{Further reading}
-\further{baldi1989neural}{Proves that a linear autoencoder's squared-error surface has no local minima: the global minimum projects onto the leading eigenvectors of the covariance, and every other critical point is a saddle.}
-\further{hinton2002training}{Derives contrastive divergence, the cheap approximate gradient that trains each RBM in the greedy stack by comparing data statistics with statistics after one step of Gibbs sampling.}
-\further{bengio2007greedy}{Pretrains deep networks layer by layer with RBMs, with plain autoencoders and with a supervised criterion, then compares how each initialization fine-tunes.}
-\further{bengio2013representation}{Surveys RBMs, denoising and contractive autoencoders and the manifold view of reconstruction, and asks which properties make a learned code useful downstream.}
-\further[Chapter 10]{deisenroth2020mathematics}{Derives PCA twice, as maximum captured variance and as minimum reconstruction error, the same equivalence this chapter shows for one tied linear unit.}
-\further[Chapter 7]{strang2023introduction}{Works through the singular value decomposition behind Bourlard and Kamp's result, including how the singular vectors of the data matrix give the principal components.}
+\further{turney2010frequency}{Surveys the count-based word-context and term-document matrices that came before neural embeddings, including the weighting schemes and the SVD step used to compress them.}
+\further{pennington2014glove}{Fits word vectors by weighted least squares to the logarithm of global co-occurrence counts and derives that objective from ratios of co-occurrence probabilities.}
+\further{levy2015improving}{Ports skip-gram's preprocessing choices, such as context-distribution smoothing and subsampling, to PPMI and SVD vectors and finds that most of the gap between count-based and predictive methods closes.}
+\further{bojanowski2017enriching}{Builds each word vector as a sum of character n-gram vectors inside the skip-gram objective, so the model can produce vectors for words it never saw in training.}
+\further[Chapter 23]{russell2021artificial}{Covers n-gram language models and how to smooth them, the count-based baseline that the neural model in this chapter competes with.}
+\further[Chapter 24]{russell2021artificial}{Starts from word embeddings and carries them into recurrent and transformer language models.}
 
-\nocite{bourlard1988autoassociation,hinton2006fast,hinton2006reducing,vincent2008extracting}
+\nocite{bengio2003neural,mikolov2013efficient,mikolov2013distributed}
 \chapterrefs
