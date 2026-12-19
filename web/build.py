@@ -135,7 +135,7 @@ def main():
     for i, (k, (title, html)) in enumerate(pages.items()):
         accent, roman, part = groups.get(k, (colors["slate"], "", ""))
         if part and part != last:
-            home += f'<h3 style="--accent:#{accent}"><b>{roman}</b>{escape(part)}</h3>'
+            home += f'<h3 style="--accent:#{accent}"><b>{roman}</b><span>{escape(part)}</span></h3>'
         last = part
         number = str(int(k)) if k.isdigit() else "A" if k == "reference" else ""
         home += link(k, f"<b>{number}</b>")
