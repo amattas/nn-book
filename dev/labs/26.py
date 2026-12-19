@@ -1,0 +1,71 @@
+"""A toy paired retrieval task. Fit a linear image-to-text projection."""
+import numpy as np
+rng = np.random.default_rng(22)
+images = np.array([[1.,0.],[0.,1.],[-1.,0.],[0.,-1.]])
+texts = np.roll(images, 1, axis=0)
+W = np.eye(2) + 0.1*rng.normal(size=(2,2))
+def softmax(a):
+    e = np.exp(a-a.max(axis=1, keepdims=True))
+    return e/e.sum(axis=1, keepdims=True)
+
+def evaluate(W, target):
+    h = images @ W.T
+    lengths = np.linalg.norm(h, axis=1, keepdims=True)
+    u = h/lengths
+    scores = u @ target.T / .25
+    p, q = softmax(scores), softmax(scores.T)
+    loss = -0.5*(np.log(np.diag(p))+np.log(np.diag(q))).mean()
+    ds = (p+q.T-2*np.eye(4))/8
+    du = ds @ target / .25
+    dh = (du-u*(du*u).sum(axis=1, keepdims=True))/lengths
+    return loss, dh.T @ images, p.argmax(axis=1)
+
+d = np.array([[1e-5, 0.],[0.,0.]])
+fd = (evaluate(W+d,texts)[0]-evaluate(W-d,texts)[0])/2e-5
+assert np.isclose(fd, evaluate(W,texts)[1][0,0])
+for step in range(61):
+    loss, grad, ids = evaluate(W,texts)
+    if step in (0, 10, 60):
+        print("step", step, "loss", loss, "retrieval", ids)
+    W -= .15*grad
+assert np.array_equal(ids,np.arange(4))
+duplicate = texts.copy()
+duplicate[1] = duplicate[0]
+pred = evaluate(W,duplicate)[2]
+print("with duplicate captions", pred)
+assert np.sum(pred==np.arange(4)) <= 3
+
+# Linear special case of the two residual mixing operations.
+patches = np.array([[2., 0.], [0., 4.]])
+spatial = np.array([[0., .5], [.5, 0.]])
+channels = np.array([[0., 1.], [0., 0.]])
+mixed = patches + spatial @ patches
+output = mixed + mixed @ channels
+assert np.array_equal(mixed, [[2, 2], [1, 4]])
+assert np.array_equal(output, [[2, 4], [1, 5]])
+reverse = patches + patches @ channels
+assert np.array_equal(output, reverse + spatial @ reverse)
+print('Across patches:', mixed.tolist())
+print('Across features:', output.tolist())
+
+# MIT License
+#
+# Copyright (c) 2026 Anthony Mattas and contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
