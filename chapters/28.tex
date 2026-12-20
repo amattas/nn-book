@@ -3,11 +3,11 @@ The operator says \emph{Set the fan to 2}. Later you hear \emph{Correction, set 
 
 Save both lines in a list instead. You can read the first line directly, and a backward search for the latest fan setting finds 5. Every new line takes more space. Keep only the last ten lines and add ten unrelated messages. Now even the correction is gone.
 
-A model faces the same choice. It can search a saved log, look back at earlier words in the current conversation, or update a compact summary after every word. This \textbf{state} (Chapter~\ref{ch:8}) is a fixed-size list of numbers, like the speed variable but longer.
+A model faces the same choice. It can search a saved log, look back at earlier words in the current conversation, or update a compact summary\index{memory!recurrent state} after every word. This \textbf{state} (Chapter~\ref{ch:8}) is a fixed-size list of numbers, like the speed variable but longer.
 
 A summary shared by several devices has another risk. Suppose two fans share the same slot. Set the first to 2, then set the second to 5. What does the slot return for the first fan?
 
-It returns 5. Now give the slot two numbers. Let fan 1 write the first and fan 2 the second. Setting fan 2 to 5 leaves fan 1 at 2. An \textbf{address} is a list of numbers that tells the model where in memory a setting goes.
+It returns 5. Now give the slot two numbers. Let fan 1 write the first and fan 2 the second. Setting fan 2 to 5 leaves fan 1 at 2. An \textbf{address}\index{memory!addresses} is a list of numbers that tells the model where in memory a setting goes.
 
 \brush{Addresses are orthogonal when their dot product is zero. A unit address has length one. Appendix~\ref{ch:A} reviews the products that compare those addresses. An outer product $vk^\top$ makes a matrix with entry $v_i k_j$. Acting on a vector $x$, it returns $v(k^\top x)$. The dot product $k^\top x$ controls how much of $v$ passes through. Halving a number ten times leaves $1/1024$ of it. The fraction $e^{-\lambda\Delta}$ remains after time step $\Delta$ at decay rate $\lambda$.}
 
@@ -17,19 +17,19 @@ The operator asks for the current speed, then asks for the original wording. Com
 
 Suppose the retriever finds both lines and rates their relevance to the question. It gives the correction probability $0.8$ and the first instruction $0.2$. Ask how likely \emph{5} is given each line alone, then average the answers with those shares.
 
-In RAG-Sequence, one version of \textbf{retrieval-augmented generation} (RAG), \textcite{lewis2020retrieval} used this weighted average over whole answers conditioned on different documents. RAG-Token lets each generated token draw on a different passage. Given query $x$, let $D_m(x)$ contain the $m$ highest-scoring passages. In RAG-Sequence, take a candidate answer $y$ and average its probability under the generator with parameters $\theta$ over these passages $z$,
+In RAG-Sequence, one version of \textbf{retrieval-augmented generation}\index{retrieval-augmented generation} (RAG), \textcite{lewis2020retrieval}\index{Lewis, Patrick} used this weighted average over whole answers conditioned on different documents. RAG-Token lets each generated token draw on a different passage. Given query $x$, let $D_m(x)$ contain the $m$ highest-scoring passages. In RAG-Sequence, take a candidate answer $y$ and average its probability under the generator with parameters $\theta$ over these passages $z$,
 \[
  p(y\mid x)\approx \sum_{z\in D_m(x)} \tilde p(z\mid x)\,p_\theta(y\mid x,z),
 \]
 where the tilde marks passage probabilities normalized over the shortlist. Suppose the correction alone makes 5 about $90\%$ likely and the first line alone makes it $10\%$ likely. With these illustrative values the mixture gives $0.8(0.9)+0.2(0.1)=0.74$.
 
-If you put both lines in one prompt, the model can read them together and recognize the second as a correction. If the search misses the correction, neither the weighted mixture nor the single prompt can supply that line to the model. Check \textbf{retrieval recall}, the fraction of needed passages that the search found. If you need both lines and find one, recall is $1/2$ even if you guess the right speed.
+If you put both lines in one prompt, the model can read them together and recognize the second as a correction. If the search misses the correction, neither the weighted mixture nor the single prompt can supply that line to the model. Check \textbf{retrieval recall}\index{retrieval recall}, the fraction of needed passages that the search found. If you need both lines and find one, recall is $1/2$ even if you guess the right speed.
 
 \subsection{What stays in memory?}
 
-Recall the cache from Chapter~\ref{ch:20}. Full causal attention stores earlier keys and values during incremental decoding so each new token can reuse them. With $L$ layers, $n$ tokens, $h_{kv}$ key/value heads, key and value width $d_k=d_v$ and $b$ bytes per scalar, a straightforward cache for one sequence needs $2Lnh_{kv}d_kb$ bytes. For $32$ layers, $32{,}768$ tokens, eight key/value heads, width $128$ and two-byte entries, this is $4$ GiB ($4\times2^{30}$ bytes). That count excludes weights, temporary buffers, and allocator overhead. A new query can address any earlier cached entry, at a cost growing with $n$. A learned query can still attend to the wrong revision.
+Recall the cache from Chapter~\ref{ch:20}. Full causal attention stores earlier keys and values during incremental decoding so each new token can reuse them. With $L$ layers, $n$ tokens, $h_{kv}$ key/value heads, key and value width $d_k=d_v$ and $b$ bytes per scalar, a straightforward cache\index{key/value cache!memory cost} for one sequence needs $2Lnh_{kv}d_kb$ bytes. For $32$ layers, $32{,}768$ tokens, eight key/value heads, width $128$ and two-byte entries, this is $4$ GiB ($4\times2^{30}$ bytes). That count excludes weights, temporary buffers, and allocator overhead. A new query can address any earlier cached entry, at a cost growing with $n$. A learned query can still attend to the wrong revision.
 
-A compact recurrent layer can keep one $d_v\times d_k$ matrix per head, as in the matrix memory below. With 32 layers, eight heads, $d_v=d_k=128$ and two bytes per number, that state takes 8 MiB regardless of sequence length. It can track the current setting indefinitely in principle while losing the evidence needed to reconstruct the first one. In the diagram, look for a way back to 2 after the correction arrives.
+A compact recurrent layer\index{memory!matrix storage} can keep one $d_v\times d_k$ matrix per head, as in the matrix memory below. With 32 layers, eight heads, $d_v=d_k=128$ and two bytes per number, that state takes 8 MiB regardless of sequence length. It can track the current setting indefinitely in principle while losing the evidence needed to reconstruct the first one. In the diagram, look for a way back to 2 after the correction arrives.
 
 \begin{visual}
 % figure-id: 28-1
@@ -59,7 +59,7 @@ A compact recurrent layer can keep one $d_v\times d_k$ matrix per head, as in th
 \conceptanchor{28-2}
 If nobody changes the setting, can a small state still lose it? Follow the first reading through three updates.
 
-A linear \textbf{state-space model} (SSM) maps a stream $x_t$ into state $h_t$ and output $y_t$. For state width $m$ (now counting state entries instead of passages) and scalar inputs and outputs,
+A linear \textbf{state-space model}\index{state-space model} (SSM) maps a stream $x_t$ into state $h_t$ and output $y_t$. For state width $m$ (now counting state entries instead of passages) and scalar inputs and outputs,
 \[
  h_t=Ah_{t-1}+Bx_t,\qquad y_t=Ch_t,
  \quad A\in\mathbb R^{m\times m},\quad B,C^\top\in\mathbb R^m.
@@ -79,11 +79,11 @@ $t$ & $x_t$ & $h_t$ & $y_t$ \\
 \end{center}
 The expansion gives the same last value, $y_3=0.5^2(2)+0.5(0)+0=0.5$.
 
-The weights $0.25,0.5,1$ depend only on how far back each input lies. This weighted sum is a \textbf{causal convolution}. For fixed parameters the lag-$j$ coefficient is $CA^jB$. The same coefficient gives the derivative $\partial y_t/\partial x_i=CA^{t-i}B$ for $i\le t$. That coefficient tells you what the filter remembers and how far the learning signal can travel.
+The weights $0.25,0.5,1$ depend only on how far back each input lies. This weighted sum is a \textbf{causal convolution}\index{causal convolution}. For fixed parameters the lag-$j$ coefficient is $CA^jB$. The same coefficient gives the derivative $\partial y_t/\partial x_i=CA^{t-i}B$ for $i\le t$. That coefficient tells you what the filter remembers and how far the learning signal can travel.
 
 The fan setting should stay fixed, but a sensor reading can lose relevance with age. How do you make the decay depend on elapsed time?
 
-Picture a leaky tank. It fills at rate $u$ and leaks at rate $\lambda h$. The rate of change in its level is $\dot h=-\lambda h+u$. Hold input constant for a time step $\Delta$. The exact update is
+Picture a leaky tank\index{state-space model!leaky tank}. It fills at rate $u$ and leaks at rate $\lambda h$. The rate of change in its level is $\dot h=-\lambda h+u$. Hold input constant for a time step $\Delta$. The exact update is
 \[
  h(t+\Delta)=e^{-\lambda\Delta}h(t)
  +\frac{1-e^{-\lambda\Delta}}{\lambda}u,\qquad \lambda>0.
@@ -94,7 +94,7 @@ Take $x_t=u$ in the scalar state-space model. The tank keeps a fraction $A=e^{-\
 
 \subsection{Can you slow the decay during irrelevant messages?}
 
-Mamba builds on structured state-space layers such as S4 \parencite{gu2022efficiently}. In Mamba, first posted in December 2023, \textcite{gu2024mamba} make the time step $\Delta$, $B$ and $C$ depend on the input. For our tank with $\lambda=\ln 2$, which time step would you use for filler? Which would let a correction through?
+Mamba builds on structured state-space layers such as S4\index{S4} \parencite{gu2022efficiently}. In Mamba\index{Mamba}, first posted in December 2023, \textcite{gu2024mamba}\index{Gu, Albert} make the time step $\Delta$, $B$ and $C$ depend on the input. For our tank with $\lambda=\ln 2$, which time step would you use for filler? Which would let a correction through?
 
 \begin{center}
 \begin{tabular}{@{}rrr@{}}
@@ -107,9 +107,9 @@ Time step $\Delta$ & Fraction kept & New contribution \\
 \bottomrule
 \end{tabular}
 \end{center}
-A small time step can ignore filler. A large one lets the correction overwrite old information. The same lag can now carry different weights, so a single fixed convolution kernel no longer suffices. For a structured recurrence with scalar decay, \textcite{dao2024transformers} show that applying a masked, attention-like matrix to the inputs gives the same outputs as the recurrence.
+A small time step can ignore filler. A large one lets the correction overwrite old information. The same lag can now carry different weights, so a single fixed convolution kernel no longer suffices. For a structured recurrence with scalar decay, \textcite{dao2024transformers}\index{Dao, Tri} show that applying a masked, attention-like matrix\index{state-space model!attention equivalence} to the inputs gives the same outputs as the recurrence.
 
-Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto Ah+u$. Apply $(A_1,u_1)$ then $(A_2,u_2)$ to obtain $(A_2 A_1,A_2 u_1+u_2)$. A \textbf{parallel prefix scan} groups such compositions in a tree. For $n$ inputs, it takes $O(\log n)$ rounds in parallel. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $m\times m$ matrices by ordinary multiplication costs $O(m^3)$ operations. With diagonal $A$ each coordinate decays independently. Composing the matrix parts takes only $m$ products.
+Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto Ah+u$. Apply $(A_1,u_1)$ then $(A_2,u_2)$ to obtain $(A_2 A_1,A_2 u_1+u_2)$. A \textbf{parallel prefix scan}\index{parallel prefix scan} groups such compositions in a tree. For $n$ inputs, it takes $O(\log n)$ rounds in parallel. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $m\times m$ matrices by ordinary multiplication costs $O(m^3)$ operations. With diagonal $A$ each coordinate decays independently. Composing the matrix parts takes only $m$ products.
 
 \checkit{If each irrelevant step keeps 99 percent of the old state and adds nothing, how much of speed 2 remains after ten steps?}{$0.99^{10}\approx0.904$, so the state still holds about $1.81$.}
 
@@ -124,9 +124,9 @@ The matrix $S\in\mathbb R^{d_v\times d_k}$ maps a key $k\in\mathbb R^{d_k}$ to a
 \[
  S'=S+\beta(v-Sk)k^\top.
 \]
-The write strength $\beta$ controls how far a write moves the memory. This is the delta rule of Chapter~\ref{ch:3} used to edit temporary state during inference. The network parameters that produced the key and value can stay frozen. \textcite{schlag2021linear} used this write inside linear attention, building on Schmidhuber's fast weight programmers.
+The write strength\index{memory!write strength} $\beta$ controls how far a write moves the memory. This is the delta rule of Chapter\index{delta rule!matrix memory}~\ref{ch:3} used to edit temporary state during inference. The network parameters that produced the key and value can stay frozen. \textcite{schlag2021linear} used this write inside linear attention\index{linear attention}, building on Schmidhuber's fast weight programmers\index{fast weight programmers}.
 
-For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$. For another key $q$, the change is $\beta(v-Sk)(k^\top q)$. Orthogonal addresses survive. Similar addresses interfere, as in Chapter~\ref{ch:5}. A space of dimension $d_k$ allows at most $d_k$ mutually perpendicular nonzero addresses.
+For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$. For another key $q$, the change is $\beta(v-Sk)(k^\top q)$. Orthogonal addresses survive\index{memory!interference}. Similar addresses interfere, as in Chapter~\ref{ch:5}. A space of dimension $d_k$ allows at most $d_k$ mutually perpendicular nonzero addresses.
 
 \Needspace{16\baselineskip}
 Fan 1 stores 2 at $(1,0)^\top$. Write 5 at $(0.6,0.8)^\top$ for fan 2. Predict what fan 1 reads.
@@ -153,7 +153,7 @@ Fan 1 stores 2 at $(1,0)^\top$. Write 5 at $(0.6,0.8)^\top$ for fan 2. Predict w
 
 Fan 1 now reads $2+3.8(0.6)=4.28$. The model can learn the key and value projections and write strengths by backpropagating through these updates.
 
-In Gated DeltaNet, \textcite{yang2025gated} first shrink the memory, then write as before,
+In Gated DeltaNet\index{Gated DeltaNet}, \textcite{yang2025gated}\index{Yang, Songlin} first shrink the memory, then write as before,
 \[
  S'=\alpha S+\beta(v-\alpha Sk)k^\top .
 \]
@@ -165,11 +165,11 @@ The model normalizes keys and computes $\alpha$ and $\beta$ from each token. Tak
 \conceptanchor{28-4}
 Weights remember too. Can they change while the model is in use? Each write to $S$ already trains a small linear model at prediction time. What if we also update the features shared across inputs?
 
-The operator supplied the correct speed. A camera that starts sending blurry images gives you no such answer. In one form of \textbf{test-time training}, a network learns two jobs on the training set. It identifies objects and predicts how far a program has rotated an image. Training minimizes the sum of the two losses. Both jobs share a feature extractor \parencite{sun2020testtime}. The authors first posted the method as a preprint in 2019.
+The operator supplied the correct speed. A camera that starts sending blurry images gives you no such answer. In one form of \textbf{test-time training}\index{test-time training}, a network learns two jobs on the training set. It identifies objects and predicts how far a program has rotated an image. Training minimizes the sum of the two losses. Both jobs share a feature extractor \parencite{sun2020testtime}. The authors first posted the method as a preprint in 2019.
 
-Rotate a blurry test image by $90^\circ$. You rotated it yourself, so you know the angle even if you can't identify the object. That gives you a training target. Use the rotation loss to update the shared extractor. Leave both output layers fixed. Each update costs a forward and a backward pass. Then classify the original image. A round fan seen head-on makes a poor test. If its blades look identical after a quarter turn, the update can reward an irrelevant clue such as a border.
+Rotate a blurry test image by $90^\circ$. You rotated it yourself, so you know the angle even if you can't identify the object. That gives you a training target. Use the rotation loss\index{test-time training!rotation prediction} to update the shared extractor. Leave both output layers fixed. Each update costs a forward and a backward pass. Then classify the original image. A round fan seen head-on makes a poor test. If its blades look identical after a quarter turn, the update can reward an irrelevant clue such as a border.
 
-The adjusted weights are now memory. Decide how long the change should last. Restoring the original weights after each image isolates mistakes. Keeping the update lets a run of blurry frames influence the next prediction. Evaluate both policies on the same sequence, including the first clear frame after the blur ends. If you keep updates, swapping two frames can change a prediction. Which policy would you choose during a long blur, and why?
+The adjusted weights are now memory. Decide how long the change should last. Restoring the original weights\index{test-time training!resetting weights} after each image isolates mistakes. Keeping the update lets a run of blurry frames influence the next prediction. Evaluate both policies on the same sequence, including the first clear frame after the blur ends. If you keep updates, swapping two frames can change a prediction. Which policy would you choose during a long blur, and why?
 
 \checkit{You meant to reset the weights after each image. How could you spot a missed reset?}{Reverse the order of two images. With deterministic inference and a reset after each image, both predictions should stay unchanged. Otherwise check for an update leaking across images.}
 
@@ -178,7 +178,7 @@ To recover both fan instructions, keep a log or the cached positions. A compact 
 \labsection{The cost of a correction}
 Will correcting a second fan change the setting of the first? Run \texttt{python labs/28.py}. A key is a numerical address. To read a setting, multiply each memory entry by its matching key entry and add the products.
 
-Store $2$ at key $(1,0)^\top$, leaving memory $[2,0]$. At the second key $(0.6,0.8)^\top$, you read $2(0.6)+0(0.8)=1.2$. To write $5$, multiply the key by the error $5-1.2=3.8$ and add the result to memory. The first entry rises by $3.8(0.6)=2.28$ to $4.28$.
+Store $2$ at key $(1,0)^\top$, leaving memory $[2,0]$. At the second key\index{memory!overlapping keys} $(0.6,0.8)^\top$, you read $2(0.6)+0(0.8)=1.2$. To write $5$, multiply the key by the error $5-1.2=3.8$ and add the result to memory. The first entry rises by $3.8(0.6)=2.28$ to $4.28$.
 
 Repeat from $[2,0]$ with the key $(-0.6,0.8)^\top$. Look for \texttt{cosine -0.6}, the dot product of the unit keys. The read is $-1.2$, so the error is $6.2$. Fan 1's reading moves by $6.2(-0.6)=-3.72$, from 2 to $-1.72$, even though the second fan still reads 5. With the perpendicular key $(0,1)^\top$, the first answer stays at 2. Keep only $90\%$ of the old state and it falls to 1.8 while the new answer remains 5.
 

@@ -10,8 +10,10 @@ The book and original artwork use [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The
 ## Reading paths
 Start with the opening example of each chapter. At Going deeper, follow the math, jump to the lab or continue to the next chapter. Chapter 2 has a one-page notation sheet. Chapter 18 compares text, image, audio and video tokens using the same one-second recording.
 
+Look up a name or term in the alphabetical Index. The Concept index links each topic to its opening example, method and lab.
+
 ## Read and edit
-Build from the repository root with a recent TeX Live or MacTeX installation. XeLaTeX loads the bundled fonts. Biber formats each chapter's references from references.bib. Let latexmk run both tools and resolve the links.
+Build from the repository root with a recent TeX Live or MacTeX installation. Let latexmk run XeLaTeX, Biber and MakeIndex and resolve the links.
 
     latexmk -xelatex -halt-on-error book.tex
 
@@ -22,6 +24,7 @@ In Overleaf choose XeLaTeX and book.tex as the main document. A full recent TeX 
 - contents.tex loads chapters/01.tex through chapters/31.tex in order.
 - The first history diagram lives in chapters/01.tex. The companion maps in objectives.tex, branches.tex and efficiency.tex track training targets, architectures and computing costs.
 - reference.tex is the math and debugging appendix.
+- concepts.tex lists the teaching topics. For the alphabetical Index, put `\index{term}` or `\index{term!subentry}` beside the explanation in a paragraph. Use plain text in the marker. Add alternate names in subject-index.tex. The project latexmkrc loads subject-index.ist to group entries by letter.
 - contributors.tex credits human contributors and the model versions used. Use the issue or pull request template to opt into book credit and specify your preferred name or handle.
 - errata.tex closes the book with corrections and a change log for full releases only. Set the current version in book.tex and keep earlier entries in errata.tex unchanged.
 - readings.csv collects the linked readings with chapter numbers and prompts. Some articles recur across chapters and some hosts require institutional access.
@@ -49,7 +52,7 @@ Copy a chapter fragment, change its lesson heading and supply a matching lab. Up
 
 ## Build the web reader
 
-Install Python 3.12+, Pandoc 3, Poppler (including pdftocairo), and the TeX tools above. The reader uses `book.aux` for figure and section numbers and checks references against `book.bbl`. From the repository root after building the PDF, run
+Install Python 3.12+, Pandoc 3, Poppler (including pdftocairo), and the TeX tools above. The reader uses `book.aux` for figure and section numbers, reads index pages from `book.idx` and checks references against `book.bbl`. From the repository root after building the PDF, run
 
     python -m pip install -r requirements-docs.txt
     python web/build.py

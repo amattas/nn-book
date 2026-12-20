@@ -90,7 +90,7 @@ def picture(name, alt):
     )
 
 
-def convert(key, tex, next_page, bibliography):
+def convert(key, tex, next_page, bibliography, subject_index):
     # Protect HTML fragments across the Pandoc pass. User-facing text, including
     # captions and callouts, still goes through its normal math and citation parser.
     fragments = {}
@@ -164,6 +164,13 @@ def convert(key, tex, next_page, bibliography):
             r"^\\(?:chapter\*?|markboth|addcontentsline)\{.*$", "", tex, flags=re.M
         )
 
+    if key == "subject-index":
+        return title, subject_index.render(tex)
+    tex = re.sub(r"\\index\{([^{}]+)\}", lambda m: mark(subject_index.point(key, m[1])), tex)
+    tex = re.sub(
+        r"\\hyperref\[(subject-index|concepts)\]\{([^}]+)\}",
+        lambda m: mark(f'<a href="{m[1]}.html">{escape(m[2])}</a>'), tex,
+    )
     if key == "concepts":
         rows = []
         for topic, chapter, section in re.findall(r"\\conceptrow\{([^}]+)\}\{(\d+)\}\{(\d+)\}", tex):

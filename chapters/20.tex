@@ -1,7 +1,7 @@
 \lesson{The Transformer}{2017--2025}{The keys to the cabinet by the window \ldots\ Should the next word be \emph{is} or \emph{are}?}
 Try a rule you could put in a loop. Walk backward until you find a noun. The first one is \emph{window}, so the rule picks \emph{is}. The subject is \emph{keys}, so you want \emph{are}. Change \emph{keys} to \emph{key} and the answer changes, even though the last six words stay the same.
 
-A Transformer can look back at every word at once. Give each word one position, its slot in the sentence. Each word scores every word so far, itself included, and mixes the information they carry. To predict what follows \emph{window}, the row for \emph{window} does the asking. Each word arrives as an embedding, a list of numbers (Chapter~\ref{ch:11}). Mixing means taking a weighted sum of those lists. Think of the messages in Chapter~\ref{ch:19}, with every word connected to every other word. The network learns how much weight to give each message. This operation is called \textbf{self-attention}.
+A Transformer\index{Transformer} can look back at every word at once. Give each word one position, its slot in the sentence. Each word scores every word so far, itself included, and mixes the information they carry. To predict what follows \emph{window}, the row for \emph{window} does the asking. Each word arrives as an embedding, a list of numbers (Chapter~\ref{ch:11}). Mixing means taking a weighted sum of those lists. Think of the messages in Chapter~\ref{ch:19}, with every word connected to every other word. The network learns how much weight to give each message. This operation is called \textbf{self-attention}\index{self-attention}.
 
 Suppose only two words contribute clues about whether the subject is plural. Give \emph{keys} three votes for plural and \emph{window} one for singular. What should the next layer predict?
 
@@ -11,7 +11,7 @@ Doubling the length takes you from 100 comparisons to 400. The work grows with t
 
 Use one number to signal a plural, 1 for \emph{keys} and 0 for \emph{window}. The mix is $0.75\times1+0.25\times0=0.75$, a strong hint for \emph{are}. Reversing the votes gives $0.25$. For longer lists, multiply each list by its weight and add matching entries. The network learns to produce the scores.
 
-Earlier translators used attention to look up words in a source sentence (Chapter~\ref{ch:16}). By 2016, reading models had used self-attention within a sentence \parencite{cheng2016long}. In 2017, Vaswani and colleagues built a translator from attention and feed-forward networks, ordinary layered networks like those in Chapter~\ref{ch:6} applied to each word separately. They needed no recurrent layers.
+Earlier translators used attention to look up words in a source sentence (Chapter~\ref{ch:16}). By 2016, reading models had used self-attention within a sentence \parencite{cheng2016long}. In 2017, Vaswani and colleagues\index{Vaswani, Ashish} built a translator from attention and feed-forward networks, ordinary layered networks like those in Chapter~\ref{ch:6} applied to each word separately. They needed no recurrent layers.
 
 The scores alone say nothing about which word came first. We'll add positions later. During training the program sees the whole correct translation at once. The table includes words the translator hasn't written yet. If the row for the third word could read the fourth word's column, it could copy the next answer. Which cells should we block?
 
@@ -20,11 +20,11 @@ The scores alone say nothing about which word came first. We'll add positions la
 \section{Read the original circuit first}
 A translator can read the entire source sentence. Its own translation is still in progress. To see where it must stop reading, trace what each lookup can reach.
 
-The row for \emph{window} asks a question, its \textbf{query}. Each word offers both a \textbf{key}, a label for matching, and a \textbf{value}, the content it can pass along. Even \emph{window} has a key vector, just as the word \emph{keys} does. The query scores each key vector. The mix uses the values. One \textbf{head} performs a complete lookup with its own learned matrices.
+The row for \emph{window} asks a question, its \textbf{query}\index{attention!queries, keys and values}\index{queries!attention}. Each word offers both a \textbf{key}, a label for matching, and a \textbf{value}, the content it can pass along. Even \emph{window} has a key vector, just as the word \emph{keys} does. The query scores each key vector. The mix uses the values. One \textbf{head}\index{attention heads} performs a complete lookup with its own learned matrices.
 
-The original encoder turns a source sequence into one list of numbers per word that already reflects the rest of the source. Each of six blocks applies self-attention, followed by a feed-forward network shared across positions. Each of six decoder blocks inserts \textbf{cross-attention} between self-attention and the feed-forward network. Decoder self-attention sees only earlier target words (the mask in Section 20.3). Cross-attention uses decoder queries to retrieve encoder information from the entire source. Each sublayer has a residual path (Chapter~\ref{ch:13}) and normalization. The base model used width 512, eight heads, and a feed-forward hidden width of 2,048.
+The original encoder turns a source sequence into one list of numbers per word that already reflects the rest of the source. Each of six blocks applies self-attention, followed by a feed-forward network shared across positions. Each of six decoder blocks inserts \textbf{cross-attention}\index{cross-attention} between self-attention and the feed-forward network. Decoder self-attention sees only earlier target words (the mask in Section 20.3). Cross-attention uses decoder queries to retrieve encoder information from the entire source. Each sublayer has a residual path (Chapter~\ref{ch:13}) and normalization. The base model used width 512, eight heads, and a feed-forward hidden width of 2,048.
 
-Decoder-only language models keep the masked self-attention and feed-forward stack. A source document can be placed in the same stream as the answer. Encoder-only models retain bidirectional self-attention. Each word can read words on both sides. None of those choices by itself tells you how the model was trained.
+Decoder-only language models\index{Transformer!decoder-only models} keep the masked self-attention and feed-forward stack. A source document can be placed in the same stream as the answer. Encoder-only models\index{Transformer!encoder-only models} retain bidirectional self-attention. Each word can read words on both sides. None of those choices by itself tells you how the model was trained.
 
 \checkit{When writing the first translated word, may a decoder read the last source word?}{Yes. The whole source sentence is available in advance. Only later words of the translation are hidden, and those aren't in the encoder memory. Masking source words could discard information the translation needs.}
 
@@ -69,7 +69,7 @@ Here $W_Q,W_K\in\mathbb R^{d_k\times d}$ and $W_V\in\mathbb R^{d_v\times d}$. Bo
 \]
 $S$ and $A$ are $n\times n$, and $Y$ is $n\times d_v$. With cross-attention and $m$ source positions, the score grid becomes $n\times m$. A head produces a weighted average of values before dropout. The output projection can mix coordinates with negative coefficients, so the full block need not be an average.
 
-Why divide by $\sqrt{d_k}$? Suppose query and key coordinates are independent, zero-mean and unit-variance. Each product has mean zero and variance one. Summing $d_k$ independent products gives variance $d_k$. Scaling restores variance one.
+Why divide by $\sqrt{d_k}$? Suppose query and key coordinates\index{scaled dot-product attention} are independent, zero-mean and unit-variance. Each product has mean zero and variance one. Summing $d_k$ independent products gives variance $d_k$. Scaling restores variance one.
 
 At $d_k=64$, a score gap of 8 gives weights near $(0.9997,0.0003)$. Dividing by 8 gives a gap of 1 and weights near $(0.731,0.269)$. Large unscaled logits can push softmax near a one-hot output, leaving very small derivatives. Learned coordinates need not obey those assumptions, but the calculation motivates a useful default.
 
@@ -82,7 +82,7 @@ The first key vector belongs to the word \emph{keys} and the second to \emph{win
 \conceptanchor{20-3}
 A decoder can cheat if a later input contains the answer. Which connections would let that answer through? Think of self-attention as message passing on a complete graph. The mask determines which edges remain, just as an adjacency matrix does.
 
-Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A \textbf{causal mask} excludes future positions $j>i$. A special begin token starts the input. For a short example, the model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
+Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A \textbf{causal mask}\index{causal mask} excludes future positions $j>i$. A special begin token starts the input. For a short example, the model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift\index{teacher forcing!shifted targets} solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
 
 \Needspace{19\baselineskip}
 Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A probability of $0.75$ for \emph{are} contributes $-\log 0.75\approx0.288$ nats, the units for natural logarithms (Chapter~\ref{ch:2}). Teacher forcing (Chapter~\ref{ch:16}) supplies the correct prefix. The mask lets one parallel pass compute every term. In Figure~\ref{fig:20-2}, which words can \emph{keys} consult in each grid?
@@ -111,16 +111,16 @@ Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A prob
 \caption{Allowed edges before softmax. Both grids start with the opening sentence, \emph{The keys to the} \ldots{} In the causal grid, \emph{keys} can read only \emph{begin}, \emph{the} and itself. The diagonal is safe when the target is shifted by one.}\label{fig:20-2}
 \end{visual}
 
-When several sentences share a batch, add dummy tokens (padding) to bring shorter sequences to the same length. A padding mask hides those tokens just as a causal mask hides later ones. If you zero a forbidden weight after normalization, rescale the remaining weights to sum to one. In the numerical example, forbidding key two should return 2. Merely erasing its contribution returns 1.5.
+When several sentences share a batch, add dummy tokens (padding) to bring shorter sequences to the same length. A padding mask\index{padding mask} hides those tokens just as a causal mask hides later ones. If you zero a forbidden weight after normalization, rescale the remaining weights to sum to one. In the numerical example, forbidding key two should return 2. Merely erasing its contribution returns 1.5.
 
 \checkit{What if padding leaves no allowed keys for one query?}{There is no distribution to normalize. For a fully padded query, skip softmax and set the output to zero. Exclude padded targets from the loss.}
 
 \section{Where order and depth enter}
 \conceptanchor{20-4}
-How does a head tell which word came first? Try shuffling the words and watching what moves. Without positional features or an order-dependent mask, self-attention is equivariant to shuffling positions. Shuffle the inputs and the outputs shuffle the same way, as in the graph layer in Chapter~\ref{ch:19}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$.
+How does a head tell which word came first? Try shuffling the words and watching what moves. Without positional features or an order-dependent mask, self-attention is equivariant to shuffling\index{permutation equivariance} positions. Shuffle the inputs and the outputs shuffle the same way, as in the graph layer in Chapter~\ref{ch:19}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$.
 
 \Needspace{14\baselineskip}
-The original model added sine and cosine features to embeddings, using pairs
+The original model added sine and cosine features\index{positional encoding!sinusoidal} to embeddings, using pairs
 \[
  \left(\sin(t/10000^{2i/d}),\ \cos(t/10000^{2i/d})\right)
 \]
@@ -137,16 +137,16 @@ $t$ & $\sin t$ & $\cos t$\\
 \bottomrule
 \end{tabular}
 \end{center}
-All four pairs differ, so two copies of the same word enter the first layer with different features. The pairs with larger indices change more slowly with position. A later method, \textbf{rotary position embedding} (RoPE) \parencite{su2024roformer}, rotates query and key coordinate pairs. At a fixed frequency, rotations obey
+All four pairs differ, so two copies of the same word enter the first layer with different features. The pairs with larger indices change more slowly with position. A later method, \textbf{rotary position embedding} (RoPE)\index{rotary position embedding} \parencite{su2024roformer}, rotates query and key coordinate pairs. At a fixed frequency, rotations obey
 \[
  (R_tq_t)^\top(R_u k_u)=q_t^\top R_{u-t} k_u .
 \]
 Here $q_t$ is the query at position $t$ and $k_u$ the key at position $u$. For a pair with frequency $\theta$, $R_t$ rotates by $t\theta$. Undoing that rotation and applying $R_u$ leaves a turn of $(u-t)\theta$. The relative offset enters the score directly. This identity alone makes no promise about behavior beyond the lengths used in training.
 
 \subsection{What happens after the lookup?}
-Each head has its own projections. Concatenate $h$ outputs and mix them using $W_O\in\mathbb R^{d\times hd_v}$. At $d_k=d_v=d/h$, the three input projections and output projection contain $4d^2$ weights in total, ignoring biases. Heads can learn distinct matching rules, but no constraint makes their roles unique or interpretable.
+Each head has its own projections. Concatenate\index{multi-head attention} $h$ outputs and mix them using $W_O\in\mathbb R^{d\times hd_v}$. At $d_k=d_v=d/h$, the three input projections and output projection contain $4d^2$ weights in total, ignoring biases. Heads can learn distinct matching rules, but no constraint makes their roles unique or interpretable.
 
-For a feature vector $x\in\mathbb R^d$ at one position, the original feed-forward network computes
+For a feature vector $x\in\mathbb R^d$ at one position, the original feed-forward network\index{Transformer!feed-forward network} computes
 \[
  f(x)=W_2\max(0,W_1x+b_1)+b_2 .
 \]
@@ -154,12 +154,12 @@ Attention moves information between positions. This network transforms the resul
 
 Layer normalization operates on the $d$ features at one position. For mean $\mu$ and variance $s^2$ across those features, it returns $\gamma\odot(x-\mu)/\sqrt{s^2+\epsilon}+\beta$. With unit scale and zero offset, $(1,3)$ becomes approximately $(-1,1)$.
 
-The original post-normalization form gives $\operatorname{LN}(x+F(x))$ for sublayer $F$ with dropout suppressed. A common later form gives $x+F(\operatorname{LN}(x))$. In the second form an identity path carries gradients directly through the addition. \textcite{xiong2020layer} studied how normalization placement affects gradients at initialization.
+The original post-normalization form\index{layer normalization!placement} gives $\operatorname{LN}(x+F(x))$ for sublayer $F$ with dropout suppressed. A common later form gives $x+F(\operatorname{LN}(x))$. In the second form an identity path carries gradients directly through the addition. \textcite{xiong2020layer} studied how normalization placement affects gradients at initialization.
 
 \subsection{What if the layers form a loop?}
-Imagine reading a program with four calls to the same function. Each call takes the previous call's output. You can run a Transformer block in a loop too. Dehghani and colleagues described the Universal Transformer in a 2018 preprint published in 2019. It reuses one block across depth and can let each position stop after a different number of passes (adaptive computation time) \parencite{dehghani2019universal}. In Chapter~\ref{ch:8}, the recurrent network advances one token at a time. Here each pass updates all token positions in parallel.
+Imagine reading a program with four calls to the same function. Each call takes the previous call's output. You can run a Transformer block in a loop too. Dehghani and colleagues described the Universal Transformer\index{Universal Transformer} in a 2018 preprint published in 2019. It reuses one block across depth and can let each position stop after a different number of passes (adaptive computation time) \parencite{dehghani2019universal}. In Chapter~\ref{ch:8}, the recurrent network advances one token at a time. Here each pass updates all token positions in parallel.
 
-Suppose the block has a million weights. Four separate copies with independent weights would have four million. Four passes through one shared block still use a million weights, though you pay for all four passes. \textcite{geiping2025scaling} trained a language model with 3.5 billion parameters around a shared block. At test time they varied how many passes the block made before the model emitted a token. This \textbf{recurrent depth} lets the model spend extra computation on a difficult prediction. The token count alone tells you little about how much work went into that answer.
+Suppose the block has a million weights. Four separate copies with independent weights would have four million. Four passes through one shared block still use a million weights, though you pay for all four passes. \textcite{geiping2025scaling} trained a language model with 3.5 billion parameters around a shared block. At test time they varied how many passes the block made before the model emitted a token. This \textbf{recurrent depth}\index{recurrent depth} lets the model spend extra computation on a difficult prediction. The token count alone tells you little about how much work went into that answer.
 
 \checkit{If four calls use the same weights, can you cache the first answer and reuse it three times?}{Each call receives a new input. Sharing parameters saves storage, but the other three evaluations still matter.}
 
@@ -174,7 +174,7 @@ Subtract the same scalar $a^\top g_a$ from every entry of $g_a$. This vector for
 
 Return to the two-key example. Use $\mathcal L=(\hat y-4)^2/2$. At $\hat y=3$ the incoming derivative is $-1$. Then $g_a=(-2,-6)$ and its weighted mean is $-3$. The score derivatives are $(0.75,-0.75)$. Descent lowers the first score and raises the second, shifting weight toward the larger value as required. The value gradients are $(-0.75,-0.25)$. The head can learn to change what it retrieves as well as where it looks.
 
-For an entire head let $G=\nabla_Y\mathcal L$. Apply the row formula to every row of $G_A$ to get $G_S$, the $n\times n$ derivative with respect to the scores $S$.
+For an entire head let $G=\nabla_Y\mathcal L$. Apply the row formula\index{self-attention!backpropagation} to every row of $G_A$ to get $G_S$, the $n\times n$ derivative with respect to the scores $S$.
 \[
  \begin{aligned}
  G_V&=A^\top G,& G_A&=GV^\top,\\
@@ -191,9 +191,9 @@ To check the transpose in the weight update, vary one entry of $W_Q$. Since $Q_{
 \conceptanchor{20-6}
 Training processes many known words together. Writing a sentence one word at a time means returning to the same words over and over. Which work can you save?
 
-For fixed width, the two pairwise products cost order $n^2d$ across heads. Projections cost order $nd^2$. At short lengths the dense projections and feed-forward network can dominate. \textbf{FlashAttention} \parencite{dao2022flashattention} computes exact attention in tiles and keeps running normalization statistics to reduce memory traffic. The dense pair count remains quadratic.
+For fixed width, the two pairwise products cost order $n^2d$ across heads. Projections cost order $nd^2$. At short lengths the dense projections and feed-forward network can dominate. \textbf{FlashAttention}\index{FlashAttention} \parencite{dao2022flashattention} computes exact attention in tiles and keeps running normalization statistics to reduce memory traffic. The dense pair count remains quadratic.
 
-For equal total head and model widths and a hidden width of $4d$, scoring and mixing take about $2n^2d$ multiply-adds. The four projections and two feed-forward maps take $12nd^2$. When do these costs match? Set $n=6d$, or 3,072 positions at width 512. The table counts billions of multiply-adds for one layer and one sequence at this width. Which part costs more at 8,192 positions?
+For equal total head and model widths and a hidden width of $4d$, scoring and mixing\index{attention!computational cost} take about $2n^2d$ multiply-adds. The four projections and two feed-forward maps take $12nd^2$. When do these costs match? Set $n=6d$, or 3,072 positions at width 512. The table counts billions of multiply-adds for one layer and one sequence at this width. Which part costs more at 8,192 positions?
 \begin{center}
 \begin{tabular}{rrrr}
 \toprule
@@ -206,9 +206,9 @@ Positions & Attention & Dense layers & Attention / dense\\
 \end{tabular}
 \end{center}
 
-During autoregressive generation, earlier causal states cannot depend on a new token. Save their keys and values at every layer so you can reuse them. This stored copy is the \textbf{key/value cache}. With $L$ layers, $h_{kv}$ key/value heads, equal key and value width $d_k=d_v$, and $b$ bytes per number, one sequence of length $n$ takes $2Lnh_{kv}d_kb$ bytes of cache. For $L=32$, $n=4096$, $h_{kv}=32$, $d_k=128$ and $b=2$, that is exactly 2 GiB.
+During autoregressive generation, earlier causal states cannot depend on a new token. Save their keys and values at every layer so you can reuse them. This stored copy is the \textbf{key/value cache}\index{key/value cache}. With $L$ layers, $h_{kv}$ key/value heads, equal key and value width $d_k=d_v$, and $b$ bytes per number, one sequence of length $n$ takes $2Lnh_{kv}d_kb$ bytes of cache. For $L=32$, $n=4096$, $h_{kv}=32$, $d_k=128$ and $b=2$, that is exactly 2 GiB.
 
-Several query heads can share a key/value head, reducing $h_{kv}$. Multi-query attention \parencite{shazeer2019fast} uses $h_{kv}=1$. Grouped-query attention \parencite{ainslie2023gqa} uses $1<h_{kv}<h$. Keep 32 query heads and vary the number of key/value heads in the same example.
+Several query heads can share a key/value head, reducing $h_{kv}$. Multi-query attention\index{multi-query attention} \parencite{shazeer2019fast} uses $h_{kv}=1$. Grouped-query attention\index{grouped-query attention} \parencite{ainslie2023gqa} uses $1<h_{kv}<h$. Keep 32 query heads and vary the number of key/value heads in the same example.
 \begin{center}
 \begin{tabular}{lrr}
 \toprule
@@ -223,7 +223,7 @@ Multi-query & 1 & 64 MiB\\
 The cache saves recomputing old keys and values, but each new query under full attention still scans all its cached keys. In ordinary autoregressive sampling, each new token waits for the previous token because that choice affects its distribution.
 
 \subsection{Can you check several guesses at once?}
-Suppose a small model drafts three tokens. The causal mask lets the larger model score all three in one pass, each with only its proper prefix. \textcite{stern2018blockwise} verified blocks of greedy guesses in one pass. To preserve exact sampling as well, \textcite{leviathan2023fast} and, independently, \textcite{chen2023accelerating} proposed checking drafts in order. In \textbf{speculative decoding}, the check compares two distributions. If the draft distribution is $q$ and the larger model's distribution is $p$, accept a proposed token $i$ with probability $\min(1,p_i/q_i)$. On the first rejection, discard the remaining draft and draw a replacement with probabilities proportional to $\max(p_j-q_j,0)$. If all three pass, use the last output to sample one more token.
+Suppose a small model drafts three tokens. The causal mask lets the larger model score all three in one pass, each with only its proper prefix. \textcite{stern2018blockwise} verified blocks of greedy guesses in one pass. To preserve exact sampling as well, \textcite{leviathan2023fast} and, independently, \textcite{chen2023accelerating} proposed checking drafts in order. In \textbf{speculative decoding}\index{speculative decoding}, the check compares two distributions. If the draft distribution is $q$ and the larger model's distribution is $p$, accept a proposed token $i$ with probability $\min(1,p_i/q_i)$. On the first rejection, discard the remaining draft and draw a replacement with probabilities proportional to $\max(p_j-q_j,0)$. If all three pass, use the last output to sample one more token.
 
 For two choices A and B, take $q=(0.8,0.2)$ and $p=(0.5,0.5)$. A passes with probability $0.5/0.8=0.625$ when proposed. That leaves $0.8\times0.625=0.5$ of all draws on A. B keeps its $0.2$ and gets all $0.3$ of the rejected draws. In general, accepted tokens supply $\min(p_i,q_i)$ and the replacement fills each shortfall exactly. The result follows $p$. Whether this saves time depends on how many drafts survive each check.
 
@@ -236,7 +236,7 @@ The first test measures how the squared loss against a fixed random target chang
 
 Next, add 10 to every coordinate at the last position. The causal mask hides later words from earlier ones. Earlier outputs must stay fixed. Without the mask the largest earlier change is about 2.45.
 
-In the score grid, each row is a query and each column a key. The shares in each row should sum to one. The lab deliberately normalizes down columns instead. Even with the mask, an earlier output changes by about $0.10$. The column total for an earlier key now includes contributions from future queries. The unmasked model passes its gradient checks even though the earlier outputs leak information from the future. Correct derivatives alone cannot rule out a leak.
+In the score grid, each row is a query and each column a key. The shares in each row should sum to one. The lab deliberately normalizes down columns\index{causal mask!column normalization bug} instead. Even with the mask, an earlier output changes by about $0.10$. The column total for an earlier key now includes contributions from future queries. The unmasked model passes its gradient checks even though the earlier outputs leak information from the future. Correct derivatives alone cannot rule out a leak.
 
 \checkit{A head has only one allowed key for its first query. Can that output teach the query to select a different key?}{The only allowed key gets the entire vote. Its softmax weight stays at one. The score derivative is zero. The value and output projections still receive gradients, and later queries may train the shared query projection.}
 

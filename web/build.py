@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 from convert import ALT, MAPS, convert, unique_json
 import references
 from figures import ASSETS, VISUAL, draw, figure_id
+from subject_index import SubjectIndex
 
 SITE = Path("site")
 TITLE = "A History of Neural Networks"
@@ -107,7 +108,9 @@ def main():
         Path(name + ".tex")
         for name in re.findall(r"\\input\{([^}]+)\}", Path("contents.tex").read_text())
     ]
-    paths += [Path("reference.tex"), Path("concepts.tex"), Path("contributors.tex"), Path("errata.tex")]
+    paths += [Path(name + ".tex") for name in (
+        "reference", "concepts", "subject-index", "contributors", "errata"
+    )]
     sources = {p.stem: p.read_text() for p in paths}
     keys = list(sources)
     ids = set(MAPS)
@@ -162,9 +165,10 @@ def main():
         for n in re.findall(r"\\entry\{(\d+)\}", line):
             groups[n.zfill(2)] = (colors[hue], roman, part)
     bibliography = references.load()
+    subject_index = SubjectIndex()
     pages = {}
     for i, k in enumerate(keys):
-        pages[k] = convert(k, sources[k], keys[(i + 1) % len(keys)], bibliography)
+        pages[k] = convert(k, sources[k], keys[(i + 1) % len(keys)], bibliography, subject_index)
         body = pages[k][1]
         if k.isdigit():
             if f"labs/{k}.py" not in body or 'id="lab"' not in body or k not in groups:

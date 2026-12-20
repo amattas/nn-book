@@ -3,16 +3,16 @@ Imagine a drawing app that stores the brightness of each pixel as a number. Take
 
 Could the program know for sure? A pixel that started at 100 with 7 units of static would also give 57. If you guess 12, subtract 12 from 57 and double the result. You recover 90, but you miss the second pixel by ten.
 
-Nearby pixels may help. A bright patch of sky suggests a different answer than a dark roof. During training, the program sees whole pictures and learns to estimate the added static, or \textbf{noise}, at different strengths. A caption such as \emph{red door} can steer each guess.
+Nearby pixels may help. A bright patch of sky suggests a different answer than a dark roof. During training, the program sees whole pictures and learns to estimate the added static, or \textbf{noise}\index{diffusion!adding noise}, at different strengths. A caption such as \emph{red door} can steer each guess.
 
 Suppose 90 and 100 are the two equally likely explanations for 57. Square each miss. Guessing 12 costs 0 or 25. Guessing 9.5 costs 6.25 either way. The average cost falls from 12.5 to 6.25, its minimum. Subtracting 9.5 and doubling gives 95, missing both originals. Averaging whole pictures this way can blur the result.
 
 Chapter~\ref{ch:15}'s generator learned from a rival network. Here your own code supplies an answer for every pixel. To draw, start with random static. Use the estimate to take a small step toward a less noisy picture, then ask again. For a simplified step, move a fifth of the way from 57 to 95. That gives $57+(95-57)/5=64.6$. Ask again at a weaker noise level.
 
-A different starting pattern can lead to a different drawing. This drawing loop is a \textbf{sampler}. Some samplers add a little fresh noise along the way. Smaller steps keep each estimate local but cost more network calls.
+A different starting pattern can lead to a different drawing. This drawing loop is a \textbf{sampler}\index{sampler!image generation}. Some samplers add a little fresh noise along the way. Smaller steps keep each estimate local but cost more network calls.
 
 \Needspace{15\baselineskip}
-You could also teach the program which way to change each pixel and how fast. This rate of change is its \textbf{velocity}. Learning velocities along paths from static to pictures is called \textbf{flow matching}. If the pixel goes from 40 to 90 at constant velocity, it gains 50 units per trip. Ten equal steps give $40,45,\ldots,90$. Nearly straight paths can take fewer, longer steps.
+You could also teach the program which way to change each pixel and how fast. This rate of change is its \textbf{velocity}\index{velocity!flow matching}. Learning velocities along paths from static to pictures is called \textbf{flow matching}\index{flow matching}. If the pixel goes from 40 to 90 at constant velocity, it gains 50 units per trip. Ten equal steps give $40,45,\ldots,90$. Nearly straight paths can take fewer, longer steps.
 
 The sketches show a house at four noise levels. When does the door disappear?
 
@@ -39,9 +39,9 @@ The sketches show a house at four noise levels. When does the door disappear?
 \caption{To draw a house from the static at right, the sampler has to invent missing details such as the doorway.}
 \end{visual}
 
-For each practice picture, draw a noise level and save the random numbers you add. Pass the noisy picture and the noise level to the network, called a \textbf{denoiser}. Compare its answer with the saved numbers, one pixel at a time. A large error counts more if you square each difference before adding them up.
+For each practice picture, draw a noise level and save the random numbers you add. Pass the noisy picture and the noise level to the network, called a \textbf{denoiser}\index{denoiser}. Compare its answer with the saved numbers, one pixel at a time. A large error counts more if you square each difference before adding them up.
 
-\textbf{Diffusion} names the gradual spread of noise that obscures the picture. \textcite{sohldickstein2015deep} formulated gradual corruption and a learned reverse process. \textcite{ho2020denoising} used this noise-prediction task to train denoising diffusion probabilistic models (DDPMs). Generating an image takes many steps. Must training also run the whole loop?
+\textbf{Diffusion}\index{diffusion} names the gradual spread of noise that obscures the picture. \textcite{sohldickstein2015deep}\index{Sohl-Dickstein, Jascha} formulated gradual corruption and a learned reverse process. \textcite{ho2020denoising}\index{Ho, Jonathan} used this noise-prediction task to train denoising diffusion probabilistic models (DDPMs)\index{DDPM}. Generating an image takes many steps. Must training also run the whole loop?
 
 \brush{An Euler step adds velocity times step size, as in Chapter~\ref{ch:13}. At 57 with velocity 5, a step of 0.2 gives 58. The average 9.5 is the conditional expectation of added noise given 57. A draw from $\mathcal N(0,I_d)$ gives $d$ independent bell-curve numbers with mean 0 and variance 1 (Chapter~\ref{ch:2}, Appendix~\ref{ch:A}). For independent variables the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$. With unit variances and weights $0.5$ and $\sqrt{0.75}$, that's $0.25+0.75=1$.}
 
@@ -54,7 +54,7 @@ Training can skip the loop. The many small noise draws in a gradual corruption c
  \qquad \epsilon_t\sim\mathcal N(0,I_d).
 \]
 Use independent Gaussian noise at every step. Substitute the first step into the second. The two noise terms have total variance
-$\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. For $\alpha_1=0.9$ and $\alpha_2=0.8$, the two terms give $0.08+0.2=0.28$, leaving $0.72$ of the original signal power. Induction gives the shortcut
+$\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. For $\alpha_1=0.9$ and $\alpha_2=0.8$, the two terms give $0.08+0.2=0.28$, leaving $0.72$ of the original signal power. Induction gives the shortcut\index{diffusion!forward process}
 \[
  \bar\alpha_t=\prod_{j=1}^{t}\alpha_j,\qquad
  x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
@@ -74,7 +74,7 @@ The denoiser takes a $d$-entry picture and a time index from 1 to $T$, the numbe
 
 Where does the squared error come from? In the variational bound, each intermediate reverse step compares two Gaussian distributions using the KL divergence of Chapter~\ref{ch:14}. With fixed reverse variance $\sigma_t^2>0$, the part depending on the predicted mean is the squared distance between the means divided by $2\sigma_t^2$.
 
-The true posterior $q(x_{t-1}\mid x_t,x_0)$ describes the previous image given the current one and the clean original. Its Gaussian mean combines $x_t$ and $x_0$. Substituting for $x_0$ from the shortcut gives
+The true posterior\index{diffusion!posterior mean} $q(x_{t-1}\mid x_t,x_0)$ describes the previous image given the current one and the clean original. Its Gaussian mean combines $x_t$ and $x_0$. Substituting for $x_0$ from the shortcut gives
 \[
  \mu_t=\frac1{\sqrt{\alpha_t}}\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right).
 \]
@@ -109,7 +109,7 @@ The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\e
 
 \subsection{What can a perfect denoiser predict?}
 
-For a fixed noisy input, write the conditional mean of the target as $m$. For any network output $a$, expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output is $m$. A perfect predictor generally still has nonzero loss.
+For a fixed noisy input, write the conditional mean of the target as $m$. For any network output $a$, expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output\index{conditional expectation!denoising} is $m$. A perfect predictor generally still has nonzero loss.
 
 Our best guess given 57 was 9.5 units of added noise. On the 0--1 scale that's $0.095$. Dividing by $\sqrt{0.75}$ gives $m\approx0.110$, the average of the two possible draws $0.139$ and $0.081$.
 
@@ -124,7 +124,7 @@ Its zero is $w\approx0.20548$. At that weight the mean loss is still $\tfrac12(1
 
 \section{From regression to generation}
 
-How can an estimate of the noise tell us where to move? The \textbf{score function} is the gradient of the log density. It gives a direction toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. \textcite{song2019generative} estimated scores at several noise levels and used them to guide random steps called Langevin dynamics.
+How can an estimate of the noise tell us where to move? The \textbf{score function}\index{score function} is the gradient of the log density. It gives a direction toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. \textcite{song2019generative}\index{Song, Yang} estimated scores at several noise levels and used them to guide random steps called Langevin dynamics\index{Langevin dynamics}.
 
 For fixed $x_0$, differentiating the Gaussian log density gives
 \[
@@ -144,7 +144,7 @@ The fraction inside is the density of clean inputs given the noisy observation. 
 
 \subsection{How does the sampler run the loop backward?}
 
-Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from $0.0001$ to $0.02$. Their product of retained fractions gives $\bar\alpha_T\approx0.0000404$. The full reverse loop costs 1,000 denoiser calls. With so little original signal left, initialize $x_T$ from standard Gaussian noise. Subtract the estimated noise contribution, undo the shrinking by dividing by $\sqrt{\alpha_t}$, then add a little fresh noise. A DDPM reverse step with a common fixed posterior variance uses
+Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from $0.0001$ to $0.02$. Their product of retained fractions gives $\bar\alpha_T\approx0.0000404$. The full reverse loop costs 1,000 denoiser calls. With so little original signal left, initialize $x_T$ from standard Gaussian noise. Subtract the estimated noise contribution, undo the shrinking by dividing by $\sqrt{\alpha_t}$, then add a little fresh noise. A DDPM reverse step\index{diffusion!reverse process} with a common fixed posterior variance uses
 \[
  x_{t-1}=\frac{1}{\sqrt{\alpha_t}}
  \left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\right)
@@ -154,25 +154,25 @@ where $z_t\sim\mathcal N(0,I_d)$ is fresh noise drawn at each step and $\bar\alp
 
 Try an illustrative schedule with $t=1$, $\beta_1=0.36$, $x_1=1$ and predicted noise $0.5$. What clean value results? You get $x_0=(1-0.36(0.5)/0.6)/0.8=0.875$. A network trained to predict the clean image or a velocity needs a converted formula.
 
-The denoiser needs both the outline of a house and details such as the door handle. A \textbf{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
+The denoiser needs both the outline of a house and details such as the door handle. A \textbf{U-Net}\index{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
 
-In \textbf{latent diffusion} \parencite{rombach2022highresolution}, an autoencoder (Chapters~\ref{ch:12} and~\ref{ch:14}) first compresses the image. Denoising this compact code, the latent, costs less than denoising every pixel, and a decoder reconstructs pixels afterward. With cross-attention from Chapter~\ref{ch:20}, a region near the door can query the caption. The words supply keys and values, so changing \emph{red door} to \emph{blue door} can change the predicted noise there. An efficient denoiser cannot recover distinctions the encoder and decoder systematically discard.
+In \textbf{latent diffusion}\index{diffusion!latent space} \parencite{rombach2022highresolution}, an autoencoder (Chapters~\ref{ch:12} and~\ref{ch:14}) first compresses the image. Denoising this compact code, the latent, costs less than denoising every pixel, and a decoder reconstructs pixels afterward. With cross-attention\index{attention!image conditioning} from Chapter~\ref{ch:20}, a region near the door can query the caption. The words supply keys and values, so changing \emph{red door} to \emph{blue door} can change the predicted noise there. An efficient denoiser cannot recover distinctions the encoder and decoder systematically discard.
 
 \checkit{The scalar example has score $-x_t/2.92$. What happens if you climb its density to the peak?}{All paths approach zero. The resulting pictures lose the variation you were trying to reproduce. Langevin dynamics and the DDPM update use fresh noise along the way to preserve variation.}
 
 \section{Learn a velocity instead}
 \conceptanchor{25-3}
 
-Can you generate a picture without drawing fresh noise on every step? For a continuous diffusion, \textcite{song2021scorebased} showed that a deterministic probability-flow equation can reproduce the same distribution at each time. Its velocity uses the score, so you can reuse a noise predictor.
+Can you generate a picture without drawing fresh noise on every step? For a continuous diffusion, \textcite{song2021scorebased} showed that a deterministic probability-flow equation\index{probability-flow equation} can reproduce the same distribution at each time. Its velocity uses the score, so you can reuse a noise predictor.
 
 For a continuous version of the earlier process, let $t$ run from data to noise at noise rate $\beta(t)$ per unit time. The retained fraction and the probability-flow ordinary differential equation (ODE) are
 \[
  \bar\alpha(t)=\exp\left(-\int_0^t\beta(s)\,ds\right),\qquad
  \dot x=-\tfrac12\beta(t)\bigl(x+\nabla_x\log p_t(x)\bigr).
 \]
-Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree. \textcite{song2021denoising} first posted their DDIM sampler about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
+Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree. \textcite{song2021denoising}\index{Song, Jiaming} first posted their DDIM sampler\index{DDIM} about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
 
-Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow \parencite{liu2023flow}. \textcite{albergo2023building} studied a broader family of paths called stochastic interpolants. All three flow papers first appeared as preprints in late 2022.
+Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow\index{rectified flow} \parencite{liu2023flow}. \textcite{albergo2023building} studied a broader family of paths called stochastic interpolants\index{stochastic interpolants}. All three flow papers first appeared as preprints in late 2022.
 
 Here reset the clock so $t=0$ is noise and $t=1$ is data. Below, $Z$ plays the role of $\epsilon$ and $X$ the role of $x_0$. For one simple independent pairing of noise $Z$ and data $X$, take
 \[
@@ -206,7 +206,7 @@ Only the first term on the right depends on the network. The best prediction is 
 \caption{Two possible independent training pairs give crossing straight paths (dashed). Four trajectories of the population Gaussian velocity field (solid) contract slightly and then expand. At what time do the dashed paths cross?}
 \end{visual}
 
-For the lab's independent zero-mean Gaussians with variances one and four, the velocity coefficient is the covariance of $X-Z$ with $X_t$ divided by the variance of $X_t$. That gives
+For the lab's independent zero-mean Gaussians with variances one and four, the velocity coefficient\index{flow matching!Gaussian paths} is the covariance of $X-Z$ with $X_t$ divided by the variance of $X_t$. That gives
 \[
  v(x,t)=\frac{4t-(1-t)}{(1-t)^2+4t^2}x .
 \]
@@ -224,7 +224,7 @@ Next, join each noise draw to its clean reading by a straight path. At time $t$,
 
 Now set the fits aside. The exact mean velocity at each time is proportional to the current value, so one multiplier tracks the whole cloud. Its scale (standard deviation) starts at 1, dips to about $0.89$ at $t=0.2$ and ends at 2.
 
-A solver follows velocity step by step. Compare two ways to compute a step. The Euler method uses the velocity at the start. The \textbf{midpoint method} spends a second call to estimate the velocity halfway along.
+A solver follows velocity step by step. Compare two ways to compute a step. The Euler method\index{Euler method} uses the velocity at the start. The \textbf{midpoint method}\index{midpoint method} spends a second call to estimate the velocity halfway along.
 
 With one call, Euler sends every number to zero. With four calls, four Euler steps give a scale of $1.36$ and two midpoint steps give $1.978$. Predict the 16-call Euler scale before checking the output ($1.823$). At 256 calls, Euler reaches only $1.988$.
 

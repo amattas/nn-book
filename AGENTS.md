@@ -75,6 +75,7 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 | `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
 | `chapters/NN.tex` | One chapter fragment each. No preamble. |
 | `concepts.tex` | Concept index linking openings, methods and labs. |
+| `subject-index.tex` | Alphabetical Index and alternate names. Keep `\index{term}` or `\index{term!subentry}` next to the explanation in running text. Use plain text for both levels. |
 | `contributors.tex` | Human and agent credits after the index. |
 | `errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
 | `reference.tex` | Appendix A: working math reference and debugging checklist. |

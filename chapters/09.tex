@@ -3,7 +3,7 @@ Four drivers met the same crate on the same road at the same speed. Two swerved 
 
 A program trained to minimize its average squared miss settles on that mean. Going straight misses every driver by one for an average squared miss of one. Always going left misses two right turns by two units each. Squaring gives four for each miss and averaging over all four drivers gives two.
 
-A \textbf{mixture of experts} can keep the alternatives separate. One expert can learn the left turn and another the right turn. A small program called a \textbf{gate} gives each expert a probability of handling this case. Start with one half each. Picking one expert then gives a left or right command, never their average.
+A \textbf{mixture of experts}\index{mixture of experts} can keep the alternatives separate. One expert can learn the left turn and another the right turn. A small program called a \textbf{gate}\index{gates!expert selection} gives each expert a probability of handling this case. Start with one half each. Picking one expert then gives a left or right command, never their average.
 
 Early in training, suppose the predictions are $-0.8$ and $+0.2$. If the driver turned $-1$, the first expert missed by just $0.2$ and gets more credit. That record counts more when training this expert. At the wheel, the program keeps both predictions and their probabilities. A separate safety rule must choose a clear route. The drawing shows where averaging the drivers' original turns of $-1$ and $+1$ takes us.
 
@@ -34,7 +34,7 @@ Early in training, suppose the predictions are $-0.8$ and $+0.2$. If the driver 
 \caption{Each turning path stands for two drivers. Trace the mean command from the same starting point. It leads straight to the crate.}
 \end{visual}
 
-In 1991 Jacobs, Jordan, Nowlan and Hinton trained several experts at once. On each example the closest expert usually received the most credit. One test taught the experts to tell vowel sounds apart. How should the gate learn which expert to trust?
+In 1991 Jacobs\index{Jacobs, Robert}, Jordan\index{Jordan, Michael}, Nowlan\index{Nowlan, Steven} and Hinton\index{Hinton, Geoffrey E.} trained several experts at once. On each example the closest expert usually received the most credit. One test taught the experts to tell vowel sounds apart. How should the gate learn which expert to trust?
 
 \brush{Conditional probability uses the information given. The scene $x$ gives us initial odds for each expert. Seeing the command $y$ can change those odds. The derivative of $\log u$ is $1/u$ for $u>0$. Chapter~\ref{ch:2} reviews Bayes' rule and the bell-shaped Gaussian density behind squared loss. Appendix~\ref{ch:A} collects softmax and log rules.}
 
@@ -43,7 +43,7 @@ In 1991 Jacobs, Jordan, Nowlan and Hinton trained several experts at once. On ea
 \conceptanchor{9-1}
 Why does training reward the straight path in the drawing? Compare the cost of going straight with the cost of always turning left.
 
-Give each prediction a penalty equal to the square of its distance from the recorded turn. Going straight costs one on every example. Always turning left costs zero on the left turns and four on the right turns, for an average of two. Let $m$ be the command, with $-1$ for left and $+1$ for right. The average penalty, or risk, is
+Give each prediction a penalty equal to the square of its distance from the recorded turn. Going straight costs one on every example. Always turning left costs zero on the left turns and four on the right turns, for an average of two. Let $m$ be the command, with $-1$ for left and $+1$ for right. The average penalty, or risk\index{risk}, is
 \[
  R(m)=\tfrac12(m+1)^2+\tfrac12(m-1)^2=m^2+1,
  \qquad R'(m)=2m .
@@ -54,13 +54,13 @@ The gate must choose its probabilities before it knows the driver's command. Onc
 
 Back at the crate, $y$ is the recorded command and $K=2$ experts predict a left or right swerve. The data never say which expert produced a record.
 
-Let $x\in\mathbb R^d$ contain observable features of the scene. A gate generates $K$ logits $a=Ax+b$, with $A\in\mathbb R^{K\times d}$. The bias $b$ and score vector $a$ have $K$ entries each. Softmax exponentiates each score and divides by the sum of those exponentials. The result gives probabilities for a hidden expert index $z$.
+Let $x\in\mathbb R^d$ contain observable features of the scene. A gate generates $K$ logits $a=Ax+b$, with $A\in\mathbb R^{K\times d}$. The bias $b$ and score vector $a$ have $K$ entries each. Softmax\index{softmax!gate probabilities} exponentiates each score and divides by the sum of those exponentials. The result gives probabilities for a hidden expert index $z$.
 \[
  g_k=P(z=k\mid x)=\frac{\exp a_k}{\sum_j\exp a_j}.
 \]
 For instance, logits $0$ and $\log 3$ give weights $1/4$ and $3/4$ after dividing by $1+3$.
 
-For a scalar target, expert $k$ predicts a mean $\mu_k=w_k^\top x+c_k$ with weights $w_k\in\mathbb R^d$ and scalar offset $c_k$. We assume shared Gaussian noise of standard deviation $\sigma>0$. More elaborate experts may use whole networks. Write $p_k$ for the density evaluated at the observed target $y$. Marginalizing the hidden index means summing over all ways to generate that observation.
+For a scalar target, expert $k$ predicts a mean $\mu_k=w_k^\top x+c_k$ with weights $w_k\in\mathbb R^d$ and scalar offset $c_k$. We assume shared Gaussian noise\index{Gaussian mixtures} of standard deviation $\sigma>0$. More elaborate experts may use whole networks. Write $p_k$ for the density evaluated at the observed target $y$. Marginalizing the hidden index\index{marginalization} means summing over all ways to generate that observation.
 \[
  p_k=\frac{1}{\sqrt{2\pi}\sigma}
  \exp\!\left[-\frac{(y-\mu_k)^2}{2\sigma^2}\right],
@@ -88,7 +88,7 @@ Take the left and right experts (means $-1$ and $1$) with equal gate shares and 
 \caption{The gate sees only $x$. Training uses the recorded $y$ to compare how well each expert explained it and split the credit in proportion. Why can't the gate use $y$ while driving?}
 \end{visual}
 
-After seeing $y$, Bayes' rule supplies a training signal called the \textbf{responsibility} (the credit each expert receives),
+After seeing $y$, Bayes' rule\index{Bayes' rule} supplies a training signal called the \textbf{responsibility}\index{responsibilities} (the credit each expert receives),
 \[
  r_k=P(z=k\mid x,y)=\frac{g_kp_k}{\sum_j g_jp_j}.
 \]
@@ -109,7 +109,7 @@ For a parameter affecting only expert $k$, write $u=\sum_j g_jp_j$. The derivati
  \qquad
  \nabla_{w_k}\mathcal L=\frac{\partial\mathcal L}{\partial\mu_k}x.
 \]
-An expert with little responsibility gets a small gradient from that case for a given residual and noise scale. For the gate, every probability depends on every logit. Since
+An expert with little responsibility gets a small gradient\index{mixture of experts!expert gradients} from that case for a given residual and noise scale. For the gate\index{mixture of experts!gate gradients}, every probability depends on every logit. Since
 $\partial\log g_j/\partial a_k=\mathbf 1[j=k]-g_k$, we obtain
 \[
  \frac{\partial\mathcal L}{\partial a_k}
@@ -122,9 +122,9 @@ Take equal gate probabilities, $\mu_1=-1$, $\mu_2=1$, $\sigma=1$ and $y=1$. The 
 
 \subsection{A trap in the implementation}
 
-What if we train on the weighted output $\bar\mu=\sum_k g_k\mu_k$ with loss $\tfrac12(\bar\mu-y)^2$? Its derivative with respect to $\mu_k$ is $g_k(\bar\mu-y)$. Each expert sees the blend's error. Once the blend hits $y$, all these gradients vanish. Under the competitive loss each expert sees its own residual, weighted by its responsibility.
+What if we train on the weighted output $\bar\mu=\sum_k g_k\mu_k$ with loss $\tfrac12(\bar\mu-y)^2$? Its derivative with respect to $\mu_k$ is $g_k(\bar\mu-y)$. Each expert sees the blend's error. Once the blend hits $y$, all these gradients vanish. Under the competitive loss\index{competitive loss} each expert sees its own residual, weighted by its responsibility.
 
-Jacobs and colleagues used competition to encourage specialization. Modern sparse expert blocks in Transformers (Chapters~\ref{ch:20} and~\ref{ch:24}) commonly combine hidden vectors as a gate-weighted sum like $\bar\mu$ above before evaluating a downstream objective. They need no Gaussian model of the target. The historical connection is learned routing. The exact loss and the cost of evaluating every expert have changed.
+Jacobs and colleagues used competition to encourage specialization\index{experts!specialization}. Modern sparse expert blocks in Transformers (Chapters~\ref{ch:20} and~\ref{ch:24}) commonly combine hidden vectors as a gate-weighted sum like $\bar\mu$ above before evaluating a downstream objective. They need no Gaussian model of the target. The historical connection is learned routing. The exact loss and the cost of evaluating every expert have changed.
 
 \checkit{Return to means $-1$ and $1$ with equal gate weights and target $1$. Does the second expert still get zero gradient under squared loss on the average?}{The average is zero, so both means get $0.5(0-1)=-0.5$. Even the expert that predicted the target moves.}
 
@@ -132,13 +132,13 @@ Jacobs and colleagues used competition to encourage specialization. Modern spars
 
 Instead of taking one small step on every weight, we can use the credits to refit whole lines. Hold the credits fixed while fitting, then let the new lines compete for each example again.
 
-Jordan and Jacobs (1994) arranged gates in a tree. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the \textbf{expectation--maximization} (EM) algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then hold those credits fixed and maximize
+Jordan and Jacobs (1994) arranged gates in a tree\index{mixture of experts!hierarchical}. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the \textbf{expectation--maximization} (EM)\index{expectation–maximization} algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then hold those credits fixed and maximize
 \[
  Q=\sum_{i,k}r_{ik}\left(\log g_k(x_i)+\log p_k(y_i\mid x_i)\right).
 \]
-Set $u_k=g_kp_k$ for one example. Jensen's inequality $\log\sum_k u_k\geq\sum_k r_k\log(u_k/r_k)$ follows from concavity of the logarithm for positive normalized weights. Equality holds at $r_k=u_k/\sum_j u_j$. Summed over examples, the bound is $Q-\sum_{i,k}r_{ik}\log r_{ik}$. The expectation (E) step makes the bound tight. The maximization (M) step keeps $r$ fixed, so increasing $Q$ raises the bound by the same amount. With exact updates, observed log likelihood cannot decrease. There is no promise of a global optimum.
+Set $u_k=g_kp_k$ for one example. Jensen's inequality\index{Jensen's inequality} $\log\sum_k u_k\geq\sum_k r_k\log(u_k/r_k)$ follows from concavity of the logarithm for positive normalized weights. Equality holds at $r_k=u_k/\sum_j u_j$. Summed over examples, the bound is $Q-\sum_{i,k}r_{ik}\log r_{ik}$. The expectation (E) step makes the bound tight. The maximization (M) step keeps $r$ fixed, so increasing $Q$ raises the bound by the same amount. With exact updates, observed log likelihood cannot decrease. There is no promise of a global optimum.
 
-With fixed variance and linear experts, each expert fit becomes weighted least squares. Append a column of ones for an intercept. Multiply each design row and its target by $\sqrt{r_{ik}}$ so that squaring the scaled residual supplies exactly one factor of $r_{ik}$. Use a least-squares solver to avoid explicitly inverting a nearly singular matrix. For a gate independent of $x$, the update is simply the mean responsibility. With a learned input-dependent gate one instead fits a soft-label classifier.
+With fixed variance and linear experts, each expert fit becomes weighted least squares\index{weighted least squares}. Append a column of ones for an intercept. Multiply each design row and its target by $\sqrt{r_{ik}}$ so that squaring the scaled residual supplies exactly one factor of $r_{ik}$. Use a least-squares solver to avoid explicitly inverting a nearly singular matrix. For a gate independent of $x$, the update is simply the mean responsibility. With a learned input-dependent gate one instead fits a soft-label classifier.
 
 The lab uses $N=28$ points. For each integer $x$ from $-3$ to $3$, three points follow $y=x$ and one follows $y=-x$. For a constant gate, repeat these steps.
 \begin{enumerate}
@@ -152,7 +152,7 @@ If each expert also learns its variance, differentiating $Q$ gives
 \[
  \sigma_k^2=\frac{\sum_i r_{ik}(y_i-\mu_{ik})^2}{\sum_i r_{ik}}.
 \]
-Here $\mu_{ik}=w_k^\top x_i+c_k$ gives the prediction of expert $k$ for example $i$. An expert that fits one point exactly can drive its density without bound by shrinking its variance, while other experts cover the remaining points. Fixing the variance or setting a positive lower limit prevents this collapse.
+Here $\mu_{ik}=w_k^\top x_i+c_k$ gives the prediction of expert $k$ for example $i$. An expert that fits one point exactly can drive its density without bound by shrinking its variance\index{Gaussian mixtures!variance collapse}, while other experts cover the remaining points. Fixing the variance or setting a positive lower limit prevents this collapse.
 
 \checkit{Suppose the first expert gets credits $0.8$ and $0.4$ on two examples. What share should the constant gate give it next? What goes wrong if it uses only the last credit?}{Their mean is $(0.8+0.4)/2=0.6$. The other expert gets $0.4$. Using just the last credit would reverse their shares.}
 
@@ -161,14 +161,14 @@ A dense gate and $K$ linear experts take $O(Kd)$ work per example. With $N\ge d+
 \checkit{Can we skip an expert with gate weight $0.001$ and get the same exact update?}{No. A tiny gate weight can still earn substantial credit if that expert fits the point much better than the others. We still evaluate it to compute its responsibility.}
 
 \section{A routing audit before you scale}
-\textbf{Routing} decides which expert runs on each input. Gate probabilities give soft shares. Hard counts tell us how many inputs actually reach each expert. Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
+\textbf{Routing}\index{routing} decides which expert runs on each input. Gate probabilities give soft shares. Hard counts\index{routing!hard and soft assignments} tell us how many inputs actually reach each expert. Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
 \[
  G_A=\begin{bmatrix}.5&.5\\.5&.5\\.5&.5\\.5&.5\end{bmatrix},
  \qquad G_B=\begin{bmatrix}.99&.01\\.99&.01\\.01&.99\\.01&.99\end{bmatrix}.
 \]
 Both column means are $(.5,.5)$. The first gate expresses no preference. The second makes strong choices that happen to balance over this batch. A dashboard showing just mean weights cannot tell the difference. Gate A looks like the lab's gate before training and gate B makes strong choices like the trained $|x|$ gate away from zero.
 
-To measure how much uncertainty remains about the expert for one input, compute the row's \textbf{entropy} $H(g)=-\sum_k g_k\log g_k$. The first gate has entropy $\log 2\approx .693$ nats per row. The second has about $.056$. Subtracting mean row entropy from the entropy of the mean gives the \textbf{mutual information} between the uniformly chosen input index and an expert sampled from its row. The gap is zero for $A$ and about $.637$ nats for $B$.
+To measure how much uncertainty remains about the expert for one input, compute the row's \textbf{entropy}\index{entropy!gate probabilities} $H(g)=-\sum_k g_k\log g_k$. The first gate has entropy $\log 2\approx .693$ nats per row. The second has about $.056$. Subtracting mean row entropy from the entropy of the mean gives the \textbf{mutual information}\index{mutual information} between the uniformly chosen input index and an expert sampled from its row. The gap is zero for $A$ and about $.637$ nats for $B$.
 
 \Needspace{14\baselineskip}
 Which gate in the bars below would you trust to pick an expert for input 3?
@@ -201,15 +201,15 @@ The drivers all saw the same scene. To see how predictions can vary with the inp
 
 Run \texttt{python labs/09.py}. The gate learns one pair of probabilities for all inputs. For each integer $x$ from $-3$ to $3$, the data contain three copies of $y=x$ and one of $y=-x$. The script hides which line produced each point and fits two lines. For each point, the script divides the credit between lines according to how closely they fit and how much weight the gate gives them. The noise scale $\sigma=0.4$ sets how strongly a miss counts against a line. The program refits each line using those credits and sets its gate share to its average credit.
 
-With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, gate shares near $0.75$ and $0.25$, and a likelihood that never decreases. The likelihood measures how well the model explains the observations. At $x=0$ the lines agree and the gate alone allocates credit.
+With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, gate shares near $0.75$ and $0.25$, and a likelihood that never decreases\index{expectation–maximization!likelihood}. The likelihood measures how well the model explains the observations. At $x=0$ the lines agree and the gate alone allocates credit.
 
 At $x=2$ the experts predict about $2$ and $-2$. Their weighted average is about $1$, a value absent from the records for that input. Start both slopes at zero and both reach $0.5$ after the first fit. They stay together because each point gives both experts the same credit, $0.5$. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition. At $\sigma=3$ both slopes end at $0.5$ even from opposite starts.
 
-For each line the script adds the log of its gate share to the log of its density, dropping a constant common to both lines. It subtracts the larger score from both before exponentiating. With small $\sigma$ or large misses, skipping this step could round both weights to zero.
+For each line the script adds the log of its gate share to the log of its density, dropping a constant common to both lines. It subtracts the larger score\index{numerical stability!normalizing probabilities} from both before exponentiating. With small $\sigma$ or large misses, skipping this step could round both weights to zero.
 
 Now fit $y=|x|$ with a gate that sees $x$. For each expert, the gate multiplies $x$ by one weight and adds no bias. At zero the scores always tie. The gate weights start at zero and the slopes at $-0.3$ and $0.3$. Take 100 gradient steps on the gate at learning rate $0.25$, each followed by a weighted fit of both slopes through zero. The slopes reach $-1$ and $1$. The falling line gets shares $0.9497$, $0.5$ and $0.0503$ at $x=-1,0,1$. The rising line gets most of the gate share to the right of zero. Another 100 steps push the falling line's shares at $-1$ and $1$ closer to one and zero.
 
-The last test picks the higher gate share for each input, giving ties to the first expert. Four even splits send all four inputs to that expert. Two strong preferences each way send two to each expert. The lab checks these counts, $(4,0)$ and $(2,2)$, despite identical mean shares.
+The last test picks the higher gate share for each input, giving ties to the first expert\index{routing!tie-breaking}. Four even splits send all four inputs to that expert. Two strong preferences each way send two to each expert. The lab checks these counts, $(4,0)$ and $(2,2)$, despite identical mean shares.
 
 \checkit{If both experts give each point the same density, does the gate learn?}{No. The common density cancels in Bayes' rule, so $r=g$ and $g-r=0$. A constant gate scales all rows of each fit equally. Even unequal positive shares give the same least-squares solution in exact arithmetic. Small numerical differences can grow.}
 

@@ -1,13 +1,13 @@
 \lesson{Pretraining, transfer and scale}{2018--2022}{What could a program learn about news stories before anyone gives it a list of categories?}
 In Chapter~\ref{ch:21}, the data supplied their own answers. How would self-supervised learning work with text? Hide \emph{bank} in \emph{The \_\_\_ approved the loan}. A program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
 
-This practice before the final task is \textbf{pretraining}. In Chapter~\ref{ch:12} each layer practiced rebuilding its input. Here the whole model learns at once.
+This practice before the final task is \textbf{pretraining}\index{pretraining}. In Chapter~\ref{ch:12} each layer practiced rebuilding its input. Here the whole model learns at once.
 
 A teacher has time to label only a few dozen news stories, each as finance or environment. A rule that files every mention of \emph{bank} under finance misses a story about a bank paying to clean up a river. Which words suggest environment?
 
-After practice, the program can give \emph{bank} different numbers near \emph{loan} and near \emph{river}. A small classifier trained on the teacher's labels can often use differences like these. Reusing earlier training is called \textbf{transfer}.
+After practice, the program can give \emph{bank} different numbers near \emph{loan} and near \emph{river}. A small classifier trained on the teacher's labels can often use differences like these. Reusing earlier training is called \textbf{transfer}\index{transfer learning}.
 
-Cut the sentence off after \emph{The}. How much less certain is your guess? In 2018 the first Generative Pre-trained Transformer (GPT) played this cutoff game \parencite{radford2018improving}. Bidirectional Encoder Representations from Transformers (BERT) used clues on both sides, as in the first puzzle \parencite{devlin2019bert}.
+Cut the sentence off after \emph{The}. How much less certain is your guess? In 2018 the first Generative Pre-trained Transformer (GPT)\index{GPT} played this cutoff game \parencite{radford2018improving}. Bidirectional Encoder Representations from Transformers (BERT)\index{BERT} used clues on both sides, as in the first puzzle \parencite{devlin2019bert}.
 
 Your training budget limits the total computing you can spend. Would you buy more adjustable weights or more tokens of text to practice on?
 
@@ -15,22 +15,22 @@ Your training budget limits the total computing you can spend. Would you buy mor
 
 \section{One text, two prediction problems}
 \conceptanchor{22-1}
-Return to the missing word. To compare two ways of guessing it, keep the target fixed and change which clues the model sees. A \textbf{causal language model} assigns a probability to an ordered sequence. Condition the first token on a start symbol. For a complete document, let $x_T$ be an end symbol. Here $x_{<t}$ means all tokens before position $t$. Write
+Return to the missing word. To compare two ways of guessing it, keep the target fixed and change which clues the model sees. A \textbf{causal language model}\index{language models!causal prediction} assigns a probability to an ordered sequence. Condition the first token on a start symbol. For a complete document, let $x_T$ be an end symbol. Here $x_{<t}$ means all tokens before position $t$. Write
 \[
  p_\theta(x_{1:T})=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
  \qquad \mathcal L_{\mathrm{causal}}=-\sum_{t=1}^{T}\log p_\theta(x_t\mid x_{<t}).
 \]
 For the prefix \emph{the bank lent}, suppose the probabilities of each successive word given its predecessors are $0.1$, $0.5$ and $0.2$. The prefix has probability $0.1(0.5)(0.2)=0.01$. Its loss is $-\log(0.01)\approx4.61$ nats.
 
-During training, the causal mask from Chapter~\ref{ch:20} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
+During training, the causal mask\index{attention!causal mask} from Chapter~\ref{ch:20} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
 
-For \textbf{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
+For \textbf{masked language modeling}\index{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
 \[
  \mathcal L_{\mathrm{mask}}=-\sum_{t\in M}\log p_\theta(x_t\mid\tilde x).
 \]
-The BERT paper first appeared in 2018 as a \textbf{preprint}, a public draft before conference publication in 2019. Original BERT selected about 15 percent of WordPiece positions (Chapter~\ref{ch:18}). Roughly $0.15T$ positions supply targets instead of $T$, although the encoder processes the whole sequence. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. The last two cases give the model practice without the special mask symbol, which ordinary text lacks. Targets always referred to the original tokens.
+The BERT paper first appeared in 2018 as a \textbf{preprint}, a public draft before conference publication in 2019. Original BERT\index{BERT!masking rules} selected about 15 percent of WordPiece positions (Chapter~\ref{ch:18}). Roughly $0.15T$ positions supply targets instead of $T$, although the encoder processes the whole sequence. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. The last two cases give the model practice without the special mask symbol, which ordinary text lacks. Targets always referred to the original tokens.
 
-BERT also used a next-sentence prediction task. Did a second sentence really follow the first in the source text? The masked objective alone does not give the left-to-right factorization above.
+BERT also used a next-sentence prediction task\index{next-sentence prediction}. Did a second sentence really follow the first in the source text? The masked objective alone does not give the left-to-right factorization above.
 
 \Needspace{12\baselineskip}
 The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}. Which row can use the next verb to decide between them?
@@ -56,16 +56,16 @@ The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}
 \caption{The target is the same word. The conditioning information changes. The causal predictor cannot see the unboxed word \emph{lent}.}
 \end{visual}
 
-Recall perplexity from Chapter~\ref{ch:11}. For causal prediction, exponentiate the mean negative log probability per token. A model uniformly choosing among four possibilities has perplexity four. A masked predictor allowed to see the following word may face a much easier task.
+Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}. For causal prediction, exponentiate the mean negative log probability per token. A model uniformly choosing among four possibilities has perplexity four. A masked predictor allowed to see the following word may face a much easier task.
 
-\textbf{Common pitfall.} Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For tokenizers that can rebuild the same original text exactly, sum the negative log probabilities. Divide by the original byte count and by $\log 2$ to get bits per byte. For 250 tokens covering 1,000 bytes with a total loss of 500 nats, that's $500/(1000\log 2)\approx0.72$ bits per byte.
+\textbf{Common pitfall.} Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For tokenizers that can rebuild the same original text exactly, sum the negative log probabilities. Divide by the original byte count and by $\log 2$ to get bits per byte\index{bits per byte}. For 250 tokens covering 1,000 bytes with a total loss of 500 nats, that's $500/(1000\log 2)\approx0.72$ bits per byte.
 
 \checkit{A model predicts every missing noun correctly with the next verb visible. Can it do the same while writing?}{Try the lab sentences \emph{the bat flew} and \emph{the bank lent}. Both start with \emph{the}. With equal frequencies, even the best prefix-only guess misses half the time.}
 
 \section{From a hidden state to a gradient}
 Suppose the program gives \emph{bank} too little probability. Which weights get the correction? The model adjusts both the scores it assigns to the words and the way it combines clues to produce those scores.
 
-A hidden column $h\in\mathbb R^d$ produces logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}. This saves parameters and gives a token's row two sources of gradient.
+A hidden column $h\in\mathbb R^d$ produces logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}\index{tied weights!input and output embeddings}. This saves parameters and gives a token's row two sources of gradient.
 
 To isolate the output contribution, hold $h$ fixed. Let $e_y$ be the one-hot vector for the true class $y$. For $p=\operatorname{softmax}(z)$,
 \[
@@ -87,17 +87,17 @@ A descent step changes both rows of $W$. The \emph{bank} row moves toward $h$ an
 \section{Three ways to reuse the work}
 The model has practiced predicting missing words. To sort news stories, do you need to change its weights?
 
-In Chapter~\ref{ch:21} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
+In Chapter~\ref{ch:21} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction}\index{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}\index{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
 
-ELMo (Embeddings from Language Models) ran one network left to right and another right to left. Each task could choose a weighted blend of the numbers each layer produced for a word \parencite{peters2018deep}.
+ELMo\index{ELMo} (Embeddings from Language Models) ran one network left to right and another right to left. Each task could choose a weighted blend of the numbers each layer produced for a word \parencite{peters2018deep}.
 
-\textbf{Fine-tuning} also updates some or all of the underlying parameters. It can reshape representations for a task but may overfit small data or degrade existing behavior.
+\textbf{Fine-tuning}\index{fine-tuning} also updates some or all of the underlying parameters. It can reshape representations for a task but may overfit small data or degrade existing behavior.
 
-\textcite{dai2015semi} pretrained recurrent networks on unlabeled sequences. In Universal Language Model Fine-tuning (ULMFiT), \textcite{howard2018universal} adapted a model first to a subject area and then to a classification task. They let only the classifier change at first, then released earlier layers one at a time, working back toward the input.
+\textcite{dai2015semi} pretrained recurrent networks on unlabeled sequences. In Universal Language Model Fine-tuning (ULMFiT)\index{ULMFiT}, \textcite{howard2018universal} adapted a model first to a subject area and then to a classification task. They let only the classifier change at first, then released earlier layers one at a time, working back toward the input.
 
 \textbf{Common pitfall.} Hold out entire documents or source groups before creating examples. Overlapping windows from one document in training and evaluation can make a weak transfer method look excellent.
 
-GPT-2 could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3, \textcite{brown2020language} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
+GPT-2 could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
 
 Suppose your news desk needs four labels and each story has 768 features. A linear head trains $4(768)+4=3{,}076$ parameters including biases. Take an illustrative encoder with 100 million parameters and four prompt examples of 50 tokens each. Compare the cost per task with the extra tokens per request.
 
@@ -119,15 +119,15 @@ Prompt examples & None & 0 & 200 \\
 \section{How much model can the data support?}
 In a dense layer, training an extra weight costs work on every token. With a fixed budget, how many tokens would you give up for a larger model?
 
-\textcite{kaplan2020scaling} measured smooth empirical trends in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
+\textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
 
-\textcite{hoffmann2022training} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Many earlier runs used fewer than 100 million parameters. Measuring loss partway through a shared learning-rate schedule also overstated the loss of shorter runs with a schedule matched to their length.
+\textcite{hoffmann2022training}\index{Hoffmann, Jordan} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Many earlier runs used fewer than 100 million parameters. Measuring loss partway through a shared learning-rate schedule also overstated the loss of shorter runs with a schedule matched to their length.
 
-Their 70-billion-parameter Chinchilla model, trained on roughly 1.4 trillion tokens, outperformed the 280-billion-parameter Gopher on many tasks at a similar training cost. That works out to about 20 tokens per parameter.
+Their 70-billion-parameter Chinchilla model\index{Chinchilla}, trained on roughly 1.4 trillion tokens, outperformed the 280-billion-parameter Gopher on many tasks at a similar training cost. That works out to about 20 tokens per parameter.
 
 \textbf{Common pitfall.} Refit the ratio for your data, architecture and cost target. Tracking the best runs at each budget led Hoffmann and colleagues to about 20 tokens per parameter. That ratio depends on the training conditions.
 
-A simplified fit for dense training predicts loss $L$ from parameter count $N$ and tokens processed $D$. With positive fitted constants and an estimate for the number of training operations $C$, we have
+A simplified fit for dense training\index{scaling laws!training budget} predicts loss $L$ from parameter count $N$ and tokens processed $D$. With positive fitted constants and an estimate for the number of training operations $C$, we have
 \[
  L=E+A N^{-\alpha}+B D^{-\beta},\qquad C\approx6ND.
 \]
@@ -169,15 +169,15 @@ Grow weights and tokens together as the budget rises. For deployment, a smaller 
 \checkit{Can you double the weights and the tokens by doubling the budget?}{No. Doubling both multiplies $6ND$ by four. Doubling the budget only doubles $ND$, so with equal exponents each grows by a factor of $\sqrt{2}\approx1.41$.}
 
 \labsection{Measure the value of one clue}
-The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
+The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe}\index{probe!missing words} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
 
 The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). The prefix probe starts with scores of 1 for \emph{bat} and 0 for \emph{bank}. That bias costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
 
 The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. The verb settles the answer.
 
-Now flip the verb feature's sign and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Train for 200 more steps on the original sentences. The probe trusts the verb even more. Its loss falls to 0.00251 nats on those sentences and rises to 5.988 on the swapped ones.
+Now flip the verb feature's sign\index{masked language modeling!swapped verbs} and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Train for 200 more steps on the original sentences. The probe trusts the verb even more. Its loss falls to 0.00251 nats on those sentences and rises to 5.988 on the swapped ones.
 
-The last test asks how to spend a fixed training budget. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section 22.4 shows why this toy fit gives one token per weight. Chinchilla's roughly 20 came from comparing runs at different budgets.
+The last test asks how to spend a fixed training budget\index{scaling laws!worked allocation}. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section 22.4 shows why this toy fit gives one token per weight. Chinchilla's roughly 20 came from comparing runs at different budgets.
 
 \checkit{A model predicting one token at a time from earlier tokens assigns probabilities $1/2$ and $1/8$ to the two observed tokens. What is its perplexity?}{Their joint probability is $1/16$. The inverse geometric mean is $\sqrt{16}=4$. Averaging the inverse probabilities instead would give 5 and would disagree with the log-loss definition.}
 

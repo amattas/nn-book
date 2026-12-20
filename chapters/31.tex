@@ -20,25 +20,25 @@ Try \texttt{[-5, -2]}. After the first trip through each loop, what does \texttt
 \section{When should a system keep thinking?}
 The checker discarded a good answer when it saw the second attempt. How often does that happen?
 
-Run this process on many problems. Keep a hidden set of tests the checker never sees. Each proposed program is a candidate. \textbf{Candidate coverage} is the share of problems where at least one candidate passes the hidden tests. \textbf{Selected accuracy} is the share where the checker's pick passes. At $80\%$ coverage and $60\%$ selected accuracy, a better checker could add at most 20 percentage points with the same candidates.
+Run this process on many problems. Keep a hidden set of tests the checker never sees. Each proposed program is a candidate. \textbf{Candidate coverage}\index{candidate coverage} is the share of problems where at least one candidate passes the hidden tests. \textbf{Selected accuracy}\index{selected accuracy} is the share where the checker's pick passes. At $80\%$ coverage and $60\%$ selected accuracy, a better checker could add at most 20 percentage points with the same candidates.
 
-Chapter~\ref{ch:30} calls the work spent answering a question \emph{inference-time compute}. Researchers also call it \textbf{test-time compute}. Test time here means when you use the trained model, whether or not you run any tests on programs. Would you spend the next second generating another program, revising the winner, or looking for a failing test? The experiments proposed in this chapter test hypotheses about when extra work pays off.
+Chapter~\ref{ch:30} calls the work spent answering a question \emph{inference-time compute}. Researchers also call it \textbf{test-time compute}\index{inference-time compute}. Test time here means when you use the trained model, whether or not you run any tests on programs. Would you spend the next second generating another program, revising the winner, or looking for a failing test? The experiments proposed in this chapter test hypotheses about when extra work pays off.
 
 \brush{Attempts are independent if one result leaves the chances of the next unchanged. For independent attempts at writing a program, multiply the chances of failure to find the chance that all fail. The chance of missing every time shrinks as the budget grows. For $0<a<1$, the derivative of $a^n$ with respect to $n$ is $a^n\log a$, which is negative. Appendix~\ref{ch:A} reviews probability and gradients.}
 \conceptanchor{31-1}
 
-Suppose a generator independently solves a particular problem with probability $p$ per attempt. Call the probability of at least one success in $n$ tries $A_n$. A perfect checker, or verifier, always recognizes a correct program. Researchers call this \textbf{oracle selection}. The only way to fail is to miss every time. One more try helps exactly when all $n$ tries failed and the next succeeds.
+Suppose a generator independently solves a particular problem with probability $p$ per attempt. Call the probability of at least one success in $n$ tries $A_n$. A perfect checker, or verifier, always recognizes a correct program. Researchers call this \textbf{oracle selection}\index{oracle selection}. The only way to fail is to miss every time. One more try helps exactly when all $n$ tries failed and the next succeeds.
 \[
  A_n=1-(1-p)^n,\qquad A_{n+1}-A_n=p(1-p)^n.
 \]
 At $p=0.35$, two tries give $1-0.65^2=0.5775$. A third adds $0.35(0.65)^2=0.147875$.
 
-If solving the problem is worth one unit and each additional call costs $c$, add a draw to a batch launched all at once while $p(1-p)^n>c$. At $c=0.10$ the third draw adds $0.148>0.10$ but the fourth adds $0.35(0.65)^3\approx0.096<0.10$. Stop at three.
+If solving the problem is worth one unit and each additional call costs $c$, add a draw to a batch\index{inference-time compute!stopping rule} launched all at once while $p(1-p)^n>c$. At $c=0.10$ the third draw adds $0.148>0.10$ but the fourth adds $0.35(0.65)^3\approx0.096<0.10$. Stop at three.
 
 If a perfect checker can stop you after the first success, you make draw $n+1$ only if the first $n$ fail. That happens with probability $(1-p)^n$. The expected gain $p(1-p)^n$ and cost $c(1-p)^n$ share that factor. Keep trying while $p>c$. At $p=0.35$ and $c=0.10$ you stop only when a program passes.
 
 \subsection{The verifier's blind spot}
-\textcite{dorner2025rocnreroll} study how ranking errors affect selection as the sample grows. Try a constructed example. A shorter program that starts at zero can tie a correct one on the visible tests and win the tie-break. In this example, call a wrong program that the checker ranks above every correct one a \textbf{persuasive error}.
+\textcite{dorner2025rocnreroll} study how ranking errors affect selection as the sample grows. Try a constructed example. A shorter program that starts at zero can tie a correct one on the visible tests and win the tie-break. In this example, call a wrong program that the checker ranks above every correct one a \textbf{persuasive error}\index{persuasive error}.
 
 Imagine three types of candidate. An ordinary wrong answer occurs with probability $0.63$, a correct answer with $0.35$, and a persuasive error with $0.02$. Assign scores $0,1,2$ respectively.
 
@@ -55,7 +55,7 @@ Six, seven and eight attempts give about 82.3\%, 82.9\% and 82.6\% selected accu
 \[
  B_{n+1}-B_n=0.37(0.63)^n-0.02(0.98)^n
 \]
-is positive only while $(0.98/0.63)^n<18.5$. The ratio grows past that cutoff between six and seven. Seven is the unique best budget.
+is positive only while $(0.98/0.63)^n<18.5$. The ratio grows past that cutoff between six and seven. Seven is the unique best budget\index{verification!optimal sample count}.
 
 At 64 attempts, selected accuracy is only 27.4\%, even though a correct candidate is almost certain to exist. A persuasive error appears about $73\%$ of the time ($1-0.98^{64}\approx0.726$) and always beats the correct answers. In the plot, watch the gap widen after seven attempts. A report of candidate coverage alone would hide the failure.
 
@@ -82,7 +82,7 @@ At 64 attempts, selected accuracy is only 27.4\%, even though a correct candidat
 \caption{An exact calculation for a synthetic verifier. The dashed curve shows how often the checker picks a correct answer. It peaks at seven attempts. The gap between the curves measures selection failures.}
 \end{visual}
 
-\textcite{snell2025scaling} compared revising a solution with drawing fresh samples on math problems. Revisions helped most on easier problems. A benchmark is a shared set of problems for comparing systems. A preprint reports work publicly, often before peer review. In a 2026 preprint, \textcite{bilal2026refining} report that refining several solutions before voting beat both plain voting and selection by a separate verifier on competition math benchmarks including MATH500 and AMC.
+\textcite{snell2025scaling} compared revising a solution\index{inference-time compute!revision and resampling} with drawing fresh samples on math problems. Revisions helped most on easier problems. A benchmark is a shared set of problems for comparing systems. A preprint reports work publicly, often before peer review. In a 2026 preprint, \textcite{bilal2026refining} report that refining several solutions before voting beat both plain voting and selection by a separate verifier on competition math benchmarks including MATH500 and AMC.
 
 \checkit{A checker improves selected accuracy from 60 to 75 percent at 80 percent coverage. Can a better checker alone reach 90 percent?}{No. The same candidates leave at most five more percentage points to gain.}
 
@@ -91,14 +91,14 @@ At 64 attempts, selected accuracy is only 27.4\%, even though a correct candidat
 
 Group related problems before splitting the data. Give both methods the same held-out problems, total generated tokens and budget for checker calls. To vote on programs, run them on shared inputs. Group those that return the same outputs and pick a representative from the largest group, breaking ties at random. Keep the final tests hidden. Measure selected accuracy and candidate coverage.
 
-\textbf{Test.} Subtract the selected accuracy of resampling from that of revision. How much might this difference vary on a new set of problems? Draw whole problem groups with replacement, keeping both methods' results together. Repeat many times. Keep the middle 95 percent of these differences to get a paired bootstrap interval.
+\textbf{Test.} Subtract the selected accuracy of resampling from that of revision. How much might this difference vary on a new set of problems? Draw whole problem groups with replacement, keeping both methods' results together. Repeat many times. Keep the middle 95 percent of these differences to get a paired bootstrap interval\index{bootstrap interval}.
 
 An interval entirely above zero supports the hypothesis. One entirely at or below zero refutes it. Otherwise the result is inconclusive. Use this same rule for the comparisons below, keeping examples from the same source together.
 
 If coverage stays flat as the number of attempts grows, check whether the candidates repeat the same mistakes. If coverage far exceeds selected accuracy, inspect how the checker ranks the candidates.
 
 \subsection{Which steps deserve another pass?}
-A model can also spend more time inside a single prediction. Recall the loop in Chapter~\ref{ch:20} and the router in Chapter~\ref{ch:24}. A \textbf{looped mixture} runs the same block of experts with the same weights several times during one prediction. The router can pick different experts on each pass. Imagine a block with eight experts. If the router picks two per token on each of three passes, that costs six expert calls. Those calls could touch as few as two distinct experts or as many as six.
+A model can also spend more time inside a single prediction. Recall the loop in Chapter~\ref{ch:20} and the router in Chapter~\ref{ch:24}. A \textbf{looped mixture}\index{mixture of experts!looped blocks} runs the same block of experts with the same weights several times during one prediction. The router can pick different experts on each pass. Imagine a block with eight experts. If the router picks two per token on each of three passes, that costs six expert calls. Those calls could touch as few as two distinct experts or as many as six.
 
 In a September 2026 preprint, \textcite{chen2026scaling} report that a looped mixture matched an unlooped mixture with roughly twice as many parameters on reasoning benchmarks at the same training cost.
 
@@ -109,20 +109,20 @@ When should an image generator repeat a block as it removes noise? Generation st
 \textbf{Hypothesis.} Repeating layers near the clean picture produces better images than repeating them at high noise. Hold the number of layer evaluations fixed. Use the same prompts and starting noise for both methods. Hide the method names and randomize display order. Ask readers which image better matches each prompt. Subtract the share of votes for high noise from the share for low noise.
 
 \subsection{Can the program improve its own revision process?}
-Recall the function that returned zero for a list of negative numbers. An \textbf{agent} is a program that chooses actions, observes the results, and decides what to do next. It could edit the function and rerun the tests. It could also change its code review instructions to require a test with only negative numbers. Now ask what happens when the agent reviews the instructions it uses to make those changes.
+Recall the function that returned zero for a list of negative numbers. An \textbf{agent}\index{agent} is a program that chooses actions, observes the results, and decides what to do next. It could edit the function and rerun the tests. It could also change its code review instructions to require a test with only negative numbers. Now ask what happens when the agent reviews the instructions it uses to make those changes.
 
-In an October 2026 preprint, \textcite{tao2026skill} describe a form of \textbf{recursive self-improvement}. A \textbf{skill} is a saved set of instructions for one kind of task, such as reviewing code. Their agent follows a written procedure to revise skills. It can apply that procedure to itself, changing how future revisions work. Only the written instructions change. The weights stay fixed. A looped Transformer discards its intermediate work after the prediction. An edited skill stays available for the next task.
+In an October 2026 preprint, \textcite{tao2026skill} describe a form of \textbf{recursive self-improvement}\index{recursive self-improvement}. A \textbf{skill}\index{skill} is a saved set of instructions for one kind of task, such as reviewing code. Their agent follows a written procedure to revise skills. It can apply that procedure to itself, changing how future revisions work. Only the written instructions change. The weights stay fixed. A looped Transformer discards its intermediate work after the prediction. An edited skill stays available for the next task.
 
 \textbf{Hypothesis.} The revised procedure improves success on unfamiliar tasks. Give both versions the same tasks and budget for trials. Compare the fractions that pass hidden tests, revised minus original.
 
 \checkit{The revised procedure solves every task it was tuned on. Has it improved?}{We can't tell yet. Run both procedures on tasks neither has seen, with the same budget of calls, and compare scores.}
 
 \section{Can a model update without erasing?}
-A new log format adds a column. Can the weights that read the old columns keep doing their jobs while other weights learn to use the new column? Losing old skills during new training is \textbf{catastrophic forgetting}. Learning a stream of tasks while retaining earlier skills is a goal of \textbf{continual learning}.
+A new log format adds a column. Can the weights that read the old columns keep doing their jobs while other weights learn to use the new column? Losing old skills during new training is \textbf{catastrophic forgetting}\index{catastrophic forgetting}. Learning a stream of tasks while retaining earlier skills is a goal of \textbf{continual learning}\index{continual learning}.
 
-\textcite{kirkpatrick2017overcoming} introduced \textbf{elastic weight consolidation} (EWC). EWC adds a penalty to the new loss for moving a weight away from its old value. Doubling the change quadruples the penalty. The charge is higher for weights that mattered more to the old task.
+\textcite{kirkpatrick2017overcoming}\index{Kirkpatrick, James} introduced \textbf{elastic weight consolidation}\index{elastic weight consolidation} (EWC). EWC adds a penalty to the new loss for moving a weight away from its old value. Doubling the change quadruples the penalty. The charge is higher for weights that mattered more to the old task.
 
-A weight matters if a small nudge changes the old answers' log probabilities sharply. Measure that slope. Let $\theta^*$ denote the old weights. For an old input $x$, draw $y$ from the old model's distribution. Average the squared slope of its log probability over those inputs and outputs to estimate each diagonal entry of the Fisher information,
+A weight matters if a small nudge changes the old answers' log probabilities sharply. Measure that slope. Let $\theta^*$ denote the old weights. For an old input $x$, draw $y$ from the old model's distribution. Average the squared slope of its log probability over those inputs and outputs to estimate each diagonal entry of the Fisher information\index{Fisher information},
 \[
  F_i=\mathbb E_{x,y}\!\left[
  \left(\left.\frac{\partial\log p(y\mid x,\theta)}{\partial\theta_i}\right|_{\theta=\theta^*}\right)^2\right].
@@ -148,18 +148,18 @@ In a September 2026 preprint, \textcite{cho2026continual} used a frozen model to
 \researchtest{Which update method forgets least?}
 \textbf{Hypothesis.} With the version field present, replay reduces forgetting compared with fine-tuning on new records alone.
 
-Stream three versions of a file format. Give each method storage equivalent to 100 fixed-size records. Try frozen weights with retrieval (fetch the dated rule), fine-tuning (train on the newest version), replay (mix old examples into each batch) and constrained updates (EWC or probe gradients). Run each with and without a version field. Without it, report the accuracy ceiling on conflicting inputs by counting the most common label for each indistinguishable input. Following the accuracy and forgetting measures of \textcite{chaudhry2018riemannian}, track how each version fares over time.
+Stream three versions of a file format. Give each method storage equivalent to 100 fixed-size records. Try frozen weights with retrieval (fetch the dated rule), fine-tuning (train on the newest version), replay (mix old examples into each batch)\index{continual learning!replay} and constrained updates (EWC or probe gradients). Run each with and without a version field. Without it, report the accuracy ceiling on conflicting inputs by counting the most common label for each indistinguishable input. Following the accuracy and forgetting measures of \textcite{chaudhry2018riemannian}, track how each version fares over time.
 
-With one stage per version, store accuracy in a $3\times3$ matrix $M$. Entry $M_{ij}$ tests version $j$ after stage $i$. At the final stage $T=3$, report both accuracy and the drop $\max_{j\le i<T} M_{ij}-M_{Tj}$ for each old version. A negative drop means later training helped. If version-one accuracy after stages 1, 2 and 3 is $0.8,0.9,0.7$, the drop is $0.9-0.7=0.2$. Average the drop over the two older versions. For the hypothesis test, subtract the average drop with replay from the average with fine-tuning. Recompute both drops for each resampled set of files.
+With one stage per version, store accuracy in a\index{continual learning!measuring forgetting} $3\times3$ matrix $M$. Entry $M_{ij}$ tests version $j$ after stage $i$. At the final stage $T=3$, report both accuracy and the drop $\max_{j\le i<T} M_{ij}-M_{Tj}$ for each old version. A negative drop means later training helped. If version-one accuracy after stages 1, 2 and 3 is $0.8,0.9,0.7$, the drop is $0.9-0.7=0.2$. Average the drop over the two older versions. For the hypothesis test, subtract the average drop with replay from the average with fine-tuning. Recompute both drops for each resampled set of files.
 
 \checkit{Another model scores $0.4$ on version one after every stage. Does its zero drop make it the better choice?}{No. It ends at $0.4$ against the first model's $0.7$. A model that learns little has little to forget. Report both accuracy and drop.}
 
 \section{Can prediction support action?}
 A video predictor can learn that a door usually opens after a person approaches. A planner needs a stronger answer. What happens if the person pulls instead of pushing?
 
-A \textbf{world model} predicts the next state given the current state and an action. \textcite{assran2025vjepa} trained a video encoder, V-JEPA 2, to turn each patch in a frame into a list of features. With this encoder fixed, they trained V-JEPA 2-AC on robot video to predict the next frame's features from the current features and an action.
+A \textbf{world model}\index{world model} predicts the next state given the current state and an action. \textcite{assran2025vjepa} trained a video encoder, V-JEPA 2\index{V-JEPA 2}, to turn each patch in a frame into a list of features. With this encoder fixed, they trained V-JEPA 2-AC on robot video to predict the next frame's features from the current features and an action.
 
-The planner searches for actions whose predicted features come closest to those of a goal image. It can omit the grain of the wood, but can it still locate the hinges? Trace both predictions in the diagram. Where does the planner get a new observation?
+The planner searches\index{planning!goal images} for actions whose predicted features come closest to those of a goal image. It can omit the grain of the wood, but can it still locate the hinges? Trace both predictions in the diagram. Where does the planner get a new observation?
 
 \begin{visual}
 % figure-id: 31-2
@@ -185,7 +185,7 @@ The planner searches for actions whose predicted features come closest to those 
 
 \subsection{How much effort is the move worth?}
 
-With a linear model you can solve for the best action directly. For a teaching example, reuse Chapter~\ref{ch:28}'s update, writing $z$ for state $h$ and $u$ for input $x$ because the input is an action. Approximate the next state by $z'=Az+Bu$. The current state $z$ and goal $g$ are columns of length $m$, and the action $u$ has length $k$. The $m\times m$ matrix $A$ advances the state and the $m\times k$ matrix $B$ maps actions to changes. Let $e=Az+Bu-g$ be the error and $\rho$ the price of effort. The cost $J$ adds half the squared error and $\rho/2$ times the squared effort. For a small action change $du$, the error changes by $B\,du$. Thus
+With a linear model you can solve for the best action directly. For a teaching example, reuse Chapter~\ref{ch:28}'s update, writing $z$ for state $h$ and $u$ for input $x$ because the input is an action. Approximate the next state by $z'=Az+Bu$. The current state $z$ and goal $g$ are columns of length $m$, and the action $u$ has length $k$. The $m\times m$ matrix $A$ advances the state and the $m\times k$ matrix $B$ maps actions to changes. Let $e=Az+Bu-g$ be the error and $\rho$ the price of effort. The cost $J$ adds half the squared error\index{planning!cost of effort} and $\rho/2$ times the squared effort. For a small action change $du$, the error changes by $B\,du$. Thus
 \[
  J=\tfrac12 e^\top e+\tfrac{\rho}{2}u^\top u,\qquad
  dJ=e^\top B\,du+\rho u^\top du,\qquad
@@ -220,9 +220,9 @@ To win, you need at least one correct program and no persuasive error. For $n$ t
 
 The lab sets \texttt{GOOD} to $0.35$ and \texttt{BAD}, the chance of a persuasive error, to $0.02$. Set \texttt{BAD} to zero and selected accuracy equals coverage. The largest budget tested, 64, wins.
 
-Restore the original settings. On each later try, flip a coin to decide whether to copy the first program or draw a fresh one. Copies break independence. With fewer fresh attempts, you have fewer chances to find a correct program. At seven tries coverage falls from $0.951$ to $0.795$ and selected accuracy falls to $0.738$. But you also have fewer chances to fool the checker. At 64 tries selected accuracy rises from $0.274$ to $0.520$. Copy every time and selected accuracy stays near $35\%$ at all three tested budgets.
+Restore the original settings. On each later try, flip a coin to decide whether to copy the first program or draw a fresh one. Copies break independence\index{candidate coverage!correlated attempts}. With fewer fresh attempts, you have fewer chances to find a correct program. At seven tries coverage falls from $0.951$ to $0.795$ and selected accuracy falls to $0.738$. But you also have fewer chances to fool the checker. At 64 tries selected accuracy rises\index{selected accuracy!correlated attempts} from $0.274$ to $0.520$. Copy every time and selected accuracy stays near $35\%$ at all three tested budgets.
 
-The final checks balance competing goals. Elastic weight consolidation (EWC) penalizes changes to weights the old task relied on. Here the old task favors 0 and the new task favors 1. With penalty strength $\lambda F=3$, the weight settles at $0.25$.
+The final checks balance competing goals. Elastic weight consolidation (EWC)\index{elastic weight consolidation} penalizes changes to weights the old task relied on. Here the old task favors 0 and the new task favors 1. With penalty strength $\lambda F=3$, the weight settles at $0.25$.
 
 A door starts at 2 and the goal is 5. A push of size $u$ moves it to $2+u$. The cost $J$ adds half the squared distance left and a quarter of the squared push. The script solves for the best push $u=2$ and checks that the gradient of $J$ is zero there.
 

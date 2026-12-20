@@ -11,7 +11,7 @@ Swap the stamps on the dimmed copies of a finch and a gull so that each wears th
 
 It would pick the wrong bird. A perfect score tells you nothing yet about its ability to recognize a bird. Crop out the corner and try again. Crop too far and one copy shows only sky.
 
-Making a question and its answer from the data is called \textbf{self-supervised learning}. In Chapters~\ref{ch:11} and~\ref{ch:20}, the next word supplied the answer. In Chapter~\ref{ch:17}, a speech model had to pick a hidden stretch of sound from several similar stretches of the same recording.
+Making a question and its answer from the data is called \textbf{self-supervised learning}\index{self-supervised learning}. In Chapters~\ref{ch:11} and~\ref{ch:20}, the next word supplied the answer. In Chapter~\ref{ch:17}, a speech model had to pick a hidden stretch of sound from several similar stretches of the same recording.
 
 Matching a photo to its dimmed copy pushes the program to ignore brightness. That helps a bird watcher recognize a finch in shadow. It hurts if you need to measure feather brightness. If the program learns to tell birds apart across changes in light, you can reuse those clues to teach it species names from a few labeled photos.
 
@@ -21,11 +21,11 @@ Matching a photo to its dimmed copy pushes the program to ignore brightness. Tha
 \conceptanchor{21-1}
 The two copies of a photo should match. Which pictures should compete with the right answer? How much probability does the true twin get? Let's compute that share and the loss by hand.
 
-Start with two files, a finch and a gull. Draw two random edits of each. Cropping, flipping and dimming ask the network to ignore position, left versus right and brightness. Random changes to brightness, contrast, saturation and hue, sometimes removing color entirely, are called color distortion.
+Start with two files, a finch and a gull. Draw two random edits\index{data augmentation} of each. Cropping, flipping and dimming ask the network to ignore position, left versus right and brightness. Random changes to brightness, contrast, saturation and hue, sometimes removing color entirely, are called color distortion.
 
-An \emph{encoder} maps each edited picture to a list of features, numbers it computes from the picture. A smaller network, the \textbf{projection head}, turns the list into a point whose direction we can compare with others.
+An \emph{encoder}\index{encoders!image features} maps each edited picture to a list of features, numbers it computes from the picture. A smaller network, the \textbf{projection head}\index{projection head}, turns the list into a point whose direction we can compare with others.
 
-\textcite{chen2020simple} called their framework SimCLR. It trains both networks to match views of the same image. You can then discard the head and test the encoder on a task such as identifying species. Chen and colleagues found that features taken before the head kept more information such as color and served a later classifier better. To test the encoder, freeze its weights as in Chapter~\ref{ch:12} and train a single layer on a few labeled birds.
+\textcite{chen2020simple}\index{Chen, Ting} called their framework SimCLR\index{SimCLR}. It trains both networks to match views of the same image. You can then discard the head and test the encoder on a task such as identifying species. Chen and colleagues found that features taken before the head kept more information such as color and served a later classifier better. To test the encoder, freeze its weights\index{feature extraction!frozen encoder} as in Chapter~\ref{ch:12} and train a single layer on a few labeled birds.
 
 Call the starting view the query, the other edit of that file its partner and all the other views rivals. In the four views below, look for a clue that survives both cropping and dimming.
 
@@ -72,9 +72,9 @@ Call the starting view the query, the other edit of that file its partner and al
 
 Let $B$ count original files and $d$ count projected coordinates. With one finch and one gull, $B=2$. Put both finch views first, then both gull views. Stack the $2B$ projections as rows of an array of shape $2B\times d$. Divide each nonzero row by its length to get $Z$.
 
-The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the \textbf{temperature}, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
+The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the \textbf{temperature}\index{temperature!contrastive loss}, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
 
-For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent), a form of InfoNCE. The contest works like the contrastive loss in Chapter~\ref{ch:17}. Here the other photos in the batch supply the distractors. For $k\ne i$,
+For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent)\index{NT-Xent}, a form of InfoNCE\index{InfoNCE}. The contest works like the contrastive loss in Chapter~\ref{ch:17}. Here the other photos in the batch supply the distractors. For $k\ne i$,
 \[
  p_{ik}=\frac{\exp S_{ik}}{\sum_{m\ne i}\exp S_{im}}.
 \]
@@ -97,7 +97,7 @@ Flipped & 0 & 0 & 2 & $\times$\\
 \end{center}
 The head crop gives its partner 2 and each rival zero. The partner gets $e^2/(e^2+2)\approx0.787$ and the loss is about $0.240$.
 
-\textcite{becker1992self} trained modules to agree about neighboring image regions. \textbf{Contrastive learning} pulls matching examples together and pushes different ones apart, as in the distance function of \textcite{hadsell2006dimensionality}. In contrastive predictive coding, \textcite{oord2018representation} used InfoNCE to pick one match out of several candidates. \textcite{wu2018unsupervised} treated each photo as its own class and stored earlier features in a memory bank.
+\textcite{becker1992self} trained modules to agree about neighboring image regions. \textbf{Contrastive learning}\index{contrastive learning} pulls matching examples together and pushes different ones apart, as in the distance function of \textcite{hadsell2006dimensionality}. In contrastive predictive coding\index{contrastive predictive coding}, \textcite{oord2018representation} used InfoNCE to pick one match out of several candidates. \textcite{wu2018unsupervised} treated each photo as its own class and stored earlier features in a memory bank.
 
 \checkit{What goes wrong if you leave the query in its own candidate list?}{The head crop scores 2 against itself. It ties its partner, whose probability falls to $e^2/(2e^2+2)\approx0.440$.}
 
@@ -110,7 +110,7 @@ Differentiating the log of the sum divides each exponential by the sum. The firs
  \frac{\partial\ell_i}{\partial z_i}
  =\frac{\sum_{k\ne i}p_{ik}z_k-z_j}{\tau}.
 \]
-Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. After the swap, the score derivatives are $-0.893$ for the dimmed finch, $0.787$ for the dimmed gull and $0.107$ for the bright gull. Now return to the crops and the correct match. The partner gets $0.787$ and each rival about $0.107$. Compare the effects.
+Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. After the swap, the score derivatives are\index{contrastive loss!score derivatives} $-0.893$ for the dimmed finch, $0.787$ for the dimmed gull and $0.107$ for the bright gull. Now return to the crops and the correct match. The partner gets $0.787$ and each rival about $0.107$. Compare the effects.
 \begin{center}
 \begin{tabular}{lr}
 \toprule
@@ -126,18 +126,18 @@ The query derivative is about $(-0.426,0.426)$.
 
 Let $G$ be the $2B\times2B$ array of derivatives of the summed loss with respect to $S$, with zero diagonal. Row $i$ of $Z$ gets $G_iZ/\tau$ as a query and $(G^\top)_iZ/\tau$ as a candidate for other queries. The full derivative is $(G+G^\top)Z/\tau$. Divide by $2B$ for the mean loss.
 
-If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives $dz=(du-z(z^\top du))/\|u\|$. Write this as $dz=J\,du$ with $J=(I-zz^\top)/\|u\|$. The chain rule multiplies the gradient by $J^\top=J$, removing the component along $z$ and dividing by the original length. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
+If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives\index{normalization!gradient of a unit vector} $dz=(du-z(z^\top du))/\|u\|$. Write this as $dz=J\,du$ with $J=(I-zz^\top)/\|u\|$. The chain rule multiplies the gradient by $J^\top=J$, removing the component along $z$ and dividing by the original length. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
 
-Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo), \textcite{he2020momentum} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights track a moving average of the trained encoder's weights. This slows the changes and helps keep new features comparable to the fixed ones in the queue. That averaging gives MoCo its name.
+Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo)\index{Momentum Contrast}, \textcite{he2020momentum}\index{He, Kaiming} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights track a moving average of the trained encoder's weights. This slows the changes and helps keep new features comparable to the fixed ones in the queue. That averaging gives MoCo its name.
 
 \textbf{Common pitfall.} A second photo of the same bird counts as a rival. The loss pushes it away from the query, penalizing features that identify the species. Check how often rivals share a species.
 
 \checkit{The three score derivatives add to $-0.213+0.107+0.107=0.001$. Is the gradient wrong?}{Check the values before rounding. They sum to zero because adding a constant to every score leaves the probabilities unchanged.}
 
 \section{Can the target come from yesterday's network?}
-If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \textbf{collapse}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query.
+If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \textbf{collapse}\index{collapse!constant representations}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query.
 
-The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the rivals and still learn useful differences? In Bootstrap Your Own Latent (BYOL), \textcite{grill2020bootstrap} trained an online network to predict a target network's output without any rivals. Only the online side has an extra network, the predictor, to make that guess. Trace the lower solid path to the target, then follow the dashed arrow to see where the target network's weights come from.
+The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the rivals and still learn useful differences? In Bootstrap Your Own Latent (BYOL)\index{BYOL}, \textcite{grill2020bootstrap}\index{Grill, Jean-Bastien} trained an online network to predict a target network's output without any rivals. Only the online side has an extra network, the predictor, to make that guess. Trace the lower solid path to the target, then follow the dashed arrow to see where the target network's weights come from.
 
 \begin{visual}
 % figure-id: 21-2
@@ -166,14 +166,14 @@ The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the r
 \caption{BYOL trains the upper path to predict the lower path's output. The dashed update follows the optimizer step. Each view takes a turn on each path, and the two losses are added.}
 \end{visual}
 
-Call the online weights $\theta$ and the corresponding target weights $\xi$, arrays of the same shape. For unit prediction $a$ and target $b$ of length $d$, minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation.
+Call the online weights $\theta$ and the corresponding target weights\index{BYOL!target network} $\xi$, arrays of the same shape. For unit prediction $a$ and target $b$ of length $d$, minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation.
 
 After the online update, move the target a fraction $1-m$ toward it using $\xi\leftarrow m\xi+(1-m)\theta$. For an easy calculation, take $m=0.9$. An old target weight of 2 and a new online weight of 5 give $0.9(2)+0.1(5)=2.3$. BYOL started at $m=0.996$ and increased it toward one, so the target moved more slowly.
 
-Grill and colleagues saw collapse when they removed the predictor from BYOL. \textcite{chen2021exploring} dropped the moving average in SimSiam and saw collapse when they removed either the stop on gradients or the predictor. Check how much each output varies across different birds. A constant output can give zero prediction error while erasing every distinction.
+Grill and colleagues saw collapse when they removed the predictor from BYOL. \textcite{chen2021exploring} dropped the moving average in SimSiam\index{SimSiam} and saw collapse when they removed either the stop on gradients or the predictor. Check how much each output varies across different birds. A constant output can give zero prediction error while erasing every distinction.
 
 \subsection{Predicting probabilities across crops}
-\textcite{caron2021emerging} called their method \textbf{DINO}, short for self-distillation with no labels. The teacher is a slowly averaged copy of the network. The network being trained, the student, learns to match the teacher's probabilities over $K$ numbered output slots. Nobody names the slots. Training determines what each means. The teacher sees large crops. The student also sees small ones.
+\textcite{caron2021emerging} called their method \textbf{DINO}\index{DINO}, short for self-distillation with no labels\index{distillation!self-distillation}. The teacher is a slowly averaged copy of the network. The network being trained, the student, learns to match the teacher's probabilities over $K$ numbered output slots. Nobody names the slots. Training determines what each means. The teacher sees large crops. The student also sees small ones.
 
 For teacher probabilities $q$ and student probabilities $p$ from different views, the loss is $-\sum_i q_i\log p_i$. If $q=(0.9,0.1)$ and $p=(0.5,0.5)$, the loss is $\log 2$ even though the teacher favors one slot nine to one. If the student copies the teacher, $p=(0.9,0.1)$, the loss falls to $0.325$, the teacher's own entropy. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
 
@@ -181,7 +181,7 @@ For teacher probabilities $q$ and student probabilities $p$ from different views
 
 \Needspace{7\baselineskip}
 \section{What if the missing pixels are the answer?}
-Can the photo itself supply the target without a second network to generate it? \textcite{he2022masked} adapted the reconstruction task from Chapter~\ref{ch:12}. Their \textbf{masked autoencoder} (MAE) uses the square patches from Chapter~\ref{ch:18} and hides many of them. Its encoder sees only visible squares and their positions. A smaller decoder adds placeholders at the missing positions and predicts pixels there. Training minimizes the mean squared error over the hidden patches. The authors also tried normalizing each patch's pixels first and found that it helped classification.
+Can the photo itself supply the target without a second network to generate it? \textcite{he2022masked}\index{He, Kaiming} adapted the reconstruction task from Chapter~\ref{ch:12}. Their \textbf{masked autoencoder}\index{masked autoencoder} (MAE) uses the square patches from Chapter~\ref{ch:18} and hides many of them. Its encoder sees only visible squares and their positions. A smaller decoder adds placeholders at the missing positions and predicts pixels there. Training minimizes the mean squared error over the hidden patches. The authors also tried normalizing each patch's pixels first and found that it helped classification.
 
 On a $14\times14$ grid, hiding three quarters of 196 squares leaves 49. Count just the patch pairs, leaving out one extra summary token.
 \begin{center}
@@ -203,7 +203,7 @@ Freeze the encoder and fit a linear classifier to a few labeled birds. Then let 
 \labsection{A matcher that never looks at the bird}
 Which matcher will the stamp swap fool? Run \texttt{python labs/21.py}. All four views keep their timestamps. For each finch view the other finch is its partner and both gulls are rivals.
 
-One encoder reads the bird, the other the timestamp (\texttt{tag}). Both give the partner probability $0.787$ and loss $0.240$, its negative log probability. Swap the tags on the second copies. The tag encoder's loss jumps to $2.240$. The bird encoder's loss holds steady.
+One encoder reads the bird, the other the timestamp\index{contrastive learning!timestamp shortcut} (\texttt{tag}). Both give the partner probability $0.787$ and loss $0.240$, its negative log probability. Swap the tags on the second copies. The tag encoder's loss jumps to $2.240$. The bird encoder's loss holds steady.
 
 Nudging the first finch view's features checks its loss slopes $(-0.426,0.426)$ from Section 21.2. Including losses where that view competes as a candidate checks the full derivative $(G+G^\top)Z/\tau$.
 

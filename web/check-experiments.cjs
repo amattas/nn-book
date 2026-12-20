@@ -126,6 +126,7 @@ async function checkClue(page, id) {
         ...Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")),
         "reference",
         "concepts",
+        "subject-index",
         "contributors",
         "errata",
       ]) {
@@ -234,6 +235,13 @@ async function checkClue(page, id) {
       }
       assert.deepEqual([...found].sort(), Object.keys(cases).sort());
       console.log(found.size, "exercises tested at", width);
+      await go("subject-index");
+      await page.locator('.alphabet a[href="#letter-B"]').press("Enter");
+      await page.locator("#term-BPTT a").press("Enter");
+      await page.waitForURL("**/subject-index.html#term-backpropagation_through_time");
+      await page.locator("#term-backpropagation_through_time > a").first().press("Enter");
+      await page.waitForURL("**/08.html#idx-backpropagation_through_time-*");
+      assert.ok(await page.locator("p:has(.index-point:target)").isVisible());
       await go("29");
       const toggle = page.locator("[aria-controls=sidebar]");
       const sidebar = page.locator("#sidebar");

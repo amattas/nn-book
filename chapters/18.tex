@@ -1,15 +1,15 @@
 \lesson{Tokenization across text, images, audio and video}{1990s--2022}{Your log reader knows the computer names \texttt{lab7} and \texttt{lab8}. What should it do the first time it sees \texttt{lab9}?}
 A log records events one line at a time. Yours lists crash reports from a school computer lab, one machine name per line. If the program replaces every unfamiliar name with \texttt{unknown}, a crash on \texttt{lab9} looks just like one on \texttt{lab10}. Try keeping a dictionary of pieces instead. Suppose it assigns the number 42 to \texttt{lab}, 6 to \texttt{9}, and 7 to \texttt{8}. It can write \texttt{lab9} as the list \texttt{[42, 6]}. Which computer does \texttt{[42, 7]} name?
 
-Chapter~\ref{ch:17}'s recognizer needs a blank between repeated letters. To spell BOOK it writes B, O, blank, O, K in five steps. With a dictionary entry for OO it can write B, OO, K in just three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}. A \textbf{tokenizer} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
+Chapter~\ref{ch:17}'s recognizer needs a blank between repeated letters. To spell BOOK it writes B, O, blank, O, K in five steps. With a dictionary entry for OO it can write B, OO, K in just three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}\index{tokens}. A \textbf{tokenizer}\index{tokenization} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
 
-With only \texttt{lab}, \texttt{8} and \texttt{9} in the dictionary, \texttt{lab10} still fails. Nothing spells 1 or 0. Computers usually store text as bytes using UTF-8. Each byte has 256 possible values. The letter \texttt{l} takes one byte and \texttt{é} takes two. A dictionary with all 256 values can spell any name, though it may need many pieces.
+With only \texttt{lab}, \texttt{8} and \texttt{9} in the dictionary, \texttt{lab10} still fails. Nothing spells 1 or 0. Computers usually store text as bytes using UTF-8\index{UTF-8}. Each byte has 256 possible values. The letter \texttt{l} takes one byte and \texttt{é} takes two. A dictionary with all 256 values can spell any name, though it may need many pieces.
 
 How might \texttt{lab} earn an entry? Start with one piece per character. Join the most frequent neighboring pair, add the new piece to the dictionary and count again. Count adjacent pairs in \texttt{lab7}, \texttt{lab8}, and \texttt{lab9}. Both \texttt{la} and \texttt{ab} occur three times. Break the tie either way. Suppose you merge \texttt{la} first. Which pair now appears three times?
 
 The new piece \texttt{la} and \texttt{b} occur together three times. Merge them to form \texttt{lab}. Starting with \texttt{ab} would give the same result here.
 
-\textcite{gage1994new} described this rule, \textbf{byte pair encoding} (BPE), for file compression. \textcite{sennrich2016neural} used it to teach a translation system to spell rare words from pieces.
+\textcite{gage1994new}\index{Gage, Philip} described this rule, \textbf{byte pair encoding} (BPE)\index{byte pair encoding}, for file compression. \textcite{sennrich2016neural}\index{Sennrich, Rico} used it to teach a translation system to spell rare words from pieces.
 
 How many ways can you write \texttt{lab9} with \texttt{lab}, \texttt{la}, \texttt{b}, and \texttt{9}? Starting with \texttt{lab} leaves one digit. Starting with \texttt{la} leaves \texttt{b} and that same digit. Both spellings work. One way to choose is to give each piece a probability, multiply the probabilities in each split and compare the results.
 
@@ -19,7 +19,7 @@ Point a camera at the door of \texttt{lab9}. The sign hangs above the door. Some
 
 In text, \texttt{lab9} took two dictionary entries. In a photo, a square above the door might contain half the sign. In the soundtrack, one short stretch might catch only the start of the word. A video adds a choice. You can cut each video frame into squares or take the same square from several frames at once.
 
-Any way of cutting the input into pieces can lose a detail. A program may lowercase every letter (folding case) so that \texttt{Lab9} and \texttt{lab9} share an entry. That shrinks the dictionary, but it merges two machines if the names refer to different ones. Which choices in the table could hide the flash or the start of the word?
+Any way of cutting the input into pieces can lose a detail. A program may lowercase every letter (folding case\index{case folding}) so that \texttt{Lab9} and \texttt{lab9} share an entry. That shrinks the dictionary, but it merges two machines if the names refer to different ones. Which choices in the table could hide the flash or the start of the word?
 
 \begin{center}
 \begingroup\small\sffamily\raggedright
@@ -48,7 +48,7 @@ Each token becomes one row of numbers, one position in the list the network read
 \section{The boundary between code and weights}
 The network sees numbers. How does it know that 42 means \texttt{lab}? Trace the name through the tokenizer to see what the model must keep fixed.
 
-A typical tokenizer normalizes text, chooses where it can split or merge pieces, segments those spans, and emits integer IDs. Special symbols can delimit a document or reserve space for padding. During model training the tokenizer's code and its previously learned vocabulary or merge list stay fixed. The embedding weights keep changing. The tokenizer defines the model's \textbf{input contract}, the rules for what text reaches it. The detokenizer can only recover distinctions that survive those steps.
+A typical tokenizer normalizes text, chooses where it can split or merge pieces, segments those spans, and emits integer IDs. Special symbols can delimit a document or reserve space for padding. During model training the tokenizer's code and its previously learned vocabulary or merge list stay fixed. The embedding weights keep changing. The tokenizer defines the model's \textbf{input contract}\index{tokenization!input contract}, the rules for what text reaches it. The detokenizer can only recover distinctions that survive those steps.
 
 Try \texttt{Lab9 crashed}. Lowercase the text and split at the space. The first span becomes \texttt{lab9}. The dictionary might split that into \texttt{lab} and \texttt{9}, then emit 42 and 6. Where did the capital L go?
 
@@ -56,7 +56,7 @@ For a dictionary (also called a vocabulary) with $V$ entries of width $d$, let $
 \[
  X=OE,\qquad \nabla_E\mathcal L=O^\top\nabla_X\mathcal L.
 \]
-The array $X\in\mathbb R^{n\times d}$ holds one embedding per position. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive gradient rows $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. If you swap IDs, swap the associated rows of the embedding table and any output projection over that vocabulary.
+The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{word embeddings!token IDs}. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive gradient rows $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. If you swap IDs, swap the associated rows of the embedding table and any output projection over that vocabulary.
 
 \Needspace{7\baselineskip}
 \checkit{You move \texttt{lab} from ID 42 to ID 6. Can you reuse the trained table unchanged?}{Row 6 still contains the embedding for 9. Move the table rows along with the IDs or keep the old numbering.}
@@ -68,7 +68,7 @@ A dictionary can allow several splits of the same word. Which one does a tokeniz
 \subsection{BPE remembers a priority order}
 The lab uses one stem with several endings in an example adapted from Sennrich and colleagues. Start with \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order.
 
-When you receive a new word, apply the highest-priority available merge repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the new text would define a different algorithm.
+When you receive a new word, apply the highest-priority available merge\index{byte pair encoding!merge order} repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the new text would define a different algorithm.
 
 Follow the two merges on \texttt{lower}. The final numbers are illustrative addresses.
 
@@ -96,26 +96,26 @@ Follow the two merges on \texttt{lower}. The final numbers are illustrative addr
 
 Recounting all pairs for each of $M$ merges takes $O(MN)$ time for an initial sequence of $N$ symbols. Updating just the pairs next to each merge avoids repeated full scans.
 
-The original translation adaptation began with characters and marked word boundaries. A byte-level version, used by GPT-2 \parencite{radford2019language}, can start from all 256 byte values. A previously unseen Unicode character then has an encoding through its UTF-8 bytes. Some pieces in isolation will be invalid UTF-8, so reassemble bytes before decoding. ByT5, a Transformer that reads bytes directly \parencite{xue2022byt5}, skips the merge vocabulary. Sequences can grow long in scripts such as Thai, where a single letter takes three UTF-8 bytes.
+The original translation adaptation began with characters and marked word boundaries. A byte-level version\index{byte pair encoding!byte vocabulary}, used by GPT-2 \parencite{radford2019language}, can start from all 256 byte values. A previously unseen Unicode character then has an encoding through its UTF-8 bytes. Some pieces in isolation will be invalid UTF-8, so reassemble bytes before decoding. ByT5\index{ByT5}, a Transformer that reads bytes directly \parencite{xue2022byt5}, skips the merge vocabulary. Sequences can grow long in scripts such as Thai, where a single letter takes three UTF-8 bytes.
 
 \subsection{WordPiece can take a different path}
-A common BERT-style \textbf{WordPiece} encoder \parencite{song2021fast} takes the longest available prefix and then the longest valid continuation, conventionally printed with \texttt{\#\#}. Suppose the vocabulary contains \texttt{a}, \texttt{ab}, \texttt{\#\#bc} but lacks \texttt{\#\#c}. Greedy longest-match segmentation of \texttt{abc} takes \texttt{ab} and gets stuck. A standard implementation can emit one unknown symbol for the entire word despite the valid split after \texttt{a}.
+A common BERT-style \textbf{WordPiece}\index{WordPiece} encoder \parencite{song2021fast} takes the longest available prefix and then the longest valid continuation, conventionally printed with \texttt{\#\#}. Suppose the vocabulary contains \texttt{a}, \texttt{ab}, \texttt{\#\#bc} but lacks \texttt{\#\#c}. Greedy longest-match segmentation of \texttt{abc} takes \texttt{ab} and gets stuck. A standard implementation can emit one unknown symbol for the entire word despite the valid split after \texttt{a}.
 
 Vocabulary training and runtime segmentation are separate choices. Knowing that a system uses greedy lookup does not uniquely identify how it scored candidate pieces during training.
 
 \subsection{Unigram segmentation scores complete paths}
-\textcite{kudo2018subword} used a \textbf{unigram model} that assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Use the path sum from Chapter~\ref{ch:17}, with character boundaries in place of audio frames. Store each prefix total so later prefixes can reuse it. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. For the set $P$ of pieces, with zero-based, half-open slices,
+\textcite{kudo2018subword}\index{Kudo, Taku} used a \textbf{unigram model}\index{unigram segmentation} that assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Use the path sum from Chapter~\ref{ch:17}, with character boundaries in place of audio frames. Store each prefix total so later prefixes can reuse it. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. For the set $P$ of pieces, with zero-based, half-open slices,
 \[
  F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in P}
  F(i)\,p_{s[i:j]}.
 \]
-Suppose the input has $N$ characters and the longest piece has $L$. With a dictionary tree (a trie) that follows one character per edge, start at each character and walk forward at most $L$ steps. Add a contribution to the corresponding endpoint whenever a walk spells a piece. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. This cost assumes constant average time per edge lookup, as with single-character keys in a Python dictionary.
+Suppose the input has $N$ characters and the longest piece has $L$. With a dictionary tree (a trie\index{tries}) that follows one character per edge, start at each character and walk forward at most $L$ steps. Add a contribution to the corresponding endpoint whenever a walk spells a piece. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. This cost assumes constant average time per edge lookup, as with single-character keys in a Python dictionary.
 
 For \texttt{ab}, let the probabilities of \texttt{a}, \texttt{b}, and \texttt{ab} be $0.4,0.4,0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins.
 
-A long product of small probabilities can round to zero. To prevent this \textbf{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$. Combine those sums with the stable log-sum-exp from Chapter~\ref{ch:17}.
+A long product of small probabilities can round to zero. To prevent this \textbf{underflow}\index{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$. Combine those sums with the stable log-sum-exp from Chapter~\ref{ch:17}.
 
-Every complete path has one final edge. Grouping paths by that edge explains the recurrence. Replacing the sum by a maximum and remembering the winning predecessor yields the best segmentation. Sampling paths during training exposes a model to different ways of spelling the same string. SentencePiece, a tokenizer library \parencite{kudo2018sentencepiece}, supports several segmentation models, including unigram and BPE. In the diagram, compare the weight of the curved edge with the product along the two straight edges.
+Every complete path has one final edge. Grouping paths by that edge explains the recurrence. Replacing the sum by a maximum and remembering the winning predecessor yields the best segmentation. Sampling paths during training exposes a model to different ways of spelling the same string. SentencePiece\index{SentencePiece}, a tokenizer library \parencite{kudo2018sentencepiece}, supports several segmentation models, including unigram and BPE. In the diagram, compare the weight of the curved edge with the product along the two straight edges.
 
 \begin{visual}
 % figure-id: 18-2
@@ -135,13 +135,13 @@ Both paths spell \texttt{ab}. When the model sees that string, how much credit s
 
 Set $p=\operatorname{softmax}(z)$ over the three pieces \texttt{a}, \texttt{b} and \texttt{ab} and use the fixed-string objective $\mathcal L=-\log F(2)$, omitting any end symbol. Conditioning on the string gives path probabilities $5/9$ for the single piece and $4/9$ for the split. The expected number of pieces is $13/9$.
 
-Use a backward table $G$ to hold the total weight of all ways to finish the string from each boundary. Set $G(N)=1$ and sum $p_uG(j)$ over pieces $u$ that take you from $i$ to $j$. As with the backward pass for speech, multiply the prefix weight, the step weight, and the suffix weight. Let $c_u$ count occurrences of piece $u$ on a path. Divide by the total to get
+Use a backward table\index{unigram segmentation!expected counts} $G$ to hold the total weight of all ways to finish the string from each boundary. Set $G(N)=1$ and sum $p_uG(j)$ over pieces $u$ that take you from $i$ to $j$. As with the backward pass for speech, multiply the prefix weight, the step weight, and the suffix weight. Let $c_u$ count occurrences of piece $u$ on a path. Divide by the total to get
 \[
  \mathbb E[c_u]=\sum_{(i,j):\,s[i:j]=u}\frac{F(i)p_uG(j)}{F(N)}.
 \]
 For \texttt{a}, only the edge from 0 to 1 contributes. The remaining \texttt{b} gives $G(1)=0.4$, so the expected count is $1\cdot0.4\cdot0.4/0.36=4/9$.
 
-To see where the gradient comes from, differentiate the log of a sum of path weights. Each path contributes its log-weight derivative multiplied by its share of the sum. The derivative of $\log p_u$ with respect to $z_k$ is $\mathbf 1[u=k]-p_k$. For a path with $m$ pieces and $c_k$ occurrences of piece $k$, the log weight has derivative $c_k-mp_k$. Average over paths and reverse the sign for the loss. Thus
+To see where the gradient comes from, differentiate the log\index{unigram segmentation!gradients} of a sum of path weights. Each path contributes its log-weight derivative multiplied by its share of the sum. The derivative of $\log p_u$ with respect to $z_k$ is $\mathbf 1[u=k]-p_k$. For a path with $m$ pieces and $c_k$ occurrences of piece $k$, the log weight has derivative $c_k-mp_k$. Average over paths and reverse the sign for the loss. Thus
 \[
  \frac{\partial\mathcal L}{\partial z_k}
  =p_k\,\mathbb E[m]-\mathbb E[c_k],\qquad
@@ -190,22 +190,22 @@ Return to the lab door. We counted pieces of text. Every position costs work. A 
 \end{visual}
 
 \subsection{Still image}
-Cut a frame into nonoverlapping squares 16 pixels on a side. Four rows of four give 16 patches. Flatten each patch into $16\cdot16\cdot3=768$ numbers. Multiplying the $16\times768$ array by a learned $768\times d$ matrix gives 16 rows of width $d$. Chapter~\ref{ch:26} shows how the model keeps their locations.
+Cut a frame into nonoverlapping squares 16 pixels on a side. Four rows of four give 16 patches\index{tokenization!image patches}. Flatten each patch into $16\cdot16\cdot3=768$ numbers. Multiplying the $16\times768$ array by a learned $768\times d$ matrix gives 16 rows of width $d$. Chapter~\ref{ch:26} shows how the model keeps their locations.
 
 \subsection{Video}
-Eight video frames give $8\cdot16=128$ patch positions. ViViT, a video Transformer \parencite{arnab2021vivit}, also explores grouping adjacent frames into \textbf{tubelets}. A tubelet here covers one patch for two frames. Four time intervals give $4\cdot16=64$ positions, each with $2\cdot768=1536$ inputs before projection. You read the same number of pixels either way. A projection can preserve the order of the two frames by assigning them different weights. Suppose you keep only the average of the two frames for each square.
+Eight video frames give $8\cdot16=128$ patch positions. ViViT\index{ViViT}, a video Transformer \parencite{arnab2021vivit}, also explores grouping adjacent frames into \textbf{tubelets}\index{tubelets}. A tubelet here covers one patch for two frames. Four time intervals give $4\cdot16=64$ positions, each with $2\cdot768=1536$ inputs before projection. You read the same number of pixels either way. A projection can preserve the order of the two frames by assigning them different weights. Suppose you keep only the average of the two frames for each square.
 
 \readerpair{I kept the average brightness. Can I tell which frame lit up?}{Swap the two frames. What happens to their average?}
 
 Averaging loses which frame came first. A timestamp for the pair cannot recover that order. Chapter~\ref{ch:29} takes up a related timing problem when camera and microphone clocks disagree.
 
 \subsection{Audio}
-Divide the sound into nonoverlapping windows of 320 samples. Each lasts $320/16000=0.020$ seconds, matching the 20 ms spacing of the audio frames in Chapter~\ref{ch:17}. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
+Divide the sound into nonoverlapping windows\index{tokenization!audio windows} of 320 samples. Each lasts $320/16000=0.020$ seconds, matching the 20 ms spacing of the audio frames in Chapter~\ref{ch:17}. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
 
-An audio encoder can pass on continuous features. A codec such as SoundStream can instead select entries from several learned dictionaries, called codebooks, as in Chapter~\ref{ch:17}. Each successive choice describes part of the error the earlier choices left behind \parencite{zeghidour2022soundstream}. With an illustrative four codebooks per window, you get 200 IDs for the 50 windows. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
+An audio encoder can pass on continuous features. A codec such as SoundStream\index{SoundStream} can instead select entries from several learned dictionaries, called codebooks, as in Chapter~\ref{ch:17}. Each successive choice describes part of the error the earlier choices left behind \parencite{zeghidour2022soundstream}. With an illustrative four codebooks per window, you get 200 IDs for the 50 windows. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
 
 \subsection{Putting the streams together}
-Use two text positions, 50 audio positions, and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares each row with every row, including itself, computes $116^2=13{,}456$ or $180^2=32{,}400$ scores. Halving the video count saves about 58 percent of those comparisons.
+Use two text positions, 50 audio positions, and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array\index{tokenization!multimodal sequence length} has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares each row with every row, including itself, computes $116^2=13{,}456$ or $180^2=32{,}400$ scores. Halving the video count saves about 58 percent of those comparisons.
 
 The projection costs more parameters. Including one bias per output, patches need $768d+d$ and tubelets need $1536d+d$. At $d=128$ those counts are 98,432 and 196,736.
 
@@ -214,7 +214,7 @@ The projection costs more parameters. Including one bias per output, patches nee
 \labsection{Inspect the input contract}
 Will the two merges that make \texttt{low} also shorten \texttt{lo}? Run \texttt{python labs/18.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}.
 
-Reverse the tie break and the rule check fails. If you run the \texttt{lo} check separately, it fails too. The first learned piece changes even if the second merge still produces \texttt{low}.
+Reverse the tie break\index{byte pair encoding!tie breaking} and the rule check fails. If you run the \texttt{lo} check separately, it fails too. The first learned piece changes even if the second merge still produces \texttt{low}.
 
 Next, apply both rules to the test string as one span. Eleven bytes in \texttt{lowly café} become nine IDs represented by their byte strings. The script checks that joining the bytes recovers the text exactly.
 
