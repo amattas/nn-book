@@ -1,7 +1,7 @@
 \lesson{Multilayer networks and backpropagation}{1970--1986}{Two computers run the same check. How can a program learn to sound an alarm only when their answers disagree?}
 Suppose each computer returns one for yes and zero for no. Give one helper function the job of spotting a yes from the first computer and a no from the second. Give a second helper the opposite job. For the pair one, zero, the first helper returns one and the second returns zero. Add the results and sound the alarm if the sum is positive. What do the helpers return for two yeses?
 
-Both return zero. It's the narrow-package test from Chapter~\ref{ch:3}. The helpers read the same inputs and form a \textbf{hidden layer}. Nobody tells them what to return. We know only whether the alarm should sound.
+Both return zero. A disagreement is like a narrow package in Chapter~\ref{ch:3}. Exactly one beam is blocked. The helpers read the same inputs and form a \textbf{hidden layer}. During training we tell the network only whether the alarm should sound. The helpers get no labels of their own.
 
 Give the first helper one point for a left yes and subtract one for a right yes. Clip negative totals to zero. Reverse the roles for the second helper. For one, zero, the alarm score after subtracting half a point is $1+0-0.5=0.5$. Suppose we want a stronger alarm. Which point value could you raise?
 
@@ -13,13 +13,15 @@ Give the first helper one point for a left yes and subtract one for a right yes.
 
 \section{Four points that demand a change of coordinates}
 \conceptanchor{6-1}
-Chapter~\ref{ch:3} showed that no single weighted sum separates the two cases. We added a product by hand. Can a network learn useful features for itself?
+Chapter~\ref{ch:3} showed that no single weighted sum separates the two cases. We added a product by hand. Why can one straight line separate the answers once we plot the two helper outputs?
 
-The alarm computes exclusive OR (XOR). To implement the first helper, subtract the second bit from the first and replace any negative result with zero. Reverse the subtraction for the second helper. The two outputs are
+The alarm computes \textbf{exclusive OR} (XOR). To implement the first helper, subtract the second bit from the first and replace any negative result with zero. Reverse the subtraction for the second helper. The two outputs are
 \[
  h_1=\max(0,x_1-x_2),\qquad h_2=\max(0,x_2-x_1).
 \]
-Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. For bits, testing for a positive sum gives the same answer. Half a point leaves a margin. We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two \textbf{affine functions} (weighted sums plus offsets) and passes each through the rectified linear unit (ReLU). The second adds the outputs and an offset of $-0.5$, the negative of the cutoff in Chapter~\ref{ch:3}. A positive score sounds the alarm. We chose the weights by reasoning about the task.
+Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. For bits, testing for a positive sum gives the same answer. Half a point leaves a margin.
+
+We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two \textbf{affine functions} (weighted sums plus offsets) and passes each through a \textbf{rectified linear unit} (ReLU), the clipping rule above. The second adds the outputs and an offset of $-0.5$, the negative of the cutoff in Chapter~\ref{ch:3}. A positive score sounds the alarm. We chose the weights by reasoning about the task. In the two plots, follow the hollow points as the helpers change the coordinates.
 
 \begin{visual}
 \begin{tikzpicture}[x=2.15cm,y=2.15cm]
@@ -41,16 +43,20 @@ Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves
 \caption{Filled points are alarms. In hidden space we plot the helper outputs. The two quiet inputs land on the same hollow point, so a line now separates them from both alarms.}
 \end{visual}
 
-Without clipping, two steps can collapse into one, as in $2(3x+1)+1=6x+3$. If we omit the nonlinearity, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer will leave us in the same predicament. Nonlinear hidden features let different inputs experience different slopes. Which inputs land together in the second panel? Both equal pairs map to the origin, so one straight cut can separate them from both alarms.
+Without clipping, two steps can collapse into one, as in $2(3x+1)+1=6x+3$. If we omit the nonlinearity, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer will leave us in the same predicament. Nonlinear hidden features let different inputs experience different slopes.
+\checkit{Where would the two alarms land in the second panel if we skipped clipping?}{At $(1,-1)$ and $(-1,1)$. Both quiet pairs still map to the origin, now halfway between the alarms. No straight line can separate them.}
 
+\Needspace{7\baselineskip}
 \section{The historical obstacle was assigning credit}
-A programmer can write the two disagreement detectors in seconds. What features should separate thirty kinds of handwritten symbol? Giving every hidden unit its own desired output would require someone to design the representation in advance.
+A programmer can write the two disagreement detectors in seconds. What features would distinguish thirty handwritten symbols? Giving every hidden unit its own desired output would require someone to design the representation in advance. Instead, trace how much each unit contributes to the final error.
 
-An answer came partly from numerical computing. In work begun in 1970 and published in journal form in 1976, Seppo Linnainmaa traced how individual rounding errors affected a final result. A computation can be recorded as a sequence of elementary operations and traversed backwards to find the sensitivity of one result to many inputs. Paul Werbos proposed applying reverse derivatives to learning in his 1974 thesis. His paper for a 1981 conference, published in 1982, applied the idea to multilayer networks.
+In work begun in 1970 and published in journal form in 1976, Seppo Linnainmaa traced how individual rounding errors affected a final result. Record the elementary operations in order. Work backward through them to find how sensitive one result is to many inputs. Paul Werbos proposed applying reverse derivatives to learning in his 1974 thesis. His paper for a 1981 conference, published in 1982, applied the idea to multilayer networks.
 
-The family network used smooth activation functions. Backpropagation can follow a single prediction without the two sampling phases of Chapter~\ref{ch:5}. We chose rectifiers here so we could draw the change of coordinates.
+Rumelhart, Hinton, and Williams used smooth activation functions in their family network. Backpropagation can follow a single prediction without the two sampling phases of Chapter~\ref{ch:5}. We chose rectifiers here so we could draw the change of coordinates.
 
-Keep three decisions separate. A multilayer perceptron (MLP) specifies the computation. Backpropagation computes derivatives of a chosen scalar objective through that computation. An optimizer decides what to do with those derivatives. If you halve the step size before applying an update, which calculation changes? The optimizer takes a shorter step. The derivatives at the original weights stay the same.
+In the alarm, the \textbf{multilayer perceptron} (MLP) specifies how the helpers produce a score. Backpropagation computes derivatives of a chosen scalar objective through that computation. For example, the score rises one point per unit increase in the active helper's left weight on input $(1,0)$. An \textbf{optimizer} decides what to do with the derivatives.
+
+\checkit{If you halve the step size before an update, do you also halve the derivatives?}{The optimizer takes a shorter step. The derivatives at the original weights stay the same.}
 
 \section{Differentiate a binary classifier}
 \conceptanchor{6-3}
@@ -67,7 +73,7 @@ Both $z$ and $h$ have $m$ entries. Apply $\phi$ element by element. With the bin
  \nabla_W\mathcal L&=\delta x^\top, & \nabla_b\mathcal L&=\delta,\\
  \nabla_x\mathcal L&=W^\top\delta. &&
 \end{align*}
-Here $\odot$ means elementwise multiplication. Read one entry of the weight derivative. Increasing $W_{ij}$ by a tiny amount changes $z_i$ in proportion to $x_j$. Each unit's local sensitivity $\delta_i$ therefore gets multiplied by the input that connection carried. In contrast, changing $x_j$ affects every unit. Summing $W_{ij}\delta_i$ over $i$ explains the transpose in the last line.
+Here $\odot$ means elementwise multiplication. Read one entry of the weight derivative. Increasing $W_{ij}$ by a tiny amount changes $z_i$ in proportion to $x_j$. Each unit's local sensitivity $\delta_i$ therefore gets multiplied by the input that connection carried. In contrast, changing $x_j$ affects every unit. Summing $W_{ij}\delta_i$ over $i$ explains the transpose in the last line. The two downward arrows show where to collect the derivatives for the optimizer.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -119,13 +125,19 @@ For the output, $\nabla_v\mathcal L\approx(-0.3775,0)^\top$ and $\partial_c\math
 \labsection{Make the features learn themselves}
 For one yes and one no, which helper should turn on? Compare the hand-built pair with the four functions the program learns.
 
-Run \texttt{python labs/06.py}. The script starts four hidden units with random weights from a normal distribution with standard deviation $0.6$ and seed 5. Units with identical incoming weights, biases and outgoing weights would keep getting identical gradients. It uses $\tanh z$, a smooth function that squeezes values between $-1$ and $1$. Its derivative is $1-\tanh^2 z$. That slope exists even at zero, so a tiny test step cannot cross a sharp corner. Rows of the data matrix hold the four possible examples. Each iteration averages their losses and subtracts $0.2$ times each gradient simultaneously. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
+Run \texttt{python labs/06.py}. The script starts four hidden units with random weights from a normal distribution with standard deviation $0.6$ and seed 5. Units with identical incoming weights, biases, and outgoing weights would keep getting identical gradients, the slopes that guide each update.
 
-Before training, the program checks all 17 derivatives through the hidden layer using the centered difference from Chapter~\ref{ch:2}. The largest absolute discrepancy should fall below $10^{-7}$. After 2,000 steps the mean loss is approximately $0.0063$. All four decisions are correct. Compare the helper columns in the printout. The first two learned units turn positive on exactly the rows where the hand-built helpers return one. Must every helper detect disagreement? The fourth turns positive only for two noes. There are no unseen inputs in this test.
+Each helper uses $\tanh z$, a smooth function that squeezes values between $-1$ and $1$. Its derivative is $1-\tanh^2 z$. That slope exists even at zero, so a tiny test step cannot cross a sharp corner. The output weights $v$ combine the helper values into a score, and the bias $c$ shifts it. The network turns this score into an alarm probability $p$ and pays a higher loss when it gives the right answer less probability.
 
-The second run replaces $\tanh$ by the identity. The gradient check still passes. Training settles at $p=1/2$ on every row with loss $\log 2\approx0.6931$. Even with $\tanh$, the starting weights matter. Seed 4 leaves two decisions wrong and the loss at $0.3509$.
+Rows of the data matrix hold the four possible examples. Each iteration averages their losses and subtracts $0.2$ times each gradient simultaneously. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
 
-\checkit{Why does initializing all hidden weights and biases and all output weights to zero stall the original lab at $p=1/2$ when $c=0$?}{Every hidden activation is zero, so $rh$ vanishes. The output weights are zero, so no error reaches the hidden layer. The balanced labels make the mean output bias gradient zero as well.}
+Before training, the program checks all 17 derivatives through the hidden layer by nudging each parameter up and down and measuring the change in loss (the centered difference from Chapter~\ref{ch:2}). The largest absolute discrepancy should fall below $10^{-7}$.
+
+After 2,000 steps the mean loss is approximately $0.0063$. All four decisions are correct. Compare the helper columns in the printout. The first two learned units turn positive on exactly the rows where the hand-built helpers return one. Must every helper detect disagreement? The fourth turns positive only for two noes. There are no unseen inputs in this test.
+
+The second run replaces $\tanh$ by the identity, which returns its input unchanged. The gradient check still passes. Training settles at $p=1/2$ on every row with loss $\log 2\approx0.6931$. Even with $\tanh$, the starting weights matter. Seed 4 leaves two decisions wrong and the loss at $0.3509$.
+
+\checkit{Why does initializing all hidden weights and biases and all output weights to zero stall the original lab at $p=1/2$ when $c=0$?}{Every helper returns zero, so the output weight gradient $rh$ vanishes. Here $r$ is the predicted probability minus the label and $h$ holds the helper outputs. The output weights are zero, so no error reaches the hidden layer. The balanced labels make the mean output bias gradient zero as well.}
 
 A helper learns to spot a pen stroke in the middle of a digit. Must we train a separate copy for every corner?
 

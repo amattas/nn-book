@@ -8,7 +8,7 @@ The repair takes us from three broken rules to none. The network measures \textb
 \brush{In the table of pair rules, entry $W_{ij}$ stores the rule for positions $i$ and $j$. An outer product $uv^\top$ makes a matrix with entries $u_i v_j$. A symmetric matrix satisfies $W=W^\top$. Appendix~\ref{ch:A} covers array shapes and probabilities.}
 
 \section{Use an incomplete record as the key}
-We used 1110 as both the query and the workspace. Each time a vote changes one bit, the next vote sees the corrected value. Repeat the loop until an entire pass changes nothing. This is a \emph{content-addressable memory}. You supply part of the record itself in place of a storage address such as a list index. What guarantees that the loop ever finishes?
+We used 1110 as both the query and the workspace. Each time a vote changes one bit, the next vote sees the corrected value. Repeat the loop until an entire pass changes nothing. In a \textbf{content-addressable memory}, you supply part of the record itself in place of a storage address such as a list index. To see which record the loop can reach, track the energy as the votes come in.
 
 Shun-ichi Amari (1972) studied how networks of threshold units could learn patterns \parencite{amari1972learning}. \textcite{little1974existence} studied how a network could sustain a state. John Hopfield (1982) used energy to explain why a sequence of repairs settles down. The proof relies on a restriction we built into our votes. If the first bit wants the opposite of the second, the second must also want the opposite of the first.
 
@@ -18,7 +18,7 @@ A bias $b_i$ gives unit $i$ a standing preference for one sign. Here each bias i
 \[
  f_i=\sum_j W_{ij}s_j+b_i.
 \]
-For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Subsequent units read the updated state immediately.
+For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Subsequent units read the updated state immediately. The graph beside the pair rules shows why a drop in energy can take us in either direction.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -49,7 +49,7 @@ For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ whe
 
 \section{Why the loop terminates}
 \conceptanchor{5-2}
-Define a scalar energy for every state,
+A single repair lowered the energy. Could a later vote undo the repair and trap us in a loop? Track the change at each flip using the energy function
 \[
  E(s)=-\tfrac12s^\top W s-b^\top s.
 \]
@@ -57,7 +57,9 @@ The factor $1/2$ compensates for the two appearances of each undirected edge. Ho
 \[
  \Delta E=-(s_i'-s_i) f_i.
 \]
-For 1110, flipping unit two gives $-(-1-1)(-3/4)=-1.5$. Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist. Recomputing each field from scratch requires $n-1$ neighbor contributions per visit, or $n(n-1)$ per sweep in a fully connected network. Four bits cost 12 contributions per sweep. Can we do better? Save the fields. After a flip at $j$, add $2W_{ij}s'_j$ to each $f_i$. A flip now costs $O(n)$ and a visit without a flip costs $O(1)$.
+For 1110, flipping unit two gives $-(-1-1)(-3/4)=-1.5$. Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist.
+
+Recomputing each field from scratch requires $n-1$ neighbor contributions per visit, or $n(n-1)$ per sweep in a fully connected network. Four bits cost 12 contributions per sweep. Can we do better? Save the fields. After a flip at $j$, add $2W_{ij}s'_j$ to each $f_i$. A flip now costs $O(n)$ and a visit without a flip costs $O(1)$.
 
 Each flip drops energy by $2|f_i|$. If $a$ is the smallest nonzero field magnitude over all states and units, the number of flips cannot exceed $(E_{\max}-E_{\min})/(2a)$. Here $a=1/4$, giving at most four flips. The bound can grow exponentially with $n$ if two votes of order one cancel to within $2^{-n}$.
 
@@ -68,10 +70,14 @@ The same argument has a calculus interpretation. Temporarily let the entries of 
 The field is the negative gradient. With $W_{ii}=0$, energy follows a straight line as $s_i$ moves from $-1$ to $+1$. The sign of $f_i$ picks the lower end unless they tie. No derivative of a sign function was needed.
 
 \subsection{When parallelism breaks the proof}
-Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. With sequential updates the first flip immediately resolves the disagreement. Which state wins if you update the second unit first? Both units end up positive. A simultaneous assignment loses that guarantee of agreement.
+Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. With sequential updates the first flip immediately resolves the disagreement.
+
+\checkit{Update the second unit first. Which state wins, and why did the parallel update miss it?}{Both units end up positive. The first unit now sees a positive neighbor. In the parallel update it still reads the old negative sign.}
 
 \section{Write a memory into the weights}
-Let $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is the Hebbian rule from Chapter~\ref{ch:3} in matrix form. Units with matching signs reinforce each other. For the corrupted state $s=(-1,-1,1,-1)^\top$, unit one reads
+So far we chose six pair rules by hand. A product of two signs gives us the rule for any pair at once. Like signs give $+1$ and unlike signs give $-1$.
+
+Write 1010 as $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is the Hebbian rule from Chapter~\ref{ch:3} in matrix form. Units with matching signs reinforce each other. For the corrupted state $s=(-1,-1,1,-1)^\top$, unit one reads
 \[
  f_1=(-1/4)(-1)+(1/4)(1)+(-1/4)(-1)=3/4.
 \]
@@ -87,14 +93,16 @@ For multiple memories, add their outer products with a $1/n$ factor and clear th
  \frac{1}{n}\sum_{\nu\ne\mu}\xi_i^\nu
  \sum_{j\ne i}\xi_j^\nu\xi_j^\mu.
 \]
-The first term votes for the stored bit. The second, called crosstalk, adds $(P-1)(n-1)$ random signs for independent fair bits. Its standard deviation is $\sqrt{(P-1)(n-1)}/n$, roughly $\sqrt{(P-1)/n}$. It vanishes for our one record. In a large network of random patterns, Amit, Gutfreund and Sompolinsky (1985) put the zero-temperature retrieval limit near $0.14n$. That suggests a scale of 14 records for 100 units. A state near a memory can count as retrieval even with a few errors.
+The first term votes for the stored bit. The second, called \textbf{crosstalk}, adds $(P-1)(n-1)$ random signs for independent fair bits. Its standard deviation is $\sqrt{(P-1)(n-1)}/n$, roughly $\sqrt{(P-1)/n}$. It vanishes for our one record. In a large network of random patterns, Amit, Gutfreund and Sompolinsky (1985) put the zero-temperature retrieval limit near $0.14n$. That suggests a scale of 14 records for 100 units. A state near a memory can count as retrieval even with a few errors.
 
- Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. Could you tell from energy alone which record you saved? Substitute $k=0$ and $k=4$ above. Both give $-1.5$.
+Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. Could you tell from energy alone which record you saved? Substitute $k=0$ and $k=4$ above. Both give $-1.5$.
 
 \checkit{Can the network prefer the record over its reversal with zero bias and symmetric pairwise couplings alone?}{No. Both minus signs cancel in $(-s)^\top W(-s)$. A bias $b=\epsilon\xi$ for $\epsilon>0$ lowers the intended record's energy relative to its reversal by $2\epsilon n$.}
 
 \section{From recall to generation}
-How can the loop escape a local minimum? Let it take a step uphill now and then. Ackley, Hinton and Sejnowski (1985) studied learning in stochastic networks called Boltzmann machines. Separate the state into visible variables $v$ and hidden variables $h$. Only the visible variables are directly observed. In a general Boltzmann machine, symmetric links can also run within each group. At temperature $T>0$, assign each complete state probability
+How can the loop escape a local minimum? Let it take a step uphill now and then. Ackley, Hinton and Sejnowski (1985) studied learning in stochastic networks called \textbf{Boltzmann machines}. The temperature setting controls how often a unit votes against its local field.
+
+Separate the state into visible variables $v$ and hidden variables $h$. Only the visible variables are directly observed. In a general Boltzmann machine, symmetric links can also run within each group. At temperature $T>0$, assign each complete state probability
 \[
  p(v,h)=\frac{\exp[-E(v,h)/T]}{Z},\qquad
  Z=\sum_{v,h}\exp[-E(v,h)/T].
@@ -104,6 +112,8 @@ The normalizer $Z$ makes the probabilities sum to one. Physicists call a unit wi
  p(s_i=+1\mid s_{\ne i})=\frac{1}{1+\exp(-2f_i/T)}.
 \]
 Sampling from this conditional allows uphill moves. A cold network usually follows the local field. A hot one approaches a fair coin. At $f_i=3/4$, the probability of $+1$ drops from $0.998$ at $T=0.25$ to $0.818$ at $T=1$ and $0.537$ at $T=10$. The factor two comes from our choice of signs instead of zero and one.
+
+To learn a weight, compare two runs of the same network. The outline on the left marks the units that must hold their observed values during the first run.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -137,12 +147,18 @@ For likelihood ascent, strengthen correlations that occur more frequently under 
 
 For two visible spins with one coupling and no bias, the two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\log(3)/2$. The weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
 
-\checkit{What if you observe $(+1,-1)$ instead?}{The observed product becomes $-1$. The model average stays at $1/2$, so the gradient is $-1-1/2=-1.5$. Ascent weakens the coupling.}
+\checkit{If you observe $(+1,-1)$ instead, should you reverse the sign of both terms?}{The observed product becomes $-1$. The model average stays at $1/2$, so the gradient is $-1-1/2=-1.5$. Ascent weakens the coupling.}
 
 \labsection{Break the update schedule}
 Flip the first two bits of 1010. Will you get the same record back if you start voting at the other end?
 
-Run \texttt{python labs/05.py}. The script corrupts each of four bits in turn and checks that every trajectory falls from energy zero to $-1.5$. Next it reproduces the two-unit swap. Finally it enumerates all four states to check the likelihood derivative by finite differences. With two errors, visiting positions from left to right restores 1010. Going right to left gives 0101. Both finish at $-1.5$. The table covers all 16 cues. Of the six with two errors, each order repairs three, yet changing the order changes four outcomes. Why would checking only the energy miss the mistake? Both the intended record and its reversal satisfy all six pair rules.
+Run \texttt{python labs/05.py}. The script stores a one as $+1$ and a zero as $-1$. Each vote sees all the changes made so far. The program damages one bit at a time and checks that each repair takes the energy from zero to $-1.5$.
+
+With the first two bits flipped, visiting positions from left to right restores 1010. Going right to left gives 0101. Both finish at $-1.5$. The printed table covers all 16 starting patterns. Of the six with two errors, each order repairs three, yet changing the order changes four outcomes.
+
+The script also links two units that want to agree. Starting with opposite signs, they swap signs when both vote at once. The program uses all four possible pairs to find the probability of two positive signs. It nudges the weight up and down to check how fast the log of that probability changes. This is a finite difference check of the log likelihood derivative.
+
+\checkit{Could you catch the failed repairs by checking only the final energy?}{Both 1010 and 0101 satisfy all six pair rules. Compare the bits with the original to catch a reversal.}
 
 A Boltzmann machine can assign credit to hidden units, but estimating two averages over possible states can be expensive. Can we assign credit directly from a single prediction?
 

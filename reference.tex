@@ -29,9 +29,9 @@ $W^\top g$ & \texttt{(3,)} for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
 NumPy adds the same bias to every row. On a flat array \texttt{x.T} does nothing. Use \texttt{x[:, None]} when you actually need a two-dimensional column. The operator $\odot$ means elementwise multiplication, written \texttt{*} in NumPy.
 
 \subsection{Length, angle and lost dimensions}
-The Euclidean norm measures length. We write $\|x\|$ for the notation sheet’s $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle. A zero vector has no direction.
+The \textbf{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle. A zero vector has no direction.
 
-The rank of a matrix counts independent output directions. The matrix above maps $(-6,3,-2)^\top$ to zero. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
+The \textbf{rank} of a matrix counts independent output directions. The weight matrix $W$ maps $(-6,3,-2)^\top$ to zero. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
 
 \checkit{You need all nine pairwise products of the readings. Why does \texttt{x @ x.T} return just 6?}{A flat array stays flat when you transpose it. The dot product adds the three squares. Use \texttt{np.outer(x,x)} and check that the first row is $(4,2,-2)$.}
 \section{How does each input affect the loss?}
@@ -41,9 +41,9 @@ Try increasing one score by a small amount $h$. If its error was $e$, the change
 \[
  \frac{(e+h)^2-e^2}{2h}=e+\frac h2.
 \]
-As $h$ approaches zero, the slope approaches $e$. This slope is the derivative. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \textbf{gradient}, here $g$ itself.
+As $h$ approaches zero, the slope approaches $e$. This slope is the \textbf{derivative}. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \textbf{gradient}, here $g$ itself.
 
-The differential $dz$ is the first-order change in $z$. Drop products of two small changes. Then
+How much of that change comes from each reading, weight or bias? The \textbf{differential} $dz$ is the first-order change in $z$. Drop products of two small changes. Then
 \[
  dz=(dW)x+W\,dx+db,\qquad
  d\mathcal L=g^\top dz.
@@ -54,9 +54,9 @@ Read off the coefficients of each change. The transpose appears because we are s
  \quad \nabla_b\mathcal L=g,\qquad
  \nabla_W\mathcal L=gx^\top=\begin{bmatrix}2&1&-1\\-4&-2&2\end{bmatrix}.
 \]
-For a general vector function $f$, the Jacobian $J_{ij}=\partial f_i/\partial x_j$ stores local slopes. Backpropagation needs $J^\top g$. Often you can compute that product without constructing $J$. If two paths use the same input, add their contributions. If a weight is shared over time or space, sum over its uses.
+For a general vector function $f$, the \textbf{Jacobian} $J_{ij}=\partial f_i/\partial x_j$ stores local slopes. Backpropagation needs $J^\top g$. Often you can compute that product without constructing $J$. If two paths use the same input, add their contributions. If a weight is shared over time or space, sum over its uses.
 
-The arrows below reverse direction when we ask which of the three readings contributed to the two errors.
+Follow the return arrows from the loss to the three readings. The diagram uses $t$ for the target vector $y$.
 \begin{visual}
 \begin{tikzpicture}
 \node[box] (x) at (0,0) {$x\in\mathbb R^3$};
@@ -79,7 +79,9 @@ Try $\epsilon=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get
 
 \checkit{A gradient check returns $-2$ for $W_{21}$. Which factor might be missing?}{The second error is $-2$. The weight multiplies the first reading, $2$, so the derivative is $-2\cdot2=-4$. Check that the code multiplies by the saved input.}
 \section{Probability, logits and stable code}
-How do you turn scores into probabilities without overflowing a floating-point number? Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \textbf{logit}. For logits $s=(2,1,0)^\top$, the softmax function divides each $e^{s_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor.
+How do you turn scores into probabilities without overflowing a floating-point number? Start with votes you can count. Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$.
+
+A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \textbf{logit}. For logits $s=(2,1,0)^\top$, the \textbf{softmax} function divides each $e^{s_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor.
 
 Subtract the largest logit in each row to prevent overflow. The scores $(2,1,0)$ become $(0,-1,-2)$, so even the largest exponential is just one.
 
@@ -88,7 +90,7 @@ Write $\mathbf 1[i=k]$ for one when the indices agree and zero otherwise. For tr
  \mathcal L=-\log p_k=-s_k+\log\sum_j e^{s_j},
  \qquad \frac{\partial\mathcal L}{\partial s_i}=p_i-\mathbf 1[i=k].
 \]
-The derivative follows by dividing the derivative of the sum by the sum itself. When the second class is correct, the gradient is approximately $(.665,-.755,.090)^\top$. Descent raises the second score and lowers its rivals. The components sum to zero, a quick sanity check from the constant-shift symmetry.
+The derivative follows by dividing the derivative of the sum by the sum itself. When the second class is correct, the gradient is approximately $(.665,-.755,.090)^\top$. Descent raises the second score and lowers its rivals. The components sum to zero, as you'd expect since a common shift leaves the probabilities unchanged. Check that sum in code.
 \begin{verbatim}
 import numpy as np
 scores = np.array([2., 1., 0.])
@@ -102,7 +104,7 @@ assert np.isclose(grad.sum(), 0)
 For multiple examples use \texttt{axis=-1, keepdims=True} in both reductions. A mean loss over $B$ examples divides the gradient by $B$. Accidentally summing instead can make the correct learning rate appear to change with batch size.
 
 \subsection{A compact derivative table}
-If the loss or gradient becomes infinite, check the last column for restrictions on the input.
+If the loss or gradient becomes infinite, check the inputs. Which functions below can fail even when the input is finite?
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -117,7 +119,7 @@ $\frac12\|Wx-y\|^2$ & $W^\top(Wx-y)$ & Gradient in $x$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\checkit{If $s=(1002,1001,1000)$, how much does the loss change?}{It is unchanged in exact arithmetic. The stable implementation subtracts 1002 and evaluates the same shifted vector as before.}
+\checkit{If $s=(1002,1001,1000)$, how much does the loss change?}{It stays the same in exact arithmetic. Direct exponentiation can overflow. Subtract 1002 to get $(0,-1,-2)$ again.}
 
 \section{When a training run looks wrong}
 Loss falls during training, yet the model fails on new examples. Which values would reveal the first mistake? Start with the symptom you can reproduce.
@@ -131,7 +133,9 @@ Loss falls during training, yet the model fails on new examples. Which values wo
 Turn off augmentation, regularization and dropout. Pick a few distinct inputs with consistent labels and a model capable of fitting them. Train repeatedly on that batch. If loss refuses to move, print gradient norms and the actual change to one parameter after the optimizer step. A nonzero gradient and an unchanged weight often mean the optimizer owns the wrong parameter object. Successful memorization says nothing about generalization.
 
 \subsection{Does the model respect the boundaries of its input?}
-Change a future token and compare earlier outputs in a causal model. Permute node order and the adjacency matrix together in a graph network. Translate an image by one pixel and check a convolution away from its boundaries, with stride one. These are behavioral tests that require no labeled dataset. They catch errors a perfectly implemented gradient can faithfully optimize.
+Turn off dropout and keep any other randomness fixed. Change a future token in a causal model. Earlier outputs should stay the same. In a graph network that sums neighbor messages with shared weights, permute the nodes and the adjacency matrix together. The node outputs should follow the same permutation. Shift an image by one pixel. Away from the boundaries, a stride-one convolution should shift by one pixel too.
+
+These tests need no labels. They can catch errors even when the gradient is correct.
 
 \subsection{What is the simplest model that can cheat?}
 Train using only lengths, filenames or acquisition times. If an apparently trivial baseline performs well, investigate how the data were split. Several overlapping windows of the same recording can place nearly identical events on both sides of a random split. Split by recording first, then construct windows. Fit the tokenizer or vectorizer on training data when evaluating an inductive pipeline.
@@ -139,4 +143,4 @@ Train using only lengths, filenames or acquisition times. If an apparently trivi
 \subsection{Is the comparison fair?}
 Use the same held-out inputs for both systems. Record latency, peak memory, generated tokens and selected accuracy. Vary seeds when the effect is small. For paired binary outcomes, count the cases where only one system is correct. A large shared set of easy examples can hide where two systems actually differ.
 
-\checkit{Both models solve 90 of 100 examples. How many examples could have different correctness outcomes?}{From zero to twenty. If they miss the same ten, no outcomes differ. If their errors are disjoint, each solves ten examples missed by the other. Save predictions, not just the aggregate.}
+\checkit{Both models solve 90 of 100 examples. How many examples could have different correctness outcomes?}{From zero to twenty in steps of two. If they miss the same ten, no outcomes differ. If their errors are disjoint, each solves ten examples missed by the other. Save the individual predictions so you can tell which happened.}

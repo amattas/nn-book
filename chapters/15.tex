@@ -1,9 +1,9 @@
 \lesson{Generative adversarial networks}{2014--2017}{You have a folder of real photographs. How can you teach a program to make new ones when you have no answer key for what it should draw?}
-Imagine a folder of faces. A program called the \emph{generator} takes random numbers and draws a face. Mix its pictures with real photos and keep a record of which is which. A second program, the \emph{discriminator}, guesses where each picture came from. Your record gives you an answer key for that job. The generator gets credit when the discriminator rates its pictures as real.
+Imagine a folder of faces. A program called the \textbf{generator} takes random numbers and draws a face. Mix its pictures with real photos and keep a record of which is which. A second program, the \textbf{discriminator}, guesses where each picture came from. Your record gives you an answer key for that job. The generator gets credit when the discriminator rates its pictures as real.
 
 Suppose every generated picture has a white border. Once the discriminator learns to spot it, the generator can improve its score by fading the border. Now the discriminator has to find another clue. The programs take turns. Their opposing goals give this training method its name, \textbf{adversarial learning}.
 
-Can a generator fool the judge without learning the variety of faces in the folder? Try the test in the picture below.
+Can a generator fool the judge without learning the variety of faces in the folder? Compare the portraits one at a time, then look for repeats.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -44,12 +44,14 @@ Can a generator fool the judge without learning the variety of faces in the fold
 
 Chapter~\ref{ch:14} paired each noisy code with its original picture. What if the code has no original? Try matching each random input to a real photo picked independently. For a pixel equally likely to be black (0) or white (1), predicting gray ($0.5$) costs $0.25$ in mean squared error. Predicting either endpoint costs $0.5$. The best prediction is a shade you never saw.
 
-As in Chapter~\ref{ch:12}, the optimum is an average. With independent photos the same average wins for every seed. The generative adversarial network (GAN) of Goodfellow and colleagues (2014) avoids this pairing. The discriminator grades the generator's pictures against the collection as a whole.
+As in Chapter~\ref{ch:12}, the optimum is an average. With independent photos the same average wins for every seed. The \textbf{generative adversarial network} (GAN) of Goodfellow and colleagues (2014) avoids this pairing. The discriminator grades the generator's pictures against the collection as a whole.
 
 Earlier experiments used competition in different ways. \textcite{schmidhuber1992learning} trained codes to frustrate predictors of their individual entries. \textcite{gutmann2010noise} trained a classifier to distinguish observations from noise. In a GAN the source of the fakes learns too.
 
 \section{One graph, two updates}
 \conceptanchor{15-1}
+Both players use the same score. How can you change one player at a time? Follow a fake picture through the two updates.
+
 Draw $z\in\mathbb R^k$ from a simple noise distribution. The generator $G_\theta:\mathbb R^k\to\mathbb R^d$ returns a synthetic observation. The discriminator $D_\psi(x)=\sigma(a_\psi(x))$ estimates the chance that the image $x$ is real when both sources are equally likely. A batch commonly contains equal numbers from each source. Only the discriminator sees the origin labels. Follow the two return paths in the figure. Where does each stop?
 
 \begin{visual}
@@ -72,11 +74,11 @@ Draw $z\in\mathbb R^k$ from a simple noise distribution. The generator $G_\theta
 \caption{The dotted update stops at the discriminator. The dashed one uses its input derivative to reach the generator.}
 \end{visual}
 
-Draw $k$ random numbers per fake and generate a batch. Score real and fake examples together. Update $D$ while treating the fakes as fixed data, a step programmers call detaching them. Then score a generated batch with the updated $D$.
+Draw $k$ random numbers per fake and generate a batch. Score real and fake examples together. Update $D$ while treating the fakes as fixed data, a step programmers call \textbf{detaching} them. Then score a generated batch with the updated $D$.
 
 Now update $G$. Keep the discriminator weights fixed but retain its derivative with respect to its input.
 
-The original minimax formulation is
+In the original \textbf{minimax} game, the players try to move the same quantity $V$ in opposite directions.
 \[
  \min_\theta\max_\psi V=
  \mathbb E_{x\sim p_{\mathrm{data}}}\log D_\psi(x)
@@ -87,7 +89,9 @@ The discriminator ascends both terms. The generator descends only the second, si
 \checkit{During the generator step you detach the generated images. What learns from the discriminator score?}{Neither player. You froze the discriminator and cut the path to the generator. Freeze the discriminator weights while keeping its input derivatives.}
 
 \section{What an ideal discriminator measures}
-For intuition, imagine discrete observations with true probability $p$ and generated probability $q$ at a particular point. If a discriminator can set its output independently there, its contribution is
+If the discriminator guesses at chance, has the generator learned the distribution? First work out what the best possible judge would say about a single observation.
+
+Imagine discrete observations with true probability $p$ and generated probability $q$ at a particular point. If a discriminator can set its output independently there, its contribution is
 \[
  f(D)=p\log D+q\log(1-D),\qquad
  f'(D)=\frac pD-\frac q{1-D}.
@@ -107,10 +111,12 @@ Write $m=(p+q)/2$. The real term becomes
 \]
 Swapping $P$ and $Q$ gives the generated term. The \textbf{Jensen--Shannon divergence} is the average of the two KL terms. Its minimum occurs when the distributions agree, at which point the optimal discriminator gives one half on their support. A weak discriminator can also return one half everywhere. Its accuracy alone cannot certify success.
 
-\checkit{Which gives the larger game value, matching distributions or completely separate ones?}{When they match, both divergences vanish and the value is $-\log 4\approx-1.386$. On separate supports, each divergence is $\log 2$, so the value rises to zero.}
+\checkit{An ideal discriminator separates two disjoint distributions perfectly. Is the game value lower than for matching distributions?}{When they match, both divergences vanish and the value is $-\log 4\approx-1.386$. On separate supports, each divergence is $\log 2$, so the value rises to zero.}
 
 \section{When an excellent classifier teaches badly}
-Let $a=a_\psi(G_\theta(z))$ and $D=\sigma(a)$. Compare two generator losses. The first is the original minimax term. The second is the non-saturating alternative also described in the original paper.
+A judge that spots every fake can give the generator little guidance. To see why, compare how much two losses change when you nudge the score of a single fake.
+
+Let $a=a_\psi(G_\theta(z))$ and $D=\sigma(a)$. The original paper gives both the minimax term and a \textbf{non-saturating loss} that keeps a steep slope when $D$ is near zero.
 \begin{align*}
  \mathcal L_{\mathrm{sat}}&=\log(1-D), &\frac{d\mathcal L_{\mathrm{sat}}}{da}&=-D,\\
  \mathcal L_{\mathrm{ns}}&=-\log D, &\frac{d\mathcal L_{\mathrm{ns}}}{da}&=D-1.
@@ -123,12 +129,12 @@ For $m$ generator parameters, the generator Jacobian has shape $d\times m$. The 
  J_{G_\theta}(z)^\top \nabla_x a_\psi(x)\,(D-1),
  \qquad x=G_\theta(z),
 \]
-where the Jacobian is taken with respect to parameters. If the logit is $2x-3$ and $G_\theta(z)=z+\theta$ returns $x=1.5$, then $D=0.5$ and the scalar derivative is $1\cdot 2\cdot(-0.5)=-1$. A descent step of size $0.1$ raises $\theta$ by $0.1$. Even a non-saturating objective provides no direction if the discriminator's input gradient vanishes.
+where the Jacobian is taken with respect to parameters. If the logit is $2x-3$ and $G_\theta(z)=z+\theta$ returns $x=1.5$, then $D=0.5$ and the scalar derivative is $1\cdot 2\cdot(-0.5)=-1$. A descent step of size $0.1$ raises $\theta$ by $0.1$.
 
 \checkit{If the discriminator score stays constant as the image changes, can a larger loss derivative help?}{The input gradient is zero. Multiplying it by a larger factor still gives the generator zero.}
 
 \section{Coverage, stability and architecture}
-To catch the repeated face in the opening, compare many samples with held-out examples. \textbf{Mode collapse} means the generator misses varieties of output. In Chapter~\ref{ch:14}, posterior collapse meant the decoder ignored the code. Check the nearest training images too. A convincing picture might be a copy.
+To catch the repeated face in the opening, compare many samples with held-out examples. In mode collapse the generator misses varieties of output. In Chapter~\ref{ch:14}, posterior collapse meant the decoder ignored the code. Check the nearest training images too. A convincing picture might be a copy.
 
 The Inception Score \parencite{salimans2016improved} rewards a classifier for confident predictions on individual images and varied predictions across images. Fréchet Inception Distance \parencite{heusel2017gans} compares feature means $\mu$ and covariances $\Sigma$ of real and generated images. With $r$ for real and $g$ for generated, it is
 \[
@@ -137,24 +143,32 @@ The Inception Score \parencite{salimans2016improved} rewards a classifier for co
 \]
 The trace adds the diagonal entries. In one feature, suppose the means agree but all generated examples have the same value. Against real examples of variance one the distance is $0+1+0-0=1$. Matching the mean alone misses the spread.
 
+\subsection{How does the generator build a picture?}
 Radford, Metz, and Chintala (2015) explored deep convolutional GANs (DCGANs). Their generator projects 100 numbers to a $4\times4\times1024$ grid. Four transposed convolutions take it through $8\times8\times512$, $16\times16\times256$, and $32\times32\times128$ to a $64\times64\times3$ color image.
 
-A transposed convolution uses the transpose of the sliding filter map in Chapter~\ref{ch:7}. With stride two, kernel width four, and one pixel of padding, the first side grows to $(4-1)2+4-2=8$. The discriminator shrinks images with strided filters. The design uses batch normalization, omits dense hidden layers, and uses rectifiers in the generator hidden layers. The discriminator keeps a small slope for negative inputs, a leaky rectifier.
+A \textbf{transposed convolution} uses the transpose of the sliding filter map in Chapter~\ref{ch:7}. With stride two, kernel width four, and one pixel of padding, the first side grows to $(4-1)2+4-2=8$. The discriminator shrinks images with strided filters. The design uses batch normalization, omits dense hidden layers, and uses rectifiers in the generator hidden layers. The discriminator keeps a small slope for negative inputs, a leaky rectifier.
 
-Arjovsky, Chintala and Bottou (2017) changed the comparison itself. The \textbf{Wasserstein distance} measures the least work needed to move one distribution onto another. Moving half the mass by two units costs one unit of work. In Wasserstein GANs a real-valued critic seeks a large difference between average real and generated scores under a constraint. Its score can change by at most the distance between the inputs, the 1-Lipschitz condition. Intuitively, moving a point mass one unit now costs less than moving it ten units. By contrast two distinct point masses have maximal Jensen--Shannon divergence however close they are. One way to discourage steep slopes is to penalize gradients whose length differs from one at points between real and generated examples \parencite{gulrajani2017improved}.
+\subsection{How far apart are the distributions?}
+Arjovsky, Chintala, and Bottou (2017) changed the comparison itself. The \textbf{Wasserstein distance} measures the least work needed to move one distribution onto another. Moving half the mass by two units costs one unit of work. In Wasserstein GANs a real-valued critic seeks a large difference between average real and generated scores under a constraint. Its score can change by at most the distance between the inputs, the 1-Lipschitz condition. Moving a point mass one unit costs less than moving it ten units. Two distinct point masses have maximal Jensen--Shannon divergence however close they are.
+
+One way to discourage steep slopes is to penalize gradients whose length differs from one at points between real and generated examples \parencite{gulrajani2017improved}.
 
 \checkit{You show a critic two images one unit apart and its scores differ by three. Does it meet the distance constraint?}{The score difference can be at most one. A single violating pair rules out this critic.}
 
 \labsection{Learn a shift by playing a game}
-How far must you shift both $-1$ and $1$ to land on $1$ and $3$? Run \texttt{python labs/15.py}. The real observations are $1$ and $3$ with equal probability. Noise is $-1$ or $1$ and $G_\theta(z)=z+\theta$. The discriminator has logit $wx+b$. Both expectations are evaluated exactly. Each round the discriminator learns to tell the fakes from 1 and 3. The generator then adjusts the shift against the updated judge.
+How far must you shift both $-1$ and $1$ to land on $1$ and $3$? Run \texttt{python labs/15.py}. The real observations are $1$ and $3$ with equal probability. The noise values $-1$ and $1$ are equally likely too. The generator adds the same shift $\theta$ to either noise value $z$, so $G_\theta(z)=z+\theta$. The discriminator scores each number $x$ with a straight line $wx+b$ before converting that score to a probability.
+
+The program averages over both possibilities for each source. Each round the discriminator learns to tell the fakes from 1 and 3. The generator then adjusts the shift against the updated judge.
 
 At learning rate $0.1$ the shift reaches about $2.00003$ after 1,200 iterations and both discriminator parameters approach zero. At rate $2$ the printed values explode. Even on a fixed quadratic loss a large step can overshoot. Here each player also changes the slope facing the other.
 
-Now start the shift at $-6$ and the discriminator slope at 3. The discriminator spots the fakes almost perfectly. After 50 steps the saturating loss leaves the shift at $-6.000$ to three decimals. The non-saturating loss moves it to $1.984$. At probability $0.01$, the second loss sends a signal 99 times as large.
+Now start the shift at $-6$ and the discriminator slope at 3. The discriminator spots the fakes almost perfectly. Compare two ways to reward the generator. The saturating loss barely changes when the judge gives a generated sample almost no chance of being real. The non-saturating loss still rewards a small improvement in the raw score. At a probability of $0.01$, its slope with respect to the raw score is 99 times as steep.
+
+Compare the shifts after 50 steps. The saturating loss leaves the shift at $-6.000$ to three decimals. The non-saturating loss moves it to $1.984$.
 
 The final run changes the real observations to 0 and 4. Their mean is still two. A quadratic feature exposes the mismatch. Their mean square is eight, while the shifted pair 1 and 3 gives five. The generator can shift but cannot widen the gap. Its shift still varies by more than half a unit over the final 500 steps. What scale $s$ in $G(z)=sz+2$ would match both endpoints? Try $s=2$.
 
-\checkit{At initialization $w=b=\theta=0$, why update the discriminator first?}{Every sample receives probability one half, and the input derivative of the logit is $w=0$. The generator therefore receives zero gradient. The discriminator slope gradient is half the difference of means, which is one. Its first update creates a direction.}
+\checkit{At initialization $w=b=\theta=0$, why update the discriminator first?}{Every sample receives probability one half, and changing the input has no effect on the raw score because its slope is $w=0$. The generator therefore receives zero gradient. The gradient for the discriminator slope is half the difference of means, $(2-0)/2=1$. The first update gives the generator a direction.}
 
 A generator can draw a convincing face without matching any particular picture. What if the output has to match a particular input, as a translation must match its source sentence?
 

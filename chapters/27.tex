@@ -1,25 +1,31 @@
 \lesson{Learning from rewards and preferences}{1992--2025}{An answer passes a test, or a reader prefers it to another answer. How can one bit of feedback change a network that made hundreds of decisions?}
 A reader can pick the caption that gets the dogs' positions right. For code, we can also test the choice. Write a function that returns the larger of two numbers. A code-writing model proposes two versions. One always returns the first number. The other compares the inputs and returns the larger one. Your test calls each function with 9 and 4. Both pass. What happens if you swap the inputs?
 
-A checker can give one point for passing the tests in both input orders and zero otherwise. This score is a \emph{reward}. Suppose the program initially picks either answer equally often. Imagine a bag with one ticket for each answer. Draw the comparison, see it pass and put it back with a second copy. Now two of three tickets pick the comparison. A reader who prefers that answer can supply the same choice even without a test. Leave out the second test and the reward gives the program no reason to favor the comparison.
+With 4 first, only the comparison returns 9. A checker can give one point for passing the tests in both input orders and zero otherwise. This score is a \textbf{reward}.
 
-What if you have to keep the bag the same size? You could swap one ticket, test the new mix and keep the swap only if it helps. The lab tries this search, called hill climbing, with three different checkers.
+Suppose the program initially picks either answer equally often. Imagine a bag with one ticket for each answer. Draw the comparison, see it pass, and put it back with a second copy. Now two of three tickets pick the comparison. A reader who prefers that answer can supply the same choice even without a test. Leave out the second test and the reward gives the program no reason to favor the comparison.
 
-For a longer function the checker may run only after the program has written hundreds of words and symbols. Which choice earned the point? Figuring out how much each decision mattered is called \emph{credit assignment}.
+What if you have to keep the bag the same size? You could swap one ticket, test the new mix, and keep the swap only if it helps. The lab tries this search, called \textbf{hill climbing}, with three different checkers.
 
-Watch the program write \texttt{return}. At the next step it might choose a variable name or start a call to \texttt{max}. The prompt and everything written so far form the \emph{state}. Choosing one piece of text, or token, is an \emph{action}. The rule that assigns chances to the choices is a \emph{policy}. Append the chosen token and repeat until the function ends. Only then can you run the tests.
+For a longer function the checker may run only after the program has written hundreds of words and symbols. Which choice earned the point? Figuring out how much each decision mattered is called \textbf{credit assignment}.
 
-In reinforcement learning, you use rewards to improve the policy. You can learn to predict the return, a total of future rewards, from each possible action, or change the policy directly. In a game of catch, the point comes when you catch the ball. How much credit should go to moving left two steps earlier?
+Watch the program write \texttt{return}. At the next step it might choose a variable name or start a call to \texttt{max}. The prompt and everything written so far form the \textbf{state}. Choosing one piece of text, or token, is an \textbf{action}. The rule that assigns chances to the choices is a \textbf{policy}. Append the chosen token and repeat until the function ends. Only then can you run the tests.
+
+In \textbf{reinforcement learning}, you use rewards to improve the policy. You can learn to predict the return, a total of future rewards, from each possible action, or change the policy directly. In a game of catch, the point comes when you catch the ball. How much credit should go to moving left two steps earlier?
 
 \brush{With two winning tickets out of three, the expected reward is $2/3$. An expectation weights each outcome by its probability. Appendix~\ref{ch:A} reviews derivatives. If $p>0$, then $p\nabla\log p=\nabla p$. Treat the chosen action, such as writing the next token, as a fixed index when differentiating its log probability.}
 
 \section{From pixels to action values}
 
-Let $s_t$ be a state, $a_t$ an action and $r_t$ the reward after taking it. The discounted return is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, where the sum stops at the end of the game. With $\gamma=0.9$, a reward of ten two steps later contributes $8.1$ now. An action value $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
+A move can put you in position to catch the ball without earning a point yet. To value the move, count future rewards too. How much should a reward two moves away count now?
+
+Let $s_t$ be a state, $a_t$ an action, and $r_t$ the reward after taking it. The \textbf{discounted return} is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, where the sum stops at the end of the game. With $\gamma=0.9$, a reward of ten two steps later contributes $8.1$ now. An \textbf{action value} $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
 
 To choose the best move, aim for $Q^*$, the value when you play optimally after that move. This explains the maximum over next actions below. A fixed policy would average over its own choices instead.
 
-For Atari games, \textcite{mnih2013playing} combined convolutional features with Q-learning. A deep Q-network (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$. Store each step, or transition, as $(s,a,r,s',b)$. The next state is $s'$. Set $b=1$ if the game ends there. A simple squared-error version uses
+For Atari games, \textcite{mnih2013playing} combined convolutional features with Q-learning. A \textbf{deep Q-network} (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$.
+
+Store each step, or transition, as $(s,a,r,s',b)$. The next state is $s'$. Set $b=1$ if the game ends there. A simple squared-error version uses
 \[
  y=r+\gamma(1-b)\max_{a'} Q_{\bar\theta}(s',a'),
  \qquad \mathcal L=\tfrac12(Q_\theta(s,a)-y)^2 .
@@ -33,18 +39,22 @@ With $r=1$, $b=0$ and best next value $4$, take $\gamma=0.9$. The target is $4.6
 \section{Differentiate the policy directly}
 \conceptanchor{27-2}
 
-With REINFORCE, \textcite{williams1992simple} showed how to change the policy directly. For a single state let $J=\sum_a\pi_\theta(a)R(a)$. Assume rewards do not depend directly on the parameters. Move the derivative through the sum and use the log identity,
+Instead of predicting a value for every move, you can change the chance of choosing a move. How much should one success shift the odds? \textcite{williams1992simple} answered that question with \textbf{REINFORCE}.
+
+For a single state, average the rewards $R(a)$ under the policy $\pi_\theta$ to get $J=\sum_a\pi_\theta(a)R(a)$. Assume rewards do not depend directly on the parameters. Move the derivative through the sum and use the log identity,
 \[
  \nabla J=\sum_a\pi_\theta(a)R(a)\nabla\log\pi_\theta(a)
  =\mathbb E[(R(a)-b)\nabla\log\pi_\theta(a)] .
 \]
-Here $b$ denotes an action-independent baseline. Its contribution cancels because $\sum_a\nabla\pi_\theta(a)=\nabla 1=0$. Subtracting an appropriate baseline can reduce sampling variance. When forming this policy gradient, stop gradients through the baseline.
+Here $b$ is a \textbf{baseline}, a value to subtract from every reward regardless of the chosen action. Its contribution cancels because $\sum_a\nabla\pi_\theta(a)=\nabla 1=0$. Subtracting an appropriate baseline can reduce sampling variance. When forming this policy gradient, stop gradients through the baseline.
 
-Call the comparison A and the function that returns its first input B. For two answers let $p=\sigma(z)$ be the chance of choosing A. Give A reward one and B reward zero. At $z=\log 3$, $p=0.75$. The log derivatives for A and B are $1-p$ and $-p$. With baseline zero, A contributes $0.75(1)(0.25)=0.1875$ in expectation and B contributes zero. With baseline $0.75$, the contributions become $0.046875$ and $0.140625$. The mean stays fixed, but the variance of a single draw rises from about $0.0117$ to $0.0469$.
+Call the comparison A and the function that returns its first input B. For two answers let $p=\sigma(z)$ be the chance of choosing A. Give A reward one and B reward zero. At $z=\log 3$, $p=0.75$. The log derivatives for A and B are $1-p$ and $-p$.
+
+With baseline zero, A contributes $0.75(1)(0.25)=0.1875$ in expectation and B contributes zero. With baseline $0.75$, the contributions become $0.046875$ and $0.140625$. The mean stays fixed, but the variance of a single draw rises from about $0.0117$ to $0.0469$.
 
 Try baseline $0.25$. A gives $(1-0.25)(0.25)=0.1875$ and B gives $(0-0.25)(-0.75)=0.1875$. Either draw now gives the exact gradient. This choice eliminates variance in this example.
 
-A different design keeps a policy that chooses moves and a critic that predicts the return from the current state. Subtract that prediction from the actual return to estimate the move's \textbf{advantage}. Follow the subtraction in the loop below.
+An \textbf{actor} chooses moves according to the policy. A \textbf{critic} predicts the return from the current state. Subtract that prediction from the actual return to estimate the move's \textbf{advantage}. Follow the subtraction in the loop below.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -74,20 +84,24 @@ For a complete response $y$ to prompt $x$, $\log\pi(y\mid x)=\sum_t\log\pi(y_t\m
 
 \section{From judgments to a training objective}
 
-\textcite{christiano2017deep} learned rewards from comparisons of short behavior clips. For InstructGPT, \textcite{ouyang2022training} combined demonstrations, comparison data and policy optimization. First fit a language policy to example answers. Next train a scalar reward model $r_\phi$ so that the Bradley--Terry probability of preferring $y_w$ over $y_l$ is modeled by $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. If the comparison scores 2 and the function returning the first input scores 1, the model predicts a preference for the comparison with probability $\sigma(2-1)\approx0.731$. Then sample new answers, score them and improve the policy. This is one influential recipe for reinforcement learning from human feedback (RLHF).
+A reader can choose the better function without assigning a reward to either one. Can you train a policy on those choices alone?
 
-A typical objective penalizes drifting too far from a fixed reference model,
+\textcite{christiano2017deep} learned rewards from comparisons of short behavior clips. For InstructGPT, \textcite{ouyang2022training} combined demonstrations, comparison data, and policy optimization.
+
+First fit a language policy to example answers. Next train a \textbf{reward model} $r_\phi$ that gives each answer one score. For a prompt $x$, the Bradley--Terry model gives the chance of preferring the winner $y_w$ to the loser $y_l$ as $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. If the comparison scores 2 and the function returning the first input scores 1, the model predicts a preference for the comparison with probability $\sigma(2-1)\approx0.731$. Then sample new answers, score them, and improve the policy. This is one way to train with \textbf{reinforcement learning from human feedback} (RLHF).
+
+A typical objective rewards high scores and penalizes drifting too far from a fixed reference model. The coefficient $\beta$ sets the penalty's strength.
 \[
  \max_\pi \ \mathbb E_{y\sim\pi}[r(x,y)]
  -\beta D_{\mathrm{KL}}(\pi(\cdot\mid x)\,\|\,\pi_{\mathrm{ref}}(\cdot\mid x)).
 \]
 The KL divergence from Chapters~\ref{ch:2} and~\ref{ch:14} is the expected log probability ratio under the new policy. The penalty discourages exploiting score errors far from the training distribution. It cannot guarantee truthful answers.
 
-How far should a single update move the policy? Proximal policy optimization (PPO) limits the incentive for large changes \parencite{schulman2017proximal}. A \textbf{rollout} is a response sampled from the policy. Let $\rho$ be the new action probability divided by the probability under the policy that collected the rollout. A clipped surrogate maximizes the sample average of
+How far should a single update move the policy? \textbf{Proximal policy optimization} (PPO) limits the incentive for large changes \parencite{schulman2017proximal}. A \textbf{rollout} is a response sampled from the policy. Let $\rho$ be the new action probability divided by the probability under the policy that collected the rollout. For advantage $A$ and clipping threshold $\epsilon$, a clipped surrogate maximizes the sample average of
 \[
  \min\{\rho A,\ \operatorname{clip}(\rho,1-\epsilon,1+\epsilon)A\}.
 \]
-For $A=2$, $\epsilon=0.2$ and $\rho=1.5$, the contribution is capped at $2.4$. This limits the incentive for further increases on that example. The rollout policy changes as training proceeds. The reference in the preceding KL penalty can remain fixed throughout.
+For $A=2$, $\epsilon=0.2$ and $\rho=1.5$, the contribution is capped at $2.4$. This limits the incentive for further increases on that example. The rollout policy changes as training proceeds. The reference in the preceding KL penalty can remain fixed throughout. In the diagram, notice where the upper route needs new answers and the lower one can reuse the original pair.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -116,7 +130,7 @@ Exponentiate and normalize. With $Z(x)$ the sum of the numerators over all answe
 \[
  \pi^*(y)=\frac{\pi_{\mathrm{ref}}(y)e^{r(y)/\beta}}{Z(x)}.
 \]
-For a fixed prompt, $r(y)=\beta\log(\pi^*(y)/\pi_{\mathrm{ref}}(y))+\beta\log Z(x)$. The constant cancels in a reward difference. Direct preference optimization (DPO) expresses that difference through the policy itself \parencite{rafailov2023direct}. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Then
+For a fixed prompt, $r(y)=\beta\log(\pi^*(y)/\pi_{\mathrm{ref}}(y))+\beta\log Z(x)$. The constant cancels in a reward difference. \textbf{Direct preference optimization} (DPO) expresses that difference through the policy itself \parencite{rafailov2023direct}. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Then
 \[
  \mathcal L_{\mathrm{DPO}}=-\log\sigma(\beta\Delta),\qquad
  \frac{\partial\mathcal L_{\mathrm{DPO}}}{\partial\Delta}
@@ -130,7 +144,11 @@ Consider the two functions again. If $\pi(A)=\sigma(z)$, then $\log\pi(A)-\log\p
 
 \section{When the answer can be checked}
 
-Suppose the checker can run every answer. What can you learn by comparing solutions to the same problem? In DeepSeekMath, \textcite{shao2024deepseekmath} introduced group relative policy optimization (GRPO), comparing multiple responses to one prompt to estimate relative advantage without a separate value network. DeepSeek-R1-Zero used rule-based rewards for accuracy and formatting \parencite{guo2025deepseekr1}. To isolate the comparison, take a group with rewards $r_i$, mean $\bar r$ and positive standard deviation $s$. Use $A_i=(r_i-\bar r)/s$ as each response's advantage. Imagine four versions of the comparison function. Two pass both tests. For scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$. A group of identical scores gives no relative signal and requires a numerical guard against division by zero.
+Suppose the checker can run every answer. What can you learn by comparing solutions to the same problem? In DeepSeekMath, \textcite{shao2024deepseekmath} introduced \textbf{group relative policy optimization} (GRPO), comparing multiple responses to one prompt to estimate relative advantage without a separate value network. DeepSeek-R1-Zero used rule-based rewards for accuracy and formatting \parencite{guo2025deepseekr1}.
+
+To isolate the comparison, take a group with rewards $r_i$, mean $\bar r$ and positive standard deviation $s$. Use $A_i=(r_i-\bar r)/s$ as each response's advantage.
+
+Imagine four versions of the comparison function. Two pass both tests. For scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$.
 
 The cost depends on who supplies the score. Here each method keeps a policy and a frozen reference. A learned reward head maps the final $d$ features to one score per response. A critic uses a similar map at every position, producing $T$ values for a length-$T$ response. Compare the extra work in these three examples.
 
@@ -146,9 +164,9 @@ GRPO with tests & None & A group per prompt \\
 \end{tabular}
 \end{center}
 
-A checker, also called a verifier, can reward a program that passes a narrow test suite while failing the specification. Hold out independent tests, examine failures and measure actual success separately from training reward. The lab lets you reverse the checker and measure the damage.
+A checker, also called a \textbf{verifier}, can reward a program that passes a narrow test suite while failing the specification. Hold out independent tests, examine failures and measure actual success separately from training reward. The lab lets you reverse the checker and measure the damage.
 
-\checkit{All four proposed functions pass the same weak test. Which one gets the largest relative advantage?}{None. The rewards tie. Skip the comparison or set all four advantages to zero before dividing by the spread.}
+\checkit{All four proposed functions pass the same weak test. Which one gets the largest relative advantage?}{None. The rewards tie. Their spread is zero. Skip the comparison or set all four advantages to zero without dividing.}
 
 \section{Which change should you keep?}
 \conceptanchor{27-5}
@@ -156,7 +174,7 @@ The program can already write both functions from the opening. Suppose you can r
 
 This is a small example of \textbf{post-training}, the work you do after a model has learned its initial behavior. Imagine four tickets. Two say A, compare the numbers. Two say B, return the first number. Drawing one ticket gives A a probability of $2/4$. You can change one ticket at a time.
 
-Try both changes. With one A ticket, the program passes both tests one time in four. With three, it passes three times in four. Keep three, then repeat from there. This is \textbf{hill climbing}. Score the current setting and its neighbors, keep a strictly better neighbor and stop when none improves the score.
+Try both changes. With one A ticket, the program passes both tests one time in four. With three, it passes three times in four. Keep three, then repeat from there. That's the hill climbing rule from the opening. Score the current setting and its neighbors, keep a strictly better neighbor, and stop when none improves the score.
 
 \subsection{What does the score measure?}
 Let $k$ be the number of A tickets. If the checker rewards A and B with $r_A$ and $r_B$, the expected reward is
@@ -190,24 +208,32 @@ Real models share weights across prompts. Fitting one set of winners can hurt ot
 
 \labsection{Optimize a broken checker}
 
-Which function will the program learn if the checker rewards the wrong one? Run \texttt{python labs/27.py}. A \textbf{bandit} is a one-step decision with a reward. Here A compares the numbers and B always returns the first. First, compare the final chances of choosing A. Then check the size of the update. Subtracting any of five constants from the reward gives the same average slope, $3/16$, when A starts at odds of three to one. All three runs start at $z=0$ and take 40 steps of size $0.5$. Both reward runs use a baseline of $0.5$. The preference run uses $\beta=1$ and equal reference odds.
+Which function will the program learn if the checker rewards the wrong one? Run \texttt{python labs/27.py}. A \textbf{bandit} is a one-step decision with a reward. Here A compares the numbers, and B always returns the first.
+
+The script first gives A odds of three to one. Subtracting a constant, the baseline, from each reward changes how much a single draw can affect the update. Try all five baselines. The average slope of the reward stays at $3/16$.
+
+Now compare three training runs. All start at even odds (log odds $z=0$) and take 40 steps of size $0.5$. Both reward runs subtract a baseline of $0.5$. The third run learns directly from a preference for A over B. Direct preference optimization (DPO) compares the new log odds with fixed reference log odds. Here the reference gives both answers equal chances and the multiplier is $\beta=1$.
 
 A correct checker raises true success to about $0.938$. A checker that rewards only the wrong answer drives it to $0.062$. A fixed A-over-B preference under DPO reaches roughly $0.949$. This comparison uses one step size and one pair of answers. Predict the gradient when both functions earn one point. The script checks that it vanishes.
 
-Before running the ticket experiment, predict what will happen if every answer passes. The lab tries changing one ticket in either direction. A tie leaves the bag alone. Then it compares drawing twice with training on the winners. Look for the change from $0.5$ to $0.75$ and then $0.9375$.
-
 \subsection{Extend the bandit to a two-token response}
 
-The two-token experiment replaces the single choice by two binary decisions. Reward only the sequence AB. Let the first choice use $p=\sigma(z)$ for A, and let $q=\sigma(w)$ give the probability of B after A. Use a fair coin for the second action after B. Enumerate AA, AB, BA and BB and multiply conditional probabilities along each path. The expected reward is $pq$, so
+The two-token experiment replaces the single choice by two binary decisions. Reward only the sequence AB. The sigmoid $\sigma$ turns log odds into probabilities. Let $p=\sigma(z)$ be the chance of choosing A first and $q=\sigma(w)$ the chance of B after A. Use a fair coin for the second action after B. Enumerate AA, AB, BA and BB and multiply conditional probabilities along each path. The expected reward is $J=pq$. Its slopes tell you how sensitive the reward is to each decision.
 \[
  \frac{\partial J}{\partial z}=p(1-p)q,\qquad
  \frac{\partial J}{\partial w}=pq(1-q).
 \]
-Start with both logits zero. Only one of the four paths pays, and each derivative is $1/8$. Check both numbers with central differences. Now set $z=-6$ and leave $w=0$. Even though the second decision remains maximally uncertain, its expected gradient is only about $0.00062$. The policy rarely reaches the prefix where learning that choice matters.
+Start with $z=w=0$. Only one of the four paths pays, and each derivative is $1/8$. Check both numbers by nudging each input up and down and dividing the change in reward by the distance between the two settings. Now set $z=-6$ and leave $w=0$. Even though the second decision remains maximally uncertain, its expected gradient is only about $0.00062$. The policy rarely reaches the prefix where learning that choice matters.
 
-The learner rarely reaches prefix A. Trying rarely chosen options is called \textbf{exploration}. Increasing the number of sampled completions can expose a rare success. If every sampled path receives zero, the unbaselined reward estimator produces an exactly zero update. A curriculum that starts from the prefix A directly changes how often the learner practices the difficult decision. Evaluate the full task again after removing that help.
+Trying options the policy rarely chooses is called \textbf{exploration}. Sampling more completions can expose a rare success. If every sampled path earns zero and you use no baseline, the update is exactly zero. Starting practice at prefix A gives the learner more chances to try the difficult decision. Test the full task again after removing that help.
 
-\checkit{If the correct answer's probability falls from $0.4$ to $0.3$ while the rejected answer falls from $0.2$ to $0.1$, can the DPO loss improve with a fixed reference?}{Yes. The odds between these answers rise from two to three. Other answers absorb probability mass. Pairwise improvement alone does not establish higher absolute accuracy.}
+\subsection{Which odds change?}
+
+Put two tickets for each function in a bag. Predict what happens if every answer passes. The lab tries changing one ticket in either direction. A tie leaves the bag alone.
+
+Now draw twice with replacement and keep A if it appears at least once. This raises the chance of returning A from $0.5$ to $0.75$. Fit the single-draw odds to those winners, then repeat. Look for $0.9375$ after the second fit.
+
+\checkit{With more than two possible answers, if the correct answer's probability falls from $0.4$ to $0.3$ while the rejected answer falls from $0.2$ to $0.1$, can the DPO loss improve with a fixed reference?}{Yes. The odds between these answers rise from two to three. Other answers absorb probability mass. Pairwise improvement alone does not establish higher absolute accuracy.}
 
 A checker might flag a wrong answer long after the model lost the clue it needed. Before changing the reward, check what information the model still has when it answers.
 

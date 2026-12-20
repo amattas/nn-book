@@ -1,9 +1,9 @@
 \lesson{From patches to multimodal dialogue}{2020--2025}{A search engine finds the photo of two dogs. Can the same saved information answer which dog is standing behind the chair?}
 Suppose one photo shows a black dog behind a chair and a white dog standing in the open beside it. In a second photo the dogs trade places. A search program saves three tags for each photo, \emph{black dog}, \emph{white dog}, and \emph{chair}. Both photos match a search for two dogs. Which dog is behind the chair? The tags say nothing about which dog the chair hides.
 
-Try cutting each photo into a grid of small squares called \emph{patches}. Keep a list of what each patch shows and where it came from. For the first photo, follow the patches showing black fur. If the outline of the chair cuts across the black dog's body, you have evidence that the dog is behind it. In the second photo, the same check points to the white dog.
+Try cutting each photo into a grid of small squares called \textbf{patches}. Keep a list of what each patch shows and where it came from. For the first photo, follow the patches showing black fur. If the outline of the chair cuts across the black dog's body, you have evidence that the dog is behind it. In the second photo, the same check points to the white dog.
 
-A \textbf{multimodal} model combines different kinds of input, here words and pictures. It can learn to consult different patches for different questions. If the model keeps only the three tags, it can write a plausible caption for both photos without knowing which dog the chair hides.
+A \textbf{multimodal} model combines different kinds of input, here words and pictures. It can learn to consult different patches for different questions. If the model keeps only the three tags, it can write a plausible caption for both photos without knowing which dog the chair hides. Compare the fur just above the chair in A and B.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -37,21 +37,29 @@ A \textbf{multimodal} model combines different kinds of input, here words and pi
 
 \brush{Reshaping changes how you index an array while keeping its entries. A cosine compares directions after dividing each vector by its length. See Appendix~\ref{ch:A} for shapes and gradients. Unit vectors have dot product one when they coincide, zero when orthogonal and minus one when opposed.}
 
-List the patches left to right, one row at a time. This is \textbf{raster order}. A grid with two rows and three columns gives you a list of six items. The fourth item sits directly below the first. Shuffle the list without saving positions and you lose that fact. A Vision Transformer marks each item with its position before mixing information across the list.
-
-An earlier image captioning model from \textcite{xu2015show} generated one word at a time. For each word it looked at different parts of a picture using attention like the translator's in Chapter~\ref{ch:16}. Once both words and patches fit into lists, the attention code from Chapter~\ref{ch:20} could process either one.
-
+\Needspace{7\baselineskip}
 \section{Turn a grid into a sequence}
 \conceptanchor{26-1}
 
-Take a four-row, six-column grayscale photo. Cut it into two-by-two squares. That gives the two rows of three patches from the opening. Suppose the first square contains 2 and 4 above 6 and 8. List its pixels as $(2,4,6,8)$. A row of four weights equal to $1/4$ gives a mean of 5. A second row $(1,-1,0,0)$ gives a contrast of $-2$. The patch now has two features.
+How can you tell which patches touch the chair once you turn the grid into a list? List the patches left to right, one row at a time. This is \textbf{raster order}. A grid with two rows and three columns gives you a list of six items. The fourth item sits directly below the first. Shuffle the list without saving positions and you lose that fact. A Vision Transformer marks each item with its position before mixing information across the list.
+
+An earlier image captioning model from \textcite{xu2015show} generated one word at a time. For each word it looked at different parts of a picture using attention like the translator's in Chapter~\ref{ch:16}. Once both words and patches fit into lists, the attention code from Chapter~\ref{ch:20} could process either one.
+
+Take a four-row, six-column grayscale photo. Cut it into two-by-two squares. That gives the same two rows of three patches. Suppose the first square contains 2 and 4 above 6 and 8. List its pixels as $(2,4,6,8)$. A row of four weights equal to $1/4$ gives a mean of 5. A second row $(1,-1,0,0)$ gives a contrast of $-2$. The patch now has two features.
 
 The Vision Transformer (ViT), first described in a 2020 preprint \parencite{dosovitskiy2021image}, cuts an $H\times W$ image with $C$ channels (numbers per pixel) into non-overlapping $P\times P$ patches. Assume both dimensions are divisible by $P$. List the entries of each patch in a fixed order to flatten it into $p_i\in\mathbb R^{P^2C}$ and multiply by a learned matrix to produce $d$ features,
 \[
  N=\frac{HW}{P^2},\qquad h_i=Ap_i+b+e_i,\qquad
  A\in\mathbb R^{d\times P^2C}.
 \]
-The position vector $e_i$ distinguishes locations. Without it, permuting patches simply permutes the corresponding outputs of full self-attention. Nothing in that operation tells you which two patches were neighbors. In the diagram below, find the patch under the first one. The original classifier put a learned vector called a class token before the patches. Its final features summarize the image for classification. Recall the 768-entry patches from Chapter~\ref{ch:18}. For a $224\times224$ RGB (red, green, blue) input with $P=16$, each patch has 768 entries. There are $14^2=196$ patches and 197 positions including the class token. With $d=768$ the projection happens to be square. When the grid size changes during fine-tuning, ViT interpolates its learned position vectors on the new two-dimensional grid.
+The $N$ patches share the weights $A$ and bias $b$. The position vector $e_i$ distinguishes locations. Both $b$ and $e_i$ have $d$ entries. Without position vectors, permuting patches simply permutes the corresponding outputs of full self-attention. Nothing in that operation tells you which two patches were neighbors.
+
+The original classifier put a learned vector called a \textbf{class token} before the patches. Its final features summarize the image for classification.
+
+Recall the patches from Chapter~\ref{ch:18}. For a $224\times224$ RGB (red, green, blue) input with $P=16$, each patch has 768 entries. There are $14^2=196$ patches and 197 positions including the class token. With $d=768$ the projection happens to be square. When the grid size changes during fine-tuning, ViT interpolates its learned position vectors on the new two-dimensional grid.
+
+\Needspace{16\baselineskip}
+In the six-patch example below, find the patch under the first one.
 
 \begin{visual}
 \begin{tikzpicture}[x=.62cm,y=.62cm]
@@ -71,14 +79,20 @@ The position vector $e_i$ distinguishes locations. Without it, permuting patches
 \caption{Six patches in raster order. All share one projection. Which position vector marks the patch immediately below $p_1$?}
 \end{visual}
 
-A programmer can implement the projection as a convolution whose filter covers a $P\times P$ square and moves $P$ pixels per step. Each patch uses the same weights, as in a convolutional network. Shifting the picture by one whole patch reuses the projection at a new location. Shifting the picture by one pixel can change every patch boundary. A small object may also vanish during resizing. Halving $P$ quadruples the patch count and multiplies the patch-to-patch attention score count by sixteen. At fixed patch size, doubling both image dimensions also quadruples the patch count. A fixed number of text queries then needs four times as many scores against the patches.
+\subsection{What changes at a patch boundary?}
+
+You can implement the projection as a convolution whose filter covers a $P\times P$ square and moves $P$ pixels per step. Each patch uses the same weights, as in a convolutional network. Shifting the picture by one whole patch reuses the projection at a new location. Shifting the picture by one pixel can change every patch boundary. A small object may also vanish during resizing.
+
+Halving $P$ quadruples the patch count and multiplies the patch-to-patch attention score count by sixteen. At fixed patch size, doubling both image dimensions also quadruples the patch count. A fixed number of text queries then needs four times as many scores against the patches.
 
 \checkit{Move a dog one pixel to the right. Can you just shift the patch list?}{One pixel can move fur across a patch boundary. You need to compute the affected patch features again.}
 
 \section{Can patches share clues without attention?}
-Which patches show black fur? Which of those also contain an edge of the chair? The first question compares one feature across patches. The second combines two features within each patch. MLP-Mixer alternates between these two operations using multilayer perceptrons (MLPs) \parencite{tolstikhin2021mlp}.
+Which patches show black fur? Which of those also contain an edge of the chair? The first question compares one feature across patches. The second combines two features within each patch. \textbf{MLP-Mixer} alternates between these two operations using multilayer perceptrons (MLPs) \parencite{tolstikhin2021mlp}.
 
-Take a table $X$ with $s$ patches and $c$ features per patch. The first MLP works on each length-$s$ column with the same weights. The second works on each length-$c$ row with its own shared weights. Each adds its result to its input. For a two-patch example, omit normalization and use a linear map that swaps the rows and halves them. Then add the first feature to the second in each row.
+Take a table $X$ with $s$ patches and $c$ features per patch. The first MLP works on each length-$s$ column with the same weights. The second works on each length-$c$ row with its own shared weights. Each adds its result to its input.
+
+For a two-patch example, omit normalization and use a linear map that swaps the rows and halves them. Then add the first feature to the second in each row.
 \[
  X=\begin{pmatrix}2&0\\0&4\end{pmatrix}
  \ \longrightarrow\
@@ -86,13 +100,21 @@ Take a table $X$ with $s$ patches and $c$ features per patch. The first MLP work
  \ \longrightarrow\
  \begin{pmatrix}2&4\\1&5\end{pmatrix}.
 \]
-Trace the 5 in the lower right back to the input. Half of the upper-left 2 gives 1, and adding that feature to 4 gives 5. In the full block each MLP uses two linear maps with a nonlinear activation between them. With hidden widths $r$ for patches and $h$ for features, the maps use $2sr+2ch$ weights excluding biases. For $s=c=2$, $r=3$ and $h=4$, that gives 28 weights. Changing the patch count changes the shape of the first map. Attention can reuse its query and key projections at a new length.
+Trace the 5 in the lower right back to the input. Half of the upper-left 2 gives 1, and adding that feature to 4 gives 5.
 
-Other mixers use linear maps (ResMLP), multiplicative gates (gMLP) or a fixed Fourier transform (FNet) \parencite{touvron2023resmlp,liu2021pay,leethorp2022fnet}. Each choice changes how information travels within one example. How do you compare an image with a sentence?
+In the full block each MLP uses two linear maps with a nonlinear activation between them. With hidden widths $r$ for patches and $h$ for features, the maps use $2sr+2ch$ weights excluding biases. For $s=c=2$, $r=3$ and $h=4$, that gives 28 weights.
+
+Other mixers use linear maps (ResMLP), multiplicative gates (gMLP) or a fixed Fourier transform (FNet) \parencite{touvron2023resmlp,liu2021pay,leethorp2022fnet}. Each choice changes how information travels within one example.
+
+\checkit{Can the two-patch Mixer accept a third patch if each patch still has two features?}{The first map expects a column of length two. Three patches change its input shape. Attention can reuse its query and key projections at a new length.}
 
 \section{Make matching pairs easy to find}
 
-Imagine searching for \emph{black dog behind a chair}. How can the words and the picture receive comparable coordinates? Use the matching game from Chapter~\ref{ch:21} in both directions. Each image must find its caption and each caption must find its image. ConVIRT paired medical images with reports \parencite{zhang2020contrastive}. CLIP simplified its loss \parencite{radford2021learning}. ALIGN also trained image and text encoders on paired data \parencite{jia2021scaling}. A vision encoder produces one projected vector per image and a language encoder produces one per caption. Their internals can differ. Normalize the outputs and stack them as rows of $U,V\in\mathbb R^{B\times d}$ for $B$ paired examples. With temperature $\tau>0$, the $B\times B$ score matrix and symmetric loss are
+Imagine searching for \emph{black dog behind a chair}. How can the words and the picture receive comparable coordinates? Use the matching game from Chapter~\ref{ch:21} in both directions. Each image must find its caption, and each caption must find its image.
+
+ConVIRT paired medical images with reports \parencite{zhang2020contrastive}. CLIP simplified its loss \parencite{radford2021learning}. ALIGN also trained image and text encoders on paired data \parencite{jia2021scaling}.
+
+A vision encoder produces one projected vector per image and a language encoder produces one per caption. Their internals can differ. Normalize the outputs and stack them as rows of $U,V\in\mathbb R^{B\times d}$ for $B$ paired examples. With temperature $\tau>0$, the $B\times B$ score matrix and \textbf{symmetric loss} are
 \[
  S=\frac{UV^\top}{\tau},\qquad
  \mathcal L=-\frac{1}{2B}\sum_{i=1}^B
@@ -106,7 +128,7 @@ Write $P_r$ for row-wise softmax of $S$ and $P_c$ for column-wise softmax. Diffe
  D=\nabla_S\mathcal L=\frac{P_r+P_c-2I_B}{2B},\qquad
  \nabla_U\mathcal L=DV/\tau,\qquad \nabla_V\mathcal L=D^\top U/\tau.
 \]
-Recall the normalization step from Chapter~\ref{ch:21}. Here it acts on each image and caption separately. Write one unnormalized row as a column $a$ and $u=a/\|a\|$, the vector gradient becomes
+Recall the normalization step from Chapter~\ref{ch:21}. Here it acts on each image and caption separately. Write one unnormalized row as a column $a$ and $u=a/\|a\|$. The vector gradient becomes
 \[
  \nabla_a\mathcal L=\frac{g-u(u^\top g)}{\|a\|},
  \qquad g=\nabla_u\mathcal L.
@@ -117,11 +139,15 @@ For nonzero $a$, let $r=\|a\|$. Differentiating $r^2=a^\top a$ gives $dr=u^\top 
 
 Take $U=V=I_2$ and $\tau=1$. In either direction the correct item has probability $e/(e+1)\approx0.731$, so loss is about $0.313$. The first row of $D$ is approximately $(-0.1345,0.1345)$. For the first unit image vector, normalization removes the first component of that row's gradient. A small descent step moves the vector away from the competing caption along the negative second axis. The right match already has cosine one. Further improvement comes from separating the wrong match.
 
-What if the two captions are identical? A deterministic text encoder gives both the same vector. For any image these two scores tie, so neither can receive more than half the row probability. Training treats an equally good paraphrase as competition when it appears off the diagonal. Duplicate detection and multiple-positive losses are substantive modeling choices.
+Training treats an equally good paraphrase as competition when it appears off the diagonal. You can look for duplicates or use a loss that accepts several matches.
+
+\checkit{What if two captions are identical? Can either win more than half the row probability?}{A deterministic text encoder gives both the same vector. The scores tie for every image, so each gets at most half.}
 
 \section{Give words access to the evidence}
 
-If both dog photos receive the same vector, every caption gives them the same dot product. To answer which dog the chair hides, the model needs access to a difference between the images. A CLIP-style index can precompute image embeddings. It answers retrieval queries with dot products and can rank written class descriptions without fitting a new classifier. To generate a sentence, a language model needs a different interface. Consider two influential designs.
+If both dog photos receive the same vector, every caption gives them the same dot product. To answer which dog the chair hides, the model needs access to a difference between the images.
+
+A CLIP-style index can precompute image embeddings. It answers retrieval queries with dot products and can rank written class descriptions without fitting a new classifier. To generate a sentence, a language model needs a different interface. In the two designs below, where do the words first meet the visual features?
 
 \begin{visual}
 \begin{tikzpicture}
@@ -146,23 +172,31 @@ If both dog photos receive the same vector, every caption gives them the same do
 \caption{Two language model designs. Text queries a visual memory along the solid route. On the dashed route, text follows projected patches in the input sequence.}
 \end{visual}
 
-Flamingo \parencite{alayrac2022flamingo} uses a resampler to turn a variable number of visual features into a bounded set of latent vectors. Gated cross-attention layers let text positions query that memory. For $L$ text queries and $M$ visual keys, each head forms an $L\times M$ score matrix. A small $M$ limits cost but can bottleneck dense scenes.
+Flamingo \parencite{alayrac2022flamingo} uses a \textbf{resampler} to turn a variable number of visual features into a bounded set of latent vectors. Gated cross-attention layers let text positions query that memory. For $L$ text queries and $M$ visual keys, each head forms an $L\times M$ score matrix. A small $M$ limits cost but can bottleneck dense scenes.
 
-The original LLaVA \parencite{liu2023visual} learned a linear projection from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $W_p\in\mathbb R^{d_\ell\times d_v}$, $H_v W_p^\top$ supplies $N$ visual positions of width $d_\ell$. A teacher-forced loss can score only the answer tokens. Gradients still reach the projector because each answer attends to preceding visual positions. A projected patch is a continuous vector and need never be assigned an ID in the text vocabulary.
+The original LLaVA \parencite{liu2023visual} learned a linear projection from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $W_p\in\mathbb R^{d_\ell\times d_v}$, $H_v W_p^\top$ supplies $N$ visual positions of width $d_\ell$.
 
-Adding audio introduces a clock. A spectrogram records how much energy falls in each frequency band during each short window, and video brings frames sampled on another grid. Qwen2.5-Omni explicitly encodes timing to connect the streams \parencite{xu2025qwen25omni}. Suppose a red light flashes at one second and a blue one at two. A bell rings at one second. Keep the words and frames fixed and delay the sound by one second.
+A teacher-forced loss can score only the answer tokens. Gradients still reach the projector because each answer attends to preceding visual positions. A projected patch is a continuous vector and need never be assigned an ID in the text vocabulary.
+
+A still image can show which dog the chair hides. To ask which event a sound accompanies, we need a clock. A spectrogram records how much energy falls in each frequency band during each short window, and video brings frames sampled on another grid. Qwen2.5-Omni explicitly encodes timing to connect the streams \parencite{xu2025qwen25omni}.
+
+Suppose a red light flashes at one second and a blue one at two. A bell rings at one second. Keep the words and frames fixed and delay the sound by one second.
 
 \checkit{Which light flashed when the delayed bell rang?}{Blue. A caption that mentions both lights and a bell could stay correct before and after the shift, so it would miss this timing error.}
 
 \labsection{Learn a shared coordinate system}
 
-Can a matcher distinguish two identical descriptions of the dogs? Run \texttt{python labs/26.py}. Four image features lie on the coordinate axes. The paired caption features are rotated by a quarter turn. The program learns a $2\times2$ table that turns the image vectors toward the right captions. It checks the effect of nudging one entry and prints the best caption index for each row. Before training, each image picks the next caption, $[1,2,3,0]$. The trained projection gives $[0,1,2,3]$ with loss near $0.0365$. Now predict how much probability either copy can get if the two captions match word for word.
+Can a matcher distinguish two identical descriptions of the dogs? Run \texttt{python labs/26.py}. Picture four arrows pointing right, up, left, and down. Each arrow stands for one image. Its matching caption points a quarter turn away. The program learns a $2\times2$ table that turns the image vectors toward the right captions. It checks the effect of nudging one entry and prints the best caption index for each row.
+
+Before training, each image picks the next caption, $[1,2,3,0]$. The trained projection gives $[0,1,2,3]$ with loss near $0.0365$. Now predict how much probability either copy can get if the two captions match word for word.
 
 The script copies caption 0 over caption 1. Image 0 gives each copy about $0.496$ probability. Image 1 has lost its match and now prefers caption 2. The result is $[0,2,2,3]$. Only the first image faces a tie for first place.
 
-The last two lines of output show the patch and feature updates from the Mixer example. Predict whether reversing the operations changes the output. Check the final assertion. For these linear maps the order makes no difference because one multiplies on the left and one on the right. A nonlinear activation can change that result.
+The last two lines show how a Mixer combines two patches with two features each. Start with rows $(2,0)$ and $(0,4)$. Add half of each row to the other using the original values. Then add the first feature to the second in each updated row. Predict whether reversing the operations changes the output. Check the final assertion.
 
-\checkit{Both captions say only \emph{two dogs and a chair}. Can a better image encoder tell the matcher which caption came first?}{No. The caption vectors are identical. To distinguish these photos, describe which dog stands behind the chair.}
+For these linear maps the order makes no difference because one multiplies on the left and one on the right. A nonlinear activation can change that result.
+
+\checkit{Both captions say only \emph{two dogs and a chair}. Can a better image encoder give one of those captions a higher match score than the other for the same photo?}{No. The caption vectors are identical. To distinguish these photos, describe which dog stands behind the chair.}
 
 Suppose two captions mention both dogs, but only one gets their positions right. Can the model learn from a reader picking the better caption, even if the reader never points out the mistake?
 

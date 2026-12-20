@@ -3,7 +3,7 @@ Write the English words in a list. A loop that translates each word in turn give
 
 Earlier translators could already reorder words. One design used a recurrent reader like the network in Chapter~\ref{ch:8}. It handed the writer a single state, a list of numbers summarizing the English sentence. The list had the same length whether the reader saw three words or thirty. What if it left out the color?
 
-Instead, keep a note for each English word, a short list of numbers. Give the writer access to all the notes. Each time it writes a word, it scores the notes and gives more influence to the ones with higher scores. This is \emph{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
+Instead, keep a note for each English word, a short list of numbers. Give the writer access to all the notes. Each time it writes a word, it scores the notes and gives more influence to the ones with higher scores. This is \textbf{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
 
 For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. The rule below gives \emph{red} about 91 of every 100 votes. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
 
@@ -17,7 +17,7 @@ As in Chapter~\ref{ch:12}, an encoder reads the input and a decoder writes the o
 
 \section{One vector for a sentence}
 \conceptanchor{16-1}
-The English list has $S=3$ words. The French list has $T=4$ entries once we add a stop signal after \emph{rouge}.
+How long must one summary preserve the color? Count the steps between reading \emph{red} and writing \emph{rouge}. The English list has $S=3$ words. The French list has $T=4$ entries once we add a stop signal after \emph{rouge}. After \emph{red}, the encoder still has to read \emph{house}. The decoder needs three steps to reach \emph{rouge}.
 
 Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings (Chapter~\ref{ch:11}) and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$.
 \begin{align*}
@@ -31,7 +31,9 @@ The probability chain rule from Chapter~\ref{ch:11} gives a training objective w
 \[
  -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
 \]
-Training commonly supplies the correct previous target token, a technique called teacher forcing. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. Greedy decoding chooses the most probable next token. Beam search keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins.
+Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training.
+
+\textbf{Greedy decoding} chooses the most probable next token. \textbf{Beam search} keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -54,13 +56,15 @@ Training commonly supplies the correct previous target token, a technique called
 \caption{Decoder states read the previous word from below and predict the word above. A fourth step reads \emph{rouge} and predicts the end symbol. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
 \end{visual}
 
-Sutskever and colleagues reversed the order of source words in their experiments. This shortened some dependencies between corresponding early source and target words. It left an important constraint intact. Every detail of the input still had to pass through one fixed-width interface. \textcite{cho2014properties} found that translation quality fell on long sentences. \textcite{bahdanau2014neural} compared the fixed summary with attention. The gap favored attention most on longer sentences.
+Sutskever and colleagues reversed the order of source words in their experiments. This shortened some dependencies between corresponding early source and target words. Every detail of the input still had to pass through one fixed-width interface. \textcite{cho2014properties} found that translation quality fell on long sentences. \textcite{bahdanau2014neural} compared the fixed summary with attention. The gap favored attention most on longer sentences.
 
 \checkit{If the decoder gives each of the three French words probability $1/2$ and stopping probability $1/4$ at the end, is the translation probability $1/8$?}{That counts only the prefix. The probability of stopping there is part of the answer, so multiply again to get $1/32$.}
 
 \section{A distinct read for each write}
 \conceptanchor{16-2}
-Their attention model kept a note for every word. These notes are called source annotations. Their bidirectional encoder concatenated forward and backward states at each position. Thus $h_j$ could contain clues from both sides of word $j$. The reader knows the whole English sentence and can look both ways. The writer can use only the French words already written.
+How could the writer recover a detail missing from the final summary? Bahdanau and colleagues kept a note for every word. The writer could choose a different mix of these \textbf{source annotations} for each French word.
+
+Their bidirectional encoder concatenated forward and backward states at each position, so $h_j$ could contain clues from both sides of word $j$. The reader knows the whole English sentence and can look both ways. The writer can use only the French words already written.
 
 At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network. A common additive form is
 \begin{align*}
@@ -100,7 +104,9 @@ The additive scorer has $a(d_s+d_h+2)$ parameters. Projecting source notes costs
 \checkit{If every source score rises by two, does the writer pay more attention to the color?}{Every exponential gains the same factor $e^2$, which cancels when you divide by the sum. Only score differences matter.}
 
 \section{How a read learns to move}
-Drop the target index for clarity. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. An incoming derivative $g=\nabla_c\mathcal L$ gives
+Suppose the writer needed \emph{red} but gave too much weight to \emph{house}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
+
+Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. An incoming derivative $g=\nabla_c\mathcal L$ gives
 \[
  \frac{\partial\mathcal L}{\partial e_k}
  =g^\top\sum_j h_j\alpha_j(\mathbf 1[j=k]-\alpha_k)
@@ -108,18 +114,22 @@ Drop the target index for clarity. Stack source annotations as columns of $H\in\
 \]
 Increasing a score shifts the context toward that annotation. Whether this helps depends on its difference from the current weighted average. Each annotation also receives a direct gradient $\alpha_k g$ from its role as a value, plus contributions through the scoring network.
 
-Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $g=-1$. The score derivatives are $0.75,-0.75$. Descent increases the second score and decreases the first. The derivatives sum to zero because adding a common constant leaves softmax unchanged. The model can learn alignment from the translation loss without an explicit dictionary of position pairs. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
+Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $g=-1$. The score derivatives are $0.75,-0.75$. Descent increases the second score and decreases the first. The derivatives sum to zero because adding a common constant leaves softmax unchanged. The model can learn alignment from the translation loss without an explicit dictionary of position pairs.
+
+Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
 
 \checkit{What if both notes contain the number 5 and you want an output of 4?}{Any weighted average stays at 5. Both score derivatives vanish despite the error. To improve this read, change the values themselves.}
 
 \labsection{Learn a reverse read}
-If the input is $5,-2,9,3$, which number should come first when you read backward? Run \texttt{python labs/16.py}. Fit a table of four rows of scores, one per output. Each row should favor a different input position, starting with the last. With one-hot source values the read itself is a probability distribution. Cross-entropy against the desired source position gives the gradient $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
+If the input is $5,-2,9,3$, which number should come first when you read backward? Run \texttt{python labs/16.py}. The program learns a four-by-four table of scores. Each output gets a row. The first row should favor the last input, 3.
 
-Replace the one-hot values with $5,-2,9,3$. The same alignment yields approximately $3.01,8.95,-1.94,4.99$. Masking the last position before softmax makes the first read uniform across the remaining three. All three remaining scores were equal. Mask the entire row and the script rejects it because no source position is left to read. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
+Softmax turns each row into shares $\alpha$ that sum to one. Give each input a \textbf{one-hot} label, a list with a 1 at its position and zeros elsewhere. The weighted average of those labels gives back the shares themselves. Cross-entropy measures the loss as the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
 
-The second fit swaps only the middle positions, as in the red house followed by a stop symbol. Predict its read of $(1,2,3,4)$. The script gives $(1.02,2.99,2.01,3.98)$. Why can one fixed table never learn both orders? Its first row would have to favor both the first and the last position on different inputs it never sees.
+Replace the one-hot values with $5,-2,9,3$. The same shares now give approximately $3.01,8.95,-1.94,4.99$. \textbf{Masking} the last position, or hiding it before softmax, makes the first read uniform across the remaining three. All three remaining scores were equal. Mask the entire row and the script rejects it because no source position is left to read. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
 
-\checkit{What happens if the scoring function is $u^\top s_{t-1}+v^\top h_j$ without an interaction or nonlinearity?}{The first term is constant across positions and cancels in the softmax. Every target step receives the same alignment for a fixed source. Additive attention puts a nonlinearity after combining the projections, enabling the query to change their ranking.}
+The second fit swaps only the middle positions, as in the red house followed by a stop symbol. Predict its read of $(1,2,3,4)$. The script gives $(1.02,2.99,2.01,3.98)$. Why can one fixed table never learn both orders? Its first row would have to favor both the first and the last position depending on the input. The table never sees those inputs.
+
+\checkit{Could adding the same bonus to every source score change which note wins? Try a scoring function of the form $u^\top s_{t-1}+v^\top h_j$ where $s_{t-1}$ is the writer's state and $h_j$ is note $j$. The vectors $u$ and $v$ hold fixed weights.}{The bonus $u^\top s_{t-1}$ cancels in softmax. The writer gets the same shares at every step for a fixed source. Additive attention applies a nonlinear function after combining the two projections so the writer's state can change the ranking.}
 
 On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
 

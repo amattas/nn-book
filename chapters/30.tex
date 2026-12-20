@@ -1,15 +1,18 @@
 \lesson{Reasoning, search and inference-time compute}{2016--2024}{Start at 2. You can add 3 or double the number. Can you reach 14 in exactly three moves?}
 
-Give the program that extra second. It could use the time to try both first moves on a whiteboard. Would you go to 5 or 4?
+Give the program an extra second. It could use the time to try both first moves on a whiteboard. Would you go to 5 or 4?
 
 Try getting as close to 14 as you can at each turn. You pick 5, then 10. The last move gives you 13 or 20. You can check the arithmetic as many times as you like. Neither answer wins.
 
 Leave yourself room on the board for the other first move. From 4 you can get to 7, and doubling 7 lands on 14. Starting with 4 leaves you a little farther from the goal than 5 would. It also leaves you a way to win.
 
-Here the arithmetic rules supply the moves. A trained model could suggest moves or score them. In either case a program can keep both starts in a list. Each turn it extends the paths on the list, scores them and decides which ones to keep. Every extra path costs work while you wait for the answer. We call the work a trained system does to answer a question \emph{inference-time compute}. The weights can stay fixed throughout.
+Here the arithmetic rules supply the moves. A trained model could suggest moves or score them. In either case a program can keep both starts in a list. Each turn it extends the paths on the list, scores them, and decides which ones to keep. Every extra path adds work while you wait. We call the work a trained system does to answer a question \textbf{inference-time compute}. The weights can stay fixed throughout.
 
 \section{What do you write on the board?}
 One option is to use the space for intermediate results. Work backward from 14. The last move must have started at 11 or 7. Can you reach either in two moves? Even a single written line about the last move changes what you look for on the next line.
+
+\Needspace{19\baselineskip}
+Another option is to keep several paths alive. If your list holds two paths and you keep the two closest to 14, will you solve the puzzle? Try writing out all four second moves before you check which paths the diagram keeps.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -36,17 +39,21 @@ One option is to use the space for intermediate results. Work backward from 14. 
 \caption{Which two second moves survive? Can either reach 14? Both routes to 8 get closer to 14 than 7 does, so a list of length two loses the only winning path.}
 \end{visual}
 
-Another option is to keep several paths alive. If your list holds two paths and you always keep the two closest to 14, will you solve the puzzle? Try writing out all four second moves before you decide.
-
-From 10 you get 13 or 20. From 8 you get 11 or 16. The search lost the solution when it discarded 7.
+\checkit{Your list now holds 10 and 8. Can you still win?}{From 10 you get 13 or 20. From 8 you get 11 or 16. The search lost the solution when it discarded 7.}
 
 \brush{Starting from 2, the two choices per turn give $2^3=8$ complete paths in three moves. Appendix~\ref{ch:A} reviews sums and probabilities for counting paths and estimating their chances of success.}
 
 \section{How a board game guides the search}
 \conceptanchor{30-2}
-Distance to 14 made the losing move look good. In Go, counting the stones on the board makes a poor guide to who will win. A player can sacrifice stones to secure territory. Recall the two jobs from Chapter~\ref{ch:27}. AlphaGo used a \emph{policy} network to suggest moves and a \emph{value} network to estimate how well a position would turn out. It also played quick games to the end from positions under consideration. These simulations are called rollouts. Training drew on expert games and games the system played against itself \parencite{silver2016mastering}.
+Distance to 14 made the losing move look good. In Go, counting the stones on the board makes a poor guide to who will win. A player can sacrifice stones to secure territory. How can a program learn which moves deserve another look?
 
-AlphaGo Zero started from the rules of Go and learned entirely through self-play \parencite{silver2017masteringgo}. The team extended this approach to chess and shogi with AlphaZero \parencite{silver2018general}. One network returned a probability for each move and a value for the position. Represent the search as a \textbf{tree}. The starting position is the root. Each move adds a branch leading to a new position. A visit means following a path from the root to evaluate a position. Monte Carlo tree search repeats these visits, carrying each result back up its path. That last step updates the visit counts and average results for moves along the path. In a two-player game where one player's gain is the other's loss, a result of $+1$ for the player to move becomes $-1$ from the previous player's perspective.
+Recall the two jobs from Chapter~\ref{ch:27}. AlphaGo used a \emph{policy} network to suggest moves and a \emph{value} network to estimate how well a position would turn out. It also played quick games to the end from positions under consideration. These simulations are called rollouts. Training drew on expert games and games the system played against itself \parencite{silver2016mastering}.
+
+AlphaGo Zero started from the rules of Go and learned entirely through self-play \parencite{silver2017masteringgo}. The team extended this approach to chess and shogi with AlphaZero \parencite{silver2018general}. One network returned a probability for each move and a value for the position.
+
+Represent the search as a \textbf{tree}. The starting position is the root. Each move adds a branch leading to a new position. A visit means following a path from the root to evaluate a position. \textbf{Monte Carlo tree search} repeats these visits, carrying each result back up its path. That last step updates the visit counts and average results for moves along the path.
+
+In a two-player game where one player's gain is the other's loss, a result of $+1$ for the player to move becomes $-1$ from the previous player's perspective. In the diagram, follow the opponent's win back to the move's new mean.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -70,13 +77,15 @@ The constant $c$ controls how much to explore. With $c=1$ and $N=9$, a move with
 
 How would the first move fare on the next visit? The root now has ten visits. The first move scores $0.6+\sqrt{10}/18\approx0.776$, ahead of $-0.4+\sqrt{10}/6\approx0.127$.
 
+\subsection{What does the network learn from a game?}
+
 Use the root counts at the end of the search to teach the policy. A temperature $\tau>0$ controls how strongly to favor large counts. The training target for move $a$ is
 \[
  \pi_a=\frac{N_a^{1/\tau}}{\sum_b N_b^{1/\tau}}.
 \]
 At $\tau=1$ with visits $(8,1)$, the shares are $(8/9,1/9)$. If you include the extra visit just traced, they become $(8/10,2/10)$. The eventual game result teaches the value estimate.
 
-Let $p$ the network's move probabilities, $z$ the game result and $v$ the predicted value for the same player. With weight penalty $\lambda$, train the parameters $\theta$ on
+Let $p$ be the network's move probabilities, $z$ the game result, and $v$ the predicted value for the same player. With weight penalty $\lambda$, train the parameters $\theta$ on
 \[
  \mathcal L=(z-v)^2-\sum_a\pi_a\log p_a+\lambda\|\theta\|^2.
 \]
@@ -85,9 +94,11 @@ At $p=(0.5,0.5)$ the middle term is $\log 2$ for either set of shares. During pl
 \checkit{The new position is a win for the player about to move. What result goes back to the player who just moved?}{In a two-player zero-sum game the result changes sign. Recording $+1$ for both players would reward a losing move.}
 
 \section{Should you sample another answer?}
-\textcite{wei2022chain} showed language models examples with intermediate steps before the answer. In this \emph{chain-of-thought prompting}, the model can refer to an earlier result such as the pair 11 and 7 while generating the next token. Each new token takes another decoding step. A convincing written explanation can still contain a mistake, and the text alone cannot establish how the model arrived at its answer.
+A language model can try our puzzle several times without building a search tree. If you ask it for the first move three times, when should you trust a majority vote?
 
-\textcite{wang2023self} sampled several continuations and counted their final answers. Each run draws tokens at random from the model's probabilities (Chapter~\ref{ch:22}), so two runs can follow different paths. They called this \emph{self-consistency}. For the question about the first move, collect the answers $4,5,4$. Two votes choose 4, even if the two explanations differ. Asking for a final number in a fixed format makes it easier to count equivalent answers together.
+\textcite{wei2022chain} showed language models examples with intermediate steps before the answer. In this \textbf{chain-of-thought prompting}, the model can refer to an earlier result such as the pair 11 and 7 while generating the next token. Each new token takes another decoding step. A convincing written explanation can still contain a mistake, and the text alone cannot establish how the model arrived at its answer.
+
+\textcite{wang2023self} sampled several continuations and counted their final answers. Each run draws tokens at random from the model's probabilities (Chapter~\ref{ch:22}), so two runs can follow different paths. They called this \textbf{self-consistency}. For the question about the first move, collect the answers $4,5,4$. Two votes choose 4, even if the two explanations differ. Asking for a final number in a fixed format makes it easier to count equivalent answers together.
 
 Suppose there are two possible answers and independent samples are right with probability $p$ on this puzzle. Three votes win with exactly two successes or all three. There are three places for a single mistake, so
 \[
@@ -95,6 +106,8 @@ Suppose there are two possible answers and independent samples are right with pr
  P(\text{correct majority})-p=p(1-p)(2p-1).
 \]
 At $p=.6$ the vote succeeds with probability $.648$, a gain of $0.6(0.4)(0.2)=.048$. At $p=.4$ it drops to $.352$. If the model usually chooses 5, voting reinforces that error. Repeating a deterministic answer three times also buys you nothing.
+
+\subsection{What changes with more votes?}
 
 For any odd number $n$ of independent votes on two answers, count the ways to place $j$ correct votes among $n$ draws. A majority needs more than half.
 \[
@@ -104,16 +117,20 @@ As $n$ grows, the fraction correct concentrates near $p$. The chance of a correc
 
 What changes if wrong votes split between two answers? With probabilities $(.4,.3,.3)$ the first answer still wins outright with probability $.352$ in three draws. It also wins a third of the three-way ties if we break ties uniformly. That adds $6(.4)(.3)^2/3=.072$, raising its chance to $.424$.
 
-A model can also learn to spend more tokens on one answer. OpenAI's \href{https://openai.com/index/learning-to-reason-with-llms/}{September 2024 account of o1} describes reinforcement learning for longer reasoning but omits the full training procedure. Chapter~\ref{ch:27} describes how rewards for correct final answers encouraged long reasoning in DeepSeek-R1-Zero. On math problems, \textcite{snell2024scaling} found that the best use of a fixed budget depended on difficulty.
+A model can also learn to spend more tokens on one answer. OpenAI's \href{https://openai.com/index/learning-to-reason-with-llms/}{September 2024 account of o1} describes reinforcement learning for longer reasoning but omits the full training procedure. In DeepSeek-R1-Zero, the rewards for correct final answers discussed in Chapter~\ref{ch:27} encouraged long reasoning. On math problems, \textcite{snell2024scaling} found that the best use of a fixed budget depended on difficulty.
 
-Back to two answers. Does a vote help at $p=0.5$? The three votes give $3(0.5)^2(0.5)+(0.5)^3=0.5$. Extra votes cannot create an edge when each independent guess is a coin flip.
+\checkit{Back to two answers. Does a majority vote help at $p=0.5$?}{Three votes give $3(0.5)^2(0.5)+(0.5)^3=0.5$. Extra votes cannot create an edge when each independent guess is a coin flip.}
 
 \section{How many paths can you afford?}
-In Tree of Thoughts, a program proposes several partial solutions, evaluates them and decides which to extend \parencite{yao2023tree}. A partial solution might be an arithmetic operation or an entire paragraph. The program can return to an earlier choice. Our puzzle uses exact arithmetic in place of a language model so we can count the work.
+You could spend the same budget comparing partial solutions before finishing any of them. How many moves would you have to consider to save the path through 7?
 
-Keep at most $k$ paths at each depth. This is the beam search of Chapter~\ref{ch:16}, here with width $k$. After $t$ moves the paths occupy an array of shape $b_t\times(t+1)$, with $b_0=1$. Generate both moves for every row, sort by distance from 14 and keep the first $b_{t+1}=\min(k,2b_t)$ rows. Ties stay in generation order. The two paths to 8 occupy separate rows because we keep their histories.
+In \textbf{Tree of Thoughts}, a program proposes several partial solutions, evaluates them, and decides which to extend \parencite{yao2023tree}. A partial solution might be an arithmetic operation or an entire paragraph. The program can return to an earlier choice. Our puzzle uses exact arithmetic in place of a language model so we can count the work.
 
-For $d$ moves the number of proposals is $\sum_{t=0}^{d-1}2b_t$. In three moves a single path with both options scored costs $2+2+2=6$ proposals. Width two costs $2+4+4=10$ and still fails. Width four costs $2+4+8=14$ and finds the solution. Nothing drops out before the final move, so this costs as much as full search. With no limit the sum is $2^{d+1}-2$. For ten moves that's 2,046 proposals. A fixed width bounds the count by $2kd$, at most 40 for width two over ten moves.
+Keep at most $k$ paths at each depth. This is the beam search of Chapter~\ref{ch:16}, here with width $k$. After $t$ moves the paths occupy an array of shape $b_t\times(t+1)$, with $b_0=1$. Generate both moves for every row, sort by distance from 14, and keep the first $b_{t+1}=\min(k,2b_t)$ rows. Ties stay in generation order. The two paths to 8 occupy separate rows because we keep their histories.
+
+For $d$ moves the number of proposals is $\sum_{t=0}^{d-1}2b_t$. In three moves a single path with both options scored costs $2+2+2=6$ proposals. Width two costs $2+4+4=10$ and still fails. Width four costs $2+4+8=14$ and finds the solution. Nothing drops out before the final move, so this costs as much as full search.
+
+With no limit the sum is $2^{d+1}-2$. For ten moves that's 2,046 proposals. A fixed width bounds the count by $2kd$, at most 40 for width two over ten moves.
 
 What if we first work backward one step? Give 7 and 11 priority after move two. Width two now keeps 7 and 10. The same ten proposals suffice, plus the cost of computing and checking the two possible predecessors. That extra line helps because it answers a precise question about the last move.
 
@@ -122,13 +139,15 @@ For a language model, count tokens as well as proposals. Suppose each proposal t
 \checkit{Can two searches with the same width and proposal count give different answers?}{Yes. Keeping 7 in the second list changes the outcome even when both searches generate ten moves.}
 
 \labsection{Save the path through seven}
-Can you keep the path through 7 with room for only two paths? Run \texttt{python labs/30.py}. The width limits how many paths survive each turn. Every move you consider counts as a proposal, even if you discard it.
+Can you keep the path through 7 with room for only two paths? Run \texttt{python labs/30.py}. The \textbf{width} limits how many paths survive each turn. Every move you consider counts as a \textbf{proposal}, even if you discard it.
 
-Widths one and two spend 6 and 10 proposals and both end at 13. Width four spends 14 and finds 14. With one move left, you can win only from 7 or 11. At width two this hint changes the second list from $[10,8]$ to $[7,10]$. The script works backward from 14, checking two possible last moves in addition to the ten forward proposals.
+Widths one and two spend 6 and 10 proposals and both end at 13. Width four spends 14 and finds 14.
+
+With one move left, you can win only from 7 or 11. At width two this hint changes the second list from $[10,8]$ to $[7,10]$. The script works backward from 14, checking two possible last moves in addition to the ten forward proposals.
 
 Does a third slot help? Both paths to 8 survive, crowding out 7. Merge equal values and the list changes from $[10,8,8]$ to $[10,8,7]$. Both runs cost 12 proposals, but only the second one wins. The assertions check the paths, middle lists and costs.
 
-\checkit{If you merge the two paths to 8, will width two solve the puzzle by distance alone?}{No. The distinct values are 10, 8 and 7. The first two still win. Merging saves space whenever the current number and the moves remaining tell you everything about future possibilities.}
+\checkit{If you merge the two paths to 8, will width two solve the puzzle by distance alone?}{No. The distinct values are 10, 8 and 7. The two closest to 14 still crowd out 7. Merging saves space whenever the current number and the moves remaining tell you everything about future possibilities.}
 
 Here we can check a finished path by replaying three moves. What if the only way to check a proposed program is to run it on a handful of examples?
 

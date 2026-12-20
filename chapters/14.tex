@@ -1,9 +1,11 @@
 \lesson{Variational autoencoders}{2013--2015}{You taught a program to redraw handwritten digits. What numbers should you give it to draw a new one?}
 The autoencoder in Chapter~\ref{ch:12} knows how to rebuild a reading from its code. Where would you get a code for something you have never seen? Try a drawing program whose decoder takes two numbers. Suppose the first number for each handwritten three is near 20 and the second is near minus 6. Try giving the decoder two zeros. It may never have seen a code anywhere near that point.
 
-A \emph{variational autoencoder} starts with a rule for picking random codes. For example, draw two numbers independently, with values near zero more common than distant ones. The encoder picks a rule from a family of possibilities for each drawing. That choice is what \textbf{variational} refers to here. The rules differ in the center and spread of each number. If the first center is 1 and the spread is small, one pass might use 0.9 and another 1.1. The decoder tries to redraw the same digit from either random draw, or sample. That gives it practice with a whole neighborhood of codes.
+A \textbf{variational autoencoder} starts with a rule for picking random codes. For example, draw two numbers independently, with values near zero more common than distant ones.
 
-Training adds up two costs. One measures how badly the decoder misses the original drawing. The other penalizes the encoder for straying from the original sampling rule. For the threes, that penalty pulls the centers near $(20,-6)$ toward zero. Too much of that penalty pushes every drawing back to the original center and spread. How could the decoder then tell a three from an eight?
+For each drawing, the encoder picks one rule from a family of possibilities. That's the choice that makes this encoder \emph{variational}. The rules differ in the center and spread of each number. If the first center is 1 and the spread is small, one pass might use 0.9 and another 1.1. The decoder tries to redraw the same digit from either sample. That gives it practice with a whole neighborhood of codes.
+
+Training adds up two costs. One measures how badly the decoder misses the original drawing. The other penalizes the encoder for straying from the original sampling rule. For the threes, that penalty pulls the centers near $(20,-6)$ toward zero. Too much of that penalty pushes every drawing back to the original center and spread. Could the decoder still tell a three from an eight?
 
 To make a fresh drawing, skip the encoder. Pick two numbers by the original rule and send them straight to the decoder. Compare the overlap between the two sets of marks in each panel.
 
@@ -36,19 +38,26 @@ To make a fresh drawing, skip the encoder. Pick two numbers by the original rule
 \caption{Each mark is one possible code for a three (circle) or an eight (square). The cross marks the origin. On the right, the encoder gives both digits the starting rule, called the prior. Can a decoder that sees just one point tell which digit to draw?}
 \end{visual}
 
+The decoder sees only the two numbers. If both digits use the same rule, the numbers give it no clue which digit you started with.
+
 \brush{The center of a bell curve is its mean. The spread here is its standard deviation. Our starting rule uses a standard Gaussian with mean zero and variance one. For a density $p$, the expectation of $f$ is $\int p(z)f(z)\,dz$. A Gaussian is specified by its mean and covariance. An identity covariance gives independent coordinates of unit variance. All logs here are natural. See Chapter~\ref{ch:2} for probability and expectation.}
 
-Kingma and Welling (2013) and Rezende, Mohamed and Wierstra (2014) showed how to train the encoder and decoder together by moving the randomness into a separate draw. The original sampling rule gives the \emph{prior}, the distribution of codes before you see a drawing. Once you have a drawing, which codes could have produced it? The encoder approximates that distribution, called the \emph{posterior}. The same inference network serves many observations. This reuse of computation is called \emph{amortized inference}.
+Kingma and Welling (2013) and Rezende, Mohamed and Wierstra (2014) showed how to train the encoder and decoder together by moving the randomness into a separate draw. The original sampling rule gives the \textbf{prior}, the distribution of codes before you see a drawing. Once you have a drawing, which codes could have produced it? The encoder approximates that distribution, called the \textbf{posterior}. Reusing one inference network for many observations is called \textbf{amortized inference}.
 
 \section{Two routes through one decoder}
-The decoder has weights $\theta$ and the encoder has weights $\phi$. Write the observation as $x\in\mathbb R^D$ and the hidden cause as $z\in\mathbb R^k$. The generative story runs forward. Draw $z\sim p(z)=\mathcal N(0,I_k)$, then draw $x$ from $p_\theta(x\mid z)$. A neural decoder produces the parameters of this conditional distribution. For binary pixels it might output $D$ Bernoulli probabilities. For continuous measurements it could predict a mean vector and use a fixed observation variance.
+The same decoder can reconstruct a digit or draw a new one. What changes is where you get the code.
+
+The decoder has weights $\theta$ and the encoder has weights $\phi$. Write the observation as $x\in\mathbb R^D$ and the hidden cause as $z\in\mathbb R^k$. To make a new digit, sample $z\sim p(z)=\mathcal N(0,I_k)$, then draw $x$ from $p_\theta(x\mid z)$. A neural decoder produces the parameters of this conditional distribution. For binary pixels it might output $D$ Bernoulli probabilities. For continuous measurements it could predict a mean vector and use a fixed observation variance.
 
 Inference runs in the opposite direction. For a given $x$, an encoder outputs two $k$-vectors $\mu_\phi(x)$ and $\ell_\phi(x)=\log\sigma_\phi^2(x)$. Exponentiating any real log variance gives a positive variance. For $\ell=-2$, the variance is $e^{-2}\approx0.135$ and the spread is $e^{-1}\approx0.37$. Define
 \[
  q_\phi(z\mid x)=\mathcal N\!\left(\mu_\phi(x),
  \operatorname{diag}(\exp\ell_\phi(x))\right).
 \]
-The diagonal assumption makes each coordinate conditionally independent under $q$. Even if the true posterior places mass along a curved ridge, this approximation fits an axis-aligned cloud. Trace the two routes to the decoder. Only one needs an original drawing.
+The diagonal assumption makes each coordinate conditionally independent under $q$. Even if the true posterior places mass along a curved ridge, this approximation fits an axis-aligned cloud.
+
+\Needspace{15\baselineskip}
+In the diagram, both paths meet at the decoder. Which one needs the original drawing?
 
 \begin{visual}
 \begin{tikzpicture}
@@ -72,7 +81,9 @@ The diagonal assumption makes each coordinate conditionally independent under $q
 
 \section{Where the objective comes from}
 \conceptanchor{14-2}
-Maximum likelihood asks us to increase $p_\theta(x)=\int p_\theta(x\mid z)p(z)\,dz$. A complex decoder makes the integral expensive. Insert $q=q_\phi(z\mid x)$ by multiplying and dividing inside it. For positive $Y$, the logarithm of the mean is at least the mean of the logarithms. Apply this rule, Jensen’s inequality, to the ratio inside the integral.
+How likely is this drawing under the decoder? Many codes could produce it. To account for them all, weight each code's contribution by its prior density. Maximum likelihood training aims to increase $p_\theta(x)=\int p_\theta(x\mid z)p(z)\,dz$. A complex decoder makes that integral expensive. We can use samples from the encoder to estimate a lower bound on the log likelihood.
+
+Multiply and divide the integrand by $q=q_\phi(z\mid x)$. For positive $Y$, the logarithm of the mean is at least the mean of the logarithms. Apply this rule, \textbf{Jensen's inequality}, to the ratio inside the integral.
 \begin{align*}
  \log p_\theta(x)
  &=\log\mathbb E_{q}\!\left[\frac{p_\theta(x\mid z)p(z)}{q_\phi(z\mid x)}\right]\\
@@ -82,7 +93,7 @@ Maximum likelihood asks us to increase $p_\theta(x)=\int p_\theta(x\mid z)p(z)\,
 \end{align*}
 Check the direction of the inequality with a positive variable $Y$ equally likely to be 1 or 4. Then $\log\mathbb E[Y]=\log 2.5\approx0.916$, while $\mathbb E[\log Y]=(\log 1+\log 4)/2\approx0.693$.
 
-The \textbf{evidence lower bound} (ELBO) rewards plausible reconstructions and charges for moving the approximate posterior away from the prior. Here $D_{\mathrm{KL}}(q\|p)=\mathbb E_q[\log q-\log p]$ measures an average log density ratio. It is nonnegative and generally asymmetric. The gap between log evidence and the bound is another divergence. Substitute Bayes' rule to see that
+The \textbf{evidence lower bound} (ELBO) rewards plausible reconstructions and charges for moving the approximate posterior away from the prior. The Kullback--Leibler (KL) divergence $D_{\mathrm{KL}}(q\|p)=\mathbb E_q[\log q-\log p]$ measures an average log density ratio. It is nonnegative and generally asymmetric. The gap between log evidence and the bound is another divergence. Substitute Bayes' rule to see that
 \[
  \log p_\theta(x)-\operatorname{ELBO}(x)
  =D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p_\theta(z\mid x)\big).
@@ -96,7 +107,7 @@ To minimize a loss, negate the bound. With unit-variance Gaussian observations, 
 \checkit{If the encoder matches the true posterior, does the lower bound still miss some log likelihood?}{The divergence between those two distributions vanishes. The divergence from the prior can still be positive.}
 
 \section{Backpropagating through a draw}
-Instead of drawing directly from an encoder-dependent distribution, sample independent noise $\epsilon\sim\mathcal N(0,I_k)$ and compute
+The reconstruction cost depends on a random code. How can we tell how much of a change came from the encoder? Separate the random draw from the part the encoder controls. This is the \textbf{reparameterization trick}. Sample independent noise $\epsilon\sim\mathcal N(0,I_k)$ and compute
 \[
  \sigma=\exp(\ell/2),\qquad z=\mu+\sigma\odot\epsilon.
 \]
@@ -122,11 +133,13 @@ Shrink the drawing to one number. Let the decoder predict $x=z$ with observation
 \checkit{Why keep the same noise draw when you nudge the mean up and down to check a derivative?}{A fresh draw changes the reconstruction even when the mean stays fixed. Dividing that random change by a tiny step can swamp the slope.}
 
 \section{A model you can solve exactly}
+One draw tells you which way to step, but where should training end? Keep the one-number decoder and solve for the distribution of its code given the observation.
+
 Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z,1)$. The terms in twice the negative log posterior that depend on $z$ come from
 \[
  z^2+(x-z)^2=2(z-x/2)^2+x^2/2.
 \]
-Read off a Gaussian centered at $x/2$ with variance $1/2$. \textbf{Precision} is the reciprocal of variance. Here the prior and the observation each have precision one. Their precisions add to two, and their means get equal weight. You can now check the learned encoder against an exact answer.
+Read off a Gaussian centered at $x/2$ with variance $1/2$. \textbf{Precision} is the reciprocal of variance. Here the prior and the observation each have precision one. Their precisions add to two, and their means get equal weight.
 
 What if you double the penalty for leaving the prior? Give the divergence weight $\beta>0$ and call the encoder variance $v$. The expected cost, up to constants, is
 \[
@@ -138,14 +151,16 @@ Setting the derivatives to zero gives $(1+\beta)\mu=x$ and $1+\beta-\beta/v=0$. 
 
 \section{Where the simple encoder fails}
 
-Real decoders introduce another problem. A sufficiently expressive decoder may predict the data well while ignoring $z$. Then the encoder can return the prior and pay zero divergence. This failure is called \textbf{posterior collapse}. For example, a sentence decoder can learn to rely almost entirely on earlier words \parencite{bowman2016generating}. Inspect per-coordinate divergence and compare reconstructions before and after shuffling the latents among examples. Similar performance suggests that little information travels through the code. For example, suppose the error rises from $0.31$ to $0.32$ after shuffling. If the usual variation between runs is $0.03$, that difference tells you little. These numbers are illustrative.
+A small reconstruction error can hide a useless code. A sufficiently expressive decoder may predict the data well while ignoring $z$. Then the encoder can return the prior and pay zero divergence. This failure is called \textbf{posterior collapse}. For example, a sentence decoder can learn to rely almost entirely on earlier words \parencite{bowman2016generating}. Inspect per-coordinate divergence and compare reconstructions before and after shuffling the codes among examples. Similar performance suggests that little information travels through the code.
 
-One experiment is to start with a small divergence weight and gradually raise it. This \textbf{warm-up} gives the decoder time to learn to use the code. Another method, called \textbf{free bits}, stops rewarding further reductions in a group’s average divergence once it drops below a chosen allowance. Compare both methods with the same shuffle test.
+Suppose the error rises from $0.31$ to $0.32$ after shuffling. If the usual variation between runs is $0.03$, that difference tells you little. These numbers are illustrative.
+
+One experiment is to start with a small divergence weight and gradually raise it. This \textbf{warm-up} gives the decoder time to learn to use the code. Another method, called \textbf{free bits}, stops rewarding further reductions in a group's average divergence once it drops below a chosen allowance. Compare both methods with the same shuffle test.
 
 \subsection{How do you bend a Gaussian?}
 Our example has a Gaussian posterior. Suppose instead that the likely codes for a digit lie along a curved arc. Start with a pair $(u,v)$ of independent standard normal draws and return $(u,2v+u^2)$. The center of each vertical slice now follows a parabola. You can recover $v$ by subtracting $u^2$ from the second coordinate and dividing by two.
 
-The stretch doubles each slice's height, so its density must halve to preserve probability. For example, $(1,0)$ moves to $(1,1)$ and its density drops from about $0.097$ to $0.048$. A \emph{normalizing flow} chains invertible changes like this to give the encoder a more flexible posterior \parencite{rezende2015variational}. For a smooth step $z'=f(z)$ with nonsingular Jacobian $J_f$, use
+The stretch doubles each slice's height, so its density must halve to preserve probability. For example, $(1,0)$ moves to $(1,1)$ and its density drops from about $0.097$ to $0.048$. A \textbf{normalizing flow} chains invertible changes like this to give the encoder a more flexible posterior \parencite{rezende2015variational}. For a smooth step $z'=f(z)$ with nonsingular Jacobian $J_f$, use
 \[
  \log q'(z'\mid x)=\log q(z\mid x)-\log|\det J_f(z)|.
 \]
@@ -154,11 +169,17 @@ Our triangular Jacobian has diagonal entries 1 and 2, so the correction subtract
 \checkit{If a stretch doubles area but you keep the old density, what happens to total probability?}{It doubles. The correction of $-\log 2$ in log density divides density by two and restores total probability one.}
 
 \labsection{Recover the posterior}
-Let one number stand for a drawing. If you observe 2 and trust the observation as much as the original center of zero, where should the encoder put the new center? Run \texttt{python labs/14.py}. The decoder adds noise of variance one to the code. The encoder chooses a center $\mu=ax$ and a log variance $\ell=b$ for each observation $-2,-1,1,2$. The program compares analytic gradients against centered finite differences and then takes 300 descent steps. The slope and variance both reach $0.5$, matching the exact posterior for this decoder. An observation of 2 gives center 1. The bound matches the log evidence at $-1.5155$ for $|x|=1$ and $-2.2655$ for $|x|=2$.
+Let one number stand for a drawing. The starting rule gives the code a center of zero and a variance of one. Variance measures spread by averaging squared distances from the center. If you observe 2 and trust it as much as the starting rule, where should the encoder put the new center?
 
-The program uses two equally weighted noise values $-1$ and $1$. These match the first two moments of standard normal noise, so they integrate this quadratic reconstruction loss exactly. They would generally bias the result for a nonlinear decoder. Replace them with a large fixed array of Gaussian samples, shared across finite-difference evaluations. For these centered observations the slope stays at $0.5$. If the sample mean square of the noise is $m$, the fitted variance becomes $1/(1+m)$. The script checks this value so you can vary the sample size.
+Run \texttt{python labs/14.py}. The decoder adds noise of variance one to the code. The encoder chooses a center $\mu=ax$ and a log variance $\ell=b$ for each observation $-2,-1,1,2$. The program checks its calculated gradients by nudging each parameter up and down and comparing the two losses (a centered finite difference). Then it takes 300 descent steps.
 
-\checkit{If observation variance increases to four, what should happen to the fitted encoder?}{Combine the prior precision $1$ and measurement precision $1/4$. Posterior variance becomes $1/(1+1/4)=0.8$, and the mean becomes $0.8x/4=0.2x$. A noisier observation deserves less weight. The second run divides the reconstruction term and its gradients by four. Look for slope $0.2$ and variance $0.8$, or log variance $-0.223$.}
+The fitted slope $a$ and the variance both reach $0.5$. An observation of 2 gives center 1. These values match the exact posterior, the distribution of codes given the observation. Compare the two printed scores. The training bound (ELBO) matches the exact log likelihood (log evidence) at $-1.5155$ for $|x|=1$ and $-2.2655$ for $|x|=2$.
+
+The program uses two equally weighted noise values $-1$ and $1$. Their mean is zero and their mean square is one, just as for standard normal noise. That makes the average exact for this quadratic reconstruction loss. With a nonlinear decoder, the same two values would generally bias the result.
+
+Try replacing them with a large array of Gaussian samples. Keep the array fixed when you check the gradients. For these centered observations the slope stays at $0.5$. If the sample mean square of the noise is $m$, the fitted variance for observation variance one becomes $1/(1+m)$. The script checks this value so you can vary the sample size.
+
+\checkit{Restore the two original noise values. If observation variance increases to four, what should happen to the fitted encoder?}{Weight each source by its precision, the reciprocal of its variance. Combine the prior precision $1$ and measurement precision $1/4$. Posterior variance becomes $1/(1+1/4)=0.8$, and the mean becomes $0.8x/4=0.2x$. A noisier observation deserves less weight. The second run divides the reconstruction term and its gradients by four. Look for slope $0.2$ and variance $0.8$, or log variance $-0.223$.}
 
 When several digits fit one code, squared error rewards a blurry average. For a fresh drawing you have no original to compare against. Could you train a second network to judge whether the picture looks real?
 

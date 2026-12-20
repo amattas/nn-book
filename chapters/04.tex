@@ -1,25 +1,31 @@
 \lesson{Turning text into geometry}{1957--1990}{How do you find reports of a disk failure when every report says \emph{log} and some writers call a disk a \emph{drive}?}
-Try searching four reports from an error log. Each includes the word \emph{log}. The four messages are \emph{log disk disk}, \emph{log disk cache}, \emph{log cache} and \emph{log tape}. A disk, a cache and a tape all store data. Give each report one counter per word. Every time you read a word, add one to its counter. Type \emph{disk} into the search box. Each report scores its disk count. The four scores are two, one, zero, and zero. The first report wins.
+Try searching four reports from an error log. Each includes the word \emph{log}. The four messages are \emph{log disk disk}, \emph{log disk cache}, \emph{log cache} and \emph{log tape}. A disk, a cache and a tape all store data.
+
+Give each report one counter per word. Every time you read a word, add one to its counter. Type \emph{disk} into the search box. Each report scores its disk count. The four scores are two, one, zero, and zero. The first report wins.
 
 \readerpair{What if I type the same word twice?}{Try searching for \emph{disk disk}. Does the ranking change?}
 
 \historynote{karen}{coral}{Karen Spärck Jones}{sparckjones1972statistical}{How specific is a word? Spärck Jones counted the documents that contain it. Here \emph{disk} narrows the search to two reports. The word \emph{log} leaves you with all four.}
 
-The search program can give less weight to words that appear everywhere. Long reports get more chances to raise a counter. Adjusting for length reduces that head start. But what happens if you type \emph{drive}? None of these four reports uses that word. To connect the two words, add a fifth report, \emph{disk drive failed}. Now both words point to that report. A program that groups words by the reports they share can use that overlap. Would one shared report convince you they mean the same thing?
+The search program can give less weight to words that appear everywhere. Long reports get more chances to raise a counter. Adjusting for length reduces that head start.
+
+What happens if you type \emph{drive}? None of these four reports uses that word. To connect the two words, add a fifth report, \emph{disk drive failed}. Now both words point to that report. A program that groups words by the reports they share can use that overlap. Would one shared report convince you they mean the same thing?
 
 Use the counters as coordinates. Each report becomes a point. Two reports with the same counts land at the same point even if the words come in different orders.
 
 \brush{The word \emph{log} occurs in all four reports. Its weight will be $\log(4/4)=0$. A vector's Euclidean length is $\|x\|=\sqrt{x^\top x}$. For $(0,2,1,0)$ the length is $\sqrt{5}$. A unit vector has length one. A matrix is a table of numbers. Here each column holds one report. Multiplying by $x$ adds the columns with weights from $x$. For columns $(1,0)$ and $(0,2)$ and weights $(3,1)$, we get $3(1,0)+1(0,2)=(3,2)$. The natural logarithm grows slowly. Compare $\log 1=0$, $\log 2\approx0.69$ and $\log 4\approx1.39$. Appendix~\ref{ch:A} shows how to multiply a matrix by a vector.}
 
 \section{An independent branch of the story}
-Put the counters in a list, always in the same order. The first report and the query now have a number for \emph{disk} in the same slot. We can multiply matching slots and add the products, just as we did for the beam readings. Here the query supplies the weights. The retrieval program needs no training examples.
+How can the search program tell which counters to compare? Put the counters in a list, always in the same order. The first report and the query now have a number for \emph{disk} in the same slot. We can multiply matching slots and add the products, just as we did for the beam readings. Here the query supplies the weights. The retrieval program needs no training examples.
+
+For the first report, the query \emph{disk} gives the disk slot weight one and all other slots weight zero. The score is two.
 
 H. P. Luhn (1957) investigated using statistical evidence from text to automate indexing and search. In the 1960s Gerard Salton's SMART system compared query and document vectors. Salton, Wong and Yang (1975) asked which index terms spread the documents apart in this space. Later neural systems kept the same steps. Encode the query and each candidate report as lists of numbers, compare the lists and rank the results. We follow this branch through 1990 before returning to 1980s recurrent networks, which feed their output back in as input.
 
 \checkit{The query stores counts in the order disk, cache. The index uses cache, disk. Which word does the query $(1,0)$ find?}{It scores cache. Both lists have the right length, so check the word at each address.}
 
 \section{From strings to a sparse matrix}
-To build the list, split each report at spaces. This \emph{tokenizer} produces an ordered list of strings. A vocabulary assigns each distinct string a stable integer ID. The \emph{vectorizer} counts occurrences at those IDs. A term ID of 300 is no more similar to 301 than to 17. The ID is an address.
+Which step throws away word order? Follow the first report through the search program. Split each report at spaces. This \textbf{tokenizer} produces an ordered list of strings. A vocabulary assigns each distinct string a stable integer ID. The \textbf{vectorizer} counts occurrences at those IDs. A term ID of 300 is no more similar to 301 than to 17. The ID is an address. In the diagram, watch what happens to ID 2 when you move \emph{log}.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -41,7 +47,7 @@ To build the list, split each report at spaces. This \emph{tokenizer} produces a
 \caption{Move \emph{log} to the end. Its ID moves with it, but the counters still give $(0,2,1,0)^\top$. Which order did the report use? The bars alone cannot tell you.}
 \end{visual}
 
-Write $e_i$ for the column with a one at address $i$ and zeros elsewhere. The count vector of a document with token IDs $i_1,\ldots,i_m$ is $\sum_{t=1}^m e_{i_t}$. In code, increment the corresponding counters directly. Constructing thousands of one-hot vectors would waste memory. Stack the reports as columns of a $M\times N$ matrix $C$, with $M$ vocabulary entries and $N$ documents.
+Write $e_i$ for the column with a one at address $i$ and zeros elsewhere. The count vector of a document with token IDs $i_1,\ldots,i_m$ is $\sum_{t=1}^m e_{i_t}$. In code, increment the corresponding counters directly. Constructing thousands of one-hot vectors would waste memory. Stack the reports as columns of an $M\times N$ matrix $C$, with $M$ vocabulary entries and $N$ documents. The table shows $C^\top$. Compare how often the disk and log counters are zero.
 
 \begin{center}
 \begin{tabular}{lrrrr}
@@ -55,15 +61,17 @@ $D_4$ \quad log tape &0&0&1&1\\
 \bottomrule
 \end{tabular}
 \end{center}
-This table displays $C^\top$ for readability. In a large corpus most entries are zero. An \emph{inverted index} lists the reports containing each term, with a weight for each match. For a single term in $n$ reports we visit $n$ entries to accumulate scores, assuming we have already computed the length of each weighted vector. Here \emph{disk} costs two visits and \emph{log} costs four. A one-word query can still touch the whole collection.
+In a large collection of documents, or \textbf{corpus}, most entries are zero. We call such a matrix \textbf{sparse}. An \textbf{inverted index} lists the reports containing each term, with a weight for each match. For a single term in $n$ reports we visit $n$ entries to accumulate scores, assuming we have already computed the length of each weighted vector. Here \emph{disk} costs two visits and \emph{log} costs four. A one-word query can still touch the whole collection.
 
-Counting makes a strong assumption. “Server blocks client” and “client blocks server” have identical histograms. No downstream model can infer which original string produced that histogram without further information. Would counting adjacent word pairs help? Only the first string contains the pair “server blocks”. The price is a larger vocabulary.
+\emph{server blocks client} and \emph{client blocks server} have identical histograms. No downstream model can infer which original string produced that histogram without further information. Would counting adjacent word pairs help? Only the first string contains the pair \emph{server blocks}. The price is a larger vocabulary.
 
 \checkit{Suppose each word ID selects a column from a table $E$. Can the sum of those columns reveal word order?}{No. In $E\sum_t e_{i_t}=\sum_t E e_{i_t}$, each term selects a column. Addition is commutative, so \emph{server blocks client} and \emph{client blocks server} give the same sum.}
 
 \section{Separate repetition from specificity}
 \conceptanchor{4-3}
-A repeated word may identify a document's subject. A word in every document contributes little to choosing among them. One version of term frequency times inverse document frequency (TF--IDF) encodes both intuitions. Define
+A repeated word may identify a document's subject. A word in every document contributes little to choosing among them. How can we reward the two occurrences of \emph{disk} in the first report while ignoring \emph{log}?
+
+One version of \textbf{term frequency times inverse document frequency} (TF--IDF) multiplies the count by a weight that falls as more reports use the word. For term $i$, count the reports $n_i$ that contain it, compute its weight $d_i$ and form the weighted matrix $A$.
 \[
  n_i=\sum_{j=1}^N\mathbf{1}[C_{ij}>0],\qquad
  d_i=\log(N/n_i),\qquad A=\operatorname{diag}(d)C.
@@ -75,12 +83,12 @@ Fit the vocabulary and weights on the indexed collection, save both, and apply t
 \checkit{Add a fifth report that says only \emph{log}. Does the weight for disk change?}{Yes. Disk still appears in two reports, but its weight rises from $\log(4/2)$ to $\log(5/2)$. Recompute the document weights before using the new scale for queries.}
 
 \section{The direction of a query}
-For nonzero weighted vectors $q$ and $x$, define the cosine score
+Copy a report twice into one file and every count doubles. Should it rank higher? Dividing by length removes the head start of a long report. Compare the directions of the weighted query $q$ and report $x$. For nonzero vectors the \textbf{cosine score} is
 \[
  c(q,x)=\frac{q^\top x}{\|q\|\|x\|}=\hat q^\top\hat x,
  \qquad \hat x=x/\|x\|.
 \]
-Dividing by length removes the head start of a long report. For the query \emph{disk}, $D_1$ points along the query after removing \emph{log}. The vector for $D_2$ is halfway in angle between disk and cache. The scores in order are $(1,1/\sqrt2,0,0)$. A zero query has no direction. Our index rejects a query made up entirely of \emph{log}, unknown words or both.
+For the query \emph{disk}, $D_1$ points along the query after removing \emph{log}. The vector for $D_2$ is halfway in angle between disk and cache. The scores in order are $(1,1/\sqrt2,0,0)$. A zero query has no direction. Our index rejects a query made up entirely of \emph{log}, unknown words or both. In the diagram, find the point where the $D_2$ arrow meets the unit arc. Its horizontal coordinate gives the score.
 
 \begin{visual}
 \begin{tikzpicture}[scale=2]
@@ -109,31 +117,46 @@ Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top
 \checkit{Double both counts in $(1,1)$. Does the cosine gradient stay the same?}{The score stays fixed, but the gradient halves. The direction vectors stay the same while the length in the denominator doubles.}
 
 \section{Inventing coordinates from a corpus}
-What if two words never match directly? Deerwester and colleagues (1990) used a truncated singular value decomposition (SVD) in latent semantic indexing. For a matrix $A$, retain $k$ large singular values and their paired directions,
+A query for \emph{disk} still misses a report that says only \emph{drive}. Could a report containing both words help? We'll see what a search gains and loses when it keeps only the strongest shared pattern.
+
+Deerwester and colleagues (1990) used a truncated \textbf{singular value decomposition} (SVD) in latent semantic indexing. It pairs directions in word space with directions in document space. For a matrix $A$, retain the $k$ largest singular values and their paired directions.
 \[
  A\approx U_k\Sigma_k V_k^\top,\qquad
  U_k\in\mathbb R^{M\times k},\quad
  \Sigma_k\in\mathbb R^{k\times k},\quad V_k\in\mathbb R^{N\times k}.
 \]
-The columns of $U_k$ are perpendicular unit directions in term space. Each is an eigenvector (Chapter~\ref{ch:2}) of $AA^\top$. The matching singular value is the square root of its eigenvalue. Keep the $k$ largest singular values and their directions.
+The columns of $U_k$ are perpendicular unit directions in term space. Each is an eigenvector (Chapter~\ref{ch:2}) of $AA^\top$. The matching singular value is the square root of its eigenvalue.
 
 Project the query to $U_k^\top q\in\mathbb R^k$. Compare it with the $N$ columns of $U_k^\top A=\Sigma_k V_k^\top\in\mathbb R^{k\times N}$. These directions minimize squared reconstruction error at fixed rank. They have no obligation to preserve relevance.
+
+\subsection{One shared report}
 
 None of the four reports uses \emph{drive}. Set them aside. Take three reports that mention \emph{disk} alone, both words together or \emph{drive} alone. Their raw counts give
 \[
  B=\begin{bmatrix}1&1&0\\0&1&1\end{bmatrix},\qquad
  BB^\top=\begin{bmatrix}2&1\\1&2\end{bmatrix}.
 \]
-Multiplication by $BB^\top$ stretches $(1,1)^\top$ by three and leaves $(1,-1)^\top$ unchanged. Their normalized versions are the left singular vectors. The corresponding singular values are $\sqrt3$ and $1$. The middle document contains both terms. Keep only the first axis $u=(1,1)^\top/\sqrt2$. Multiplying by $uu^\top$ averages each pair of counts. The reconstructed columns are $(0.5,0.5)^\top$, $(1,1)^\top$ and $(0.5,0.5)^\top$. A search for disk can finally reach drive. It also loses the ability to distinguish them, a terrible bargain if “drive” refers to a road. Which words would you prefer to keep distinct?
+Multiplication by $BB^\top$ stretches $(1,1)^\top$ by three and leaves $(1,-1)^\top$ unchanged. Their normalized versions are the left singular vectors. The corresponding singular values are $\sqrt3$ and $1$.
+
+The middle document contains both terms. Keep only the first axis $u=(1,1)^\top/\sqrt2$. Multiplying by $uu^\top$ averages each pair of counts. The reconstructed columns are $(0.5,0.5)^\top$, $(1,1)^\top$ and $(0.5,0.5)^\top$. A search for disk can finally reach drive.
 
 The cost also changes. An inverted index visits the entries for the query terms. A dense projection costs $O(Mk)$. Scoring all reports adds $O(Nk)$. A query for a rare term can cost much less with the index.
 
+\checkit{Suppose \emph{drive} refers to a road. Can the search still distinguish the first and last reports on the retained axis?}{Both reconstruct as $(0.5,0.5)^\top$. The direction we discarded carried the distinction between the two words.}
+
 \labsection{Interrogate the index}
-Will repeating \emph{disk} change the winner? Will searching for \emph{log} alone give you any scores? The program gives a word zero weight if it occurs in every report. It rejects queries with no weight left.
+Return to the original four reports. Will repeating \emph{disk} change the winner? Will searching for \emph{log} alone give you any scores? The program gives a word zero weight if it occurs in every report. It rejects queries with no weight left.
 
-Run \texttt{python labs/04.py}. Inspect the vocabulary before reading the scores. The script checks query repetition, two zero-vector cases, the cosine derivative by central differences, and the rank-one reconstruction. Singular vectors can flip sign between implementations. Compare reconstructed matrices instead of individual signs.
+Run \texttt{python labs/04.py}. Find the line that compares \texttt{retrieve("disk disk")} with the scores for \emph{disk}. Doubling the counts leaves the direction unchanged. The script checks that both queries give the same scores. It also checks that \emph{log} and an unknown word, \emph{ssd}, both leave nothing to search for.
 
-Zero the middle column of $B$. Which axis should win? Run the final experiment. Since $BB^\top=I$, both singular values equal one. Any unit direction works, so a choice of the disk axis only breaks a tie. The old reconstruction no longer fits, yet the best squared error stays at one. The bridge between the words came entirely from one shared document. Can a reversed query change the order of the results? The counters forget word order, so reversing \emph{disk cache} gives the same scores.
+The program checks the slope of the direction score (the cosine) by nudging each count up and down. It then tries to represent three reports with a single number each. In the table \texttt{B}, one report says \emph{disk}, one says both words and one says \emph{drive}. The one-direction fit, called a rank-one reconstruction, makes the first and last reports identical. Singular vectors can flip sign between implementations. Compare the reconstructed matrices to check this fit.
+
+\subsection{Remove the shared report}
+The script zeros the middle column of $B$. Which axis should win now? Since $BB^\top=I$, both singular values equal one. Any unit direction works, so a choice of the disk axis only breaks a tie. The old reconstruction no longer fits, yet the best squared error stays at one. The link between the words came entirely from one shared document.
+
+With a tie, different directions can give different reconstructions. Compare their squared errors.
+
+\checkit{Could reversing the query \emph{disk cache} change the ranking?}{Both word counters still hold one. The program has already discarded word order by the time it computes scores.}
 
 A search engine can hand back a list of candidates. What if a damaged record has to supply its own missing pieces?
 

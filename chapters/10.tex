@@ -1,7 +1,7 @@
 \lesson{Gated recurrent memory}{1997--2014}{A file starts with a line that says whether temperatures use Celsius or Fahrenheit. How can a program remember that choice hundreds of lines later?}
 The first line of the file says \emph{Celsius}. The next three lines read 18, 19 and 20. Save the unit in a variable. Each time a number arrives, leave the variable alone. When asked for the last reading, return 20 degrees Celsius. A new header saying \emph{Fahrenheit} should replace the saved unit. An ordinary reading should never replace it.
 
-This is the marker problem from Chapter~\ref{ch:8}. A \emph{gate} multiplies the saved number by a fraction from zero (closed) to one (open). A network can learn separate controls for keeping a value, writing a new one, and letting the answer use it. Picture ideal switches first. On the Celsius header, discard the old value and write $+0.8$. For 18, 19 and 20, keep everything and write nothing. Open the output gate to read the sign. On a Fahrenheit header, discard the old value and write $-0.8$.
+This is the marker problem from Chapter~\ref{ch:8}. Here a \textbf{gate} multiplies the saved number by a fraction from zero (closed) to one (open). A network can learn separate controls for keeping a value, writing a new one, and letting the answer use it. Picture ideal switches first. On the Celsius header, discard the old value and write $+0.8$. For 18, 19 and 20, keep everything and write nothing. Open the output gate to read the sign. On a Fahrenheit header, discard the old value and write $-0.8$.
 
 A learned gate can also open partway. If it keeps only half of a stored signal each time and writes nothing new, the Celsius code falls from $0.8$ to $0.4$, $0.2$ and $0.1$ over three readings. After enough lines, the program may lose track of the unit.
 
@@ -9,23 +9,25 @@ A learned gate can also open partway. If it keeps only half of a stored signal e
 
 \brush{How much of the Celsius flag should pass? The sigmoid turns a score into a fraction between zero and one. Elementwise multiplication $u\odot v$ pairs corresponding coordinates. For the logistic sigmoid $\sigma(a)=1/(1+e^{-a})$, the slope is $\sigma(a)(1-\sigma(a))$. For $\tanh a$ it is $1-\tanh^2 a$. See Appendix~\ref{ch:A} for the chain rule.}
 
-Suppose the program reports the wrong unit on the last line. Can it learn from that mistake? In Chapter~\ref{ch:8} we multiplied one slope per step. A slope of $0.9$ leaves just $0.9^{100}\approx0.000027$ of the signal after 100 steps. What if the network could choose a different factor for each reading?
-
-Hochreiter and Schmidhuber's 1997 long short-term memory (LSTM) architecture protected a path through time with a fixed self-connection of weight one. This feeds the stored value back into itself. Along that connection, both the value traveling forward and the gradient coming back keep their size. Gates controlled writing and reading. A problem arose in streams without clean boundaries between examples. Old values could persist after they had become useless. Gers, Schmidhuber and Cummins (2000) introduced a learned forget gate. The equations below describe a widely used later formulation with that gate and ordinary backpropagation through time. The original paper used different details, including a specialized learning procedure.
-
 \section{A register with three controls}
 \conceptanchor{10-1}
+Suppose the program reports the wrong unit on the last line. Can it learn from that mistake? In Chapter~\ref{ch:8} we multiplied one slope per step. A slope of $0.9$ leaves just $0.9^{100}\approx0.000027$ of the signal after 100 steps. What if the network could choose a different factor for each reading?
 
-An LSTM carries two vectors of length $m$. The cell state $c_t$ holds memory. The hidden state $h_t$ is the exposed output, also used in forming the next controls. Concatenate input $x_t\in\mathbb R^d$ and the previous output to obtain $q_t=[x_t;h_{t-1}]$. A single matrix multiplication computes four sets of raw scores. Three are gate logits. The fourth sets a candidate value before $\tanh$ compresses it.
+Hochreiter and Schmidhuber's 1997 \textbf{long short-term memory} (LSTM) architecture protected a path through time with a fixed self-connection of weight one. This feeds the stored value back into itself. Along that connection, both the value traveling forward and the gradient coming back keep their size. Gates controlled writing and reading.
+
+A problem arose in streams without clean boundaries between examples. Old values could persist after they had become useless. Gers, Schmidhuber and Cummins (2000) introduced a learned \textbf{forget gate}. The equations below describe a widely used later formulation with that gate and ordinary backpropagation through time. The original paper used different details, including a specialized learning procedure.
+
+An LSTM carries two vectors of length $m$. The \textbf{cell state} $c_t$ holds memory. The hidden state $h_t$ is the exposed output, also used in forming the next controls. Concatenate input $x_t\in\mathbb R^d$ and the previous output to obtain $q_t=[x_t;h_{t-1}]$. A single matrix multiplication computes four sets of raw scores. Three are gate logits. The fourth sets a candidate value before $\tanh$ compresses it.
 \[
  \begin{bmatrix}a_f\\a_i\\a_o\\a_g\end{bmatrix}
  =Wq_t+b,\qquad W\in\mathbb R^{4m\times(d+m)},\quad b\in\mathbb R^{4m}.
 \]
-Apply $\sigma$ to the first three blocks to get $f_t,i_t,o_t$ and apply $\tanh$ to the last to get a proposed value $\tilde c_t$. The forget gate $f_t$ sets how much to keep, $i_t$ how much to write and $o_t$ how much to expose. Each coordinate gets its own controls. Unlike the expert shares in Chapter~\ref{ch:9}, these fractions need not sum to one.
+Apply $\sigma$ to the first three blocks to get $f_t,i_t,o_t$ and apply $\tanh$ to the last to get a proposed value $\tilde c_t$. The forget gate $f_t$ sets how much to keep. The input gate $i_t$ controls how much to write and the output gate $o_t$ how much to expose. Each coordinate gets its own controls. Unlike the expert shares in Chapter~\ref{ch:9}, these fractions need not sum to one.
 \[
  c_t=f_t\odot c_{t-1}+i_t\odot \tilde c_t,\qquad
  h_t=o_t\odot\tanh(c_t).
 \]
+The two paths on the right of the diagram end at different numbers. Which one carries the Celsius code forward in the cell?
 
 \begin{visual}
 \begin{tikzpicture}
@@ -58,13 +60,15 @@ Apply $\sigma$ to the first three blocks to get $f_t,i_t,o_t$ and apply $\tanh$ 
 \caption{One coordinate of the Celsius code travels along the top path. Why does the cell keep $0.70$ while the output shows only $0.302$?}
 \end{visual}
 
-Suppose the first temperature reading nudges the Celsius code. One coordinate has old value $0.8$, retain fraction $0.95$, input gate $0.1$, candidate $-0.6$ and output gate $0.5$. It becomes $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. The keep and write fractions sum to $1.05$. Independent controls can accumulate repeated evidence and push $c_t$ beyond the interval $[-1,1]$, even though $h_t$ remains bounded. A large positive cell may retain information while becoming difficult to read precisely through a saturated $\tanh$.
+Suppose the first temperature reading nudges the Celsius code. Start with $0.8$ in one coordinate. Keep a fraction $0.95$, set the input gate to $0.1$, propose $-0.6$, and set the output gate to $0.5$. The cell stores $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. The keep and write fractions sum to $1.05$. Independent controls can accumulate repeated evidence and push $c_t$ beyond the interval $[-1,1]$, even though $h_t$ remains bounded. A large positive cell may retain information while becoming difficult to read precisely through a saturated $\tanh$.
 
 \checkit{Close just the output gate in the Celsius example. Which number changes?}{The exposed value drops from $0.302$ to zero. The cell still holds $0.70$ at this step.}
 
 \section{Trace the gradient on the diagram}
 
-On the LSTM drawing, trace the top path back through $\times f_t$. A second path joins it from $\times o_t$ through $\tanh$. Use a bar for the gradient of a scalar loss with respect to a vector. Imagine running the forward pass and saving all gates. During the backward pass, $\bar h_t$ includes the incoming gradient from later uses of $h_t$. Let $k_t$ denote the incoming contribution to the cell from its direct continuation into the next cell. Add the contribution through the output branch.
+If the last answer is wrong, can the error teach the network to keep the Celsius flag longer? Trace the top path back through $\times f_t$ in the LSTM drawing. A second path joins it from $\times o_t$ through $\tanh$.
+
+Use a bar for the gradient of a scalar loss with respect to a vector. Imagine running the forward pass and saving all gates. During the backward pass, $\bar h_t$ includes the incoming gradient from later uses of $h_t$. Let $k_t$ denote the incoming contribution to the cell from its direct continuation into the next cell. Add the contribution through the output branch.
 \[
  \bar c_t=k_t+\bar h_t\odot o_t\odot(1-\tanh^2 c_t),
  \qquad k_{t-1}=\bar c_t\odot f_t .
@@ -73,7 +77,7 @@ A multiplication passes to each operand the gradient times the other operand. Th
 \[
  \bar a_f=\bar c_t\odot c_{t-1}\odot f_t\odot(1-f_t).
 \]
-Using the preceding numbers, set $k_t=0$ and $\bar h_t=1$. Then $\bar c_t\approx0.3174$ and $\bar a_f\approx0.0121$. A near-open gate transports gradients efficiently along memory yet its own sigmoid can be slow to tune. Those are two different derivative paths.
+Using the preceding numbers, set $k_t=0$ and $\bar h_t=1$. Then $\bar c_t\approx0.3174$ and $\bar a_f\approx0.0121$. A nearly open gate passes most of the gradient back to the previous cell, but its own sigmoid can be slow to tune.
 
 The other three blocks use the same product rule.
 \[
@@ -91,11 +95,15 @@ On the direct path, with constant $f$ and no writes, $c_{t+n}=f^n c_t$. A desire
 \[
  f=2^{-1/H},\qquad b_f=\log\frac{f}{1-f}
 \]
-when all other contributions to that logit are zero. A hundred-step half-life calls for $f\approx0.9931$ and bias about $4.97$. What if the file changes units after just ten readings? With no new writes you would still keep $2^{-10/100}\approx93\%$ of the old signal. A positive forget bias helps on long files, but the network must also learn when to clear the register.
+when all other contributions to that logit are zero. A hundred-step half-life calls for $f\approx0.9931$ and bias about $4.97$. A positive forget bias helps on long files, but the network must also learn when to clear the register.
+
+\checkit{If the file switches to Fahrenheit after ten readings, can we rely on that decay alone to clear the Celsius code?}{With no new writes, $2^{-10/100}\approx93\%$ of the old signal remains. The gate must learn to discard the old value at the new header.}
 
 \section{The gated recurrent unit}
 
-Cho and colleagues (2014) used a gated hidden unit in a translation system that reads the source sentence into a vector and writes the target from it (Chapter~\ref{ch:16}). This design, later called the gated recurrent unit (GRU), merges memory and output. In the convention where $z_t$ measures retention, let
+Do we need separate vectors for what the network stores and what it shows? Try keeping one vector and replacing a fraction of each entry at every step.
+
+Cho and colleagues (2014) used a gated hidden unit in a translation system that reads the source sentence into a vector and writes the target from it (Chapter~\ref{ch:16}). This design, later called the \textbf{gated recurrent unit} (GRU), merges memory and output. In the convention where $z_t$ measures retention, let
 \[
  \begin{aligned}
  z_t&=\sigma(W_zq_t+b_z),&r_t&=\sigma(W_rq_t+b_r),\\
@@ -103,7 +111,7 @@ Cho and colleagues (2014) used a gated hidden unit in a translation system that 
  h_t&=z_t\odot h_{t-1}+(1-z_t)\odot\tilde h_t .
  \end{aligned}
 \]
-Both $W_z$ and $W_r$ have shape $m\times(d+m)$. The gates, biases, and candidate each have $m$ entries. Here $U$ maps $d$ inputs to $m$ outputs, and $V$ is $m\times m$. Reset $r_t$ limits how much history the candidate sees. The update couples retention and replacement. Some implementations reverse the naming of the update fractions or apply the reset after the matrix multiplication. The latter change matters because a general matrix and a diagonal gate do not commute.
+Both $W_z$ and $W_r$ have shape $m\times(d+m)$. The gates, biases, and candidate each have $m$ entries. Here $U$ maps $d$ inputs to $m$ outputs, and $V$ is $m\times m$. Reset $r_t$ limits how much history the candidate sees. The update couples retention and replacement. Some implementations reverse the naming of the update fractions or apply the reset after the matrix multiplication. The latter change matters because a general matrix and a diagonal gate do not commute. In the drawing, notice which branch bypasses the reset entirely.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -124,21 +132,29 @@ Both $W_z$ and $W_r$ have shape $m\times(d+m)$. The gates, biases, and candidate
 
 Trace the upper branch of the GRU drawing. It contributes $\operatorname{diag}(z_t)$ to $\partial h_t/\partial h_{t-1}$. With constant $z$ and zero candidate, one coordinate retains $z^n$ of its value after $n$ updates. The lower branch can supply new content even when reset blocks the old state.
 
-With one bias per block a GRU has $3m(d+m+1)$ parameters versus $4m(d+m+1)$ for this LSTM. Both still process a length-$T$ sequence through $T$ dependent transitions. For $d=8$ and $m=16$, each block needs $16(8+16+1)=400$ parameters. The matrix products cost $4m(d+m)=1{,}536$ multiply-adds per LSTM step and $3m(d+m)=1{,}152$ per GRU step. Switching to the GRU cuts the count from 1,600 to 1,200 while leaving the number of dependent steps unchanged.
+With one bias per block a GRU has $3m(d+m+1)$ parameters versus $4m(d+m+1)$ for this LSTM. Both still process a length-$T$ sequence through $T$ dependent transitions. For $d=8$ and $m=16$, each block needs $16(8+16+1)=400$ parameters. The matrix products cost $4m(d+m)=1{,}536$ multiply-adds per LSTM step and $3m(d+m)=1{,}152$ per GRU step. Switching to the GRU cuts the parameter count from 1,600 to 1,200 while leaving the number of dependent steps unchanged.
 
 \checkit{Can a GRU starting at $0.8$ reach $1.2$ in one step with a $\tanh$ candidate?}{The candidate stays between $-1$ and $1$. A weighted average of it and $0.8$ cannot exceed one. The LSTM cell has independent write and keep controls.}
 
 \labsection{Hide a pulse and recover it}
 
-Hide the unit while the program reads the temperatures. Will the final answer change if you let the program see the unit again just before it answers?
+Compare two runs. In one, the program can see the saved flag after every reading. In the other, hide the flag during the wait and show it again for the last reading. Will the final answers match?
 
-Run \texttt{python labs/10.py}. The header is a single input pulse. The single cell starts at zero. Choose a raw score $a=\operatorname{arctanh}(0.8)$. This undoes $\tanh$, so the candidate is $0.8$. With input gate $0.5$ the cell stores $0.4$. The next hundred inputs are zero. The script checks the derivative of the final output with respect to $a$ using two nearby forward passes. With fixed gates and no recurrent feedback, the analytic result is
+Run \texttt{python labs/10.py}. The header is a single input pulse. One cell stores the flag, starting at zero. After the pulse, the cell keeps a fraction $f$ of its value at every step. The output gate controls how much of the stored flag the program sees as its output $h$.
+
+Choose a raw score $a=\operatorname{arctanh}(0.8)$. The function $\tanh$ squeezes the score between $-1$ and $1$. Choosing its inverse gives a proposed value of $0.8$. With input gate $0.5$ the cell stores $0.4$. The next hundred inputs are zero. For the final reading, the output gate passes half of the stored value after $\tanh$ compresses it.
+
+To measure how much the pulse still matters, the script nudges $a$ up and down. It checks the resulting slope against the derivative of the final output with respect to $a$. With fixed gates and no recurrent feedback, the analytic result is
 \[
  \frac{dh}{da}=\tfrac12(1-\tanh^2(0.4 f^{100}))f^{100}\tfrac12(1-0.8^2).
 \]
-At $f=0.99$ expect a slope near $0.03225$. At $0.90$ it falls to $0.00000239$. At $0.999$ it rises to $0.071632$. Test both signs of the header. Count the flag as readable only when $|h|>0.01$. After 100 readings, $f=0.90$ loses both flags and $f=0.99$ preserves both. Close the output gate during the wait and reopen it for the final read. The result is identical here. Now let the previous output affect retention, $f_t=\sigma(\log 99+2h_{t-1})$. The open run ends near $0.09201$ and the reopened one near $0.07292$. Hiding the output now changes what the cell keeps.
+At $f=0.99$ expect a slope near $0.03225$. At $0.90$ it falls to $0.00000239$. At $0.999$ it rises to $0.071632$.
 
-\checkit{A GRU has $z_t=0.99$ and $r_t$ near zero. Is old memory erased?}{No. Reset removes most history from the candidate. The direct path still carries $99\%$ of the old state, and the candidate receives only $1\%$ of the weight. Over 100 steps the original contribution retains $0.99^{100}\approx37\%$, just as in the lab with $f=0.99$.}
+Test both signs of the header. Count the flag as readable only when $|h|>0.01$. After 100 readings, $f=0.90$ loses both flags and $f=0.99$ preserves both.
+
+Nearly close the output gate during the wait and reopen it for the final read. The result is identical here. Now let the previous output affect retention. A sigmoid turns a score into the fraction to keep, $f_t=\sigma(\log 99+2h_{t-1})$. The open run ends near $0.09201$ and the reopened one near $0.07292$. Hiding the output now changes what the cell keeps.
+
+\checkit{Another design, the GRU, mixes a fraction $z_t=0.99$ of the old state with $0.01$ of a proposed replacement. Its reset gate $r_t$ lets almost none of the old state into that proposal. Is the old memory gone?}{No. The reset gate affects only the proposal. The direct path still carries $99\%$ of the old state. Keep that fraction for 100 steps and the original contribution retains $0.99^{100}\approx37\%$, just as in the lab with $f=0.99$.}
 
 The cell stores numbers. If the input for \emph{cat} is just its position in a word list, what could tell the network that \emph{dog} fits many of the same sentences?
 
