@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""Lab 24. Sparse gate gradients and capacity."""
+"""Lab 24. Sparse gate gradients and capacity.
+
+Try: Set LARGE_STEP to .0005. Does the second score still cross the boundary?
+"""
 import numpy as np
+
+LARGE_STEP = .002
 
 def gate(z, k, renorm=True):
     chosen = np.argsort(-z, kind="stable")[:k]
@@ -22,26 +27,41 @@ def difference(scores, coordinate, step, k=2, renorm=True):
     return (loss(scores+delta,k,renorm)-loss(scores-delta,k,renorm))/(2*step)
 
 z = np.log([3., 1., 0.5])
-for k, renorm, want in [(2, True, .140625), (1, True, 0.), (1, False, 4/27)]:
+for k, renorm, want, expected in [
+    (2, True, .140625, [.75, .25, 0]),
+    (1, True, 0., [1., 0, 0]),
+    (1, False, 4/27, [2/3, 0, 0]),
+]:
+    weights = gate(z, k, renorm)
+    assert np.allclose(weights, expected), f"{weights=}"
     grad = difference(z, 0, 1e-5, k, renorm)
     rule = "renormalized" if renorm else "original share"
-    print(f"top-{k} {rule}, weights {gate(z,k,renorm).round(5)}, dL/dz[0] {grad:.6f}")
-    assert np.isclose(grad, want)
+    print(f"top-{k} {rule}, weights {weights.round(5)}, dL/dz[0] {grad:.6f}")
+    assert np.isclose(grad, want), f"{grad=}, {want=}"
 
 near = z.copy()
 near[2] = -.001
 small = difference(near, 1, .0001)
-large = difference(near, 1, .002)
+large = difference(near, 1, LARGE_STEP)
 print(f"second score, small and large steps: {small:.6f}, {large:.6f}")
-assert np.isclose(small, -.140625) and abs(large) > 100
+assert np.isclose(small, -.140625), f"{small=}"
+if LARGE_STEP == .002:
+    assert large < -100, f"{large=}"
 
-# Eight top-1 assignments and four queues. No rerouting.
+
+def check_queues(tokens, k, loads, cases):
+    experts = len(loads)
+    assert loads.sum() == tokens*k, f"{loads=}"
+    for factor, want in cases:
+        capacity = int(np.ceil(factor*tokens*k/experts))
+        excess = (loads-capacity).clip(min=0).sum()
+        print(f"top-{k}, factor {factor}, slots per expert {capacity}, overflow {excess}")
+        assert excess == want, f"{excess=}, {want=}"
+
+
 loads = np.bincount([0, 0, 0, 0, 0, 1, 2, 3], minlength=4)
-for factor, want in [(1,3), (1.5,2), (2.5,0)]:
-    capacity = int(np.ceil(factor*loads.sum()/len(loads)))
-    excess = (loads-capacity).clip(min=0).sum()
-    print("slots per expert", capacity, "overflow", excess)
-    assert excess == want
+check_queues(8, 1, loads, [(1, 3), (1.25, 2), (1.5, 2), (2.5, 0)])
+check_queues(4, 2, np.array([4, 2, 1, 1]), [(1, 2), (1.25, 1)])
 
 # MIT License
 #

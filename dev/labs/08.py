@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Lab 08. Train an Elman-style RNN by full BPTT on a one-bit delay.
 
-Try: Compare the same two-step delay with truncate set to True and False.
+Try: After the seed loop, print(compare(7, delay=2)) to see both accuracies
+for one start. Change the delay to 3. Does the full backward pass still
+reach 100% after 600 updates? How far does truncation fall?
 """
 
 from itertools import product
@@ -41,8 +43,44 @@ def evaluate(reset=False, delay=1, truncate=False, X=X):
     return loss, p, (dU, dW, dv)
 
 
+def check_gradient(delay):
+    eps = 1e-5
+    worst = 0.0
+    for param, grad in zip((U, W, v), evaluate(delay=delay)[2]):
+        for i in np.ndindex(param.shape):
+            old = param[i]
+            param[i] = old + eps
+            plus = evaluate(delay=delay)[0]
+            param[i] = old - eps
+            minus = evaluate(delay=delay)[0]
+            param[i] = old
+            numeric = (plus - minus) / (2 * eps)
+            worst = max(worst, abs(numeric - grad[i]))
+    assert worst < 1e-8, f"delay {delay}, largest gradient error {worst}"
+
+
+def compare(seed, delay):
+    # Give both training runs the same initial weights and forward loop.
+    random = np.random.default_rng(seed)
+    params = (U, W, v)
+    initial = [random.normal(0, 0.35, param.shape) for param in params]
+    scores = []
+    for truncate in (False, True):
+        for param, start in zip(params, initial):
+            param[:] = start
+        for step in range(600):
+            _, _, grads = evaluate(delay=delay, truncate=truncate)
+            for param, grad in zip(params, grads):
+                param -= 0.5 * grad
+        _, p, _ = evaluate(delay=delay)
+        acc = np.mean((p >= 0.5) == (X[:, :-delay] > 0))
+        scores.append(acc)
+    return scores
+
+
 if __name__ == "__main__":
-    initial = [param.copy() for param in (U, W, v)]
+    check_gradient(1)
+    check_gradient(2)
     for step in range(300):
         loss, p, grads = evaluate()
         for param, grad in zip((U, W, v), grads):
@@ -51,24 +89,21 @@ if __name__ == "__main__":
         loss, p, _ = evaluate(reset)
         acc = np.mean((p >= 0.5) == Y)
         print(f"Reset each step {reset}, loss {loss:.5f}, accuracy {acc:.4f}")
-        assert acc == (0.5 if reset else 1.0)
+        assert acc == (0.5 if reset else 1.0), f"{acc=}"
 
     longer = np.random.default_rng(8).choice([-1.0, 1.0], size=(500, 50))
     _, p, _ = evaluate(X=longer)
-    assert np.array_equal(p >= 0.5, longer[:, :-1] > 0)
-    print("Longer sequences:", p.size, "correct out of", p.size)
+    correct = int(np.sum((p >= 0.5) == (longer[:, :-1] > 0)))
+    print("Longer sequences:", correct, "correct out of", p.size)
+    assert correct == p.size, f"only {correct} correct out of {p.size}"
 
-    # Same forward states, different paths for the training signal.
-    for truncate in (False, True):
-        U, W, v = (param.copy() for param in initial)
-        for step in range(600):
-            _, _, grads = evaluate(delay=2, truncate=truncate)
-            for param, grad in zip((U, W, v), grads):
-                param -= 0.5 * grad
-        _, p, _ = evaluate(delay=2)
-        acc = np.mean((p >= 0.5) == (X[:, :-2] > 0))
-        print(f"Two-step delay, truncate {truncate}, accuracy {acc:.4f}")
-        assert acc == (198 / 256 if truncate else 1.0)
+    full, truncated = np.array([compare(seed, delay=2) for seed in range(15)]).T
+    assert np.all(full == 1.0), f"full accuracies {full}"
+    # Rounding differences can change which predictions cross 0.5 after 600 updates.
+    assert truncated.min() < 0.75, f"{truncated.min()=}"
+    assert 0.75 < truncated.mean() < 0.9, f"{truncated.mean()=}"
+    print(f"Delay 2, {len(full)} starts: full accuracy {full.min():.0%} on every start")
+    print("Truncated: mean accuracy between 75% and 90%, at least one start below 75%")
 
 # MIT License
 #

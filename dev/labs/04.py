@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
 """Lab 04. A tiny lexical index, its cosine gradient, and a rank-one projection.
 
-Try: Remove the middle column of B. Are the two singular values still distinct?
+Try: Add a fourth report with both words. Does the singular-value gap grow?
+Print the singular values before the original three-report checks.
 """
 
 import numpy as np
 from collections import Counter
 
-docs = ["log disk disk", "log disk cache", "log cache", "log tape"]
+docs = ["event disk disk", "event disk cache", "event cache", "event tape"]
 vocab = sorted(set(" ".join(docs).split()))
 
 
@@ -43,15 +44,23 @@ def retrieve(query):
 
 if __name__ == "__main__":
     print("Vocabulary", vocab, "IDF", idf.round(4))
-    assert np.allclose(idf, np.log([2, 2, 1, 4]))
-    with_empty = index_documents(np.column_stack((A, idf * counts("log"))))
-    assert np.allclose(with_empty[:, -1], 0)
-    assert np.allclose(with_empty[:, :-1], index)
+    assert np.allclose(idf, np.log([2, 2, 1, 4])), f"{idf=}"
+    assert np.allclose(C[:, 0], [0, 2, 1, 0]), f"{C[:, 0]=}"
+    assert np.allclose(C.T @ counts("disk"), [2, 1, 0, 0]), f"{C.T @ counts('disk')=}"
+    weighted = np.array([[0, 2, 0, 0], [1, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 2]]).T
+    assert np.allclose(A / np.log(2), weighted), f"{A / np.log(2)=}"
+    with_empty = index_documents(np.column_stack((A, idf * counts("event"))))
+    assert np.allclose(with_empty[:, -1], 0), f"{with_empty[:, -1]=}"
+    assert np.allclose(with_empty[:, :-1], index), f"{with_empty[:, :-1]=}"
     scores = retrieve("disk")
     print("disk", scores.round(5))
-    assert np.allclose(scores, [1, 2**-0.5, 0, 0])
-    assert np.allclose(retrieve("disk disk"), scores)
-    for bad in ("log", "ssd"):
+    assert np.allclose(scores, [1, 2**-0.5, 0, 0]), f"{scores=}"
+    assert np.allclose(retrieve("disk disk"), scores), f"{retrieve('disk disk')=}, {scores=}"
+    pair = retrieve("disk cache")
+    print("disk cache", pair.round(5))
+    assert np.allclose(pair, retrieve("cache disk")), f"{pair=}"
+    assert np.allclose(pair, [2**-0.5, 1, 2**-0.5, 0]), f"{pair=}"
+    for bad in ("event", "ssd"):
         try:
             retrieve(bad)
         except ValueError as err:
@@ -59,32 +68,35 @@ if __name__ == "__main__":
         else:
             raise AssertionError("zero query accepted")
     q = np.array([1.0, 0.0])
+    qh = q / np.linalg.norm(q)
     x = np.array([1.0, 1.0])
 
     def score(y):
-        return q @ normalize(y)
+        return qh @ normalize(y)
 
-    grad = (q - score(x) * normalize(x)) / np.linalg.norm(x)
+    grad = (qh - score(x) * normalize(x)) / np.linalg.norm(x)
     eps = 1e-5
     numeric = [(score(x + d * eps) - score(x - d * eps)) / (2 * eps) for d in np.eye(2)]
     print("gradient", grad.round(5))
-    assert np.isclose(x @ grad, 0)
-    assert np.allclose(numeric, grad)
+    assert np.isclose(x @ grad, 0), f"{x @ grad=}"
+    assert np.allclose(numeric, grad), f"{numeric=}"
     B = np.array([[1.0, 1.0, 0.0], [0.0, 1.0, 1.0]])
+    U, s, Vt = np.linalg.svd(B, full_matrices=False)
+    approx = (U[:, :1] * s[:1]) @ Vt[:1, :]
+    assert np.allclose(s, [np.sqrt(3), 1]), f"{s=}"
+    reduced = U[:, :1].T @ B
+    assert np.allclose(reduced[:, 0], reduced[:, 2]), f"{reduced[:, 0]=}"
+    print("singular values", s.round(5), "reconstruction", approx.round(5), sep="\n")
+    assert np.allclose(approx, [[0.5, 1, 0.5], [0.5, 1, 0.5]]), f"{approx=}"
+    assert np.isclose(np.linalg.norm(B - approx) ** 2, sum(s[1:] ** 2)), f"{np.linalg.norm(B - approx) ** 2=}"
+
     disconnected = B * [1, 0, 1]
     axes, tied, rows = np.linalg.svd(disconnected, full_matrices=False)
     print("Without shared report, singular values", tied.round(5))
-    assert np.allclose(tied, [1.0, 1.0])
+    assert np.allclose(tied, [1.0, 1.0]), f"{tied=}"
     best = (axes[:, :1] * tied[:1]) @ rows[:1, :]
-    assert np.isclose(np.linalg.norm(disconnected - best) ** 2, 1.0)
-    U, s, Vt = np.linalg.svd(B, full_matrices=False)
-    approx = (U[:, :1] * s[:1]) @ Vt[:1, :]
-    assert np.allclose(s, [np.sqrt(3), 1])
-    reduced = U[:, :1].T @ B
-    assert np.allclose(reduced[:, 0], reduced[:, 2])
-    print("singular values", s.round(5), "reconstruction", approx.round(5), sep="\n")
-    assert np.allclose(approx, [[0.5, 1, 0.5], [0.5, 1, 0.5]])
-    assert np.isclose(np.linalg.norm(B - approx) ** 2, sum(s[1:] ** 2))
+    tied_error = np.linalg.norm(disconnected - best) ** 2
+    assert np.isclose(tied_error, 1.0), f"{tied_error=}"
 
 # MIT License
 #

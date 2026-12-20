@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
 """Lab 15. A GAN for a one-dimensional shift. Use exact finite expectations.
 
-Try changing the number of steps in spread_test to inspect the last 500 shifts.
+Try: Set STEPS to 10000. Does the shift settle in the last 500 steps?
 """
 
 import numpy as np
 
 noise = np.array([-1.0, 1.0])
 real = noise + 2.0
-
+STEPS = 20000
 
 def sigmoid(a):
     return np.exp(-np.logaddexp(0.0, -a))
@@ -36,6 +36,10 @@ def spread_test(steps=20000):
     def features(x):
         return np.column_stack((x, x**2, np.ones_like(x)))
 
+    fake_second_moment = features(noise + 2)[:, 1].mean()
+    real_second_moment = features(data)[:, 1].mean()
+    assert fake_second_moment == 5, f"{fake_second_moment=}"
+    assert real_second_moment == 8, f"{real_second_moment=}"
     history = np.empty(steps)
     for i in range(steps):
         fake = noise + theta
@@ -45,27 +49,39 @@ def spread_test(steps=20000):
         slope = coef[0] + 2 * coef[1] * fake
         theta += 0.1 * np.mean((1 - sigmoid(fake_x @ coef)) * slope)
         history[i] = theta
-    return history[-500:]
+    return history[-500:], coef
 
 
 if __name__ == "__main__":
     print("shift, slope, intercept")
-    print(*(f"{value:.6g}" for value in train()))
-    print("large step (rate 2)", *(f"{value:.6g}" for value in train(2.0)))
-    assert np.allclose(train(), [2.0, 0.0, 0.0], atol=0.01)
-    assert abs(train(2.0)[0]) > 1e3
-    assert np.isclose(train()[0], 2.00003, atol=1e-5)
-    assert np.isclose(train(steps=1)[1], 0.1)
+    standard = train()
+    theta, w, b = standard
+    both = np.concatenate((real, noise + theta))
+    assert np.allclose(sigmoid(w * both + b), 0.5, atol=0.001), (w, b, both)
+    large_step = train(2.0)
+    print(*(f"{value:.6g}" for value in standard))
+    print("large step (rate 2)", *(f"{value:.6g}" for value in large_step))
+    assert np.allclose(standard, [2.0, 0.0, 0.0], atol=0.01), f"{standard=}"
+    assert abs(large_step[0]) > 1e3, f"{large_step=}"
+    assert np.isclose(standard[0], 2.00003, atol=1e-5), f"{standard[0]=}"
+    first_slope = train(steps=1)[1]
+    assert np.isclose(first_slope, 0.1), f"{first_slope=}"
+    THETA0, W0 = -6.0, 3.0
+    initial_scores = sigmoid(W0 * (noise + THETA0))
+    assert np.all(initial_scores < 1e-6), f"{initial_scores=}"
     for saturating, expected in [(True, -6.0), (False, 1.984)]:
-        shift, _, _ = train(steps=50, saturating=saturating, theta0=-6.0, w0=3.0)
+        shift, _, _ = train(steps=50, saturating=saturating, theta0=THETA0, w0=W0)
         print("saturating" if saturating else "non-saturating", f"{shift:.3f}")
-        assert np.isclose(shift, expected, atol=0.0005)
-    recent = spread_test()
+        assert np.isclose(shift, expected, atol=0.0005), shift
+    recent, coef = spread_test(STEPS)
     print(
         f"quadratic critic, last 500 shifts: {recent.min():.3f} to {recent.max():.3f}"
     )
-    assert np.ptp(recent) > 0.5
-    assert np.mean((noise + 2) ** 2) == 5 and np.mean(np.array([0.0, 4.0]) ** 2) == 8
+    if STEPS == 20000:
+        assert 2.6 < recent.min() < 2.8, recent.min()
+        assert 3.3 < recent.max() < 3.5, recent.max()
+        assert abs(recent.mean() - 3) < 0.1, recent.mean()
+        assert coef[1] > 0, coef
 
 # MIT License
 #

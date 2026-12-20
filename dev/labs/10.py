@@ -13,13 +13,18 @@ def run(pulse, f, steps=100, close=False, feedback=False):
     for t in range(steps):
         if feedback:
             f = 1 / (1 + np.exp(-(np.log(99) + 2 * h)))
+            if close and t > 0:  # The previous output gate was nearly closed.
+                assert abs(f - 0.99) < 1e-6, f"retention at step {t + 1}: {f}"
         c = f * c  # candidate is tanh(0), input gate still 0.5
         o = 1e-6 if close and t < steps - 1 else 0.5
         h = o * np.tanh(c)
         if close and t == 49:
-            assert abs(h) < 1e-6
-            if not feedback and f == 0.99:
-                assert c > 0.1  # Hidden from the output, still stored.
+            if feedback:
+                assert abs(c) > 0.1, f"lost the pulse at step {t + 1}: {c}"
+            else:
+                # Hidden from the output, still stored.
+                expected = 0.5 * np.tanh(pulse) * f ** (t + 1)
+                assert np.isclose(c, expected, rtol=1e-10, atol=1e-12), f"stored {c} at step {t + 1}"
     return h
 
 
@@ -33,30 +38,44 @@ if __name__ == "__main__":
         print(
             f"Keep {f}, cell ratio {f**100:.5g}, output {run(a, f):.5g}, slope {fd:.5g}"
         )
-        assert np.isclose(slope, fd, atol=1e-10, rtol=1e-7)
+        assert np.isclose(slope, fd, atol=1e-10, rtol=1e-7), f"{slope=}"
         # With no feedback, the hidden output cannot change the next gate.
-        assert run(a, f, close=True) == run(a, f)
+        reopened, always_open = run(a, f, close=True), run(a, f)
+        assert reopened == always_open, f"{f=}, {reopened=}, {always_open=}"
         if f == 0.99:
-            assert np.isclose(fd, 0.03225, atol=5e-6)
+            assert np.isclose(fd, 0.03225, atol=5e-6), f"{fd=}"
         if f == 0.90:
-            assert np.isclose(fd, 0.00000239, atol=5e-9)
+            assert np.isclose(fd, 0.00000239, atol=5e-9), f"{fd=}"
 
         if f == 0.999:
-            assert np.isclose(fd, 0.07163, atol=5e-6)
+            assert np.isclose(fd, 0.07163, atol=5e-6), f"{fd=}"
 
     # Use a read threshold so tiny residuals cannot count as usable memory.
+    threshold = 0.01
+    observed = []
     for keep in (0.90, 0.99):
         output = np.array([run(a, keep), run(-a, keep)])
-        flags = np.where(np.abs(output) > 0.01, np.sign(output), 0).astype(int)
-        assert np.array_equal(np.sign(output), [1, -1])
-        assert np.array_equal(flags, [1, -1] if keep == 0.99 else [0, 0])
+        flags = np.where(np.abs(output) > threshold, np.sign(output), 0).astype(int)
+        assert np.array_equal(np.sign(output), [1, -1]), f"{np.sign(output)=}"
         print(f"Keep {keep}, Celsius and Fahrenheit flags", flags)
+        observed.append(flags)
+    if threshold == 0.01:
+        assert np.array_equal(observed, [[0, 0], [1, -1]]), f"flags at threshold {threshold}: {observed}"
+    elif threshold == 0.1:
+        assert not np.any(observed), f"flags at threshold {threshold}: {observed}"
     opened = run(a, 0.99, feedback=True)
     closed = run(a, 0.99, close=True, feedback=True)
-    print(f"With feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
-    assert opened > closed and np.allclose(
+    print(f"Celsius with feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
+    assert opened > closed, f"{opened=}"
+    assert np.allclose(
         [opened, closed], [0.09201, 0.07292], atol=5e-6
-    )
+    ), f"{[opened, closed]=}"
+    if threshold == 0.01:
+        assert closed > threshold, f"{closed=}"
+    opened = run(-a, 0.99, feedback=True)
+    closed = run(-a, 0.99, close=True, feedback=True)
+    print(f"Fahrenheit with feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
+    assert np.allclose([opened, closed], [-0.05692, -0.07236], atol=5e-6), f"{[opened, closed]=}"
 
 # MIT License
 #

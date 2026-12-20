@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Lab 14. Train an affine Gaussian encoder against a known Gaussian posterior.
 
-Try changing the observation variance passed to fit, then compare with the exact posterior.
+Try: Change the observation variance passed to fit, then compare with the exact posterior.
 """
 
 import numpy as np
@@ -29,7 +29,7 @@ def fit(variance):
         / 2.0e-5
         for d in delta
     ]
-    assert np.allclose(grad, objective(*theta, variance)[1])
+    assert np.allclose(grad, objective(*theta, variance)[1]), grad
     for _ in range(300):
         theta -= 0.15 * objective(*theta, variance)[1]
     a, ell = theta
@@ -39,7 +39,7 @@ def fit(variance):
     expected_variance = variance / (variance + np.mean(noise**2))
     assert np.allclose(
         theta, [1 / (1 + variance), np.log(expected_variance)], atol=1.0e-7
-    )
+    ), theta
     # Compare the exact expected quadratic with the noise average.
     mu, v = a * x, np.exp(ell)
     residual = mu + np.sqrt(v) * noise - x
@@ -47,7 +47,8 @@ def fit(variance):
     if np.isclose(noise.mean(), 0, atol=1e-12) and np.isclose(
         np.mean(noise**2), 1, rtol=1e-12
     ):
-        assert np.allclose(np.mean(residual**2, axis=0), expected_square)
+        mean_square = np.mean(residual**2, axis=0)
+        assert np.allclose(mean_square, expected_square), f"{mean_square=}, {expected_square=}"
     # Restore the constant omitted in optimization before comparing densities.
     elbo = -0.5 * (
         np.log(2 * np.pi * variance) + expected_square / variance + mu**2 + v - 1 - ell
@@ -60,9 +61,13 @@ def fit(variance):
         - 1
         + np.log(posterior_var / v)
     )
-    assert np.allclose(evidence - elbo, gap)
+    assert np.allclose(evidence - elbo, gap), (evidence - elbo, gap)
+    if variance == 1:
+        assert np.allclose(evidence[[1, 0]], [-1.5155, -2.2655], atol=5e-5), evidence
+        variance_penalty = 0.5 * (2 - 1 - np.log(2))
+        assert np.isclose(variance_penalty, 0.1534, atol=5e-5), f"{variance_penalty=}"
     if np.isclose(np.mean(noise**2), 1, rtol=1e-12):
-        assert np.allclose(elbo, evidence)
+        assert np.allclose(elbo, evidence), (elbo, evidence)
 
 
 if __name__ == "__main__":

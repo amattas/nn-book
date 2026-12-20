@@ -15,7 +15,7 @@ def fit(start, sigma=0.4):
     W = np.array([[start, 0.0], [-start, 0.0]])
     gate = np.array([0.5, 0.5])
     trace = []
-    for _ in range(25):
+    for iteration in range(25):
         err = y[:, None] - X @ W.T
         # Shift each pair before exponentiating. At small sigma both raw
         # likelihoods can underflow, even though one expert is much closer.
@@ -25,17 +25,25 @@ def fit(start, sigma=0.4):
         Z = joint.sum(axis=1, keepdims=True)
         trace.append((peak + np.log(Z)).sum())
         R = joint / Z
-        assert np.allclose(R.sum(axis=1), 1.0)
+        assert np.allclose(R.sum(axis=1), 1.0), f"{R.sum(axis=1)=}"
+        if start == 0:
+            assert np.allclose(R, 0.5), f"unequal credits at iteration {iteration}: {R}"
         gate = R.mean(axis=0)
         for k in range(2):
             s = np.sqrt(R[:, k])
             W[k] = np.linalg.lstsq(X * s[:, None], y * s, rcond=None)[0]
-    assert min(np.diff(trace)) > -1e-9
+        if iteration == 0:
+            first = W.copy()
+            if start == 0:
+                assert np.allclose(first[:, 0], 0.5), f"{first[:, 0]=}"
+            if start == 0.3 and sigma == 0.4:
+                assert np.allclose(first[:, 0], [0.999, -0.990], atol=5e-4), f"{first[:, 0]=}"
+    assert min(np.diff(trace)) > -1e-9, f"{min(np.diff(trace))=}"
     print(
         f"Start {start}, sigma {sigma}, gate", gate.round(4), "slopes", W[:, 0].round(4)
     )
-    assert np.allclose(R[x == 0], gate)
-    return W[:, 0], gate
+    assert np.allclose(R[x == 0], gate), f"{R[x == 0]=}"
+    return W, gate
 
 
 def local_experts():
@@ -48,19 +56,26 @@ def local_experts():
         e = np.exp(a - a.max(axis=1, keepdims=True))
         return e / e.sum(axis=1, keepdims=True)
 
-    for _ in range(100):
+    for step in range(200):
         logits = np.outer(x, router)
         gate = softmax(logits)
+        if step == 100:
+            # Save the fit after 100 updates, before taking another 100.
+            gate_100, slopes_100 = gate, slopes
         errors = targets[:, None] - np.outer(x, slopes)
         credit = softmax(logits - 0.5 * (errors / 0.4) ** 2)
         # One gradient step on the gate, then weighted fits through zero.
         router -= 0.25 * x @ (gate - credit) / len(x)
         slopes = ((x * targets) @ credit) / ((x * x) @ credit)
-    gate = softmax(np.outer(x, router))
-    assert np.allclose(slopes, [-1.0, 1.0], atol=0.001)
-    assert np.allclose(gate[8:17:4, 0], [0.9497, 0.5, 0.0503], atol=0.00005)
-    assert (gate[x < 0, 0] > 0.5).all() and (gate[x > 0, 1] > 0.5).all()
-    assert np.allclose(gate[x == 0], 0.5)
+    gate_200 = softmax(np.outer(x, router))
+    assert gate_200[8, 0] > gate_100[8, 0], f"gate at -1: {gate_200[8]}"
+    assert gate_200[16, 0] < gate_100[16, 0], f"gate at 1: {gate_200[16]}"
+    gate, slopes = gate_100, slopes_100
+    assert np.allclose(slopes, [-1.0, 1.0], atol=0.001), f"{slopes=}"
+    assert np.allclose(gate[8:17:4, 0], [0.9497, 0.5, 0.0503], atol=0.00005), f"{gate[8:17:4, 0]=}"
+    assert (gate[x < 0, 0] > 0.5).all(), f"{gate[x < 0, 0]=}"
+    assert (gate[x > 0, 1] > 0.5).all(), f"{gate[x > 0, 1]=}"
+    assert np.allclose(gate[x == 0], 0.5), f"{gate[x == 0]=}"
     print(
         "Absolute value: slopes",
         slopes.round(4),
@@ -77,18 +92,25 @@ def entropy(prob):
 
 
 if __name__ == "__main__":
-    slopes, weights = fit(0.3)
-    assert np.allclose(slopes, [1, -1], atol=0.001)
-    assert abs(weights[0] - 0.75) < 0.001
-    assert np.isclose(weights @ (2 * slopes), 1, atol=0.001)
+    W, weights = fit(0.3)
+    slopes = W[:, 0]
+    pred = np.array([2.0, 1.0]) @ W.T
+    assert np.allclose(pred, [2, -2], atol=0.002), f"{pred=}"
+    assert np.isclose(weights @ pred, 1, atol=0.002), f"{weights @ pred=}"
+    assert np.allclose(W[:, 1], 0, atol=1e-3), f"{W[:, 1]=}"
+    assert np.allclose(slopes, [1, -1], atol=0.001), f"{slopes=}"
+    assert abs(weights[0] - 0.75) < 0.001, f"{abs(weights[0] - 0.75)=}"
     swapped, gate = fit(-0.3)
-    assert np.allclose(swapped, slopes[::-1]) and np.allclose(gate, weights[::-1])
-    assert np.allclose(fit(0.3, sigma=3)[0], [0.5, 0.5])
-    slopes, _ = fit(0.0)
-    assert np.allclose(slopes, [0.5, 0.5])
+    assert np.allclose(swapped, W[::-1]), f"{swapped=}"
+    assert np.allclose(gate, weights[::-1]), f"{gate=}"
+    broad_slopes = fit(0.3, sigma=3)[0][:, 0]
+    assert np.allclose(broad_slopes, [0.5, 0.5]), f"{broad_slopes=}"
+    merged, merged_gate = fit(0.0)
+    assert np.allclose(merged_gate, 0.5), f"{merged_gate=}"
+    assert np.allclose(merged[:, 0], [0.5, 0.5]), f"{merged[:, 0]=}"
     local_experts()
 
-    assert entropy(np.array([0.0, 1.0])) == 0.0
+    assert entropy(np.array([0.0, 1.0])) == 0.0, f"{entropy(np.array([0.0, 1.0]))=}"
     for G, expected in [
         (np.full((4, 2), 0.5), [4, 0]),
         (np.repeat([[0.99, 0.01], [0.01, 0.99]], 2, axis=0), [2, 2]),
@@ -103,11 +125,13 @@ if __name__ == "__main__":
             f"mutual information {information:.4f} nats",
         )
         if expected == [4, 0]:
-            assert np.isclose(information, 0.0)
+            assert np.isclose(entropy(G).mean(), np.log(2)), f"{entropy(G).mean()=}"
+            assert np.isclose(information, 0.0), f"{information=}"
         else:
-            assert np.isclose(entropy(G).mean(), 0.056, atol=0.0005)
-            assert np.isclose(information, 0.637, atol=0.0005)
-        assert np.allclose(G.mean(axis=0), 0.5) and np.array_equal(hard, expected)
+            assert np.isclose(entropy(G).mean(), 0.056, atol=0.0005), f"{entropy(G).mean()=}"
+            assert np.isclose(information, 0.637, atol=0.0005), f"{information=}"
+        assert np.allclose(G.mean(axis=0), 0.5), f"{G.mean(axis=0)=}"
+        assert np.array_equal(hard, expected), f"{hard=}"
 
 # MIT License
 #

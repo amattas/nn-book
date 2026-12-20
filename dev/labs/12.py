@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Lab 12. Recover the principal line by differentiating a tied autoencoder.
 
-Try changing the scale of the disagreeing sensor pair in experiment(3.).
+Try: Change the scale in experiment(3.0) to 0.5–1.5 or 2.5–3.
+Which direction wins? Near 2 the variances almost tie and 200 steps
+may not suffice. Above about 3.16 the step of 0.05 can cause oscillation
+and eventually overflow.
 """
 
 import numpy as np
@@ -43,27 +46,40 @@ def experiment(scale):
         (objective(X, start + d) - objective(X, start - d)) / (2 * eps)
         for d in eps * np.eye(2)
     ]
-    assert np.allclose(gradient(X, start), numeric, atol=1e-8, rtol=0)
+    assert np.allclose(gradient(X, start), numeric, atol=1e-8, rtol=0), gradient(X, start)
     w, loss = train(X, start, v)
-    assert np.isclose(abs(w @ v), 1.0) and np.isclose(loss, eigenvalues[0] / 2)
+    assert np.isclose(abs(w @ v), 1.0), (w, v, eigenvalues)
+    assert np.isclose(loss, eigenvalues[0] / 2), loss
     zero, initial = train(X, np.zeros(2), v)
-    assert not zero.any() and np.isclose(initial, np.trace(C) / 2)
+    assert not zero.any(), zero
+    assert np.isclose(initial, np.trace(C) / 2), initial
     if scale == 1:
-        assert np.allclose(C, [[2.5, 1.5], [1.5, 2.5]])
-        assert np.allclose(eigenvalues, [1.0, 4.0])
-        assert np.allclose(X[2:] @ w, 0.0)
+        assert np.allclose(C, [[2.5, 1.5], [1.5, 2.5]]), C
+        assert np.allclose(eigenvalues, [1.0, 4.0]), eigenvalues
+        assert np.allclose(X[2:] @ w, 0.0), X[2:] @ w
         short, stalled = train(X, np.array([0.3, -0.3]), v)
-        assert np.isclose(stalled, 2.0) and np.isclose(short @ v, 0.0)
+        assert np.isclose(stalled, 2.0), stalled
+        assert np.isclose(short @ v, 0.0), (short, v)
+        _, nudged = train(X, np.array([0.3, -0.29]), v)
+        assert np.isclose(nudged, 0.5), nudged
     if scale == 3:
-        assert np.isclose(loss, 2.0) and np.isclose(initial, 6.5)
-        assert np.allclose(X[:2] @ w, 0.0)
+        assert np.isclose(loss, 2.0), loss
+        assert np.isclose(initial, 6.5), initial
+        assert np.allclose(X[:2] @ w, 0.0), X[:2] @ w
 
 
 if __name__ == "__main__":
     # A single example checks the contribution from both uses of w.
-    assert np.allclose(
-        gradient(np.array([[2.0, 2.0]]), np.array([0.5, 0.0])), [-3.0, -3.5]
-    )
+    x1 = np.array([[2.0, 2.0]])
+    w0 = np.array([0.5, 0.0])
+    slope = gradient(x1, w0)
+    assert np.allclose(slope, [-3.0, -3.5]), slope
+    w1 = w0 - 0.1 * slope
+    assert np.allclose(w1, [0.8, 0.35]), w1
+    initial = objective(x1, w0)
+    assert np.isclose(initial, 3.125), f"{initial=}"
+    updated = objective(x1, w1)
+    assert round(updated, 3) == 0.727, f"{updated=}"
     experiment(1.0)
     experiment(3.0)
 

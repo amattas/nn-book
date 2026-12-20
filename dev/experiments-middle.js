@@ -9,7 +9,8 @@
     });
 
   experiment('12-1', 'Can the average tell you which sensor ran hot?',
-    [['Readings', ['20, 22', '22, 20', '21, 21']]], readings => {
+    [['Readings', ['20, 22', '22, 20', '21, 21']], revealControl], (readings, show) => {
+      if (show === 'Hidden') return 'Predict both reconstructed readings, then choose Reveal.';
       const pair = readings.split(', ').map(Number);
       const code = (pair[0] + pair[1]) / 2;
       const error = pair.reduce((sum, x) => sum + (x - code) ** 2, 0);
@@ -44,8 +45,9 @@
     });
 
   experiment('13-2', 'Which path carries a score of 80 and a slope of 1?',
-    [['Constant correction', [3, 0]], ['Shortcut', ['Connected', 'Disconnected']]],
-    (correction, shortcut) => {
+    [['Constant correction', [0, 3], 3], ['Shortcut', ['Connected', 'Disconnected']], revealControl],
+    (correction, shortcut, show) => {
+      if (show === 'Hidden') return 'Predict the output and the slope back to the input, then choose Reveal.';
       const linked = shortcut === 'Connected';
       return 'Output: ' + (linked ? '80' : '0') + ' + ' + correction + ' = ' +
         ((linked ? 80 : 0) + Number(correction)) + '. Slope back to the input: ' +
@@ -59,35 +61,24 @@
       const random = randomStream(9173 + 1319 * draw);
       const digit = random() < 0.5 ? '3' : '8';
       const separation = {'−2 and 2': 2, '−0.5 and 0.5': 0.5, 'Both 0': 0}[centers];
-      const point = (digit === '3' ? -separation : separation) + normal(random);
-      const clue = 'One coordinate: ' + point.toFixed(2) + '. Both spreads are 1. The first center belongs to 3.';
+      const point = (digit === '3' ? separation : -separation) + normal(random);
+      const clue = 'One coordinate: ' + point.toFixed(2) + '. Both spreads are 1. ' +
+        (separation ? 'The positive center belongs to 3.' : 'Both digits have center 0.');
       if (reveal === 'Hide') return clue + (guess === 'Undecided' ? '' : ' You chose ' + guess + '.');
       return clue + ' Source: ' + digit + '.' + (guess === 'Undecided' ? '' : guess === digit ? ' Correct.' : ' Miss.') +
         (separation === 0 ? ' Equal centers leave you guessing at chance.' : '');
     });
 
-  const faces = document.querySelector('img[src="assets/15-1.svg"]');
-  if (faces) {
-    const fullAlt = faces.alt;
-    const caption = faces.closest('figure')?.querySelector('figcaption');
-    const print = window.matchMedia('print');
-    let single = true;
-    function showFaces() {
-      const crop = single && !print.matches;
-      faces.style.clipPath = crop ? 'inset(52% 70% 0 16%)' : '';
-      faces.alt = crop ? 'One generated face with a smile and an orange shirt.' : fullAlt;
-      if (caption) caption.hidden = crop;
-    }
-    print.addEventListener('change', showFaces);
-    experiment('15-1', 'Would this face fit the training set? Then reveal the batch.',
-      [['Judgment', ['Unsure', 'Yes', 'No']], ['Show', ['One face', 'Whole batch']]],
-      (guess, view) => {
-        single = view === 'One face';
-        showFaces();
-        return 'Your judgment: ' + guess + '. ' + (single ? 'What else would you want to see?' :
-          'The generator repeats one face five times. A plausible face can hide missing variety.');
-      });
-  }
+  const showFaces = clue('15-1', 'inset(52% 70% 0 16%)',
+    'One generated face with a smile and a yellow shirt.');
+  experiment('15-1', 'Would this face fit the training set? Then reveal the batch.',
+    [['Judgment', ['Unsure', 'Yes', 'No']], ['Show', ['One face', 'Whole batch']]],
+    (guess, view) => {
+      const single = view === 'One face';
+      showFaces(single);
+      return 'Your judgment: ' + guess + '. ' + (single ? 'What else would you want to see?' :
+        'The generator repeats one face five times. A plausible face can hide missing variety.');
+    });
 
   experiment('15-2', 'Which weights change on this step?',
     [['Update', ['Discriminator', 'Generator']]], step => step === 'Discriminator'
@@ -95,7 +86,7 @@
       : 'Update G. Pass the derivative through D to the generated image and back to G. Keep D frozen.');
 
   experiment('16-2', 'Which English word gets the most weight?',
-    [['French output', ['maison', 'rouge', 'la']]], word => {
+    [['French output', ['la', 'maison', 'rouge'], 'maison']], word => {
       const row = {la: [80, 10, 10], maison: [10, 15, 75], rouge: [5, 90, 5]}[word];
       const words = ['the', 'red', 'house'];
       return words.map((w, i) => w + ' ' + row[i] + '%').join(' + ') +
@@ -105,16 +96,16 @@
   experiment('17-1', 'Can the order of two operations change the letter count?',
     [['Middle frame', ['Blank', 'A']], ['First operation', ['Merge repeats', 'Erase blanks']]],
     (middle, first) => {
-      const input = middle === 'Blank' ? 'A–A' : 'AAA';
+      const input = middle === 'Blank' ? 'A_A' : 'AAA';
       const merge = path => path.replace(/A+/g, 'A');
-      const erase = path => path.replace(/–/g, '');
+      const erase = path => path.replace(/_/g, '');
       const a = first === 'Merge repeats' ? merge : erase;
       const b = a === merge ? erase : merge;
       return input + ' → ' + a(input) + ' → ' + b(a(input)) + '. CTC gives ' + erase(merge(input)) + '.';
     });
 
   experiment('17-2', 'How much probability reaches this cell?',
-    [['Frame', [3, 2, 1]], ['Column', ['Writing A', 'After A', 'Before A']]],
+    [['Frame', [1, 2, 3], 3], ['Column', ['Before A', 'Writing A', 'After A'], 'Writing A']],
     (frame, column) => {
       const cell = ['Before A', 'Writing A', 'After A'].indexOf(column);
       const probability = [0.6, 0.4, 0.6];
@@ -181,7 +172,8 @@
         }).join(', ');
       }
       const edited = last === 'a (5)';
-      return 'Equal scores, values 0, 1, 3, 2, ' + (edited ? 5 : 1) +
+      return 'Equal scores give every visible position the same weight, so each output is the average of the values it may read. ' +
+        'Values 0, 1, 3, 2, ' + (edited ? 5 : 1) +
         '. First four outputs with the: ' + earlier(1) + '. Selected: ' + earlier(edited ? 5 : 1) + '.';
     });
 })();

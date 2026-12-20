@@ -1,19 +1,6 @@
 // Each experiment stands on its own. Never hide the evidence in print.
 (() => {
   const fixed = (x, digits = 2) => Number(x).toFixed(digits);
-  const clue = (id, crop, description) => {
-    const image = document.querySelector('img[src="assets/' + id + '.svg"]');
-    if (!image) return () => {};
-    const alt = image.alt;
-    let covered = false;
-    function display(mask) {
-      image.style.clipPath = mask ? crop : '';
-      image.alt = mask ? description : alt;
-    }
-    window.addEventListener('beforeprint', () => display(false));
-    window.addEventListener('afterprint', () => display(covered));
-    return mask => { covered = mask; display(mask); };
-  };
 
   const roles = clue('21-1', 'inset(17% 0 0)',
     'A yellow head crop, a dimmed yellow bird, a grey wing crop and a flipped grey bird.');
@@ -36,7 +23,7 @@
       return 'Online weight 5. Target 0.9 × 2 + 0.1 × 5 = 2.3.';
     });
 
-  const verb = clue('22-1', 'inset(0 40% 0 0)', 'Both models see “the” before a missing noun.');
+  const verb = clue('22-1', 'inset(0 47% 0 0)', 'Both models see “the” before a missing noun.');
   experiment('22-1', 'Which word does the verb give away?',
     [['Verb', ['Hidden', 'Visible', 'Swapped in the test']]],
     mode => {
@@ -47,15 +34,15 @@
     });
 
   experiment('22-2', 'Can you lower loss at fixed training cost?',
-    [['Billion weights', [0.5, 0.25, 1, 2, 4]]],
+    [['Billion weights', [0.25, 0.5, 1, 2, 4], 0.5]],
     n => {
-      const loss = n ** -0.43 + n ** 0.43;
-      return fixed(1 / n) + ' billion tokens. Predicted loss ' + fixed(loss, 3) +
+      const loss = n ** -0.5 + n ** 0.5;
+      return fixed(1 / n) + ' billion tokens. Loss above E (graph units) ' + fixed(loss, 3) +
         (+n === 1 ? ', the minimum.' : '. Try ' + (+n < 1 ? 'more' : 'fewer') + ' weights.');
     });
 
   experiment('23-1', 'Which desk receives the bag after rounding?',
-    [['Step', [0.25, 0.2, 0.1, 0.05, 0.01]]],
+    [['Step', [0.01, 0.05, 0.1, 0.2, 0.25], 0.25]],
     step => {
       const [train, bus] = [0.49, 0.51].map(value => step * Math.round(value / step));
       return 'Train ' + fixed(train) + ', bus ' + fixed(bus) + '. ' +
@@ -71,7 +58,7 @@
     });
 
   experiment('24-1', 'When does the winning score get no gradient?',
-    [['Top k', [2, 1, 3]], ['Keep weights', ['Renormalized', 'Original']]],
+    [['Top k', [1, 2, 3], 2], ['Keep weights', ['Renormalized', 'Original']]],
     (k, mode) => {
       const shares = [3, 1, 0.5].slice(0, +k);
       const denominator = mode === 'Original' ? 4.5 : shares.reduce((x, y) => x + y);
@@ -82,9 +69,13 @@
     });
 
   experiment('24-2', 'Can empty slots rescue a busy expert?',
-    [['Slots per expert', [2, 3, 5]]],
-    slots => 'Loads 5, 1, 1, 1. Expert one has ' + (5 - slots) + ' overflows. The other three have ' +
-      (3 * (slots - 1)) + ' idle slots in total. There is no rerouting.');
+    [['Slots per expert', [2, 3, 5]], revealControl],
+    (slots, show) => {
+      const loads = 'Loads 5, 1, 1, 1. ';
+      if (show === 'Hidden') return loads + 'Count the unused slots, then choose Reveal.';
+      return loads + 'Expert one has ' + (5 - slots) + ' overflows. The other three have ' +
+        (3 * (slots - 1)) + ' idle slots in total. There is no rerouting.';
+    });
 
   // Use one reproducible noise field so the level is the only thing that changes.
   const house = document.createElement('canvas');
@@ -111,14 +102,15 @@
         }
       }
       const summary = 'Mean door darkness minus adjacent wall darkness is ' + fixed(contrast) + ' on a 0–1 scale.';
-      house.setAttribute('aria-label', percent + '% noise on a house. ' + summary);
+      house.setAttribute('aria-label', displayNumbers(percent + '% noise on a house. ' + summary));
       return summary;
     });
   if (doorway) doorway.append(house);
 
   experiment('25-3', 'Do the two training paths agree on a velocity?',
-    [['Time', ['1/3', 0, 0.25, 0.5, 1]]],
-    time => {
+    [['Time', [0, 0.25, '1/3', 0.5, 1], '1/3'], revealControl],
+    (time, show) => {
+      if (show === 'Hidden') return 'Predict the positions and velocities of both paths, then choose Reveal.';
       const t = time === '1/3' ? 1 / 3 : +time;
       const x = 1 - 3 * t;
       const field = x * (5 * t - 1) / ((1 - t) ** 2 + 4 * t * t);
@@ -148,7 +140,7 @@
     });
 
   experiment('27-1', 'What does subtracting a baseline change?',
-    [['Baseline', [0, 0.25, 0.75, -2, 3]]],
+    [['Baseline', [-2, 0, 0.25, 0.75, 3], 0]],
     b => {
       const a = (1 - b) * 0.25, other = b * 0.75;
       const mean = 0.75 * a + 0.25 * other;
@@ -169,12 +161,12 @@
     });
 
   experiment('28-2', 'How much does the new write disturb the old key?',
-    [['Key cosine', [0.6, -0.6, 0, 0.8, 1]]],
+    [['Key cosine', [-0.6, 0, 0.6, 0.8, 1], 0.6]],
     c => 'Before writing, the new key reads ' + fixed(2 * c) + '. Error ' + fixed(5 - 2 * c) +
       '. Old key now reads ' + fixed(2 + c * (5 - 2 * c)) + ' instead of 2. New key reads 5.');
 
   experiment('29-3', 'Which weights change the time readings?',
-    [['Attention share', [0.75, 0.5, 0.25, 1]], ['First expert share', [0.75, 0, 0.5, 1]]],
+    [['Attention share', [0.25, 0.5, 0.75, 1], 0.75], ['First expert share', [0, 0.5, 0.75, 1], 0.75]],
     (a, w) => {
       const first = 0.8 - 0.6 * a, second = 1 - first;
       const d = 2 * (second - first);
@@ -185,8 +177,9 @@
     });
 
   experiment('30-1', 'Which paths survive the second move?',
-    [['Width', [2, 1, 3, 4]], ['Backward hint', ['Off', 'On']], ['Merge equal states', ['No', 'Yes']]],
-    (width, hint, merge) => {
+    [['Width', [1, 2, 3, 4], 2], ['Backward hint', ['Off', 'On']], ['Merge equal states', ['No', 'Yes']], revealControl],
+    (width, hint, merge, show) => {
+      if (show === 'Hidden') return 'Predict which second moves survive, then choose Reveal.';
       let paths = [[2]], proposals = 0, trace = '';
       for (let turn = 1; turn <= 3; turn++) {
         const candidates = paths.flatMap(path => {
@@ -219,7 +212,7 @@
     });
 
   experiment('31-2', 'What would you do after observing the motor?',
-    [['First action', [2, 0, 1, 3]], ['Observation', ['Hidden', 'Normal motor', 'Reversed motor']]],
+    [['First action', [0, 1, 2, 3], 2], ['Observation', ['Hidden', 'Normal motor', 'Reversed motor']]],
     (u, mode) => {
       const prediction = 2 + Number(u);
       if (mode === 'Hidden') return 'Predicted state ' + prediction + '. Reveal an observation before replanning.';
@@ -232,7 +225,7 @@
     });
 
   experiment('reference-1', 'How much does each output contribute to the three input gradients?',
-    [['First sensitivity', [1, 0, -1, 2]], ['Second sensitivity', [-2, 0, 1, 2]]],
+    [['First sensitivity', [-1, 0, 1, 2], 1], ['Second sensitivity', [-2, 0, 1, 2]]],
     (a, b) => {
       const first = [+a, 2 * a, 0], second = [-b, 0, 3 * b];
       const total = first.map((x, i) => x + second[i]);

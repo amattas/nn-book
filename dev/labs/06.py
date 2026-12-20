@@ -40,15 +40,15 @@ def check(linear=False):
             param[i] = old
             worst = max(worst, abs((plus - minus) / (2 * eps) - grad[i]))
     print("Checking all gradients to absolute tolerance 1e-7")
-    assert worst < 1e-7
+    assert worst < 1e-7, f"{worst=}"
 
 
 if __name__ == "__main__":
     initial = [param.copy() for param in params]
 
-    def train(linear=False):
+    def train(linear=False, steps=2000):
         check(linear)
-        for step in range(2000):
+        for step in range(steps):
             loss, p, grads = evaluate(linear)
             for param, grad in zip(params, grads):
                 param -= 0.2 * grad
@@ -62,15 +62,19 @@ if __name__ == "__main__":
     helpers = np.maximum(0.0, X @ np.array([[1, -1], [-1, 1]]))
     learned = np.tanh(X @ W.T + b)
     print("Hand-built helpers", helpers, "Learned helpers", learned.round(2), sep="\n")
-    assert np.array_equal(learned[:, :2] > 0.8, helpers)
-    assert np.array_equal(learned[:, 3] > 0, [True, False, False, False])
-    assert np.isclose(loss, 0.0063, atol=0.00005)
-    assert loss < 0.02 and np.array_equal(p > 0.5, y)
+    assert np.array_equal(learned[:, :2] > 0, helpers > 0), f"{learned[:, :2] > 0=}"
+    assert np.all(learned[:, :2][helpers > 0] > 0.8), f"{learned[:, :2][helpers > 0] > 0.8=}"
+    assert np.array_equal(learned[:, 2] > 0, [False, False, False, True]), f"{learned[:, 2] > 0=}"
+    assert np.array_equal(learned[:, 3] > 0, [True, False, False, False]), f"{learned[:, 3] > 0=}"
+    assert np.isclose(loss, 0.0063, atol=0.00005), f"{loss=}"
+    assert loss < 0.02, f"{loss=}"
+    assert np.array_equal(p > 0.5, y), f"{p=}"
 
     for param, old in zip(params, initial):
         param[:] = old
     loss, p = train(linear=True)
-    assert np.allclose(p, 0.5, atol=1e-5) and np.isclose(loss, np.log(2))
+    assert np.allclose(p, 0.5, atol=1e-5), f"{p=}"
+    assert np.isclose(loss, np.log(2)), f"{loss=}"
     # Seed 4 gives a different starting point with the same spread.
     rng = np.random.default_rng(4)
     W[:] = rng.normal(0, 0.6, W.shape)
@@ -79,7 +83,16 @@ if __name__ == "__main__":
     c.fill(0)
     print("New initialization, seed 4")
     loss, p = train()
-    assert np.isclose(loss, 0.351, atol=0.001) and not np.array_equal(p > 0.5, y)
+    assert np.isclose(loss, 0.3509, atol=5e-5), f"{loss=}"
+    assert np.sum((p > 0.5) != y) == 2, f"{np.sum((p > 0.5) != y)=}"
+    assert np.all(np.abs(p[2:] - 0.5) < 0.01), f"{np.abs(p[2:] - 0.5) < 0.01=}"
+    print("Seed 4 after 2,200 steps")
+    loss, p = train(steps=200)
+    assert np.array_equal(p > 0.5, y), f"{p=}"
+    print("Seed 4 after 10,000 steps")
+    loss, p = train(steps=7800)
+    assert np.array_equal(p > 0.5, y), f"{p=}"
+    assert np.isclose(loss, 0.0017, atol=5e-5), f"{loss=}"
 
 # MIT License
 #
