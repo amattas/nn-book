@@ -1,9 +1,14 @@
-"""Trace signal and gradient power through identically seeded ReLU stacks."""
+# SPDX-License-Identifier: MIT
+"""Lab 13. Trace signal and gradient power through identically seeded ReLU stacks.
+
+Try changing the gain in trace(1, True) to 0.1 to shrink the corrections.
+"""
+
 import numpy as np
 
 
-def trace(gain, residual=False, depth=20, width=64):
-    rng = np.random.default_rng(123)
+def trace(gain, residual=False, depth=20, width=64, seed=123):
+    rng = np.random.default_rng(seed)
     # Rows are examples. W is output by input.
     x = rng.normal(size=(32, width))
     tape = []
@@ -24,8 +29,17 @@ if __name__ == "__main__":
     a = trace(1)
     b = trace(2)
     print("forward and backward power ratios")
-    print("gain 1", *a)
-    print("gain 2", *b)
+    print("gain 1", *(f"{value:.6g}" for value in a))
+    print("gain 2", *(f"{value:.6g}" for value in b))
     print("zero residual branch", *trace(0, True))
     assert np.allclose(np.array(a) * 2**20, b)
-    assert trace(0, True) == (1., 1.)
+    assert trace(0, True) == (1.0, 1.0)
+    assert np.allclose(a, [1.287e-6, 5.731e-7], rtol=0.001, atol=0)
+    assert np.allclose(b, [1.3494, 0.6009], rtol=0.001)
+    residual = trace(1, True)
+    print("unscaled residual", *(f"{value:.6g}" for value in residual))
+    assert residual[0] > 1e6
+    runs = np.array([trace(2, seed=i) for i in range(20)])
+    print("gain 2 range", runs.min(0).round(2), runs.max(0).round(2))
+    assert np.allclose(runs.min(0), [0.11, 0.25], atol=0.005)
+    assert np.allclose(runs.max(0), [1.87, 1.50], atol=0.005)

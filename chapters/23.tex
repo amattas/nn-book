@@ -1,16 +1,17 @@
 \lesson{Compressing and adapting networks}{2015--2023}{Can rounding two numbers send a lost bag to the wrong desk?}
 
-A passenger writes, \emph{I left my bag on the coach.} The lost property office has three desks, one each for trains, buses and ferries. A coach could be a train carriage or a bus. In this town the bus desk usually gets these calls.
+Several towns want to share one message sorter on small laptops. A passenger writes, \emph{I left my bag on the coach.} The lost property office has three desks, one each for trains, buses and ferries. A coach could be a train carriage or a bus. In this town the bus desk usually gets these calls.
 
-Suppose the office wants to run its message sorter on a small laptop. One way to fit more weights in memory is to give each weight fewer possible values. Try rounding each one to the nearest quarter. With just the word \emph{coach} to go on, our toy sorter reads three weights straight out of a list. The train desk scores 0.49, the bus desk 0.51 and the ferry desk zero. Which desk wins after rounding?
+Before you adapt the sorter to each town, you have to fit it on the office laptop. One way to fit more weights in memory is to give each weight fewer possible values. Try rounding each one to the nearest quarter. With just the word \emph{coach} to go on, multiply each desk's weight for that word by its count. One occurrence gives each desk exactly its weight. The train desk scores 0.49, the bus desk 0.51 and the ferry desk zero. Which desk wins after rounding?
 
 The first two desks tie at 0.50. If the program picks the first maximum in the list, the train desk gets the message. This way of storing numbers on a coarser scale is called \emph{quantization}. Even a small rounding error can change a close decision.
 
 You could keep a short list of corrections. When you see \emph{coach}, take 0.01 off the train score and add 0.01 to the bus score. That fixes this message. A second town might use the same program with a different correction. How many such changes can you afford before the corrections take up as much room as the original weights?
 
-\brush{See Appendix~\ref{ch:A} for matrix products and derivatives. Each column of a matrix tells you the output when just that input is one and all others are zero. A matrix's rank counts how many independent output directions its columns supply.}
+\brush{The \emph{coach} column holds the scores for one occurrence of that word with all other counts zero. Appendix~\ref{ch:A} reviews matrix products and derivatives. A matrix's \textbf{rank} is the smallest number of columns needed to build every column by scaling and adding. If every column is a multiple of one nonzero column, the rank is one.}
 
 \section{How much space does rounding save?}
+\conceptanchor{23-1}
 Count the words \emph{coach}, \emph{platform} and \emph{dock} in a column vector $x$. Keep the desks in the order above. For this example the original weights $W$ and the rounded weights $\widehat W$ are
 \[
  W=\begin{bmatrix}.49&1&0\\.51&0&0\\0&0&1\end{bmatrix},
@@ -32,36 +33,47 @@ For \emph{coach at the platform}, $x=(1,1,0)^\top$. Adding the first two columns
 \caption{The decoder multiplies each code by the step. Once two weights share a code, the decoder has no way to tell which was larger.}
 \end{visual}
 
-For a step $s>0$, store the nearest integer to $w/s$, clipped to the range $-8$ through $7$. Multiply that code by $s$ to read the weight back. At $s=0.25$ the largest value is $1.75$. A weight of $3$ loses $1.25$ to clipping. Increasing the step to fit that outlier makes every other weight in the group coarser.
+Four bits give 16 integer codes, here $-8$ through $7$. Choose a step $s>0$ and round $w/s$ to the nearest integer. Clip larger codes to 7 and smaller ones to $-8$. For example, $0.49/0.25=1.96$ becomes 2. Reading it back gives $2(0.25)=0.50$. At $s=0.25$ the largest value is $1.75$. Suppose another weight were $3$. It would lose $1.25$ to clipping. Increasing the step to fit that outlier makes every other weight in the group coarser.
 
-Without clipping, each weight changes by at most $s/2$. For desk $i$, the triangle inequality bounds the change in its score by
+Without clipping, each weight changes by at most $s/2$. The triangle inequality says $|a+b|\le |a|+|b|$. For desk $i$ it bounds the change in its score by
 \[
  \left|\sum_j(\widehat W_{ij}-W_{ij})x_j\right|
  \leq \frac{s}{2}\sum_j|x_j|.
 \]
-Two desks can move in opposite directions. For the two-word message, a lead greater than $2(0.25)=0.50$ guarantees the winner survives. The original lead is $1.49-0.51=0.98$. The single word's lead of $0.02$ has no such guarantee.
+Here each weight can move by $0.125$. The counts sum to two, so each desk can move by at most $0.25$. Two desks can move in opposite directions. For the two-word message, a lead greater than $2(0.25)=0.50$ guarantees the winner survives. The original lead is $1.49-0.51=0.98$. The single word's lead of $0.02$ has no such guarantee.
 
 With one 16-bit step per 64 weights, the packed values and step cost $64\cdot4+16=272$ bits instead of $64\cdot16=1024$. That saves space for weights. The laptop still needs memory for intermediate results, and unpacking the codes takes time.
 
+\checkit{Can 64 four-bit weights and their step fit in 32 bytes?}{The codes fill all 32 bytes. The step brings the total to 34 bytes.}
+
 \section{Can the laptop do less work?}
-\emph{Pruning} removes connections. A simple rule drops weights whose absolute values fall below a threshold. At a threshold of $0.50$, the train desk loses its connection to \emph{coach}. A report that mentions the word three times loses $3(0.49)=1.47$ points from that desk. To judge a connection, you also need to know how often its input fires. Han and colleagues trained a network, pruned connections and trained the survivors again.
+Four-bit codes still leave one multiplication per weight. Can you skip some altogether? \textbf{Pruning} removes connections. A simple rule drops weights whose absolute values fall below a threshold. Go back to the unrounded sorter. At a threshold of $0.50$, the train desk loses its connection to \emph{coach}. A report that mentions the word three times loses $3(0.49)=1.47$ points from that desk. To judge a connection, you also need to know how often its input fires. In \emph{Optimal Brain Damage}, \textcite{lecun1989optimal} estimated how much removing a weight would hurt. \textcite{han2015learning} trained a network, pruned connections and trained the survivors again.
 
 Writing zeros into an ordinary array leaves the matrix multiplication unchanged. A sparse implementation can skip those entries, at the cost of recording where the others belong. With a 16-bit index and a 16-bit value per survivor, you have to remove more than half the entries to save space over dense 16-bit weights, even before counting row boundaries. Removing entire rows or attention heads can leave smaller dense operations that ordinary hardware already runs well.
 
-\section{What could a smaller sorter learn from a larger one?}
-A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \emph{distillation}. Imagine the teacher assigns probabilities $(0.45,0.54,0.01)$ to the three desks. The label \emph{bus} alone gives no hint that the rail desk was a close second.
+\checkit{A sparse row keeps 32 of 64 entries. Did it save space?}{At 32 bits per survivor it still takes 1,024 bits. The original row also took 1,024 bits.}
 
-Let $z$ be the student's raw scores. Call the teacher's scores $u$. Divide each set by a positive temperature $T$ before applying softmax. A two-point lead gives odds of $e^2\approx7.39$ at $T=1$ and $e^1\approx2.72$ at $T=2$. Raising the temperature brings those odds closer to even. Write $p=\mathrm{softmax}(z/T)$ and $q=\mathrm{softmax}(u/T)$. Hold the teacher fixed. The student's cross-entropy loss and its derivative are
+\section{What could a smaller sorter learn from a larger one?}
+\conceptanchor{23-3}
+A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \textbf{distillation}. \textcite{bucila2006model} had already trained small networks to imitate a collection of models. Imagine the teacher assigns probabilities $(0.45,0.54,0.01)$ to the three desks. The label \emph{bus} alone gives no hint that the train desk was a close second.
+
+Let $z$ be the student's raw scores. Call the teacher's scores $u$. Divide each set by a positive temperature $\tau$ before applying softmax. A two-point lead gives odds of $e^2\approx7.39$ at $\tau=1$ and $e^1\approx2.72$ at $\tau=2$. Raising the temperature brings those odds closer to even. Write $p=\mathrm{softmax}(z/\tau)$ and $q=\mathrm{softmax}(u/\tau)$. Hold the teacher fixed. The student's cross-entropy loss and its derivative are
 \[
- L=-\sum_i q_i\log p_i,\qquad
- \frac{\partial L}{\partial z_j}
- =-\frac{1}{T}\sum_i q_i(\delta_{ij}-p_j)
- =\frac{p_j-q_j}{T}.
+ \mathcal L=-\sum_i q_i\log p_i,\qquad
+ \frac{\partial\mathcal L}{\partial z_j}
+ =-\frac{1}{\tau}\sum_i q_i(\mathbf{1}[i=j]-p_j)
+ =\frac{p_j-q_j}{\tau}.
 \]
-Here $\delta_{ij}$ equals one when the desks match and zero otherwise. The last step uses $\sum_i q_i=1$. At $T=1$, if the student gives the ferry desk $0.11$, its gradient is $0.11-0.01=0.10$. Gradient descent lowers that score. A teacher that consistently misroutes messages can pass the mistake on. Evaluate the student against actual destinations as well as teacher predictions.
+Here $\mathbf{1}[i=j]$ equals one when the desks match and zero otherwise. The last step uses $\sum_i q_i=1$. At $\tau=1$, if the student gives the ferry desk $0.11$, its gradient is $0.11-0.01=0.10$. Gradient descent lowers that score.
+For large $\tau$, center each set of logits by subtracting its mean. Softmax ignores the shift. With $N$ desks, expanding $e^{z_j/\tau}\approx1+z_j/\tau$ gives $p_j\approx(1+z_j/\tau)/N$ because the centered scores sum to zero. For fixed centered scores the gradient is approximately $(z_j-u_j)/(N\tau^2)$ at high temperature.
+
+\textcite{hinton2015distilling} multiply the soft-target loss by $\tau^2$ to compensate. You can mix it with the true-label loss at temperature one. Check the results against actual destinations. The teacher can pass on a routing mistake.
+
+At $\tau=4$, what multiplier keeps the soft loss on the same approximate gradient scale? Use $4^2=16$. Doubling $\tau$ again raises the multiplier to 64.
 
 \section{One correction shared across messages}
-Suppose each town wants its own sorter. A separate student per town would duplicate much of the work. Low-rank adaptation (LoRA) keeps a shared matrix fixed and trains two small matrices alongside it. Start with the correction from the opening. The row $A$ picks out the count of \emph{coach}. The column $B$ says how to change each score per occurrence.
+\conceptanchor{23-4}
+Suppose each town wants its own sorter. A full copy would store all nine weights again for each town. Low-rank adaptation (LoRA) keeps a shared matrix fixed and trains two small matrices alongside it \parencite{hu2022lora}. The two matrices together form an \textbf{adapter}. Start with the correction from the opening. The row $A$ picks out the count of \emph{coach}. The column $B$ says how to change each score per occurrence.
 \[
  A=\begin{bmatrix}1&0&0\end{bmatrix},\quad
  B=\begin{bmatrix}-.01\\.01\\0\end{bmatrix},\quad
@@ -80,41 +92,46 @@ For two occurrences, $Ax=2$ and the correction is $(-.02,.02,0)^\top$. Training 
 \draw[flow,very thick] (x.east) to[out=25,in=180] (w.west);
 \draw[flow,very thick] (w.east) to[out=0,in=155] (sum.west);
 \draw[flow,draw=rust] (x.east) to[out=-25,in=180] (a.west);
-\draw[flow,draw=rust] (a.east) -- node[above] {$1$} (b.west);
+\draw[flow,draw=rust] (a.east) -- node[above] {$r=1$} (b.west);
 \draw[flow,draw=rust] (b.east) to[out=0,in=205] (sum.west);
 \draw[flow] (sum.east) -- (y.west);
 \end{tikzpicture}
 \caption{For one occurrence of \emph{coach}, the lower path passes a single number between the two trainable matrices. The upper path supplies the three rounded scores.}
 \end{visual}
 
-For $n$ inputs and $m$ outputs, choose $r$ correction directions. Then $A$ has shape $r\times n$ and $B$ has shape $m\times r$. Every column of $BA$ is a combination of the $r$ columns of $B$, so its rank is at most $r$. We use a scale factor of one. A $4096\times4096$ layer with $r=8$ needs $8(4096+4096)=65{,}536$ trainable weights, a factor of 256 fewer than the full matrix. The frozen weights still occupy memory. Computing $B(Ax)$ adds $r(n+m)$ multiplications to the dense layer's $mn$ per input. For deployment you can fold $BA$ into a full-precision base once. Rounding the sum again can erase small corrections.
+For $n$ inputs and $m$ outputs, choose $r$ correction directions. Then $A$ has shape $r\times n$ and $B$ has shape $m\times r$. Every column of $BA$ is a combination of the $r$ columns of $B$, so its rank is at most $r$. LoRA scales $BA$ by $\alpha/r$, where $\alpha$ is a chosen constant. Here $\alpha=r=1$. A $4096\times4096$ layer with $r=8$ needs $8(4096+4096)=65{,}536$ trainable weights, a factor of 256 fewer than the full matrix. The frozen weights still occupy memory. Computing $B(Ax)$ adds $r(n+m)$ multiplications to the dense layer's $mn$ per input. For deployment you can fold $BA$ into a full-precision base once. Rounding the sum again can erase small corrections.
 
 To see how training starts, let $h=Ax$ and let $g$ be the column of loss derivatives with respect to $y$. Changing $B_{ij}$ changes output $i$ in proportion to $h_j$. The gradient reaching $h$ is $B^\top g$, so the two gradients are
 \[
- \nabla_B L=g h^\top,\qquad \nabla_A L=(B^\top g)x^\top.
+ \nabla_B\mathcal L=g h^\top,\qquad \nabla_A\mathcal L=(B^\top g)x^\top.
 \]
-Start $B$ at zero and keep the row $A$ above. For the single word, use half the sum of squared differences from the original scores. Then $g=\widehat W x-Wx=(.01,-.01,0)^\top$. Since $h=1$, subtracting the gradient with step size one gives exactly the column $B$ we wanted. On this step $A$ stays fixed. If both factors started at zero, both gradients would vanish.
+Start $B$ at zero and keep the row $A$ above. For the single word, use half the sum of squared differences from the original scores. Then $g=\widehat W x-Wx=(.01,-.01,0)^\top$. Since $h=1$, subtracting the gradient with step size one gives exactly the column $B$ we wanted. On this step $A$ stays fixed. Try starting both factors at zero instead. Which factor moves first? Neither can move. Both gradients vanish because each contains the other factor.
 
 \section{Training with a four-bit base}
-LoRA works with an ordinary frozen matrix. QLoRA also compresses that matrix. Dettmers and colleagues store blocks of weights using a four-bit codebook called NormalFloat (NF4). Its 16 levels have uneven spacing suited to roughly normally distributed weights. They also quantize the block scales, a technique called double quantization. The system decodes the weights at higher precision for multiplication. Gradients pass through the frozen layer to reach earlier adapters. The optimizer keeps update history only for trainable parameters, and paged optimizers can move that history between device and host memory during peaks.
+An adapter saves training space, but what if the frozen matrix itself won't fit? QLoRA compresses that matrix too. \textcite{dettmers2023qlora} store blocks of weights using a four-bit codebook called NormalFloat (NF4). Its 16 levels have uneven spacing suited to roughly normally distributed weights. They also quantize the block scales, a technique called double quantization. For example, replacing one 16-bit scale per 64 weights with an 8-bit code saves $8/64=0.125$ bits per weight before the cost of storing the new scale information. The system decodes the weights at higher precision for multiplication. Gradients pass through the frozen layer to reach earlier adapters. The optimizer stores history, such as Adam's running averages of gradients and squared gradients, only for trainable weights. A paged optimizer can move that history into host memory when the device runs short.
 
-Our quarter-step example isolates the effect of rounding. It also shows why the number of correction directions matters. Change just the last weight from $1$ to $0.94$. It still rounds to $1$. Fixing \emph{dock} now requires moving the ferry score alone, a direction independent of the train and bus correction. Even with examples of every word, one direction cannot restore both columns exactly.
+Return to the simpler quarter-step code. Which errors can a single correction direction repair? Change just the last weight from $1$ to $0.94$. It still rounds to $1$. Fixing \emph{dock} now requires moving the ferry score alone, a direction independent of the train and bus correction. Even with examples of every word, one direction cannot restore both columns exactly.
+
+\checkit{Can you repair the ferry error by doubling the correction for \emph{coach}?}{The third entry of that correction is zero. Every multiple leaves the ferry score unchanged.}
 
 \labsection{Recover a close decision}
-Run \texttt{labs/23.py}. The script stores each four-bit code in a byte so you can inspect it. It checks the switch from bus to train, then fits six parameters to recover all nine original weights in one step. With the changed ferry weight, the same step leaves a dock error of $0.06$. The script checks that the required correction has rank two.
+Will fixing \emph{coach} also fix \emph{dock}? Run \texttt{python labs/23.py}. The script stores each four-bit code in a byte so you can inspect it. It checks the switch from bus to train, then changes two numbers in a small table $B$ that corrects the scores without changing the stored weights. The other four adapter entries stay put. This recovers all nine weights because only the coach column needed repair. With the changed ferry weight, the same step leaves a dock error of $0.06$. The script checks that the required correction has rank two. A singular value decomposition finds the best rank-one approximation over all three columns. It fixes \emph{dock} and leaves the two coach errors, with combined length $\sqrt{2}(0.01)\approx0.01414$.
+
+Would packing the codes save memory? Nine four-bit weights take five bytes, one step takes two and six adapter entries take twelve. That is 19 bytes against 18 for the original 16-bit matrix. At $4096\times4096$ and rank eight, the packed weights, steps and adapter take about $27\%$ of the original space, before extra format metadata.
 
 \checkit{Would a rank-two adapter save trainable weights on this three-by-three layer?}{It needs $2(3+3)=12$ weights. Updating the original nine directly would cost less. The savings depend on the layer dimensions as well as the rank.}
 
 The sorter still uses the whole frozen layer for each message. Could a model keep many more weights on hand and choose just a few groups for each token?
 
-\section{Primary reading}
-\paper{https://arxiv.org/abs/1503.02531}{Hinton et al., 2015}{Distilling the Knowledge in a Neural Network}{Compare the temperatures used for teacher predictions and class labels.}
-\paper{https://arxiv.org/abs/1506.02626}{Han et al., 2015}{Learning both Weights and Connections for Efficient Neural Networks}{Check what happens when the authors retrain the surviving connections.}
-\paper{https://arxiv.org/abs/2106.09685}{Hu et al., 2021}{LoRA: Low-Rank Adaptation of Large Language Models}{Find which factor starts at zero and explain the first update.}
-\paper{https://arxiv.org/abs/2305.14314}{Dettmers et al., 2023}{QLoRA: Efficient Finetuning of Quantized LLMs}{Separate the memory spent on weight codes from the memory spent on scales.}
+\primaryreading
+\paper{https://doi.org/10.48550/arXiv.1503.02531}{Hinton et al., 2015 preprint}{Distilling the knowledge in a neural network}{Compare the temperatures used for teacher predictions and class labels.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2015/hash/ae0eb3eed39d2bcef4622b2499a05fe6-Abstract.html}{Han et al., 2015}{Learning both weights and connections for efficient neural networks}{Check what happens when the authors retrain the surviving connections.}
+\paper{https://openreview.net/forum?id=nZeVKeeFYf9}{Hu et al., 2022}{LoRA: Low-rank adaptation of large language models}{Find which factor starts at zero and explain the first update.}
+\paper{https://doi.org/10.52202/075280-0441}{Dettmers et al., 2023}{QLoRA: Efficient finetuning of quantized LLMs}{Separate the memory spent on weight codes from the memory spent on scales.}
 
-\section{Further reading}
-\further{voita2019analyzing}{Follow the pruning of whole attention heads and see which ones still track rare words.}
+\furtherreading
+\further{han2015deep}{Combines pruning, shared weight values and shorter codes for common values.}
+\further[Chapter 7]{strang2023introduction}{Explains why a product of two narrow factors has limited rank.}
 
-\nocite{hinton2015distilling,han2015learning,hu2021lora,dettmers2023qlora}
+\nocite{hinton2015distilling,han2015learning,hu2022lora,dettmers2023qlora}
 \chapterrefs

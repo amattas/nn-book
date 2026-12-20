@@ -1,4 +1,5 @@
-"""A toy paired retrieval task. Fit a linear image-to-text projection."""
+# SPDX-License-Identifier: MIT
+"""Lab 26. A toy paired retrieval task. Fit a linear image-to-text projection."""
 import numpy as np
 rng = np.random.default_rng(22)
 images = np.array([[1.,0.],[0.,1.],[-1.,0.],[0.,-1.]])
@@ -9,6 +10,7 @@ def softmax(a):
     return e/e.sum(axis=1, keepdims=True)
 
 def evaluate(W, target):
+    # Four rows of two features. Scores compare each image with all four captions.
     h = images @ W.T
     lengths = np.linalg.norm(h, axis=1, keepdims=True)
     u = h/lengths
@@ -18,22 +20,30 @@ def evaluate(W, target):
     ds = (p+q.T-2*np.eye(4))/8
     du = ds @ target / .25
     dh = (du-u*(du*u).sum(axis=1, keepdims=True))/lengths
-    return loss, dh.T @ images, p.argmax(axis=1)
+    return loss, dh.T @ images, p.argmax(axis=1), scores, p
 
 d = np.array([[1e-5, 0.],[0.,0.]])
 fd = (evaluate(W+d,texts)[0]-evaluate(W-d,texts)[0])/2e-5
 assert np.isclose(fd, evaluate(W,texts)[1][0,0])
 for step in range(61):
-    loss, grad, ids = evaluate(W,texts)
+    loss, grad, ids, _, _ = evaluate(W,texts)
     if step in (0, 10, 60):
-        print("step", step, "loss", loss, "retrieval", ids)
-    W -= .15*grad
+        print(f"step {step} loss {loss:.6f} retrieval {ids}")
+    if step == 0:
+        assert np.array_equal(ids, [1, 2, 3, 0])
+    if step < 60:
+        W -= .15*grad
+assert round(loss, 4) == .0365
 assert np.array_equal(ids,np.arange(4))
 duplicate = texts.copy()
 duplicate[1] = duplicate[0]
-pred = evaluate(W,duplicate)[2]
+_, _, pred, scores, probabilities = evaluate(W, duplicate)
 print("with duplicate captions", pred)
-assert np.sum(pred==np.arange(4)) <= 3
+print("image 0 probabilities", probabilities[0].round(4))
+assert np.array_equal(pred, [0, 2, 2, 3])
+assert np.array_equal(scores[:, 0], scores[:, 1])
+assert np.all(probabilities[:, :2] <= .5)
+assert np.all(probabilities[0, :2].round(3) == .496)
 
 # Linear special case of the two residual mixing operations.
 patches = np.array([[2., 0.], [0., 4.]])

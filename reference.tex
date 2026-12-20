@@ -1,7 +1,7 @@
 \chapter{A working math reference}
 \label{ch:A}
-\section{Shapes are types}
-Loop over three readings. Multiply each by its weight and add the products. This \emph{dot product} plus a fixed \emph{bias} gives one score. Run the loop again with a second row of weights and its own bias.
+\section{Which arrays fit together?}
+Can three sensor readings produce two scores? Loop over the readings. Multiply each by its weight and add the products. This \textbf{dot product} plus a fixed \textbf{bias} gives one score. Run the loop again with a second row of weights and its own bias.
 
 The column $x\in\mathbb R^3$ holds three real numbers. The $2\times3$ matrix $W$ holds both rows of weights, and the two entries of $b$ hold the biases.
 \[
@@ -12,35 +12,36 @@ The column $x\in\mathbb R^3$ holds three real numbers. The $2\times3$ matrix $W$
 \]
 The first output is $1\cdot2+2\cdot1+0\cdot(-1)+1=5$. Column one of $W$ tells you how both scores change if you add one to the first reading.
 
-Transposing ($\top$) swaps rows and columns. Let $X$ hold $B$ input rows and $g$ two errors.
+Transposing ($\top$) swaps rows and columns. Let $X$ hold $B$ input rows and let $g$ hold two errors. Check the output shape before you run each expression.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
 Operation & Shape & NumPy with flat vectors\\
 \midrule
 $x^\top x$ & scalar & \texttt{x @ x}\\
-$Wx$ & $2$ & \texttt{W @ x}\\
+$Wx$ & \texttt{(2,)} & \texttt{W @ x}\\
 $xx^\top$ & $3\times3$ & \texttt{np.outer(x,x)}\\
 $XW^\top+b^\top$ & $B\times2$ & \texttt{X @ W.T + b}\\
-$W^\top g$ & $3$ for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
+$W^\top g$ & \texttt{(3,)} for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
 \bottomrule
 \end{tabular}
 \end{center}
 NumPy adds the same bias to every row. On a flat array \texttt{x.T} does nothing. Use \texttt{x[:, None]} when you actually need a two-dimensional column. The operator $\odot$ means elementwise multiplication, written \texttt{*} in NumPy.
 
 \subsection{Length, angle and lost dimensions}
-The Euclidean norm measures length. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle. A zero vector has no direction.
+The Euclidean norm measures length. We write $\|x\|$ for the notation sheet’s $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle. A zero vector has no direction.
 
 The rank of a matrix counts independent output directions. The matrix above maps $(-6,3,-2)^\top$ to zero. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
-\clearpage
-\section{The derivative as a backwards interface}
-The two scores $z=Wx+b$ are $5$ and $-5$. Suppose the targets are $t=(4,-3)^\top$. The errors are $g=z-t=(1,-2)^\top$. Our loss is $\mathcal L=\tfrac12\|g\|^2=(1+4)/2=2.5$. Which score should we raise to reduce it?
+
+\checkit{You need all nine pairwise products of the readings. Why does \texttt{x @ x.T} return just 6?}{A flat array stays flat when you transpose it. The dot product adds the three squares. Use \texttt{np.outer(x,x)} and check that the first row is $(4,2,-2)$.}
+\section{How does each input affect the loss?}
+The two scores $z=Wx+b$ are $5$ and $-5$. Suppose the targets are $y=(4,-3)^\top$. The errors are $g=z-y=(1,-2)^\top$. Our loss is $\mathcal L=\tfrac12\|g\|^2=(1+4)/2=2.5$. Which score should we raise to reduce it?
 
 Try increasing one score by a small amount $h$. If its error was $e$, the change in loss per unit change in score is
 \[
  \frac{(e+h)^2-e^2}{2h}=e+\frac h2.
 \]
-As $h$ approaches zero, the slope approaches $e$. This slope is the derivative. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \emph{gradient}, here $g$ itself.
+As $h$ approaches zero, the slope approaches $e$. This slope is the derivative. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \textbf{gradient}, here $g$ itself.
 
 The differential $dz$ is the first-order change in $z$. Drop products of two small changes. Then
 \[
@@ -55,6 +56,7 @@ Read off the coefficients of each change. The transpose appears because we are s
 \]
 For a general vector function $f$, the Jacobian $J_{ij}=\partial f_i/\partial x_j$ stores local slopes. Backpropagation needs $J^\top g$. Often you can compute that product without constructing $J$. If two paths use the same input, add their contributions. If a weight is shared over time or space, sum over its uses.
 
+The arrows below reverse direction when we ask which of the three readings contributed to the two errors.
 \begin{visual}
 \begin{tikzpicture}
 \node[box] (x) at (0,0) {$x\in\mathbb R^3$};
@@ -68,17 +70,20 @@ For a general vector function $f$, the Jacobian $J_{ij}=\partial f_i/\partial x_
 \caption{The forward function consumes inputs. Its backwards counterpart consumes one sensitivity per output and returns one per input.}
 \end{visual}
 
-\subsection{A five-line numerical test}
+\subsection{Check a derivative by perturbing one weight}
 For any scalar parameter $\theta$, compare your derivative with
 \[
  \frac{\mathcal L(\theta+\epsilon)-\mathcal L(\theta-\epsilon)}{2\epsilon}.
 \]
 Try $\epsilon=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. Freeze random masks and use the same batch on both sides. Tiny steps lose precision through cancellation. Large steps blur curvature. Avoid a ReLU kink or a change in the top-$k$ set unless the discontinuity itself is the subject of the test.
-\clearpage
-\section{Probability, logits and stable code}
-Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \emph{logit}. For logits $s=(2,1,0)^\top$, the softmax function divides each $e^{s_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor. Subtract the largest logit to prevent overflow.
 
-For true class $k$, the negative log likelihood is
+\checkit{A gradient check returns $-2$ for $W_{21}$. Which factor might be missing?}{The second error is $-2$. The weight multiplies the first reading, $2$, so the derivative is $-2\cdot2=-4$. Check that the code multiplies by the saved input.}
+\section{Probability, logits and stable code}
+How do you turn scores into probabilities without overflowing a floating-point number? Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \textbf{logit}. For logits $s=(2,1,0)^\top$, the softmax function divides each $e^{s_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor.
+
+Subtract the largest logit in each row to prevent overflow. The scores $(2,1,0)$ become $(0,-1,-2)$, so even the largest exponential is just one.
+
+Write $\mathbf 1[i=k]$ for one when the indices agree and zero otherwise. For true class $k$, the negative log likelihood is
 \[
  \mathcal L=-\log p_k=-s_k+\log\sum_j e^{s_j},
  \qquad \frac{\partial\mathcal L}{\partial s_i}=p_i-\mathbf 1[i=k].
@@ -97,6 +102,7 @@ assert np.isclose(grad.sum(), 0)
 For multiple examples use \texttt{axis=-1, keepdims=True} in both reductions. A mean loss over $B$ examples divides the gradient by $B$. Accidentally summing instead can make the correct learning rate appear to change with batch size.
 
 \subsection{A compact derivative table}
+If the loss or gradient becomes infinite, check the last column for restrictions on the input.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -107,14 +113,19 @@ $e^x$ & $e^x$ & Can overflow\\
 $\sigma(x)=1/(1+e^{-x})$ & $\sigma(x)(1-\sigma(x))$ & At most $1/4$\\
 $\tanh x$ & $1-\tanh^2 x$ & Small at large $|x|$\\
 $\max(0,x)$ & $\mathbf 1[x>0]$ for $x\ne0$ & Choose a rule at zero\\
-$\frac12\|Ax-b\|^2$ & $A^\top(Ax-b)$ & Gradient in $x$\\
+$\frac12\|Wx-y\|^2$ & $W^\top(Wx-y)$ & Gradient in $x$\\
 \bottomrule
 \end{tabular}
 \end{center}
 \checkit{If $s=(1002,1001,1000)$, how much does the loss change?}{It is unchanged in exact arithmetic. The stable implementation subtracts 1002 and evaluates the same shifted vector as before.}
 
 \section{When a training run looks wrong}
-Debug the smallest unit that can falsify your hypothesis. A decreasing loss can coexist with a broken experiment. Here are four tests to run before allocating more compute.
+Loss falls during training, yet the model fails on new examples. Which values would reveal the first mistake? Start with the symptom you can reproduce.
+\begin{itemize}
+\item If a probability is undefined, print the shifted scores in Lab~\ref{ch:29}. The largest in each row should be zero.
+\item If an expert gets no work, count assignments before applying the capacity limit in Lab~\ref{ch:24}. Compare those counts with the available slots.
+\item If a prediction changes when you edit a future word, inspect the attention weights in Lab~\ref{ch:20}. Future positions should have zero weight.
+\end{itemize}
 
 \subsection{Can it memorize four examples?}
 Turn off augmentation, regularization and dropout. Pick a few distinct inputs with consistent labels and a model capable of fitting them. Train repeatedly on that batch. If loss refuses to move, print gradient norms and the actual change to one parameter after the optimizer step. A nonzero gradient and an unchanged weight often mean the optimizer owns the wrong parameter object. Successful memorization says nothing about generalization.

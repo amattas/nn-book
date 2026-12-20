@@ -1,118 +1,139 @@
 \lesson{The first trainable decisions}{1943--1962}{Can you teach a conveyor belt to spot wide packages by showing it which ones to flag?}
-A package can block either of two light beams. A wide package blocks both. Start the score at zero and add one point for each blocked beam. Flag anything above half a point. A narrow package blocks one beam and gets flagged by mistake. Raise the cutoff to one and a half. Try all four cases. Only the wide package gets flagged.
+Suppose the warning lamp in Chapter~\ref{ch:2} missed a proof assignment. If the score was half a point below zero, give proofs one extra point. The same assignment now clears zero by half a point. We only needed the late mark. Two beams give us a simpler test where we can try every possible input.
 
-A \emph{perceptron} can learn from mistakes by adjusting both the cutoff and the points each beam contributes. But now ask it to flag only narrow packages. Each beam alone must add enough points to clear the cutoff, since an empty belt must score below it. Blocking both beams will clear it too. What extra fact could you give the program to catch that case?
+Two light beams cross a conveyor belt side by side. A narrow package blocks just one. A wide package blocks both. Start the score at zero and add one point for each blocked beam. Flag anything above half a point. That flags narrow packages by mistake. Raise the cutoff to one and a half. Try all four cases. Only the wide package gets flagged.
 
-\brush{A dot product multiplies corresponding entries and adds the results. A partial derivative measures the slope as one argument changes and the others stay fixed. The symbol $\mathbf{1}[P]$ is one when predicate $P$ holds and zero otherwise. See Appendix~\ref{ch:A} for dot products and slopes.}
+In 1958 Frank Rosenblatt described a machine that could learn from labeled examples. How would a simple version of his \textbf{perceptron} choose each beam's points (its weight) and the cutoff (its threshold)? Start all three at zero. During training, correct every wrong answer and every tie. The empty belt ties, so raise the cutoff to one. Neither narrow package clears it. The wide package now scores zero and misses. Add one point to each blocked beam and lower the cutoff by one. What will happen on the next empty belt?
+
+The empty belt ties again. Keep correcting until all four cases land on the right side without ties.
+
+Now suppose narrow packages tip over and need a guide rail. Flag only those packages. To reject the empty belt without a tie, the cutoff must be positive. Each beam alone must earn more than that. Together they earn even more. What extra fact would let you reject a wide package?
+
+\historynote{frank}{sky}{Frank Rosenblatt}{rosenblatt1958perceptron}{The original perceptron had sensory units and a layer of association units. Our conveyor example keeps just the final decision. How much should each beam count?}
+
+\brush{The points from the two beams form a weighted sum. A dot product multiplies corresponding entries and adds the results. A partial derivative measures the slope as one argument changes and the others stay fixed. The symbol $\mathbf{1}[P]$ is one when a yes-or-no test $P$, such as $x_1+x_2-1.5\geq0$, succeeds and zero otherwise. See Appendix~\ref{ch:A} for dot products and slopes.}
 
 \section{Start with a circuit}
 Turn the cutoff test into a line of code. Store a one in $x_i$ when the package blocks beam $i$ and a zero otherwise. Subtract the cutoff from the sum and test the sign. Call the predicted bit $\widehat y$.
 \[
   \widehat y=\mathbf{1}[x_1+x_2-1.5\geq 0].
 \]
-The cutoff sits halfway between the largest negative example and the smallest positive one. Lower it to $0.5$ and the same hardware detects anything that blocks either beam. The arithmetic describes both a circuit and a family of programs indexed by a parameter.
+A positive example should raise the flag. A negative one should leave it down. The cutoff sits halfway between the largest negative example and the smallest positive one. Lower it to $0.5$ and the same hardware detects anything that blocks either beam. Each cutoff gives a different program. A number that training can change, such as the cutoff, is a parameter.
 
-In 1943 Warren McCulloch and Walter Pitts asked how networks of idealized, all-or-none nerve cells could implement logical propositions. Their treatment included discrete time delays and inhibitory inputs that could veto firing. Our adjustable weighted sum is a modern simplification. What survived was the idea of composing many simple elements into a computation whose behavior could be analyzed precisely.
+In 1943 Warren McCulloch and Walter Pitts asked how networks of idealized, all-or-none nerve cells could implement logical propositions, statements that are either true or false. A cell fires a pulse or stays quiet. Their treatment included discrete time delays and inhibitory inputs that could veto firing. Our adjustable weighted sum is a modern simplification. What survived was the idea of composing many simple elements into a computation whose behavior could be analyzed precisely.
 
-Replace the beams with $d$ sensors of varying reliability. Collect their readings in a column $x\in\mathbb R^d$, their signed gains in $w\in\mathbb R^d$, and a constant offset in $b\in\mathbb R$. The \emph{score} is
+Replace the beams with $d$ sensors of varying reliability. Collect their readings in a column $x\in\mathbb R^d$, their points (called \textbf{weights}) in $w\in\mathbb R^d$, and a constant offset in $b\in\mathbb R$. The notation $\mathbb R^d$ means a list of $d$ real numbers. Multiply each reading by its weight, add the products and include the offset. The \textbf{score} is
 \[
  s=w^\top x+b=\sum_{j=1}^d w_j x_j+b.
 \]
-A positive gain makes firing more likely as that reading increases. A negative gain does the opposite. For $w\ne 0$, all inputs scoring zero form a hyperplane. Move along any vector $v$ parallel to it and the score changes by $w^\top v=0$. Thus $w$ points perpendicular to the boundary. Changing $b$ slides the boundary without rotating it.
+A positive weight makes firing more likely as that reading increases. A negative weight does the opposite. For two beams with nonzero weights the zero scores lie on a straight line. In $d$ dimensions with $w\ne 0$ we call this boundary a \textbf{hyperplane}. Move along any vector $v$ parallel to it and the score changes by $w^\top v=0$. Thus $w$ points perpendicular to the boundary. Changing $b$ slides the boundary without rotating it.
 
 \begin{visual}
 \begin{tikzpicture}
 \node[box] (a) at (0,0.85) {$x_1$};
 \node[box] (b) at (0,-0.85) {$x_2$};
-\node[box] (c) at (3,0) {$\sum +\, b$};
+\node[hot] (c) at (3,0) {$\sum +\, b$};
 \node[hot] (d) at (6,0) {$s\geq 0$?};
-\node[rewardbox] (e) at (9,0) {decision};
+\node[box] (e) at (9,0) {decision};
 \draw[flow] (a)--node[above] {$w_1$}(c);
 \draw[flow] (b)--node[below] {$w_2$}(c);
 \draw[flow] (c)--node[above] {$s$}(d);
 \draw[flow] (d)--(e);
-\draw[flow,rust] (c.south) -- ++(0,-1.45) -- node[below]{continuous score for learning} ++(4,0);
+\node[hot] (u) at (9,-2) {update};
+\draw[flow] (e.south) to[out=-90,in=90] node[right,font=\small,align=left]{wrong bit\\or tie?} (u.north);
+\draw[flow,rust] (c.south) to[out=-90,in=180] node[pos=.7,below]{score error $s-t$} (u.west);
 \end{tikzpicture}
-\caption{One unit, two possible feedback signals. A controller may need a bit even when its training algorithm needs the real-valued score.}
+\caption{Choose one path to the update. The perceptron corrects mistakes and ties. The delta rule compares the score with a target $t$ even when the bit is correct.}
 \end{visual}
 
-\section{Where should the gains come from?}
-Donald Hebb (1949) proposed that repeated participation of one cell in firing another could strengthen their connection. An illustrative mathematical version for input $x$ and output activity $a$ is $\Delta w=\eta ax$, with $\eta>0$ a learning rate. This local rule needs no correct label. Its weakness is visible in one line. Feed the same vector $x$ repeatedly with $a=w^\top x$ and the next response is $a(1+\eta\|x\|^2)$. A nonzero response grows in magnitude without bound. Real learning systems need some way to control that gain.
+\checkit{Would a cutoff of one still reject a narrow package?}{A single blocked beam scores one. The test uses $\geq$, so a tie raises the flag. A cutoff of 1.5 avoids the tie.}
 
-\historynote{frank}{sky}{Frank Rosenblatt}{rosenblatt1958perceptron}{The original perceptron had sensory units and a layer of association units. Our conveyor example keeps just the final decision. How much should each beam count?}
+\section{Where should the weights come from?}
+\conceptanchor{3-2}
+Donald Hebb (1949) proposed that repeated participation of one cell in firing another could strengthen their connection. An illustrative mathematical version for input $x$ and output activity $a$ is $\Delta w=\eta ax$, with $\eta>0$ a learning rate. This local rule needs no correct label. Its weakness is visible in one line. Feed the same vector $x$ repeatedly with $a=w^\top x$ and the next response is $a(1+\eta\|x\|^2)$. With $x=(1,1)^\top$, $\eta=0.5$ and $a=1$, the response doubles on each repeat. We get 1, 2, 4, 8 and so on without bound. Real learning systems need some way to control that gain.
 
-To study error correction, keep the inputs fixed and train the decision rule. Use labels $t\in\{-1,+1\}$, append a constant to get $u=(x^\top,1)^\top$, and stack the weights and bias into $\theta=(w^\top,b)^\top$. The signed score $m=t\theta^\top u$ is positive whenever the example lies strictly on its correct side of the boundary. Treat ties as requiring correction. When $m\leq0$, set
+To study error correction, keep the inputs fixed and train the decision rule. For a target bit $y$, write $t=2y-1$. Add the input after a miss and subtract it after a false alarm. The labels $t\in\{-1,+1\}$ let one formula handle both corrections. Append a constant as in Chapter~\ref{ch:2} to get $u=(x^\top,1)^\top$, and stack the weights and bias into $\theta=(w^\top,b)^\top$. The signed score $m=t\theta^\top u$ is positive whenever the example lies strictly on its correct side of the boundary. Treat ties as requiring correction. When $m\leq0$, set
 \[
  \theta'=\theta+\eta t u,\qquad
  t{\theta'}^\top u=m+\eta\|u\|^2.
 \]
-The second equality explains the update. A correction \emph{always} improves this example's signed score. For another input $v$ with label $r$, the change is $\eta rt\,u^\top v$. Similar inputs with opposite labels can undo each other's progress.
+The right-hand equation shows why the update works. A narrow package $u=(1,0,1)^\top$ at $\theta=(1,1,-0.5)^\top$ gets flagged by mistake. For $t=-1$, $m=-0.5$. Subtract $u$ to get $(0,1,-1.5)^\top$. The signed score rises to $1.5$. Starting at zero, a fixed $\eta>0$ scales every iterate by $\eta$ relative to unit steps. The signs and ties stay the same. A correction always improves this example's signed score. For another input $v$ with label $r$, the change is $\eta rt\,u^\top v$. Similar inputs with opposite labels can undo each other's progress.
 
 \subsection{When does it stop?}
-Novikoff's 1962 argument gives a useful guarantee. Start at zero, take unit steps, and assume a unit vector $q$ separates the data with $tq^\top u\geq\gamma>0$ for every example, with $\|u\|\leq R$. Each correction increases $q^\top\theta$ by at least $\gamma$. Meanwhile
+Both Block and Novikoff published convergence proofs in 1962 \parencite{block1962perceptron,novikoff1962convergence}. Novikoff's argument compares two rates. Progress toward a separating direction grows linearly with corrections, but the length of the weight vector can grow only as their square root. Start at zero, take unit steps, and assume a unit vector $q$ separates the data with $tq^\top u\geq\gamma>0$ for every example, with $\|u\|\leq R$. Each correction increases $q^\top\theta$ by at least $\gamma$. Meanwhile
 \[
  \|\theta+tu\|^2=\|\theta\|^2+2t\theta^\top u+\|u\|^2
  \leq\|\theta\|^2+R^2.
 \]
-The middle term is nonpositive precisely because we only correct mistakes and ties. After $M$ corrections, the projection onto $q$ cannot exceed the vector's length. Hence $M\gamma\leq\|\theta\|\leq R\sqrt M$, giving $M\leq (R/\gamma)^2$. If $R=2$ and the guaranteed margin $\gamma$ is $0.5$, this gives at most 16 corrections. Halving the margin raises the bound to 64. Neither bound predicts how often the classifier will miss an unseen package.
+The middle term is nonpositive precisely because we only correct mistakes and ties. After $M$ corrections, the projection onto $q$ cannot exceed the vector's length. Hence $M\gamma\leq\|\theta\|\leq R\sqrt M$, giving $M\leq (R/\gamma)^2$. For the wide-package test, $R=\sqrt3$ and $q=(2,2,-3)^\top/\sqrt{17}$ give a smallest signed score of $1/\sqrt{17}$. That allows up to 51 corrections. The bound limits corrections during training. It cannot predict errors on unseen packages.
+
+\checkit{Suppose the separating margin halves while $R$ stays fixed. Does the bound double?}{The margin appears squared in the denominator. The bound rises from 51 to 204 corrections. The actual run may finish much sooner.}
 
 \section{The feature that changes the problem}
 Now flag a package only if it blocks exactly one beam. This is exclusive OR, or XOR. Positive examples $(1,0)$ and $(0,1)$ require $w_1+b>0$ and $w_2+b>0$ for strict separation. Adding gives $w_1+w_2+2b>0$. Negative examples $(0,0)$ and $(1,1)$ require $b<0$ and $w_1+w_2+b<0$. Adding gives the opposite inequality. No change of learning rate can fix a contradiction.
 
 \begin{visual}
 \begin{tikzpicture}[scale=2.3]
+\draw[rust,dashed] (2.5,0)--(3.5,1) (2.5,1)--(3.5,0);
 \foreach \i/\lab in {0/AND,2.5/XOR}{
 \begin{scope}[xshift=\i cm]
 \draw[flow] (-.17,-.17)--(1.35,-.17) node[right] {$x_1$};
 \draw[flow] (-.17,-.17)--(-.17,1.32) node[above] {$x_2$};
-\node at (.55,-.43) {\lab};
+\node at (.55,-.58) {\lab};
+\foreach \t in {0,1}{
+ \node[below,font=\small] at (\t,-.17) {\t};
+ \node[left,font=\small] at (-.17,\t) {\t};}
 \foreach \x/\y in {0/0,0/1,1/0,1/1}{\draw[ink,thick,fill=white] (\x,\y) circle (2.7pt);}
 \end{scope}}
 \draw[signal] (.3,1.2)--(1.2,.3);
-\draw[rust,dashed] (2.5,0)--(3.5,1) (2.5,1)--(3.5,0);
 \foreach \x/\y in {1/1,2.5/1,3.5/0}{\draw[draw=navy,fill=sky] (\x,\y) circle (3pt);}
 \end{tikzpicture}
 \caption{Filled dots are positive. In XOR the midpoint of the positive pair is also the midpoint of the negative pair. A straight cut would have to place the same point on both sides.}
 \end{visual}
 
-Supply one extra feature $x_1x_2$ and the score $x_1+x_2-2x_1x_2-0.5$ works. The product is itself an AND gate for binary inputs. We just designed a hidden unit by hand. Learning which intermediate features to construct is a central problem of multilayer networks.
+Supply one extra feature $x_1x_2$ and the score $x_1+x_2-2x_1x_2-0.5$ works. The product is itself an AND gate for binary inputs. That answers the opening question. A \textbf{hidden unit} computes a feature for another unit to use. Here we designed it by hand. Try deleting the product. For two blocked beams the score jumps from $-0.5$ to $1.5$. Which answer flips?
 
 \section{A derivative before the decision}
-A hard step has derivative zero away from its jump and no ordinary derivative at the jump. Widrow and Hoff (1960) offered a different training signal for an adaptive linear \mbox{element}. Compare the \emph{continuous} response with a numeric target before thresholding. For one example,
+\conceptanchor{3-4}
+A hard step has derivative zero away from its jump and no ordinary derivative at the jump. Widrow and Hoff (1960) offered a different training signal for an adaptive linear \mbox{element}. Compare the \emph{continuous} response with a numeric target before thresholding. For one example the loss, gradient and update are
 \[
  \mathcal L=\tfrac12(s-t)^2,\qquad
  \frac{\partial\mathcal L}{\partial\theta_j}
- =\underbrace{(s-t)}_{\text{loss slope}}
-  \underbrace{u_j}_{\text{score slope}},\qquad
+ =\underbrace{(s-t)}_{\text{loss}}
+  \underbrace{u_j}_{\text{score}},\qquad
  \theta'=\theta-\eta(s-t)u.
 \]
-This chain rule gives the delta rule, also called least mean squares. The factor $1/2$ cancels the two from differentiating a square. Even a correct decision can trigger an update.
+Multiplying the two slopes (the chain rule in Appendix~\ref{ch:A}) gives the delta rule, also called least mean squares. This is the single-row gradient step from Chapter~\ref{ch:2}. Even a correct decision can trigger an update.
 
-Take analog readings $u=(2,1,1)^\top$ including bias, $\theta=(0.1,0,0)^\top$, and $t=1$. The score is $0.2$, already positive. The gradient is $(-1.6,-0.8,-0.8)^\top$. At $\eta=0.1$ the new parameters are $(0.26,0.08,0.08)^\top$, the score is $0.68$, and the loss falls from $0.32$ to $0.0512$.
+Take analog readings $u=(2,1,1)^\top$ including bias, $\theta=(0.1,0,0)^\top$, and $t=1$. The score is $0.2$, already positive. The gradient is $(-1.6,-0.8,-0.8)^\top$. At $\eta=0.1$ the new parameters are $(0.26,0.08,0.08)^\top$, the score is $0.68$, and the loss falls from $0.32$ to $0.0512$. Would the perceptron make that correction? It already gets the sign right. Squared loss keeps moving the weights until the score itself matches the target, which can spoil a correct decision on another row.
 
-\labsection{change one column}
-Run \texttt{python labs/03.py}. It loops over four rows in binary order. AND completes a clean pass on pass 9. XOR returns to zero weights repeatedly. Adding the product column gives a clean pass on pass 12. Shuffle the rows and the pass counts can change. The geometric obstruction remains.
+\labsection{Change one column}
+Which task will go a whole pass without a mistake first, spotting wide packages or spotting narrow ones?
 
-The second experiment estimates each derivative by evaluating the loss just above and below the current parameter, subtracting, and dividing by the distance. It checks this estimate against the analytic gradient. A step of $0.4$ raises the loss to $0.6272$ even with a correct derivative.
+Run \texttt{python labs/03.py}. Each pass visits $(0,0),(0,1),(1,0),(1,1)$. A clean pass needs no corrections. AND flags wide packages and XOR flags narrow ones. AND completes a clean pass on pass 9. XOR returns to zero weights repeatedly. Adding the product column gives a clean pass on pass 12. The lab learns $(2,2,-5,-1)$, a different separator from ours. Check that it flags the same two rows. Shuffle the rows and the pass counts can change. The geometric obstruction remains.
 
-\checkit{Which positive step sizes strictly decrease the loss on this single example?}{Substitution gives $s'-t=(1-\eta\|u\|^2)(s-t)$. The error shrinks when the multiplier has absolute value below one. Since $\|u\|^2=6$, use $0<\eta<1/3$. The exact fit at $1/6$ applies to this row alone.}
+The second experiment uses the centered difference from Chapter~\ref{ch:2}. It checks this estimate against the analytic gradient. A step of $0.4$ raises the loss to $0.6272$ even with a correct derivative.
 
-Adding one column let the perceptron solve XOR. For a search engine, even choosing the first column takes some thought. Does it stand for a word, a phrase, or something else?
+\checkit{For $u=(2,1,1)^\top$ and initial score $0.2$, which positive step sizes $\eta$ strictly decrease the loss?}{Substitution gives $s'-t=(1-\eta\|u\|^2)(s-t)$. The error shrinks when the multiplier has absolute value below one. The curvature along $u$ is $\|u\|^2=6$. As in Chapter~\ref{ch:2}, use $0<\eta<1/3$. The exact fit at $1/6$ applies to this row alone.}
 
-\section{Primary reading}
-\paper{https://doi.org/10.1007/BF02478259}{McCulloch and Pitts, 1943}{A Logical Calculus of the Ideas Immanent in Nervous Activity}{Compare the inhibitory veto with a negative weight.}
-\paper{https://wellcomecollection.org/works/g4sfzum4}{Hebb, 1949}{The Organization of Behavior: A Neuropsychological Theory}{Chapter 4 introduces a biological postulate behind local learning.}
-\paper{https://doi.org/10.1037/h0042519}{Rosenblatt, 1958}{The Perceptron: A Probabilistic Model for Information Storage and Organization in the Brain}{Identify which connections supply the features.}
-\paper{https://ntrl.ntis.gov/NTRL/dashboard/searchResults/titleDetail/AD241531.xhtml}{Widrow and Hoff, 1960}{Adaptive Switching Circuits}{Track where the error enters the adaptive \mbox{element}.}
-\paper{https://cs.uwaterloo.ca/~y328yu/classics/novikoff.pdf}{Novikoff, 1962}{On Convergence Proofs for Perceptrons}{Reconstruct the projection and norm bounds.}
+We chose each input by hand, one number per beam. If the input is a document, should one number stand for a word, a phrase or something else?
 
-\section{Further reading}
+\primaryreading
+\paper{https://doi.org/10.1007/BF02478259}{McCulloch and Pitts, 1943}{A logical calculus of the ideas immanent in nervous activity}{Compare the inhibitory veto with a negative weight.}
+\paper{https://wellcomecollection.org/works/g4sfzum4}{Hebb, 1949}{The organization of behavior: A neuropsychological theory}{Find the postulate in Chapter 4. What does it leave unspecified about the size of an update?}
+\paper{https://doi.org/10.1037/h0042519}{Rosenblatt, 1958}{The perceptron: A probabilistic model for information storage and organization in the brain}{Identify which connections supply the features.}
+\paper{https://doi.org/10.21236/AD0241531}{Widrow and Hoff, 1960}{Adaptive switching circuits}{Track where the error enters the adaptive element.}
+\paper{https://cs.uwaterloo.ca/~y328yu/classics/novikoff.pdf}{Novikoff, 1962}{On convergence proofs for perceptrons}{Reconstruct the projection and norm bounds.}
+
+\furtherreading
 \further{widrow199030}{Widrow's own account, thirty years on, of how the adaptive linear element and its LMS rule led to Madaline and then to backpropagation.}
-\further{cover1965geometrical}{Counts how many labelings of $n$ points in $d$ dimensions a hyperplane can separate, and shows that once $n$ passes about $2d$, most labelings, like XOR, cannot be separated.}
+\further{cover1965geometrical}{Counts how many labelings of $n$ points in $d$ dimensions a hyperplane can separate, and shows why most labelings fail once the number of points grows past roughly twice the number of weights. XOR fails even with just four points.}
 \further{freund1999large}{Extends Novikoff's mistake bound to data that no hyperplane separates and turns it into a guarantee on unseen examples with the voted perceptron.}
 \further{piccinini2004first}{A close reading of the 1943 paper that covers what this chapter's weighted-sum version leaves out, including time delays, absolute inhibition, and nets with loops.}
 \further[Chapter 14]{stewart2020calculus}{Partial derivatives and the gradient, the tools this chapter uses to derive the delta rule.}
 \further[Chapter 7]{deisenroth2020mathematics}{Gradient descent and the choice of step size, including why a step that is too large raises the loss, as the lab's step of $0.4$ does.}
+\further{minsky1987perceptrons}{Investigates which patterns a single decision layer can distinguish from the features it receives.}
+\further{rosenblatt1962principles}{Sets out the error-correction procedure and the assumptions behind learning from mistakes.}
 
 \nocite{mcculloch1943logical,hebb1949organization,rosenblatt1958perceptron,widrow1960adaptive,novikoff1962convergence}
 \chapterrefs

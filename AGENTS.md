@@ -42,6 +42,14 @@ These readers mark the ends of one progression. Give readers a way to follow eve
 - Prefer familiar programming examples. Explain advanced analogies such as caches or type signatures before relying on them.
 - During revision, read across section and chapter boundaries. Repair jumps in difficulty and cut repeated explanations. Check that the math and lab answer the question the reader has been following.
 
+### Required 4C section workflow
+
+Use the project `textbook-4c` skill before planning, drafting, revising or reviewing every numbered teaching section, including labs and Appendix A. Invoke it by name or read `.agents/skills/textbook-4c/SKILL.md` if skill discovery is unavailable. Give chapter subagents the same instruction. Keep Primary reading, Further reading and generated References in their source-list formats.
+
+Apply Context, Concept, Concrete and Check at the reader's current level. All four moves are required. The length and visual counts are targets. Build on the same example across sections, preserve the single Going deeper cue and keep full technical derivations. Use the skill's review pass to check the opening-only path and the direct jump to the lab. For edits, apply `humanize` after 4C and preserve the teaching moves.
+
+The Claude Code and Codex `PostToolUse` hooks call `scripts/prose_review_hook.py` to remind you of these checks. For companion timelines, check the surrounding section in Chapter 1. The agent verifies the substance of each move. Perform the same review for edits made through shell commands, other clients or sessions without enabled hooks. Keep the hook's prose paths aligned with Writing style.
+
 ### The first pass through the book
 
 Tell readers in the guide that they can stop partway through a chapter and come back. Give them a concrete stopping point. Once they can trace an example and explain what the method still gets wrong, they have enough to keep reading.
@@ -60,20 +68,23 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 | `cover.tex`, `foreword.tex`, `guide.tex`, `navigation.tex` | Cover, author's foreword, "How to use this book", grouped contents page. |
 | `contents.tex` | `\input`s `chapters/01.tex` … `chapters/31.tex` in order. |
 | `objectives.tex`, `branches.tex`, `efficiency.tex` | Chapter 1 companion timelines for training targets, architectures and compute costs. |
+| `timeline-sources.csv` | Sources and date conventions for the main and companion timelines. |
 | `video/timeline.py` | Exports the main timeline as a horizontal overview, a continuous pan and three individual scenes. |
 | `preview/character-proposal/` | Character generator, video assets, palette and TeX exporter. Keep this directory when cleaning up previews. |
 | `characters.tex` | Generated PGF artwork loaded by `design.tex`. |
 | `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
 | `chapters/NN.tex` | One chapter fragment each. No preamble. |
-| `contributors.tex` | Human and agent credits after Appendix A. |
+| `concepts.tex` | Concept index linking openings, methods and labs. |
+| `contributors.tex` | Human and agent credits after the index. |
 | `errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
 | `reference.tex` | Appendix A: working math reference and debugging checklist. |
 | `labs/NN.py` | Lab for chapter NN. NumPy only, CPU, assertion-checked. |
-| `run_labs.py` | Runs every lab in a fresh process; stops at first failure. Chapter count is hard-coded. |
+| `run_labs.py` | Runs every lab in a fresh process; stops at first failure. Checks lab numbers against `contents.tex`. |
 | `results.txt` | Reference output of a full lab run. |
 | `readings.csv` | Every linked reading: chapter, attribution, title, URL, reading prompt. |
 | `references.bib` | The single bibliography for every chapter. |
-| `.agents/skills/humanize/SKILL.md` | The humanize skill (Agent Skills format): prose-editing rules every agent applies to book prose. `.claude/skills/humanize/SKILL.md` is an identical copy for Claude Code. |
+| `.agents/skills/textbook-4c/SKILL.md` | Section design and review for numbered teaching sections. |
+| `.agents/skills/humanize/SKILL.md` | Final prose-editing pass for book prose. |
 | `fonts/` | IBM Plex Sans (OFL). Do not move or rename. |
 
 ## Chapter anatomy
@@ -83,11 +94,11 @@ Every chapter uses the commands defined in `design.tex`. Do not hand-format what
 1. `\lesson{Title}{Date range}{Opening question}`: creates the chapter and its `ch:N` label.
 2. `\brush{...}`: the math refresher after the introductory walkthrough described in Readers.
 3. Body sections: the architecture, why it mattered, and the math (derivations, shapes, costs). Section titles are specific to the content, often questions.
-4. Figures, normally two per chapter and never none, each a TikZ diagram inside the `visual` environment with a `\caption`. Use the shared styles `box`, `hot`, `flow` and the colors in Style palette and accessibility. No external image files.
+4. Figures, normally two per chapter and never none, each a TikZ diagram inside the `visual` environment with a `\caption`. A section can meet its 4C visual target with a table or a new use of an existing diagram. Use the shared styles `box`, `hot`, `flow` and the colors in Style palette and accessibility. No external image files.
 5. `\labsection{...}`: describes `labs/NN.py`, what it asserts, and the numbers to expect.
 6. `\checkit{question}{worked answer}`: at least one per chapter.
-7. `\section{Primary reading}`: the quintessential papers, each as `\paper{URL}{Attribution, year}{Title}{Reading prompt}`.
-8. `\section{Further reading}`: one `\further[Chapter N]{bibkey}{what the reader gets}` per entry; see below. The optional argument is for shelf-book chapter pointers.
+7. `\primaryreading`: the quintessential papers, each as `\paper{URL}{Attribution, year}{Title}{Reading prompt}`.
+8. `\furtherreading`: one `\further[Chapter N]{bibkey}{what the reader gets}` per entry; see below. The optional argument is for shelf-book chapter pointers.
 9. `\nocite{...}` listing the keys of the Primary reading papers, then `\chapterrefs`, which prints the chapter's numbered References section in APA style.
 
 Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 2 is a worked introduction to math and statistics. Keep its notation sheet on one page and use the same notation in Appendix A. Chapter 18 compares text, image, audio and video tokenization using the same recording. Chapter 31 separates published work from hypotheses and proposes ways to test them.
@@ -145,18 +156,19 @@ python run_labs.py
 
 Before calling a change done:
 
+- Check each affected numbered teaching section against `textbook-4c`. Report any remaining gaps by section. For reviews, stay within the requested scope.
 - The `humanize` skill has been applied to every prose file the change touched (see "Writing style").
 - The book compiles with no errors, no undefined references, and no overfull boxes introduced by the change.
 - `python run_labs.py` ends with `All 31 labs passed.`
 - For any chapter with changed figures or layout, open the PDF and look at the affected pages.
 - Check all 62 Going deeper destinations and printed page numbers after pagination changes. Check linked years against the correct chapter bibliography. Compare each chapter's primary and further reading entries with its zero-padded rows in `readings.csv`.
-- Keep the lab count and release instructions in this file and `README.md` current. Keep the two humanize skill files byte-identical.
+- Keep the lab count and release instructions in this file and `README.md` current. Verify each project skill matches its Claude copy byte for byte.
 
 ## Adding or reordering a chapter
 
 1. Copy an existing chapter fragment as the starting point and add the matching `labs/NN.py`.
 2. Update `contents.tex` and the groups in `navigation.tex`.
-3. Update the lab count in `run_labs.py`, the last chapter in `\brush` and the reading guide.
+3. Check the numbered labs against `contents.tex`. Update the last chapter in `\brush` and the reading guide.
 4. Renumbering shifts every `ch:N` label, lab filename, `readings.csv` chapter number, and cross-reference ("Chapter 14"). Search for all of them.
 5. Add the chapter to the timeline in `chapters/01.tex` and, where relevant, the companion maps of targets, architectures and efficiency. For a foundations chapter, link it from the opening and guide. Keep the main map and video in sync.
 
@@ -221,8 +233,8 @@ Figures should be something a reader wants to look at, not boxes joined by strai
 
 ## Writing style
 
-- **Always run the `humanize` skill on book prose.** It is a project skill in Agent Skills format at `.agents/skills/humanize/SKILL.md`. Invoke it by name if your client loads skills; otherwise read that file and follow it. This is required, not optional: after you write or change prose in `chapters/`, `foreword.tex`, `guide.tex`, `objectives.tex`, `branches.tex`, `efficiency.tex`, `contributors.tex`, `errata.tex` or `reference.tex`, apply it once per file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations, and LaTeX commands alone.
-- `.agents/skills/humanize/SKILL.md` is the source. `.claude/skills/humanize/SKILL.md` is a plain copy of it (no symlinks in this repo). If you change the skill, edit the source and copy it over the other so the two stay byte-identical.
+- **Always run the `humanize` skill on book prose.** It is a project skill in Agent Skills format at `.agents/skills/humanize/SKILL.md`. Invoke it by name if your client loads skills; otherwise read that file and follow it. This is required, not optional: after you write or change prose in `chapters/`, `foreword.tex`, `guide.tex`, `objectives.tex`, `branches.tex`, `efficiency.tex`, `contributors.tex`, `errata.tex` `concepts.tex` or `reference.tex`, apply it once per file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations, and LaTeX commands alone.
+- For both `textbook-4c` and `humanize`, edit `.agents/skills/<name>/SKILL.md` and copy it to `.claude/skills/<name>/SKILL.md`. Keep each pair byte-identical and use plain files without symlinks.
 - Direct, concrete, second person where it helps. Short sentences. No filler, no hype.
 - Show a worked number next to every formula that admits one.
 - Keep notation consistent with `reference.tex` and earlier chapters; define anything new.

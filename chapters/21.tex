@@ -1,18 +1,23 @@
 \lesson{Learning from unlabeled examples}{2020--2022}{If you lose the names of all the birds in a photo collection, what can you still teach a program?}
-Make two copies of one photo. Crop the first around the bird's head. Dim the second. Mix that second copy into a pile of pictures and ask the program to find it. You kept track of which file you copied, so you can check the answer even if you have no idea what kind of bird you photographed.
+Make two copies of one photo. Brighten the first. Dim the second. Mix that second copy into a pile of pictures and ask the program to find it. You kept track of which file you copied, so you can check the answer even if you have no idea what kind of bird you photographed.
 
-Suppose every picture has a time stamp in the corner. The program gets every match right.
+Suppose each original has a different time stamp in the corner.
 
-\readerpair{I bet the program can win without seeing a single bird.}{How? Oh, the time stamps! What if we crop them out?}
+\readerpair{I bet the program can win without seeing a single bird.}{Cover the birds. What still matches?}
 
-Cropping out the corner takes away that shortcut. Crop too far and one copy shows only sky.
+Swap the two stamps on a pair of different birds. What would a program that learned to read the corners do?
 
-Making a question and its answer from the data is called \emph{self-supervised learning}. You've seen it in predicting a nearby word. With photos you get to decide what should stay the same. A bird watcher might want to recognize a finch in shadow. Someone measuring the color of its feathers has a good reason to keep the difference.
+It would pick the wrong bird. A perfect score tells you nothing yet about its ability to recognize a bird. Crop out the corner and try again. Crop too far and one copy shows only sky.
 
-\brush{The dot product of two unit vectors measures how closely their directions agree. Softmax turns scores into probabilities. See Chapter~\ref{ch:2} for the log loss and Appendix~\ref{ch:A} for derivatives.}
+Making a question and its answer from the data is called \emph{self-supervised learning}. In Chapter~\ref{ch:11}, the next word supplied the answer. In Chapter~\ref{ch:17}, wav2vec 2.0 had to find a hidden sound among distractors. With photos you get to decide what should stay the same. A bird watcher might want to recognize a finch in shadow. If you need to measure feather brightness, dimming the picture changes the very quantity you want to keep.
+
+\brush{To compare two views of a bird, represent each by a unit vector. Their dot product measures how closely the directions agree. Softmax turns scores into probabilities. Cross-entropy averages the negative log probabilities of the correct answers. Chapter~\ref{ch:2} covers the two-choice case. Appendix~\ref{ch:A} reviews derivatives.}
 
 \section{Who competes for a match?}
-Start with two files, a finch and a gull. Draw two random edits of each. An \emph{encoder} maps each edited picture to a list of features. A small network called a projection head maps those features to the coordinates used for matching. SimCLR trains both networks on the game. You can then discard the head and test the encoder on a task such as identifying species.
+\conceptanchor{21-1}
+\textcite{becker1992self} trained modules to agree about neighboring regions of an image. Contrastive learning also asks which examples to keep apart. \textcite{hadsell2006dimensionality} trained a network to put similar inputs near each other. In contrastive predictive coding, \textcite{oord2018representation} used a loss called InfoNCE to pick one match out of several candidates.
+
+Start with two files, a finch and a gull. Draw two random edits of each. An \emph{encoder} maps each edited picture to a list of features, numbers it computes from the picture. A smaller network, the \textbf{projection head}, turns the list into a point whose direction we can compare with others. \textcite{chen2020simple} called their framework SimCLR. It trains both networks to match views of the same image. You can then discard the head and test the encoder on a task such as identifying species. Look at the four views below. Cover the role labels before you pick a partner.
 
 \begin{visual}
 \begin{tikzpicture}
@@ -45,6 +50,8 @@ Start with two files, a finch and a gull. Draw two random edits of each. An \emp
 \fi
 \end{scope}
 \ifnum\i=2 \fill[navy,opacity=.28] (0,0) rectangle (2.84,2.46);\fi
+\ifnum\i=2 \node[note,anchor=north west,fill=white,inner sep=2pt] at (.08,2.38) {07:12};\fi
+\ifnum\i=4 \node[note,anchor=north east,fill=white,inner sep=2pt] at (2.76,2.38) {09:31};\fi
 \draw[sampleframe] (0,0) rectangle (2.84,2.46);
 \node[note] at (1.42,-.41) {\name\quad $z_{\i}$};
 \end{scope}}
@@ -52,69 +59,99 @@ Start with two files, a finch and a gull. Draw two random edits of each. An \emp
 \caption{Cover the labels above the pictures. Which view came from the same file as the head crop? All four views pass through the same encoder and projection head. Only the last three compete for the match.}
 \end{visual}
 
-Let $B$ count original files and $d$ count projected coordinates. Stack the $2B$ projections as rows of an array of shape $2B\times d$. Divide each nonzero row by its length to get $Z$. The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the temperature, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
+Let $B$ count original files and $d$ count projected coordinates. With one finch and one gull, $B=2$. Put both finch views first, then both gull views. Stack the $2B$ projections as rows of an array of shape $2B\times d$. Divide each nonzero row by its length to get $Z$. The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the temperature, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
 
-For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. The loss for that query is
+For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent), a form of InfoNCE. For $k\ne i$,
+\[
+ p_{ik}=\frac{\exp S_{ik}}{\sum_{m\ne i}\exp S_{im}}.
+\]
+The loss for that query is
 \[
  \ell_i=-\log p_{ij}=-S_{ij}+\log\sum_{k\ne i}\exp S_{ik}.
 \]
-Average over all $2B$ queries. In our toy batch take the two finch vectors to be $(1,0)$ and the two gull vectors $(0,1)$. At $\tau=0.5$ the head crop sees scores $2,0,0$. Its partner gets $e^2/(e^2+2)=0.787$ and the loss is about $0.240$.
+Average over all $2B$ queries. In our toy batch take the two finch vectors to be $(1,0)$ and the two gull vectors $(0,1)$. At $\tau=0.5$ the head crop sees scores $2,0,0$. Its partner gets $e^2/(e^2+2)\approx0.787$ and the loss is about $0.240$.
+
+\checkit{What goes wrong if you leave the query in its own candidate list?}{The head crop scores 2 against itself. It ties its partner, whose probability falls to $e^2/(2e^2+2)\approx0.440$.}
 
 \section{What moves when the guess is wrong?}
-Differentiating the log of the sum divides each exponential by the sum. The first term subtracts one for the partner. Thus for $k\ne i$,
+The finch gets most of the vote. Which scores should change to give it more? Differentiating the log of the sum divides each exponential by the sum. The first term subtracts one for the partner. Thus for $k\ne i$,
 \[
- \frac{\partial\ell_i}{\partial S_{ik}}=p_{ik}-\mathbf{1}_{k=j},\qquad
+ \frac{\partial\ell_i}{\partial S_{ik}}=p_{ik}-\mathbf{1}[k=j],\qquad
  \frac{\partial\ell_i}{\partial z_i}
  =\frac{\sum_{k\ne i}p_{ik}z_k-z_j}{\tau}.
 \]
-Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. The partner's score derivative is about $-0.213$. Each rival's is $0.107$. The query derivative is about $(-0.426,0.426)$. The full batch also uses this row as a candidate in other queries.
+Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. The partner's score derivative is about $-0.213$. Each rival's is $0.107$. The query derivative is about $(-0.426,0.426)$. Each other query also treats this row as a candidate. If $G$ holds the derivatives of the summed loss with respect to $S$, the full derivative with respect to $Z$ is $(G+G^\top)Z/\tau$. The transpose accounts for the candidate role. Divide by $2B$ for the mean loss.
 
-If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ in column notation. The quotient rule gives $dz=(du-z(z^\top du))/\|u\|$. With $u=(1,0)^\top$ only the second component survives. Increasing the length alone cannot improve a match.
+If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ in column notation. The quotient rule gives $dz=(du-z(z^\top du))/\|u\|$. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
 
-Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. More rivals can make the game harder in an unhelpful way. Another photograph of the very same finch still counts as a rival.
+Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo), \textcite{he2020momentum} keep a queue of features from earlier batches, so the rival list can grow without processing more views on each step.
+
+More rivals give the encoder more distinctions to learn, but some distinctions can hurt the next task. Another photograph of the very same finch still counts as a rival.
+
+Check the three score derivatives by adding them. They sum to zero before rounding. Why? Adding a constant to every score leaves the probabilities unchanged.
 
 \section{Can the target come from yesterday's network?}
-If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \emph{collapse}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query. BYOL takes a different approach to learning without explicit rivals.
+If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \emph{collapse}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query. In Bootstrap Your Own Latent (BYOL), \textcite{grill2020bootstrap} dropped the rivals. In the diagram, follow the dashed path to see which network supplies the target.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[box] (a) at (0,1) {View 1};
-\node[box] (b) at (0,-1) {View 2};
-\node[box] (s) at (3,1) {Online network};
-\node[statebox] (t) at (3,-1) {Target network};
-\node[box] (p) at (6.6,1) {Predictor};
-\node[hot] (l) at (9,0) {Compare};
-\draw[flow] (a)--(s);\draw[flow] (b)--(t);\draw[flow] (s)--(p);
-\draw[flow] (s)--node[right]{Average weights} (t);
-\draw[flow] (p) to[out=0,in=90] (l);
-\draw[flow] (t) to[out=0,in=-90] node[below,pos=.45]{Fixed for this step} (l);
+\foreach \y/\shade/\name in {1.35/sun/Original,-1.35/sun!60!navy/Dimmed}{
+ \begin{scope}[yshift=\y cm]
+  \draw[sampleframe,fill=sky!20] (-.9,-.6) rectangle (.9,.6);
+  \draw[navy,fill=\shade] (-.12,-.08) ellipse (.5 and .35);
+  \draw[navy,fill=coral] (.43,.32)--(.7,.21)--(.43,.10)--cycle;
+  \draw[navy,fill=\shade] (.26,.21) circle (.28);
+  \fill[navy] (.34,.26) circle (.055);
+  \draw[navy,fill=teal] (-.69,-.2) to[bend left=36] (0,-.06) to[bend left=30] cycle;
+  \node[note,below] at (0,-.62) {\name};
+ \end{scope}}
+\node[box] (s) at (3.2,1.35) {Online network};
+\node[statebox] (t) at (3.2,-1.35) {Target network};
+\node[hot] (p) at (7,1.35) {Predictor};
+\node[hot] (l) at (10,0) {Compare};
+\draw[flow,thick] (.92,1.35) to[bend left=12] (s.west);
+\draw[flow,thick] (.92,-1.35) to[bend right=12] (t.west);
+\draw[flow,thick] (s.east) to[bend left=10] (p.west);
+\draw[flow,rust,dashed] (s.south) to[bend right=20] node[right,note]{Average weights} (t.north);
+\draw[flow,very thick] (p.east) to[out=0,in=90] (l.north);
+\draw[flow,thick] (t.east) to[out=0,in=-90] node[below,pos=.38,note]{No gradient} (l.south);
 \end{tikzpicture}
-\caption{BYOL trains the upper path to predict the lower path's output. The lower path changes after the optimizer step. Swap the views for the other half of the loss.}
+\caption{BYOL trains the upper path to predict the lower path's output. The dashed update follows the optimizer step. Swap the views for the other half of the loss.}
 \end{visual}
 
-Call the online weights $\theta$ and the corresponding target weights $\xi$, arrays of the same shape. For unit prediction $a$ and target $b$ of length $d$, minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation. After the online update, move the target a fraction $1-m$ toward it. With $m=0.9$, an old target weight of 2 and a new online weight of 5 give $0.9(2)+0.1(5)=2.3$. This slow update alone gives no mathematical guarantee against collapse.
+Call the online weights $\theta$ and the corresponding target weights $\xi$, arrays of the same shape. For unit prediction $a$ and target $b$ of length $d$, minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation. After the online update, move the target a fraction $1-m$ toward it. For an easy calculation, take $m=0.9$. An old target weight of 2 and a new online weight of 5 give $0.9(2)+0.1(5)=2.3$. BYOL started at $m=0.996$ and increased it toward one, so the target moved more slowly.
 
-DINO compares distributions over learned outputs. A teacher processes large crops. A student also sees small crops and tries to reproduce the teacher's distribution from another view. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
+Grill and colleagues saw collapse when they removed the predictor from BYOL. Check how much each output varies across different birds. A constant output can give zero prediction error while erasing every distinction.
+
+\textcite{caron2021emerging} called their method DINO, short for self-distillation with no labels. A slowly averaged copy of the network serves as the teacher. The network being trained, the student, tries to match the teacher's probabilities over learned categories. The teacher sees large crops. The student also sees small ones. For teacher probabilities $q$ and student probabilities $p$ from different views, the loss is $-\sum_i q_i\log p_i$. If $q=(0.9,0.1)$ and $p=(0.5,0.5)$, the loss is $\log 2$ even though the teacher favors one category nine to one. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
+
+\checkit{The teacher and student agree on every view. Have they learned to distinguish birds?}{Try two different birds. If both networks return the same probabilities for every input, they agree even on mismatched pairs.}
 
 \section{What if the missing pixels are the answer?}
-A masked autoencoder cuts an image into squares and hides many of them. Its encoder sees only visible squares and their positions. A smaller decoder adds placeholders at the missing positions and predicts pixels there. Of 196 squares, hiding three quarters leaves 49. A full attention layer in the encoder scores $49^2=2401$ pairs instead of $196^2=38416$. The decoder still processes the full grid, so the whole training step saves a smaller fraction.
+Can the photo itself supply the target without a second network to generate it? \textcite{he2022masked} adapted the reconstruction task from Chapter~\ref{ch:12}. Their masked autoencoder (MAE) uses the square patches from Chapter~\ref{ch:18} and hides many of them. Its encoder sees only visible squares and their positions. A smaller decoder adds placeholders at the missing positions and predicts pixels there. Training minimizes the mean squared error over hidden pixels. On a $14\times14$ grid, hiding three quarters of 196 squares leaves 49. A full attention layer in the encoder scores $49^2=2401$ pairs instead of $196^2=38416$. The decoder still processes the full grid.
 
-To judge any of these methods, freeze the encoder. Fit a linear classifier to a few labeled birds and evaluate on birds from a different camera. If accuracy falls sharply, look for a shortcut such as that time stamp before spending more on training.
+Freeze the encoder and fit a linear classifier to a few labeled birds. Then let the whole network adapt to the same examples. Test both on birds from a different camera. If accuracy falls sharply, look for a shortcut such as that time stamp before spending more on training.
 
-\labsection{catch a shortcut}
-Run \texttt{python labs/21.py}. Two hand-built encoders agree on the training photos. One reads a corner tag. The other reads the bird. Swap the two tags in just the second views. The tag encoder's loss jumps from $0.240$ to $2.240$. The bird encoder's loss holds steady. The lab also checks the score derivative by perturbing one entry.
+\checkit{Does hiding three quarters of the patches make the whole model sixteen times faster?}{Only the encoder's pair count falls by a factor of sixteen. The decoder still has 196 positions.}
+
+\labsection{Catch a shortcut}
+Which matcher will fail if you put the gull's time stamp on the finch? Run \texttt{python labs/21.py}. Two hand-built encoders agree on the training photos. One reads a corner tag. The other reads the bird. The script swaps the tags on the second copies while leaving both birds in place. A higher loss means the matcher gives the correct partner less credit. The tag encoder's loss jumps from $0.240$ to $2.240$. The bird encoder's loss holds steady. The lab checks the partner probability of $0.787$ and nudges a feature in both its roles. When both matching scores change, their contributions add to about $-0.426$.
 
 \checkit{With eight files and two views per file, how many rivals does one query have?}{Remove the query and its partner from 16 views. That leaves 14 rivals. A constant encoder gives the partner probability $1/15$.}
 
 What happens if you keep the encoder and teach it a job the matching game never asked it to do?
 
-\section{Primary reading}
+\primaryreading
 \paper{https://proceedings.mlr.press/v119/chen20j.html}{Chen et al., 2020}{A simple framework for contrastive learning of visual representations}{Check what happens when the authors remove color distortion.}
-\paper{https://arxiv.org/abs/2006.07733}{Grill et al., 2020}{Bootstrap your own latent: A new approach to self-supervised learning}{Find the point where gradients stop in the training algorithm.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2020/hash/f3ada80d5c4ee70142b17b8192b2958e-Abstract.html}{Grill et al., 2020}{Bootstrap your own latent: A new approach to self-supervised learning}{Find the point where gradients stop in the training algorithm.}
 \paper{https://doi.org/10.1109/ICCV48922.2021.00951}{Caron et al., 2021}{Emerging properties in self-supervised vision transformers}{Compare the crops available to the teacher and the student.}
 \paper{https://doi.org/10.1109/CVPR52688.2022.01553}{He et al., 2022}{Masked autoencoders are scalable vision learners}{Trace the missing patches through the decoder.}
+\paper{https://doi.org/10.1109/CVPR42600.2020.00975}{He et al., 2020}{Momentum contrast for unsupervised visual representation learning}{How can the queue hold more rivals than there are images in a batch?}
 
-\section{Further reading}
-\further{bengio2013representation}{Ask which changes to an image a useful representation should ignore.}
-\nocite{chen2020simple,grill2020bootstrap,caron2021emerging,he2022masked}
+\furtherreading
+\further{chen2021exploring}{Tests what happens when the gradient can travel through both sides of a pair of views.}
+\further{hadsell2006dimensionality}{Trains a distance function on pairs marked similar or different.}
+\further{oord2018representation}{Trains a network to identify a future observation among distractors using a summary of the past.}
+
+\nocite{chen2020simple,grill2020bootstrap,caron2021emerging,he2022masked,he2020momentum}
 \chapterrefs

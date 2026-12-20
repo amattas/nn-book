@@ -1,44 +1,51 @@
-\begingroup
-\setlength\parskip{3pt plus 1pt}\setlength\intextsep{7pt}\setlength\textfloatsep{10pt}
-\lesson{The Transformer}{2017--2022}{The keys to the cabinet by the window \ldots\ Should the next word be \emph{is} or \emph{are}?}
+\lesson{The Transformer}{2017--2025}{The keys to the cabinet by the window \ldots\ Should the next word be \emph{is} or \emph{are}?}
 Try a rule you could put in a loop. Walk backward until you find a noun. The first one is \emph{window}, so the rule picks \emph{is}. The subject is \emph{keys}, so you want \emph{are}. Change \emph{keys} to \emph{key} and the answer changes, even though the last six words stay the same.
 
-A Transformer can look back at every word at once. Each position scores how useful the other words are and mixes the information they carry. This operation is called \emph{self-attention}. Suppose only two words contribute clues about whether the subject is plural. Give \emph{keys} three votes for plural and \emph{window} one for singular. The next layer gets a strong hint to choose \emph{are}. Reverse the votes and the hint points the wrong way. The model has to learn which words deserve weight.
+A Transformer can look back at every word at once. Each position scores how useful the other words are and mixes the information they carry. Each word arrives as an embedding, a list of numbers (Chapter~\ref{ch:11}). Mixing means taking a weighted sum of those lists. Think of the messages in Chapter~\ref{ch:19}, with every word connected to every other word. Each learns how much to listen. This operation is called \emph{self-attention}. Suppose only two words contribute clues about whether the subject is plural. Give \emph{keys} three votes for plural and \emph{window} one for singular. The next layer gets a strong hint to choose \emph{are}. Reverse the votes and the hint points the wrong way. The model has to learn which words deserve weight.
 
-During training, every position can do its own lookup at the same time. Try counting the comparisons if each of ten words checks all ten, including itself. Doubling the sentence length takes you from 100 comparisons to 400.
+A recurrent network needs the result for word nine before it can process word ten. During training, every position in a self-attention layer can do its own lookup at the same time. Try counting the comparisons if each of ten words checks all ten, including itself. Doubling the sentence length takes you from 100 comparisons to 400.
 
-\brush{See Appendix~\ref{ch:A} for array shapes and softmax. A dot product compares aligned coordinates. A matrix product computes a grid of dot products at once. Softmax exponentiates a row of scores and divides by their sum. Subtract the row maximum first for numerical stability.}
+To implement the vote, give each word a row in a table. A row holds one score for each word it can consult. Turn the scores into shares of a total, then use those shares to mix the words' contributions. Our three votes and one vote become attention weights of $0.75$ and $0.25$. The network learns to produce the scores that give those shares.
 
-To implement the vote, give each word a row in a table. A row holds one score for each word it can consult. Turn the scores into shares of a total, then use those shares to mix the words' contributions. Our three votes and one vote become shares of $0.75$ and $0.25$. The network learns to produce the scores that give those shares.
+Earlier translators used attention to look up words in a source sentence (Chapter~\ref{ch:16}). By 2016, reading models had used self-attention within a sentence \parencite{cheng2016long}. In 2017, Vaswani and colleagues built a translator from attention and small feed-forward networks, without recurrent layers. During training the table includes even the word the translator should guess next. Which cells of the table should a translator be allowed to read?
 
-Earlier translation models used attention to look up words in a source sentence. In 2017, Vaswani and colleagues used the same lookup within each sentence and removed the recurrent layers from their translation model. Which cells of the table should a translator be allowed to read?
+\brush{See Appendix~\ref{ch:A} for array shapes and softmax. For the vote between \emph{keys} and \emph{window}, each score comes from a dot product comparing two lists of numbers. A matrix product computes a grid of dot products at once. Softmax exponentiates a row of scores and divides by their sum. Subtract the row maximum first for numerical stability.}
+
+Softmax turns scores $\log 3$ and 0 into the three votes and one vote because $e^{\log 3}=3$ and $e^0=1$.
 
 \section{Read the original circuit first}
-The original encoder turns a source sequence into context-dependent vectors. Each of six blocks applies self-attention, followed by a small network shared across positions. The six decoder blocks add a second attention module in between. Decoder self-attention reads only the allowed prefix. Cross-attention uses decoder queries to retrieve encoder information from the entire source. Each sublayer has a residual path and normalization. The base model used width 512, eight heads and a feed-forward hidden width of 2,048.
+A query describes what a position seeks. A key tells you what matches the query. The value holds the information you retrieve. One \textbf{head} performs a complete lookup with its own learned maps.
+
+The original encoder turns a source sequence into context-dependent vectors. Each of six blocks applies self-attention, followed by a small network shared across positions. The six decoder blocks add a second attention module in between. Decoder self-attention reads only the allowed prefix. Cross-attention uses decoder queries to retrieve encoder information from the entire source. Each sublayer has a residual path (Chapter~\ref{ch:13}) and normalization. The base model used width 512, eight heads and a feed-forward hidden width of 2,048.
 
 \begin{visual}
 \begin{tikzpicture}
-\node[wordbox,minimum width=4.4cm] (s) at (0,0) {Source IDs + positions};
+\node[wordbox,minimum width=4.4cm] (s) at (0,0) {Source $m\times512$};
 \node[box,minimum width=4.4cm] (sa) at (0,1.3) {Self-attention};
 \node[box,minimum width=4.4cm] (sf) at (0,2.55) {Feed-forward};
 \node[statebox,minimum width=4.4cm] (m) at (0,3.85) {Encoder memory};
-\node[wordbox,minimum width=4.7cm] (t) at (7.25,0) {Shifted target + positions};
+\node[wordbox,minimum width=4.7cm] (t) at (7.25,0) {Shifted target $n\times512$};
 \node[box,minimum width=4.7cm] (ta) at (7.25,1.3) {Masked self-attention};
 \node[hot,minimum width=4.7cm] (tx) at (7.25,2.55) {Cross-attention};
 \node[box,minimum width=4.7cm] (tf) at (7.25,3.85) {Feed-forward};
-\node[samplebox,minimum width=4.7cm] (o) at (7.25,5.15) {Linear map + softmax};
+\node[samplebox,minimum width=4.7cm] (o) at (7.25,5.15) {Logits $n\times |\mathcal V|$};
 \foreach \a/\b in {s/sa,sa/sf,sf/m,t/ta,ta/tx,tx/tf,tf/o}{\draw[flow] (\a)--(\b);}
-\draw[flow,rust] (m.east)--(3.55,3.85) -- node[right]{$K,V$} (3.55,2.55)--(tx.west);
+\draw[flow,rust] (m.east) .. controls +(1.4,0) and +(-1.4,0) .. (tx.west);
+\node at (3.72,3.72) {$K,V$};
 \node[anchor=west] at (7.25,1.93) {$Q$};
-\node[align=center,text=teal] at (0,5.15) {Encoder and decoder\\each repeat their block six times};
+\draw[ink,thick] (-2.42,.82) -- (-2.6,.82) -- node[left]{$\times6$} (-2.6,3.03) -- (-2.42,3.03);
+\draw[ink,thick] (9.82,.82) -- (10,.82) -- node[right]{$\times6$} (10,4.33) -- (9.82,4.33);
 \end{tikzpicture}
-\caption{The 2017 translation model. Both streams use embeddings. Residuals and normalization are omitted. Encoder memory feeds each decoder block.}
+\caption{The 2017 translation model. Both streams add positions to embeddings. The output gives one score per vocabulary entry before softmax. Residuals and normalization are omitted. Encoder memory feeds each decoder block.}
 \end{visual}
 
-Decoder-only language models keep the masked self-attention and feed-forward stack. A source document can be placed in the same stream as the answer. Encoder-only models retain bidirectional self-attention. None of those choices by itself tells you how the model was trained.
+Decoder-only language models keep the masked self-attention and feed-forward stack. A source document can be placed in the same stream as the answer. Encoder-only models retain bidirectional self-attention. Each word can read words on both sides. None of those choices by itself tells you how the model was trained.
+
+\checkit{When writing the first translated word, may a decoder read the last source word?}{Yes. Cross-attention can use the whole source. Blocking that word would confuse the source with the future translation.}
 
 \section{One head, with dimensions}
-Stack $n$ input positions as rows of $X\in\mathbb R^{n\times d}$. A query describes what a position seeks. A key advertises what a position can match. A value carries content delivered if selected. For head width $k$ and value width $v$, use separate learned projections
+\conceptanchor{20-2}
+Stack $n$ input positions as rows of $X\in\mathbb R^{n\times d}$. For head width $k$ and value width $v$, use separate learned projections
 \[
  Q=XW_Q^\top,\qquad K=XW_K^\top,\qquad V=XW_V^\top.
 \]
@@ -49,18 +56,26 @@ Here $W_Q,W_K\in\mathbb R^{k\times d}$ and $W_V\in\mathbb R^{v\times d}$. Both $
 \]
 $S$ and $A$ are $n\times n$, and $Y$ is $n\times v$. With cross-attention and $m$ source positions, the score grid becomes $n\times m$. A head produces a weighted average of values before dropout. The output projection can mix coordinates with negative coefficients, so the full block need not be an average.
 
-Why divide by $\sqrt{k}$? Suppose query and key coordinates are independent, zero-mean and unit-variance. Each product has mean zero and variance one. Summing $k$ independent products gives variance $k$. Scaling restores variance one. Large unscaled logits can push softmax near a one-hot output, leaving very small derivatives. Learned coordinates need not obey those assumptions, but the calculation motivates a useful default.
+Why divide by $\sqrt{k}$? Suppose query and key coordinates are independent, zero-mean and unit-variance. Each product has mean zero and variance one. Summing $k$ independent products gives variance $k$. Scaling restores variance one. At $k=64$, a score gap of 8 gives weights near $(0.9997,0.0003)$. Dividing by 8 gives a gap of 1 and weights near $(0.731,0.269)$. Large unscaled logits can push softmax near a one-hot output, leaving very small derivatives. Learned coordinates need not obey those assumptions, but the calculation motivates a useful default.
 
 \subsection{A two-key lookup by hand}
-Take $k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and scalar values 2 and 6. The scaled scores are $(\log 3,0)$, so the weights are $(3/4,1/4)$. The head returns $3$. A stronger match to the first key would push that result toward $2$.
+Let the first key represent \emph{keys} and the second \emph{window}. Take $k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and scalar values 2 and 6. The scaled scores are $(\log 3,0)$, so the weights are $(3/4,1/4)$. The head returns $3$. Compare Chapter~\ref{ch:16}. The scores now favor the first key, and both values are one higher than the earlier 1 and 5. A stronger match to the first key would push that result toward $2$.
+
+\checkit{What if you enter scores 3 and 1 to get a three-to-one vote?}{The ratio becomes $e^{3-1}\approx7.39$. Use a score difference of $\log 3$ to get the intended vote.}
+
+\section{The mask is part of the model}
+\conceptanchor{20-3}
+Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. Think of self-attention as message passing on a complete graph. The mask determines which edges remain, just as an adjacency matrix does. A causal mask excludes $j>i$. The model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
+
+Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A probability of $0.75$ for \emph{are} contributes $-\log 0.75\approx0.288$ nats. Teacher forcing (Chapter~\ref{ch:16}) supplies the correct prefix. The mask lets one parallel pass compute every term.
 
 \begin{visual}
 \begin{tikzpicture}
 \foreach \off/\lab in {0/Bidirectional,6.8/Causal}{
-\node at (\off+1.5,1.25) {\lab};
-\foreach \i in {0,...,4}{
-\node at (\off+.75*\i,.6) {\i};
-\node at (\off-.65,-.75*\i) {\i};
+\node at (\off+1.5,1.7) {\lab};
+\foreach \i/\w in {0/begin,1/the,2/keys,3/to,4/the}{
+\node[rotate=45,anchor=west,font=\footnotesize] at (\off+.75*\i-.1,.45) {\w};
+\node[anchor=east,font=\footnotesize] at (\off-.4,-.75*\i) {\w};
 \foreach \j in {0,...,4}{
 \pgfmathtruncatemacro{\hide}{(\off>0)*(\j>\i)}
 \ifnum\hide=1
@@ -71,27 +86,27 @@ Take $k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and s
 \fi
 }}
 }
-\node[rotate=90] at (-1.42,-1.5) {Query position};
+\node[rotate=90] at (-1.95,-1.5) {Query position};
 \node at (4.9,-3.95) {Key position};
 \end{tikzpicture}
-\caption{Allowed edges before softmax. In the causal grid query 2 can read keys 0, 1 and 2. The diagonal is safe when the target is shifted by one.}
+\caption{Allowed edges before softmax. In the causal grid, \emph{keys} can read only \emph{begin}, \emph{the} and itself. The diagonal is safe when the target is shifted by one.}
 \end{visual}
 
-\section{The mask is part of the model}
-Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A causal mask excludes $j>i$. The model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
+Apply a padding mask too when needed. A row with no allowed keys leads to an undefined softmax. Zeroing a forbidden weight after normalization also changes the result unless the remaining weights are renormalized. In the numerical example, forbidding key two should return 2. Merely erasing its contribution returns 1.5.
 
-Apply a padding mask too when needed. A row with no legal keys leads to an undefined softmax. Handle ignored queries explicitly. Zeroing a forbidden weight after normalization also changes the result unless the remaining weights are renormalized. In the numerical example, forbidding key two should return 2. Merely erasing its contribution returns 1.5.
+\checkit{What if padding leaves no allowed keys for one query?}{There is no distribution to normalize. For a fully padded query, skip softmax and set the output to zero. Exclude padded targets from the loss.}
 
 \section{Where order and depth enter}
-Without positional features or an order-dependent mask, self-attention is equivariant to shuffling positions. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$. The original model added sine and cosine features to embeddings, using pairs
+\conceptanchor{20-4}
+Without positional features or an order-dependent mask, self-attention is equivariant to shuffling positions, like the graph layer in Chapter~\ref{ch:19}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$. The original model added sine and cosine features to embeddings, using pairs
 \[
  \left(\sin(t/10000^{2i/d}),\ \cos(t/10000^{2i/d})\right)
 \]
-for position $t$ and frequency index $i$. Multiple frequencies give a range of spatial scales. A later method, rotary position embedding (RoPE), rotates query and key coordinate pairs. At a fixed frequency, rotations obey
+for position $t$ and frequency index $i$. At $t=1$ and $i=0$ the pair is $(\sin 1,\cos 1)\approx(0.841,0.540)$. Other pairs change more slowly with position. A later method, rotary position embedding (RoPE), rotates query and key coordinate pairs. At a fixed frequency, rotations obey
 \[
- (R_iq)^\top(R_jk)=q^\top R_{j-i}k .
+ (R_iq_i)^\top(R_j k_j)=q_i^\top R_{j-i} k_j .
 \]
-The relative offset enters the score directly. This identity alone makes no promise about behavior beyond the lengths used in training.
+Here $q_i$ is the query at position $i$ and $k_j$ the key at position $j$. The unsubscripted $k$ still denotes head width. The relative offset enters the score directly. This identity alone makes no promise about behavior beyond the lengths used in training.
 
 Each head has its own projections. Concatenate $h$ outputs and mix them using $W_O\in\mathbb R^{d\times hv}$. At $k=v=d/h$, the three input projections and output projection contain $4d^2$ weights in total, ignoring biases. Heads can learn distinct matching rules, but no constraint makes their roles unique or interpretable.
 
@@ -99,25 +114,27 @@ For a single position $u$, the original feed-forward network computes
 \[
  f(u)=W_2\max(0,W_1u+b_1)+b_2 .
 \]
-Attention moves information between positions. This network transforms the resulting features independently at each position. At hidden width $4d$, its two matrices contain $8d^2$ weights, twice the count of the attention projections. This is the expensive sublayer often replaced by a routed set of experts.
+Attention moves information between positions. This network transforms the resulting features independently at each position. At hidden width $4d$, its two matrices contain $8d^2$ weights, twice the count of the attention projections. This is the expensive sublayer often replaced by a routed set of experts (Chapters~\ref{ch:9} and~\ref{ch:24}).
+
+Layer normalization operates on the $d$ features at one position. For mean $\mu$ and variance $s^2$ across those features, it returns $\gamma\odot(x-\mu)/\sqrt{s^2+\epsilon}+\beta$. With unit scale and zero offset, $(1,3)$ becomes approximately $(-1,1)$.
 
 The original post-normalization form gives $\operatorname{LN}(x+F(x))$ for sublayer $F$ with dropout suppressed. A common later form gives $x+F(\operatorname{LN}(x))$. In the second form an identity path carries gradients directly through the addition. Xiong and colleagues studied how normalization placement affects gradients at initialization.
 
 \subsection{What if the layers form a loop?}
-Imagine reading a program with four calls to the same function. Each call takes the previous call's output. A \emph{looped Transformer} works this way. The Universal Transformer reuses one block across depth \parencite{dehghani2019universal}. In Chapter~\ref{ch:8}, the recurrent network advances one token at a time. Here each pass updates all token positions in parallel.
+Imagine reading a program with four calls to the same function. Each call takes the previous call's output. A \emph{looped Transformer} works this way. Dehghani and colleagues described the Universal Transformer in a 2018 preprint published in 2019. It reuses one block across depth \parencite{dehghani2019universal}. In Chapter~\ref{ch:8}, the recurrent network advances one token at a time. Here each pass updates all token positions in parallel.
 
 Suppose the block has a million weights. Four separate copies with independent weights would have four million. Four passes through one shared block still use a million weights, though you pay for all four passes. A model with \emph{recurrent depth} can spend extra computation on a difficult prediction by running more passes before it emits a token \parencite{geiping2025scaling}. The token count alone tells you little about how much work went into that answer.
 
-\section{Differentiate a retrieval decision}
-Let $a$ be one softmax row and $s$ its logits. The quotient rule gives
-\[
- \frac{\partial a_j}{\partial s_\ell}
- =a_j(\mathbf 1[j=\ell]-a_\ell),\qquad
- g_s=a\odot(g_a-\langle a,g_a\rangle\mathbf 1).
-\]
-Here $g_a$ is the incoming derivative with respect to the weights. This vector formula saves constructing a separate Jacobian for every query. Its entries sum to zero because adding a constant to the entire score row changes nothing.
+\checkit{If four calls use the same weights, can you cache the first answer and reuse it three times?}{Each call receives a new input. Sharing parameters saves storage, but the other three evaluations still matter.}
 
-Return to the two-key example. Use $\mathcal L=(y-4)^2/2$. At $y=3$ the incoming derivative is $-1$. Then $g_a=(-2,-6)$ and its weighted mean is $-3$. The score derivatives are $(0.75,-0.75)$. Descent lowers the first score and raises the second, shifting weight toward the larger value as required. The value gradients are $(-0.75,-0.25)$. A large attention weight by itself therefore tells only part of the story.
+\section{Differentiate a retrieval decision}
+Chapter~\ref{ch:16} derived the derivatives of a softmax row $a$ with respect to its scores $s$. For incoming weight derivatives $g_a$, the vector form is
+\[
+ g_s=a\odot(g_a-a^\top g_a).
+\]
+Subtract the same scalar $a^\top g_a$ from every entry of $g_a$. This vector formula saves constructing a separate Jacobian for every query. Its entries sum to zero because adding a constant to the entire score row changes nothing.
+
+Return to the two-key example. Use $\mathcal L=(\hat y-4)^2/2$. At $\hat y=3$ the incoming derivative is $-1$. Then $g_a=(-2,-6)$ and its weighted mean is $-3$. The score derivatives are $(0.75,-0.75)$. Descent lowers the first score and raises the second, shifting weight toward the larger value as required. The value gradients are $(-0.75,-0.25)$. The head can learn to change what it retrieves as well as where it looks.
 
 For an entire head let $G=\nabla_Y\mathcal L$. Differentiate the products and insert the row calculation above between them.
 \[
@@ -130,42 +147,46 @@ For an entire head let $G=\nabla_Y\mathcal L$. Differentiate the products and in
 \]
 To check the transpose in the weight update, vary one entry of $W_Q$. Since $Q_{ij}=\sum_r X_{ir}(W_Q)_{jr}$, the derivative with respect to $(W_Q)_{jr}$ sums $(G_Q)_{ij}X_{ir}$ over positions $i$. Each position contributes to the same weight. The last sum assumes self-attention. The same input participates in three projections, so all three paths contribute. Add the residual gradient separately.
 
+\checkit{Your two score derivatives are $0.75$ and $0.75$. Can that be right?}{Adding the same amount to both scores cannot change the loss. The derivatives must sum to zero. Check the sign of the second term.}
+
 \section{Training and serving have different costs}
+\conceptanchor{20-6}
 For fixed width, the two pairwise products cost order $n^2d$ across heads. Projections cost order $nd^2$. At short lengths the dense projections and feed-forward network can dominate. FlashAttention tiles the exact attention computation and keeps running normalization statistics to reduce memory traffic. The dense pair count remains quadratic.
 
-During autoregressive generation, earlier causal states cannot depend on a new token. Cache their keys and values at every layer. With $L$ layers, $h$ key/value heads, equal key and value width $k$, and $b$ bytes per number, one sequence of length $n$ takes $2Lnhkb$ bytes of cache. For $L=32$, $n=4096$, $h=32$, $k=128$ and $b=2$, that is exactly 2 GiB. Sharing fewer key/value heads reduces cache size. Each new query must still inspect its available keys under full attention, and the next generated ID still depends on the previous sampling decision.
+For equal total head and model widths and a hidden width of $4d$, scoring and mixing take about $2n^2d$ multiply-adds. The four projections and two feed-forward maps take $12nd^2$. When do these costs match? Set $n=6d$, or 3,072 positions at width 512.
+
+During autoregressive generation, earlier causal states cannot depend on a new token. Cache their keys and values at every layer. With $L$ layers, $h$ key/value heads, equal key and value width $k$, and $b$ bytes per number, one sequence of length $n$ takes $2Lnhkb$ bytes of cache. For $L=32$, $n=4096$, $h=32$, $k=128$ and $b=2$, that is exactly 2 GiB. Several query heads can share a key/value head. Multi-query and grouped-query attention shrink the cache this way by reducing $h$. Each new query must still inspect its available keys under full attention, and the next generated ID still depends on the previous sampling decision.
 
 \subsection{Can you check several guesses at once?}
-Suppose a small model drafts three tokens. The causal mask lets the larger model score all three in one pass, each with only its proper prefix. In \emph{speculative decoding}, check the drafts in order \parencite{leviathan2022fast}. If the draft distribution is $q$ and the larger model's distribution is $p$, accept a proposed token $i$ with probability $\min(1,p_i/q_i)$. On the first rejection, discard the remaining draft and draw a replacement with probabilities proportional to $\max(p_j-q_j,0)$. If all three pass, use the last output to sample one more token.
+Suppose a small model drafts three tokens. The causal mask lets the larger model score all three in one pass, each with only its proper prefix. \textcite{leviathan2023fast} and, independently, \textcite{chen2023accelerating} proposed checking drafts in order. In \emph{speculative decoding}, the check compares two distributions. If the draft distribution is $q$ and the larger model's distribution is $p$, accept a proposed token $i$ with probability $\min(1,p_i/q_i)$. On the first rejection, discard the remaining draft and draw a replacement with probabilities proportional to $\max(p_j-q_j,0)$. If all three pass, use the last output to sample one more token.
 
-For two choices, take $q=(0.8,0.2)$ and $p=(0.5,0.5)$. The first choice passes with probability $0.5/0.8=0.625$ when proposed. That leaves $0.8\times0.625=0.5$ of all draws on the first choice. The second keeps its $0.2$ and gets all $0.3$ of the rejected draws. In general, accepted tokens supply $\min(p_i,q_i)$ and the replacement fills each shortfall exactly. The result follows $p$. Whether it saves time depends on how often you can keep several drafts for the cost of one check.
+For two choices, take $q=(0.8,0.2)$ and $p=(0.5,0.5)$. The first choice passes with probability $0.5/0.8=0.625$ when proposed. That leaves $0.8\times0.625=0.5$ of all draws on the first choice. The second keeps its $0.2$ and gets all $0.3$ of the rejected draws. In general, accepted tokens supply $\min(p_i,q_i)$ and the replacement fills each shortfall exactly. The result follows $p$. Whether this saves time depends on how many drafts survive each check.
 
-\labsection{catch a look-ahead bug}
-Run \texttt{python labs/20.py}. Five synthetic positions of width four feed two heads, an output projection and a residual sum. This isolates the attention sublayer. A squared loss against a fixed random target supplies gradients. The code checks all 16 query-projection derivatives by central differences, requiring absolute errors below $10^{-8}$, and verifies that one small descent step lowers loss.
+\checkit{What if you resample from $p$ after rejecting the first draft choice?}{Half the rejected mass of $0.3$ would return to the first choice. Its final probability would be $0.65$ instead of $0.5$. Sample only from the shortfall.}
 
-Next, add 10 to every coordinate at the last position. Earlier outputs must remain unchanged in causal mode. Without the mask the largest earlier change is about 2.45. Try normalizing across queries instead of keys. Even a triangular mask can then leak future information through the denominator. The gradient and prefix tests check different properties, which is why both belong in the test suite.
+\labsection{Catch a look-ahead bug}
+Change only the last word of a sentence. Should any earlier prediction change if each word can look only backward? Run \texttt{python labs/20.py}. Five synthetic positions of width four feed two heads, an output projection and a residual sum. This isolates the attention sublayer. A squared loss against a fixed random target supplies gradients. The code checks all 48 derivatives of the query, key and value projections by central differences, requiring absolute errors below $10^{-8}$, and verifies that one small descent step lowers loss.
 
-\checkit{A head has only one legal key for its first query. Can that output teach the query to select a different key?}{Its softmax row is fixed at one on the sole allowed key. The score derivative is zero. The value and output projections still receive gradients, and later queries may train the shared query projection.}
+Next, add 10 to every coordinate at the last position. Earlier outputs must remain unchanged in causal mode. Without the mask the largest earlier change is about 2.45. The lab then normalizes down columns instead of across rows. Even with the mask, an earlier output changes by about $0.10$. The denominator now depends on future queries. The gradient and prefix tests check different properties, which is why both belong in the test suite.
 
-The sentence itself tells you whether the next word after \emph{window} was \emph{is} or \emph{are}. What can a program hide or change in a photograph to make its own training question? Chapter~\ref{ch:21} starts with two views of the same bird.
+\checkit{A head has only one allowed key for its first query. Can that output teach the query to select a different key?}{Its softmax row is fixed at one on the sole allowed key. The score derivative is zero. The value and output projections still receive gradients, and later queries may train the shared query projection.}
 
-\Needspace{6\baselineskip}
-\section{Primary reading}
-\paper{https://arxiv.org/abs/1706.03762}{Vaswani et al., 2017}{Attention Is All You Need}{Trace the three attention uses in Figure 1 and the path-length comparison in Table 1.}
-\paper{https://arxiv.org/abs/2002.04745}{Xiong et al., 2020}{On Layer Normalization in the Transformer Architecture}{Compare gradients for pre- and post-normalization.}
-\paper{https://arxiv.org/abs/2104.09864}{Su et al., 2021 preprint}{RoFormer: Enhanced Transformer with Rotary Position Embedding}{Derive relative offsets from paired rotations.}
-\paper{https://arxiv.org/abs/1911.02150}{Shazeer, 2019}{Fast Transformer Decoding: One Write-Head Is All You Need}{Look for the bandwidth argument behind shared keys and values.}
-\paper{https://arxiv.org/abs/2205.14135}{Dao et al., 2022}{FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness}{Study how tiled softmax avoids storing a full score grid in slow memory.}
+No one had to label \emph{is} or \emph{are}. Hide the next word and the text grades the guess. What could a program hide in a photograph?
 
-\section{Further reading}
+\primaryreading
+\paper{https://papers.nips.cc/paper_files/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html}{Vaswani et al., 2017}{Attention is all you need}{Trace the three attention uses in Figure 1 and the path-length comparison in Table 1.}
+\paper{https://proceedings.mlr.press/v119/xiong20b.html}{Xiong et al., 2020}{On layer normalization in the Transformer architecture}{Compare gradients for pre- and post-normalization.}
+\paper{https://doi.org/10.1016/j.neucom.2023.127063}{Su et al., 2024}{RoFormer: Enhanced transformer with rotary position embedding}{The preprint appeared in 2021. Derive relative offsets from paired rotations.}
+\paper{https://doi.org/10.48550/arXiv.1911.02150}{Shazeer, 2019 preprint}{Fast transformer decoding: One write-head is all you need}{Look for the bandwidth argument behind shared keys and values.}
+\paper{https://doi.org/10.52202/068431-1189}{Dao et al., 2022}{FlashAttention: Fast and memory-efficient exact attention with IO-awareness}{Study how tiled softmax avoids storing a full score grid in slow memory.}
+
+\furtherreading
 \further{shaw2018selfattention}{Adds learned vectors for clipped relative offsets to the keys and values, a step between the 2017 sinusoids and RoPE.}
 \further{voita2019analyzing}{Prunes encoder heads from a trained translation model and finds that a few heads, some tracking syntax or rare words, carry most of the quality.}
 \further{tay2022efficient}{Sorts the sparse, low-rank and kernel variants that try to beat the $n^2$ score grid, and lists the time complexity of each.}
 \further{ainslie2023gqa}{Converts a multi-head checkpoint so groups of query heads share one key/value head, landing between multi-head and multi-query cache sizes.}
-\further{kwon2023efficient}{Stores the key/value cache in fixed-size pages, like virtual memory, so a server running many sequences wastes far less GPU memory.}
+\further{kwon2023efficient}{Stores the key/value cache in the $2Lnhkb$ estimate in fixed-size pages so that a server can fit more requests in memory.}
 \further[Chapter 5]{deisenroth2020mathematics}{Works through gradients of matrix expressions and backpropagation, the tools behind $G_Q$, $G_K$ and $G_V$ in this chapter.}
 
 \nocite{vaswani2017attention,xiong2020layer,su2024roformer,shazeer2019fast,dao2022flashattention}
 \chapterrefs
-
-\clearpage\endgroup

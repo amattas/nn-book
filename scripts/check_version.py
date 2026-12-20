@@ -24,4 +24,7 @@ if not beta and not re.search(
     Path("errata.tex").read_text(),
 ):
     raise SystemExit("Add this stable version to errata.tex before finalizing")
+for filename, label in (("README.md", f"Version {cover}"), ("AGENTS.md", f"**Version {cover}**")):
+    if label not in Path(filename).read_text():
+        raise SystemExit(f"Expected {label} in {filename}")
 print(tag, cover)

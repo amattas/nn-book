@@ -4,6 +4,7 @@ from pathlib import Path
 import json
 import re
 import shutil
+from zipfile import ZipFile, ZIP_DEFLATED
 from html import escape, unescape
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
@@ -17,17 +18,44 @@ TITLE = "A History of Neural Networks"
 VERSION = json.loads(Path("version.json").read_text())["cover"]
 
 
-def document(title, body, accent):
+def contents(current, pages, groups):
+    def entry(key, title):
+        active = ' aria-current="page"' if key == current else ""
+        return f'<a href="{key}.html"{active}>{escape(title)}</a>'
+
+    items = [entry("index", "Book overview")]
+    last = None
+    for key, (title, html) in pages.items():
+        _, part, name = groups.get(key, ("", "", ""))
+        if last != part:
+            if last:
+                items.append("</details>")
+            if part:
+                expanded = " open" if current in groups and groups[current][1] == part else ""
+                items.append(f'<details data-part="{part}"{expanded}><summary>{part} · {escape(name)}</summary>')
+            last = part
+        items.append(entry(key, f"{int(key)}. {title}" if key.isdigit() else title))
+        if current == key:
+            for match in re.finditer(r'<h2[^>]* id="([^"]+)"[^>]*>(.*?)</h2>|<aside class="deeper" id="going-deeper">', html, re.S):
+                anchor = match[1] or "going-deeper"
+                label = re.sub("<[^>]+>", "", match[2] or "Going deeper")
+                items.append(f'<a class="section" href="#{anchor}">{label}</a>')
+    return "".join(items)
+
+
+def document(title, body, accent, sidebar):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(title)} · {TITLE}</title><link rel="stylesheet" href="reader.css">
-<script defer src="versions.js"></script></head><body style="--accent:#{accent}">
+<script defer src="experiments.js"></script><script defer src="experiments-early.js"></script><script defer src="experiments-middle.js"></script><script defer src="experiments-late.js"></script><script defer src="reader.js"></script><script defer src="versions.js"></script></head><body style="--accent:#{accent}">
 <a class="skip" href="#main">Skip to content</a>
 <header><nav aria-label="Book"><a class="brand" href="index.html">{TITLE}</a>
-<a href="index.html#contents">Contents</a><a download href="book.pdf">Download PDF</a></nav></header>
-<main id="main">{body}</main>
-<footer>By Anthony Mattas, Agents, and Friends · Version {escape(VERSION)} · <a href="errata.html">Errata and Change Log</a>
+<button hidden aria-controls="sidebar" aria-expanded="false">Contents</button>
+<a download href="labs.zip">All labs</a><a download href="book.pdf">Download PDF</a></nav></header>
+<div class="layout"><nav id="sidebar" aria-label="Book contents">{sidebar}</nav>
+<main id="main">{body}</main></div>
+<footer>By Anthony Mattas, Agents, and Friends · Version {escape(VERSION)} · <a href="errata.html">Errata and change log</a>
 <br><a href="LICENSE.txt">Licensing</a> · Book and art <a rel="license" href="LICENSES/CC-BY-SA-4.0.txt">CC BY-SA 4.0</a> · Code <a href="LICENSES/MIT.txt">MIT</a> · <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a></footer>
 </body></html>"""
 
@@ -37,6 +65,9 @@ class Links(HTMLParser):
         super().__init__()
         self.ids, self.links = set(), []
         self.feed(html)
+        sidebar = re.search(r'<nav id="sidebar".*?</nav>', html, re.S)
+        if not sidebar or sidebar[0].count('aria-current="page"') != 1:
+            raise ValueError("Expected one current page in the sidebar")
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -76,13 +107,17 @@ def main():
         Path(name + ".tex")
         for name in re.findall(r"\\input\{([^}]+)\}", Path("contents.tex").read_text())
     ]
-    paths += [Path("reference.tex"), Path("contributors.tex"), Path("errata.tex")]
+    paths += [Path("reference.tex"), Path("concepts.tex"), Path("contributors.tex"), Path("errata.tex")]
     sources = {p.stem: p.read_text() for p in paths}
     keys = list(sources)
+    references.compare_readings(sources)
     draw(sources)
     shutil.copy("book.pdf", SITE)
     shutil.copy("web/reader.css", SITE)
     shutil.copy("web/versions.js", SITE)
+    shutil.copy("web/reader.js", SITE)
+    for script in Path("web").glob("experiments*.js"):
+        shutil.copy(script, SITE)
     shutil.copytree("fonts", ASSETS, dirs_exist_ok=True)
     shutil.copy("LICENSE", SITE / "LICENSE.txt")
     shutil.copy("THIRD-PARTY-NOTICES.txt", SITE)
@@ -93,6 +128,13 @@ def main():
     (SITE / "labs").mkdir(exist_ok=True)
     for lab in Path("labs").glob("*.py"):
         (SITE / lab).write_text(lab.read_text().rstrip() + "\n\n" + comments + "\n")
+    with ZipFile(SITE / "labs.zip", "w", ZIP_DEFLATED) as bundle:
+        for name in ("run_labs.py", "requirements.txt", "results.txt", "contents.tex"):
+            shutil.copy(name, SITE)
+            bundle.write(name)
+        bundle.write("LICENSES/MIT.txt", "LICENSE.txt")
+        for lab in sorted(Path("labs").glob("*.py")):
+            bundle.write(SITE / lab, lab)
     for person in ["mina", "leo", "karen", "frank", "geoffrey", "fei"]:
         shutil.copy(Path("preview/character-proposal") / (person + ".svg"), ASSETS)
     colors = dict(
@@ -147,9 +189,9 @@ def main():
             else '<a href="index.html">Contents →</a>'
         )
         content = f'{chapter}<h1>{escape(title)}</h1>{html}<nav class="turn" aria-label="Reading order">{prev}{nxt}</nav>'
-        (SITE / f"{k}.html").write_text(document(title, content, accent))
+        (SITE / f"{k}.html").write_text(document(title, content, accent, contents(k, pages, groups)))
     (SITE / "index.html").write_text(
-        document("Contents", home + "</nav>", colors["coral"])
+        document("Contents", home + "</nav>", colors["coral"], contents("index", pages, groups))
     )
     validate()
 

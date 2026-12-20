@@ -1,31 +1,42 @@
-"""Learn 3 by 3 templates, holding out translated bars for the test."""
+# SPDX-License-Identifier: MIT
+"""Lab 07. Learn 3 by 3 templates, holding out translated bars for the test.
+
+Try: Compare the column sums of the vertical filter with the missed bar positions.
+"""
+
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 
-def bars(centers):
+def bars(centers, dense=False):
     images, labels = [], []
     for i, j in centers:
         for cls in (0, 1):
             a = np.zeros((9, 9))
             if cls == 0:
-                a[i-1:i+2, j] = 1
+                a[i - 1 : i + 2, j] = 1
             else:
-                a[i, j-1:j+2] = 1
+                a[i, j - 1 : j + 2] = 1
             images.append(a)
             labels.append(cls)
-    return sliding_window_view(np.array(images), (3, 3), axis=(1, 2)
-                               ).reshape(len(images), 49, 9), np.array(labels)
+    if dense:
+        return np.array(images).reshape(len(images), 1, 81), np.array(labels)
+    return sliding_window_view(np.array(images), (3, 3), axis=(1, 2)).reshape(
+        len(images), 49, 9
+    ), np.array(labels)
 
 
-def forward(P, y, K):
-    # Each example supplies 49 row vectors. One learned filter per class.
+def forward_backward(P, y, K):
+    # P has shape (examples, 49 sites, 9 pixels), or one 81-pixel site.
+    # One learned filter per class. Sites has shape (examples, 2).
     z = P @ K.T
     sites = z.argmax(axis=1)
     scores = z.max(axis=1)
     prob = np.exp(scores - scores.max(axis=1, keepdims=True))
     prob /= prob.sum(axis=1, keepdims=True)
     ds = (prob - np.eye(2)[y]) / len(y)
+    # sites has shape (batch, classes). Gather one winning nine-pixel
+    # patch for each class of each image, giving (batch, classes, 9).
     patches = P[np.arange(len(y))[:, None], sites]
     grad = (patches * ds[..., None]).sum(axis=0)
     return prob, grad
@@ -33,14 +44,80 @@ def forward(P, y, K):
 
 if __name__ == "__main__":
     train = bars([(4, 4)])
-    test = bars([(i, j) for i in range(2, 7) for j in range(2, 7)
-                 if (i, j) != (4, 4)])
-    K = np.random.default_rng(6).uniform(.03, .07, (2, 9))
+    centers = [(i, j) for i in range(2, 7) for j in range(2, 7) if (i, j) != (4, 4)]
+    test = bars(centers)
+    K = np.random.default_rng(6).uniform(0.03, 0.07, (2, 9))
+
+    # Compare the routed gradient with small changes in the training loss.
+    def loss(filters):
+        probs, _ = forward_backward(*train, filters)
+        return -np.log(probs.diagonal()).mean()
+
+    _, grad = forward_backward(*train, K)
+    for idx in np.ndindex(K.shape):
+        delta = np.zeros_like(K)
+        delta[idx] = 1e-6
+        numeric = (loss(K + delta) - loss(K - delta)) / 2e-6
+        assert np.isclose(grad[idx], numeric, atol=1e-8)
+    # Equal weights give three winning windows per image. Probe an entry
+    # that belongs to the first vertical winner but not the horizontal one.
+    patch, label = train[0][:1], train[1][:1]
+
+    def vertical_loss(filters):
+        return -np.log(forward_backward(patch, label, filters)[0][0, 0])
+
+    tied = np.ones_like(K)
+    assert (patch @ tied.T == 3).sum(axis=1).tolist() == [[3, 3]]
+    direction = np.zeros_like(K)
+    direction[0, 5] = 1e-6
+    left = (vertical_loss(tied) - vertical_loss(tied - direction)) / 1e-6
+    right = (vertical_loss(tied + direction) - vertical_loss(tied)) / 1e-6
+    picked = forward_backward(patch, label, tied)[1][0, 5]
+    print(f"Tie: left {left:.3f}, right {right:.3f}, first winner {picked:.3f}")
+    assert (
+        np.isclose(picked, -0.5)
+        and np.isclose(left, 0, atol=1e-6)
+        and np.isclose(picked, right, atol=1e-6)
+    )
+    before = loss(K)
     for step in range(200):
-        _, grad = forward(*train, K)
-        K -= .3 * grad
-    prob, _ = forward(*test, K)
+        _, grad = forward_backward(*train, K)
+        K -= 0.3 * grad
+    prob, _ = forward_backward(*test, K)
     correct = (prob.argmax(axis=1) == test[1]).sum()
-    print("Filters", K.reshape(2, 3, 3).round(2))
+    print(f"Training cross-entropy {before:.5f} -> {loss(K):.5f}")
+    assert loss(K) < before
+    vertical, horizontal = K.reshape(2, 3, 3)
+    print("Vertical-class filter", vertical.round(2), sep="\n")
+    print("Horizontal-class filter", horizontal.round(2), sep="\n")
+    assert vertical.sum(axis=0).argmax() == 2
+    assert horizontal.sum(axis=1).argmax() == 1
     print("Held-out translations", correct, "/", len(prob))
     assert correct == 48
+    assert (
+        np.max(np.abs(prob - np.tile(forward_backward(*train, K)[0], (24, 1)))) < 0.001
+    )
+
+    ring = [
+        (i, j) for i in range(1, 8) for j in range(1, 8) if i in (1, 7) or j in (1, 7)
+    ]
+    border = bars(ring)
+    prob, _ = forward_backward(*border, K)
+    misses = np.flatnonzero(prob.argmax(axis=1) != border[1])
+    print("Border translations", len(prob) - len(misses), "/", len(prob))
+    assert len(prob) == 48 and len(misses) == 7
+    assert all(index % 2 == 0 and ring[index // 2][1] == 1 for index in misses)
+    assert np.isclose(prob[0, 1], 0.80, atol=0.01)
+
+    # Baseline with independent weights at all 81 positions.
+    dense_train = bars([(4, 4)], dense=True)
+    dense_test = bars(centers, dense=True)
+    dense = np.random.default_rng(6).uniform(0.03, 0.07, (2, 81))
+    for step in range(200):
+        _, grad = forward_backward(*dense_train, dense)
+        dense -= 0.3 * grad
+    probs, _ = forward_backward(*dense_test, dense)
+    dense_correct = (probs.argmax(axis=1) == dense_test[1]).sum()
+    print("Independent pixel weights", dense_correct, "/", len(probs))
+    print("Horizontal confidence at (1, 1)", round(float(prob[0, 1]), 3))
+    assert dense_correct == 19

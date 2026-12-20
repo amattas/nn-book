@@ -1,19 +1,68 @@
-"""Recover the principal line by differentiating a tied autoencoder."""
+# SPDX-License-Identifier: MIT
+"""Lab 12. Recover the principal line by differentiating a tied autoencoder.
+
+Try changing the scale of the disagreeing sensor pair in experiment(3.).
+"""
+
 import numpy as np
 
-X = np.array([[2., 2.], [-2., -2.], [1., -1.], [-1., 1.]])
-v = np.array([1., 1.])/np.sqrt(2)
-def train(w):
-    for _ in range(200):
-        h = X @ w
-        err = np.outer(h, w) - X
-        direct = err.T @ h
-        via_code = X.T @ (err @ w)
-        w = w - .05*(direct + via_code)/len(X)
-    err = np.outer(X @ w, w) - X
-    loss = (err**2).sum()/(2*len(X))
-    print('w', w, 'alignment', abs(w @ v), 'loss', loss)
-    return loss
 
-assert np.isclose(train(np.array([.2, .1])), .5)
-assert np.isclose(train(np.zeros(2)), 2.5)
+def objective(X, w):
+    err = np.outer(X @ w, w) - X
+    return (err**2).sum() / (2 * len(X))
+
+
+def gradient(X, w):
+    h = X @ w
+    err = np.outer(h, w) - X
+    direct = err.T @ h
+    via_code = X.T @ (err @ w)
+    return (direct + via_code) / len(X)
+
+
+def train(X, w, v):
+    for _ in range(200):
+        w = w - 0.05 * gradient(X, w)
+    loss = objective(X, w)
+    # Zero has no direction, so its cosine is undefined.
+    angle = f"{abs(w @ v) / np.linalg.norm(w):.6f}" if w.any() else "undefined"
+    print(
+        "w", w.round(6), f"|cos angle to leading eigenvector| {angle} loss {loss:.6f}"
+    )
+    return w, loss
+
+
+def experiment(scale):
+    X = np.array([[2.0, 2.0], [-2.0, -2.0], [scale, -scale], [-scale, scale]])
+    C = X.T @ X / len(X)
+    eigenvalues, directions = np.linalg.eigh(C)
+    v = directions[:, -1]
+    start = np.array([0.2, 0.1])
+    eps = 1e-5
+    numeric = [
+        (objective(X, start + d) - objective(X, start - d)) / (2 * eps)
+        for d in eps * np.eye(2)
+    ]
+    assert np.allclose(gradient(X, start), numeric, atol=1e-8, rtol=0)
+    w, loss = train(X, start, v)
+    assert np.isclose(abs(w @ v), 1.0) and np.isclose(loss, eigenvalues[0] / 2)
+    zero, initial = train(X, np.zeros(2), v)
+    assert not zero.any() and np.isclose(initial, np.trace(C) / 2)
+    if scale == 1:
+        assert np.allclose(C, [[2.5, 1.5], [1.5, 2.5]])
+        assert np.allclose(eigenvalues, [1.0, 4.0])
+        assert np.allclose(X[2:] @ w, 0.0)
+        short, stalled = train(X, np.array([0.3, -0.3]), v)
+        assert np.isclose(stalled, 2.0) and np.isclose(short @ v, 0.0)
+    if scale == 3:
+        assert np.isclose(loss, 2.0) and np.isclose(initial, 6.5)
+        assert np.allclose(X[:2] @ w, 0.0)
+
+
+if __name__ == "__main__":
+    # A single example checks the contribution from both uses of w.
+    assert np.allclose(
+        gradient(np.array([[2.0, 2.0]]), np.array([0.5, 0.0])), [-3.0, -3.5]
+    )
+    experiment(1.0)
+    experiment(3.0)

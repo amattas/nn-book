@@ -1,18 +1,25 @@
-\lesson{Recurrent networks and time}{1986--1994}{Two streams end in the same symbol. How can a program give different answers based on what came before?}
+\lesson{Recurrent networks and time}{1986--1994}{The streams 0, 1 and 1, 1 both end in one. How can a program print a different previous bit for each?}
 Read the bits 0, 1, 1. Starting with the second bit, print the previous bit. Save the first zero in a variable. On the second step, print zero and replace it with one. On the third, print one. What goes wrong if you replace the variable before printing it?
 
-You print one twice and lose the first zero. The order of the updates matters. A \emph{recurrent network} also carries a value, called its \emph{state}, from one step to the next. Examples teach it how to combine the old state with the incoming bit. If it overwrites something too soon, later steps may have no way to recover it.
+You print one twice and lose the first zero. The order of the updates matters. A \emph{recurrent network} also carries a value, called its \emph{state}, from one step to the next. Examples teach it how to combine the old state with the incoming bit. Compare 0, 1 with 1, 1. The last bit alone cannot tell you which answer to print.
 
-\brush{A Jacobian $J$ stores partial derivatives, with one row per output and one column per input. For a small change $d x$, the output changes by approximately $J\,d x$. Appendix~\ref{ch:A} explains how to read a Jacobian.}
+Now let a marker ask for the bit that followed the previous marker. The gap might be two steps or twenty. Any fixed window can miss the clue. Suppose a network saves a one and keeps half of it at each intervening step. The first three steps leave a half, then a quarter, then an eighth. After twenty, less than a millionth remains. A change to what it saved has just as little effect on the final value. How will it learn from a mistake that far away?
+
+\brush{How much of a nudge to the saved bit survives? With one state number, the slope tells you how much of a change survives one step. With several numbers, a Jacobian $J$ stores partial derivatives, with one row per output and one column per input. For a small change $d x$, the output changes by approximately $J\,d x$. Appendix~\ref{ch:A} explains how to read a Jacobian. See the notation sheet on page~\pageref{notation:sheet}.}
 
 \section{A loop with learned state}
-For a delay of one bit we could just keep the last two inputs and return the older one. Now consider a stream in which a special marker means “report the bit after the last marker.” The separation between markers varies. Whatever fixed window you choose, there could be a longer gap. An ordinary program can store a bit and a flag. Can a neural network learn what to store from examples of the desired output?
+\conceptanchor{8-1}
+An ordinary program could store the bit and a flag. To test what a network learns, return to the shortest delay where removing memory must hurt. Ask for the previous bit.
 
-Feedback already existed in associative memories. There a network might iterate on one corrupted input until it settled. Sequence processing gives each iteration a new observation and may demand an answer before the next one arrives. Michael Jordan's 1986 work fed information from outputs back into a network. Jeffrey Elman (1990) copied the previous hidden activation into context units. The latter design allows the network to retain information that the previous output did not have to reveal.
+The Hopfield network in Chapter~\ref{ch:5} repeats its votes on one corrupted input until a full pass changes nothing. Sequence processing gives each iteration a new observation and may demand an answer before the next one arrives. In a 1986 report, cognitive scientist Michael I. Jordan fed the network's outputs back into its inputs. Jeffrey Elman (1990) copied the previous hidden activation into context units. These extra inputs hold the numbers the hidden layer produced at the last step. Jordan's feedback traced past outputs. Elman's could also keep information that the network never had to output.
 
-Elman's experiments ranged from a temporal version of XOR to predicting words in artificial sentences. Even when several next words were plausible, words with similar grammatical roles could leave similar patterns of activation. Inspecting the hidden states provided a way to ask what regularities the prediction task had encouraged the network to learn.
+Elman tried a temporal XOR, the alarm from Chapter~\ref{ch:6} with the two bits arriving one after the other. The network has to remember the first. He also trained it to predict words in artificial sentences. Even when several next words were plausible, words with similar grammatical roles could leave similar patterns of activation. Inspecting the hidden states provided a way to ask what regularities the prediction task had encouraged the network to learn.
+
+\checkit{Two streams start with $0,1$ and $0,0$. Both print zero at step two. Can you use that output alone to predict what each prints next?}{The next outputs are one and zero. The state has to retain the second bit even though the current answer only reveals the first.}
 
 \section{One function, many invocations}
+Start with $h=0$. For each number $x$, set $h=\tanh(0.5x+0.8h)$, then predict $p=\sigma(h)$. The first input, one, leaves $h\approx0.4621$. The next input, zero, leaves $h\approx0.3537$ and $p\approx0.5875$. Which multiplication carries information through the zero? Only the $0.8h$ term survives.
+
 Let $x_t\in\mathbb R^d$ be the observation at step $t$ and $h_t\in\mathbb R^m$ the state after consuming it. Take $h_0=0$. A common modern version of the simple recurrent neural network (RNN) uses a hyperbolic tangent and a scalar readout for binary prediction.
 \[
  a_t=Ux_t+Wh_{t-1}+b,\quad h_t=\tanh(a_t),\quad
@@ -26,9 +33,13 @@ The input projection $U$ has shape $m\times d$. The recurrent matrix $W$ is $m\t
 \foreach \t in {1,2,3}{
  \node[statebox] (h\t) at (3.1*\t,0) {$h_{\t}$};
  \node (x\t) at (3.1*\t,-1.45) {$x_{\t}$};
+ \ifnum\t=3
  \node[hot] (l\t) at (3.1*\t,1.55) {$\ell_{\t}$};
- \draw[flow] (x\t) -- node[right] {$U$} (h\t);
  \draw[flow] (h\t) -- node[right] {readout} (l\t);
+ \else
+ \node[box,dashed,font=\small] at (3.1*\t,1.55) {no label};
+ \fi
+ \draw[flow] (x\t) -- node[right] {$U$} (h\t);
 }
 \foreach \a/\b in {init/h1,h1/h2,h2/h3}{
  \draw[flow] (\a) -- node[above] {$W$} (\b);
@@ -37,24 +48,32 @@ The input projection $U$ has shape $m\times d$. The recurrent matrix $W$ is $m\t
 \draw[flow,rust,dashed] (h3.south west) to[bend left=18] (h2.south east);
 \draw[flow,rust,dashed] (h2.south west) to[bend left=18] (h1.south east);
 \end{tikzpicture}
-\caption{Unrolling replaces a loop with a finite graph. All three uses of $W$ refer to one matrix. The dashed path shows how a late loss can reach the first state even when the first two losses are absent.}
+\caption{Unrolling draws a copy of the loop body for each step. Only step three has a loss $\ell_t$. All three uses of $W$ refer to one matrix. The dashed path shows how a late loss can reach the first state even when the first two losses are absent.}
 \end{visual}
 
 A CNN applies a shared rule at multiple locations. This RNN applies a shared rule at multiple times. The parallelism differs. Two adjacent CNN windows in one layer can be processed independently once the input is available. In this RNN, computing $h_{t+1}$ needs the result $h_t$. Batching independent sequences helps throughput but leaves this dependency intact.
 
+\checkit{With four state entries, how many new weights does one more step require?}{It adds no weights. Reusing the same four-by-four matrix costs another 16 multiplications.}
+
 \section{Backpropagation through time}
-The architecture tells us what to compute. Training raises a further question. Should we treat the previous state as a fixed input, or differentiate through the computation that produced it? Elman's context-copy procedure used the former approach. Backpropagation through time (BPTT), described systematically by Werbos in 1990, follows the graph through earlier invocations. A contemporary alternative, real-time recurrent learning (Williams and Zipser, 1989), propagated state sensitivities forward as observations arrived.
+Should training treat the previous state as a fixed input, or differentiate through the computation that produced it? Elman's context-copy procedure used the former approach. \textcite{rumelhart1986internal} showed how to unfold a recurrent network into layers. Backpropagation through time (BPTT), described systematically by Werbos in 1990, follows the graph through earlier invocations. A contemporary alternative, real-time recurrent learning (Williams and Zipser, 1989), propagated state sensitivities forward as observations arrived.
 
 For full BPTT let $\mathcal L=\sum_{t=1}^T\ell_t$ with binary cross-entropy at supervised steps. Set $r_t=\partial\ell_t/\partial s_t=p_t-y_t$ there and zero elsewhere. Denote $\nabla_{a_t}\mathcal L$ by $\delta_t$ and initialize $\delta_{T+1}=0$. Iterate backwards.
 \[
  \delta_t=(v r_t+W^\top\delta_{t+1})\odot(1-h_t^2).
 \]
-The square is elementwise. The readout contributes $v r_t$. The next invocation consumed $h_t$ through $W$, so later losses contribute $W^\top\delta_{t+1}$. Add them before multiplying by the local slope of $\tanh$. An unsupervised step can have a large gradient through that second term.
+The square is elementwise. The readout contributes $v r_t$. The next invocation consumed $h_t$ through $W$, so later losses contribute $W^\top\delta_{t+1}$. Add them before multiplying by the local slope of $\tanh$. A step with no label (a silent step) can have a large gradient through that second term.
 \[
  \nabla_W\mathcal L=\sum_{t=1}^T\delta_t h_{t-1}^\top,\quad
  \nabla_U\mathcal L=\sum_{t=1}^T\delta_t x_t^\top,\quad
  \nabla_v\mathcal L=\sum_{t=1}^T r_t h_t.
 \]
+Each bias contributes with coefficient one at every step, so
+\[
+ \nabla_b\mathcal L=\sum_{t=1}^T\delta_t,\qquad \nabla_c\mathcal L=\sum_{t=1}^T r_t.
+\]
+For $T$ steps, dense BPTT takes $O(T(m^2+md))$ work and stores $Tm$ state values. The lab keeps $6\cdot4=24$ per sequence. Real-time recurrent learning instead tracks how each state entry depends on every recurrent and input weight. Without biases that takes $m(m^2+md)$ sensitivities, or $4(16+4)=80$ here. Multiplying that array by a dense state Jacobian costs $O(m^2(m^2+md))$ per step.
+
 If the objective averages over supervised predictions, divide by their count once. The code does so at the readout. The sums accumulate derivatives for repeated uses of the same parameters. Apply the update only after accumulating the terms.
 
 \subsection{Credit for a silent step}
@@ -68,10 +87,12 @@ Then $\delta_2=(p_2-1)(1-h_2^2)\approx-0.3609$ and $\delta_1=0.8\delta_2(1-h_1^2
  \partial_W\mathcal L=\delta_2 h_1\approx-0.1668,\qquad
  \partial_U\mathcal L=\delta_1 x_1+\delta_2 x_2\approx-0.2270.
 \]
-The only useful input arrived at a step with no label. Treating $h_1$ as fixed would give a zero derivative for $U$. The network would miss precisely the instruction to change how it stored the clue.
+The only useful input arrived at a step with no label. Treating $h_1$ as fixed would give a zero derivative for $U$. The derivative for $W$ stays at $-0.1668$ because it uses only $\delta_2$ and the saved $h_1$. The clue still affects the prediction, but this loss can no longer teach the network how to store it.
+
+\checkit{A student proposes increasing $U$ and leaving $W$ alone because $x_2=0$. Which signal reaches $W$?}{The previous state $h_1$ is still $0.4621$. Multiplying by $\delta_2$ gives $-0.1668$, so descent should increase $W$ too.}
 
 \section{Why long distances hurt}
-Each step contributes a Jacobian $J_t=\operatorname{diag}(1-h_t^2)W$. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse. If every matrix shrinks every vector by a factor of at most $0.8$, then after twenty steps at most $0.8^{20}\approx0.0115$ of its norm remains. In a scalar path with gain $1.2$ per step, the same calculation gives roughly $38.3$. These are illustrative local gains. A large weight alone does not guarantee growth, since a saturated $\tanh$ has a tiny slope.
+In the scalar example one step back through the first state multiplies a signal by $0.8(1-0.4621^2)\approx0.63$. What plays that role for several state entries? Each step contributes a Jacobian $J_t=\operatorname{diag}(1-h_t^2)W$. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse. If every matrix shrinks every vector by a factor of at most $0.8$, then after twenty steps at most $0.8^{20}\approx0.0115$ of its norm remains. In a scalar path with gain $1.2$ per step, the same calculation gives roughly $38.3$. These are illustrative local gains. A large weight alone does not guarantee growth, since a saturated $\tanh$ has a tiny slope.
 
 \begin{visual}
 \begin{tikzpicture}[x=.46cm,y=.85cm]
@@ -81,8 +102,8 @@ Each step contributes a Jacobian $J_t=\operatorname{diag}(1-h_t^2)W$. A perturba
 }
 \foreach \t in {0,5,10,15,20}
  \node[below] at (\t,-2.1) {\t};
-\draw[signal] (0,0)--(20,-1.9382) node[right,ink] {$0.8^{20}\approx0.012$};
-\draw[comparison] (0,0)--(20,1.5836) node[right,ink] {$1.2^{20}\approx38.34$};
+\draw[signal] (0,0)--(20,-1.9382) node[right=3pt,ink] {$0.8^{20}\approx0.0115$};
+\draw[comparison] (0,0)--(20,1.5836) node[right=3pt,ink] {$1.2^{20}\approx38.3$};
 \foreach \t in {5,10,15,20}{
  \draw[draw=navy,fill=jade] (\t,-.09691*\t) circle (2.5pt);
  \draw[draw=navy,fill=coral] (\t,.07918*\t) ++(-2.5pt,-2.5pt) rectangle ++(5pt,5pt);}
@@ -92,30 +113,40 @@ Each step contributes a Jacobian $J_t=\operatorname{diag}(1-h_t^2)W$. A perturba
 \caption{The vertical axis shows relative sensitivity on a logarithmic scale. A small difference in the local multiplier compounds into a large difference in credit.}
 \end{visual}
 
-Bengio, Simard and Frasconi (1994) analyzed the difficulty of learning distant dependencies. Gradient clipping caps an excessively large update signal. It cannot reconstruct a contribution that has already faded. Truncated BPTT limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. A clue can survive in that state even when a later loss has no direct gradient path back to the operation that stored it. This distinction motivates architectures with more controllable memory.
+Bengio, Simard and Frasconi (1994) studied a tradeoff. Shrinking small disturbances helps a network hold a bit steady. It also weakens the signal that teaches the network how to store the bit.
 
-\labsection{remove the memory}
+Let $s$ be the largest singular value of $W$ and $a$ the largest local slope $1-h_{r,j}^2$ over the steps and coordinates in question. Each step stretches a vector by at most $as$. The product therefore has operator norm at most $(as)^k$. For $a=0.5$ and $s=1.6$ we recover the shrinking curve above. Can you use the eigenvalues of $W$ alone? The diagonal slopes can change at every step, so the product need not be a power of one fixed matrix.
+
+In later work \textcite{pascanu2013difficulty} recommended gradient clipping to cap an excessively large gradient norm. It cannot reconstruct a contribution that has already faded. Truncated BPTT limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. The clue can survive in the state. A mistake beyond the cut can no longer teach the earlier step to store it.
+
+\checkit{If you clip gradients at norm one, what happens to a gradient of norm $0.8^{20}$?}{It stays near $0.0115$. Clipping scales down gradients above the threshold and leaves smaller ones alone.}
+
+\labsection{Remove the memory}
+Compare streams ending in 0, 1 and 1, 1. If the program clears its memory before each bit, how often can it guess the previous bit on a balanced set?
+
 Run \texttt{python labs/08.py}. The program enumerates all 64 length-six sequences over $\{-1,+1\}$. A four-unit, bias-free network predicts the previous sign, encoded as a binary target, at steps two through six. Rows are sequences. The reverse loop accumulates gradients over all five supervised positions and back into the first state.
 
-After 300 updates the network gets all 320 decisions right. Resetting the state before each step drops accuracy to exactly $50\%$. Every current sign occurs equally often with either previous sign. This controlled intervention tests whether the recurrence carries information. The program exhausts the training domain, so test longer, newly generated sequences separately before claiming that the learned rule generalizes.
+After 300 updates the network gets all 320 decisions right. Resetting the state before each step drops accuracy to exactly $50\%$. Every current sign occurs equally often with either previous sign. Any rule that sees only the current sign must therefore score half.
+
+What if you keep the state but stop sending corrections back through time? For a two-step delay the lab trains twice from the same starting weights. After 600 updates the full backward pass scores $100\%$. Cutting the backward path at each step gives $77.34\%$ on this run. For the original one-step delay, the trained network also gets all 24,500 predictions right on 500 new random sequences of length 50. That tests longer streams with the same delay. It says little about longer delays.
 
 \checkit{What happens to the derivative of the first input projection in the two-step example if we cut the graph between steps but preserve the numerical state?}{The probability remains $0.5875$. The gradient through the first use of $U$ becomes zero, and the second use contributes zero because $x_2=0$. Prediction and learning see different effective histories.}
 
 Memory helped because the previous bit settled the question. Sometimes even a full record leaves two good answers. What happens if a program averages them?
 
-\section{Primary reading}
-\paper{https://doi.org/10.1162/NECO.1989.1.2.270}{Williams and Zipser, 1989}{A Learning Algorithm for Continually Running Fully Recurrent Neural Networks}{Compare online sensitivity tracking with storing a trajectory.}
-\paper{https://doi.org/10.1016/0364-0213(90)90002-E}{Elman, 1990}{Finding Structure in Time}{Inspect the clusters of hidden states in the word prediction experiments.}
-\paper{https://doi.org/10.1109/5.58337}{Werbos, 1990}{Backpropagation Through Time: What It Does and How to Do It}{Follow the backward recursion for a dynamic system.}
-\paper{https://doi.org/10.1109/72.279181}{Bengio, Simard and Frasconi, 1994}{Learning Long-Term Dependencies with Gradient Descent Is Difficult}{Read the argument linking robust memory to the difficulty of learning it.}
+\primaryreading
+\paper{https://doi.org/10.1162/neco.1989.1.2.270}{Williams and Zipser, 1989}{A learning algorithm for continually running fully recurrent neural networks}{Compare online sensitivity tracking with storing a trajectory.}
+\paper{https://doi.org/10.1207/s15516709cog1402_1}{Elman, 1990}{Finding structure in time}{Inspect the clusters of hidden states in the word prediction experiments.}
+\paper{https://doi.org/10.1109/5.58337}{Werbos, 1990}{Backpropagation through time: What it does and how to do it}{Follow the backward recursion for a dynamic system.}
+\paper{https://doi.org/10.1109/72.279181}{Bengio et al., 1994}{Learning long-term dependencies with gradient descent is difficult}{Read the argument linking robust memory to the difficulty of learning it.}
 
-\section{Further reading}
-\further{pearlmutter1995gradient}{Derives backpropagation through time, real-time recurrent learning, and their variants in one notation, with the time and storage each needs.}
-\further{williams1990efficient}{Defines truncated backpropagation through time: the backward pass stops after a fixed number of steps so training can run online on an unbounded stream.}
-\further{jordan1997serial}{Reprints Jordan's 1986 report, in which the network's outputs feed back as state; compare it with Elman's choice to copy the hidden layer instead.}
-\further{hochreiter1998vanishing}{Bounds how fast an error signal shrinks or grows along a recurrent path, then surveys remedies for the vanishing case.}
-\further[Chapter 14]{stewart2020calculus}{Works through the multivariable chain rule that BPTT applies when it adds up the gradient from every use of the shared matrix $W$.}
-\further[Chapter 6]{strang2023introduction}{Shows how powers of a matrix grow or shrink with its eigenvalues, the effect that decides whether a product of recurrent Jacobians explodes or fades.}
+\furtherreading
+\further{pearlmutter1995gradient}{Compares the time and memory costs of recurrent training methods.}
+\further{williams1990efficient}{Shows how a fixed backward window lets training keep up with a stream.}
+\further{jordan1997serial}{Contrasts feedback from outputs with Elman's feedback from hidden units.}
+\further{hochreiter1998vanishing}{Bounds how fast errors shrink or grow along a recurrent path.}
+\further[Chapter 14]{stewart2020calculus}{Explains why the chain rule adds contributions from every use of a weight.}
+\further[Chapter 6]{strang2023introduction}{Studies powers of a fixed matrix. Eigenvalues alone cannot predict growth for changing Jacobians.}
 
 \nocite{williams1989learning,elman1990finding,werbos1990backpropagation,bengio1994learning}
 \chapterrefs

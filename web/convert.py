@@ -1,7 +1,7 @@
 """Translate book-specific commands. Pandoc handles prose, math and citations."""
 
 import json
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 import re
 import subprocess
@@ -31,24 +31,28 @@ def args(text, count):
     return values, text
 
 
-def table(tex, main=False):
+def table(tex, title, main=False):
     rows = []
     lanes = dict(re.findall(r"\\lanedot\{(\w+)\}~([^\\]+)", tex))
+    if main:
+        lanes = dict(coral="Main path", sky="Text", jade="Vision", iris="Memory and sequences",
+                     sun="Generation", rose="Experts", lime="Feedback", slate="Graphs", plum="Loops")
     for raw in re.findall(r"\\(?:itemrow|maprow)(\{.*)", tex):
         if main:
             (_, _, _, hue, date, name, ch, detail), _ = args(raw, 8)
         else:
             (hue, _, _, date, name, detail, ch), _ = args(raw, 7)
         lane = lanes.get(hue, "")
+        attrs = f' data-lane="{hue}"' if main else ""
         rows.append(
-            f'<tr><td>{escape(date)}</td><th scope="row">{escape(name)}'
+            f'<tr{attrs}><td>{escape(date)}</td><th scope="row">{escape(name)}'
             f"<small>{escape(lane)}</small></th><td>{escape(detail)} "
             f'<a href="{int(ch):02}.html">Chapter {ch}</a></td></tr>'
         )
     if not rows:
         raise ValueError("No timeline rows")
     return (
-        "<table><thead><tr><th>Date</th><th>Milestone</th><th>What changed</th></tr>"
+        f"<table><caption>{escape(title)}</caption><thead><tr><th>Date</th><th>Milestone</th><th>What changed</th></tr>"
         "</thead><tbody>" + "".join(rows) + "</tbody></table>"
     )
 
@@ -78,20 +82,20 @@ def convert(key, tex, next_page, bibliography):
         return block(opening) + text + block(closing)
 
     if key == "01":
-        start = tex.index(r"\begingroup")
+        start = tex.rindex(r"\begingroup", 0, tex.index(r"\def\milestones"))
         end = tex.index(r"\input{objectives}")
         main = tex[start:end]
         tex = (
             tex[:start]
             + VISUAL.search(main)[0]
-            + block(table(main, True))
+            + block(table(main, "Milestones on the history map", True))
             + (main.split(r"\end{tabular*}")[1].split(r"\endgroup")[0])
             + tex[end:]
         )
         for name in MAPS:
             source = Path(name + ".tex").read_text()
-            title = source.split(r"\color{navy}", 1)[1].split(r"\par}", 1)[0]
-            intro = source.split(r"\par}", 1)[1].split(r"\medskip")[0]
+            (title,), rest = args(source.split(r"\mapheading", 1)[1], 1)
+            intro = rest.split(r"\medskip", 1)[0]
             tail = source.split(r"\end{companionmap}")[1]
             tex = tex.replace(
                 r"\input{" + name + "}",
@@ -99,7 +103,7 @@ def convert(key, tex, next_page, bibliography):
                 + title
                 + "}"
                 + intro
-                + block(picture(name, title) + table(source))
+                + block(picture(name, ALT[name]) + table(source, title))
                 + tail,
             )
         tex = tex.replace(
@@ -131,10 +135,27 @@ def convert(key, tex, next_page, bibliography):
             r"^\\(?:chapter\*?|markboth|addcontentsline)\{.*$", "", tex, flags=re.M
         )
 
+    if key == "concepts":
+        rows = []
+        for topic, chapter, section in re.findall(r"\\conceptrow\{([^}]+)\}\{(\d+)\}\{(\d+)\}", tex):
+            page = chapter.zfill(2) + ".html"
+            rows.append(
+                f'<tr><th scope="row">{escape(topic)}</th>'
+                f'<td><a href="{page}">Chapter {chapter}</a></td>'
+                f'<td><a href="{page}#topic-{chapter}-{section}">§{chapter}.{section}</a></td>'
+                f'<td><a href="{page}#lab">Lab {chapter}</a></td></tr>'
+            )
+        tex = tex.split(r"\begin{center}")[0] + block(
+            "<table><thead><tr><th>Concept</th><th>Opening</th><th>Method</th><th>Lab</th></tr></thead>"
+            + "<tbody>" + "".join(rows) + "</tbody></table>"
+        )
+
     def command(name, a, opt):
+        if name == "conceptanchor":
+            return block(f'<span id="topic-{a[0]}"></span>')
         if name == "brush":
             return wrap(
-                '<aside class="deeper"><strong>Going deeper</strong>'
+                '<aside class="deeper" id="going-deeper"><strong>Going deeper</strong>'
                 f'<nav><a href="#lab">Try the lab</a><a href="{next_page}.html">Continue to '
                 + (
                     "Appendix A"
@@ -189,7 +210,7 @@ def convert(key, tex, next_page, bibliography):
                 + mark(f'<a href="{escape(url)}">')
                 + paper
                 + mark("</a>")
-                + " "
+                + " --- "
                 + prompt
                 + "\n\n"
             )
@@ -204,13 +225,14 @@ def convert(key, tex, next_page, bibliography):
                 + mark(
                     f'<a href="#ref-{a[0]}">{escape(bibliography[a[0]]["title"])}</a>'
                 )
-                + " "
+                + " --- "
                 + a[1]
                 + "\n\n"
             )
         raise ValueError(name)
 
     sizes = dict(
+        conceptanchor=1,
         brush=1,
         readerpair=2,
         historynote=5,
@@ -234,20 +256,29 @@ def convert(key, tex, next_page, bibliography):
         ),
         tex,
     )
+    tex = tex.replace(r"\furtherreading", r"\section{Further reading}")
+    tex = tex.replace(r"\primaryreading", r"\section{Primary reading}").replace(
+        r"\researchtest", r"\subsection{A test worth running}"
+    )
     if key == "guide":
         tex = tex.replace(
             r"notation sheet on page~\pageref{notation:sheet}",
             mark('<a href="02.html#notation:sheet">notation sheet</a>'),
         ).replace("The page numbers there", "The links there")
+    tex = re.sub(r"(?:page~)?\\pageref\{notation:sheet\}",
+                 lambda _: mark('<a href="02.html#notation:sheet">Chapter 2</a>'), tex)
     tex = re.sub(r"\{\\rm (\w+)\}", r"{\\mathrm{\1}}", tex)
     tex = tex.replace(
         r"\accentlabel{sky!60}{$\downarrow$ Going deeper}", r"\textbf{Going deeper}"
     )
-    tex = re.sub(
-        r"\\begin\{tabular\}\{@\{\}.*",
-        lambda m: r"\begin{tabular}{" + ("llll" if key == "18" else "lll") + "}",
-        tex,
-    )
+    def tabular(match):
+        # Keep the number of columns when replacing fixed print widths.
+        spec = re.sub(r"[@>p]\{[^{}]*\}", lambda m: "l" if m[0][0] == "p" else "", match[1])
+        if not re.fullmatch("[lcr]+", spec):
+            raise ValueError(f"Unknown table layout in {key}: {match[1]}")
+        return r"\begin{tabular}{" + spec + "}"
+
+    tex = re.sub(r"\\begin\{tabular\}\{(@\{\}.*)\}", tabular, tex)
     tex = re.sub(
         r"\\(?:begin|end)\{center\}|\\(?:begingroup|endgroup|clearpage|small\b|raggedright|sffamily|hfill)|\\setlength\\\w+\{[^}]+\}|\\renewcommand\{\\arraystretch\}\{[^}]+\}",
         "\n",
@@ -291,20 +322,23 @@ def convert(key, tex, next_page, bibliography):
                 return math
             math = math.replace('display="inline"', 'display="block"')
         return (
-            '<span class="scroll equation" tabindex="0" role="region" aria-label="Equation">'
+            '<span class="scroll equation" tabindex="0">'
             + math
             + "</span>"
         )
 
     html = re.sub(r"<math\b.*?</math>", equation, html, flags=re.S)
-    html = re.sub(
-        r"<table\b.*?</table>|<pre>.*?</pre>",
-        lambda m: '<div class="scroll" tabindex="0" role="region" aria-label="'
-        + ("Table" if m[0].startswith("<table") else "Code")
-        + '">'
-        + m[0]
-        + "</div>",
-        html,
-        flags=re.S,
-    )
+    def scrollable(match):
+        # Use the nearest section heading for tables without a caption.
+        caption = re.search(r"<caption>(.*?)</caption>", match[0], re.S)
+        headings = re.findall(r"<h[1-6][^>]*>(.*?)</h[1-6]>", match.string[:match.start()], re.S)
+        subject = caption[1] if caption else headings[-1] if headings else escape(title)
+        kind = "Table" if match[0].startswith("<table") else "Code"
+        label = escape(unescape(re.sub(r"<[^>]+>", "", subject)))
+        return (f'<div class="scroll" tabindex="0" role="group" aria-label="{kind} — {label}">'
+                + match[0] + "</div>")
+
+    html = re.sub(r"<table\\b.*?</table>|<pre>.*?</pre>", scrollable, html, flags=re.S)
+    if key == "guide":
+        html = html.replace("Download the source", '<a download href="labs.zip">Download all 31 labs and the runner</a> or get the source')
     return title, html

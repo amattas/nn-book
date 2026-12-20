@@ -1,72 +1,82 @@
 \lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
 A code editor sees \texttt{return total}. A sales report says \emph{the total rose}. A rule that looks only at the spelling of \emph{total} sends both cases to the same place.
 
-A \emph{router} reads what the network has learned about the word and its surroundings so far. It scores each specialist, called an \emph{expert}. Suppose the scores for three experts are 8, 2, and 6. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely. The sales report might get different scores.
+Recall the experts in Chapter~\ref{ch:9}. Here a \textbf{router} reads what the network has learned about the word and its surroundings so far. It scores each specialist, called an \emph{expert}. Suppose the scores for three experts are 8, 2, and 6. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely. Suppose the sales report gives scores 2, 8, and 6. Which function stays idle now? It is the first. You can store all three functions while paying for just two calls per word.
 
-Now send ten words to the same two experts. Each expert can take six calls.
+Return to the code editor. Send ten words to experts one and three. Each expert can take six calls.
 
 \readerpair{Ten words, six slots. Do four calls have to wait?}{Each word calls two experts. Count the queues separately.}
 
-Four calls overflow at each busy expert, eight in all. The third expert sits idle. A useful router has to deal with traffic as well as meaning.
-
-\brush{With six slots per batch, seven calls need two batches. Rounding the quotient up gives the batch count. Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. A derivative taken with those indices fixed describes a local change only.}
-
 Collect the scores into a table with one row per token and one column per expert. In the row for \texttt{total}, keep the entries 8 and 6. Send a copy of the input to each winner along with the row number. When the results come back, the row number tells you where to add them. Keep the scores too, since they determine how much each result counts.
 
-The gate in Chapter~\ref{ch:9} could give an expert almost no weight and still pay for the call. In 2017 Shazeer and colleagues skipped unselected experts between recurrent layers. They added noise to the scores during training to give other experts a chance to compete.
+Each of the two busy experts receives ten calls. Four overflow at each, eight in all. The second expert sits idle. A useful router has to deal with traffic as well as meaning.
+
+A gate is another name for a router. The gate in Chapter~\ref{ch:9} could give an expert almost no weight and still pay for the call. \textcite{shazeer2017outrageous} skipped unselected experts between recurrent layers. They added noise to the scores during training to give other experts a chance to compete.
+
+\brush{With six slots per batch, ten calls need two batches. Rounding the quotient up gives the batch count. Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. A derivative taken with those indices fixed describes a local change only.}
 
 \section{Replace a feed-forward sublayer}
 
-Suppose the residual stream carries a column $x\in\mathbb R^d$ after normalization. A router matrix $W_r\in\mathbb R^{E\times d}$ produces $E$ scores $z=W_rx$. Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The experts can have identical architectures and independently learned parameters. A common sparse rule is
+A feed-forward sublayer transforms each token separately. The running list of features for a token is its \textbf{residual stream}. Normalize those features as in Chapter~\ref{ch:13} and call the resulting column $x\in\mathbb R^d$. A router matrix $W_r\in\mathbb R^{E\times d}$ has one row per expert. Chapter~\ref{ch:9} called this count $K$. The matrix produces $E$ scores $z=W_rx$. Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The hidden width $h$ counts the intermediate features. The activation $\phi$ acts on each one, for example by setting negative values to zero. The experts can have identical architectures and independently learned parameters. A common sparse rule is
 \[
  S=\operatorname{TopK}(z,k),\qquad
  g_i=\frac{\exp z_i}{\sum_{j\in S}\exp z_j}\quad(i\in S),\qquad
- y=\sum_{i\in S} g_iF_i(x).
+ \hat y=\sum_{i\in S} g_iF_i(x).
 \]
-The block adds $y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. For the two-matrix experts above, storing the router and experts takes $Ed+2Edh$ weights. One token uses $Ed+2kdh$ of them, ignoring biases.
+With the opening scores, the first expert gets $e^8/(e^8+e^6)\approx0.881$ and the third gets the rest. To make the fractions easier to follow in the figure, switch to scores $(\log 3,0,\log 0.5)$. The first two win, with shares $3/(3+1)$ and $1/(3+1)$.
+
+The block adds $\hat y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. For the two-matrix experts above, storing the router and experts takes $Ed+2Edh$ weights. One token uses $Ed+2kdh$ of them, ignoring biases.
 
 \begin{visual}
 \begin{tikzpicture}
 \node[box] (x) at (0,0) {$x$};
-\node[hot,align=center] (g) at (2.5,0) {score\\and select};
-\node[expertbox] (a) at (6,1.15) {$F_1(x)=2$};
-\node[expertbox] (b) at (6,0) {$F_2(x)=-1$};
-\node[draw=ink!70,dashed,rounded corners,inner sep=5pt] (c) at (6,-1.15) {$F_3$ skipped};
-\node[samplebox] (y) at (10,0) {$y=1.25$};
-\draw[flow] (x)--(g);
-\draw[flow] (g.east)--(a.west);
-\draw[flow] (g.east)--(b.west);
-\draw[flow] (a.east)--node[above,sloped] {$\times\,0.75$}(y.west);
-\draw[flow] (b.east)--node[below] {$\times\,0.25$}(y.west);
+\node[hot] (g) at (2.5,0) {Score\\and select};
+\node[expertbox] (a) at (6.6,1.7) {$F_1(x)=2$};
+\node[expertbox] (b) at (6.6,0) {$F_2(x)=-1$};
+\node[expertbox,dashed,fill=white] (c) at (6.6,-1.7) {$F_3$ skipped};
+\node[box] (y) at (11,0) {$\hat y=1.25$};
+\draw[flow] (x) to[bend left=12] (g);
+\draw[flow,very thick] (g.east) to[out=30,in=180] node[note,above,sloped] {$\log 3$} (a.west);
+\draw[flow,thick] (g.east) to[bend right=6] node[note,above] {$0$} (b.west);
+\draw[ink,dashed] (g.east) to[out=-35,in=180] node[note,below,sloped] {$\log 0.5$} (c.west);
+\draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,sloped] {$\times\,0.75$}(y.west);
+\draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$\times\,0.25$}(y.west);
 \end{tikzpicture}
-\caption{A single token dispatches copies of its vector along two routes. The scalar outputs make the arithmetic visible. A production layer adds weighted vectors coordinate by coordinate.}
+\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Which score can you lower without changing the result?}
 \end{visual}
 
-Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. A long batch may visit all eight experts. Memory for the complete model, shared attention, cache reads and communication remain in the budget. The ratio $8/2$ alone promises no particular speedup.
+Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. Counting all stored weights as active in Chapter~\ref{ch:22}'s dense compute estimate would overstate the expert work fourfold. A long batch may visit all eight experts. You still store the whole model, run attention for every token, read earlier keys and values, and move data between devices. The ratio $8/2$ alone promises no particular speedup.
+
+\checkit{If the second expert in the figure returned 3, what would the mixture return?}{The weights stay fixed, so the answer becomes $0.75(2)+0.25(3)=2.25$.}
 
 \section{How a discrete choice learns}
+\conceptanchor{24-2}
 
-Within a region where $S$ is unchanged, differentiate the softmax. For $i,j\in S$,
-$\partial g_i/\partial z_j=g_i(\mathbf 1_{i=j}-g_j)$.
-Substitute into the weighted sum. If $u=\nabla_y\mathcal L$ is the incoming gradient, the router receives
+How can a score improve if the selected experts stay the same? A small change still shifts their shares. Within a region where $S$ is unchanged, differentiate the softmax. For $i,j\in S$,
+$\partial g_i/\partial z_j=g_i(\mathbf{1}[i=j]-g_j)$.
+Substitute into the weighted sum. If $u=\nabla_{\hat y}\mathcal L$ is the incoming gradient, the router receives
 \[
- \frac{\partial y}{\partial z_j}=g_j(F_j(x)-y),\qquad
+ \frac{\partial\hat y}{\partial z_j}=g_j(F_j(x)-\hat y),\qquad
  \frac{\partial\mathcal L}{\partial z_j}
- =g_j u^\top(F_j(x)-y),\qquad
+ =g_j u^\top(F_j(x)-\hat y),\qquad
  \nabla_{W_r}\mathcal L=(\nabla_z\mathcal L)x^\top .
 \]
-The subtraction compares an expert to the current mixture. For example, the input gradient before the residual addition is $W_r^\top\nabla_z\mathcal L+\sum_{i\in S}g_i J_i^\top u$, where $J_i$ is the $d\times d$ derivative of $F_i$ at $x$. Under this normalization an unselected score receives zero task gradient through the gate. A selected expert's output receives $g_j u$.
+The subtraction compares an expert to the current mixture. Under this normalization an unselected score receives zero task gradient through the gate. A selected expert's output receives $g_j u$.
 
-For $z=(\log 3,0,\log 0.5)^\top$ the selected weights are $3/4$ and $1/4$. With the pictured outputs and target $1$, the squared loss $\tfrac12(y-1)^2$ sends back $u=0.25$. The first score's derivative is $0.75(0.25)(2-1.25)=0.140625$. Gradient descent lowers that score, reducing the influence of the expert that overshoots. At a tie for the final slot the selected function can jump. A finite difference crossing that boundary tests a different question.
+The input gradient before the residual addition is $W_r^\top\nabla_z\mathcal L+\sum_{i\in S}g_i J_i^\top u$, where $J_i$ is the $d\times d$ derivative of $F_i$ at $x$.
+
+For $z=(\log 3,0,\log 0.5)^\top$ the selected weights are $3/4$ and $1/4$. With the pictured outputs and target $1$, the squared loss $\tfrac12(\hat y-1)^2$ sends back $u=0.25$. The first score's derivative is $0.75(0.25)(2-1.25)=0.140625$. Gradient descent lowers that score, reducing the influence of the expert that overshoots. At a tie for the final slot the selected function can jump. A nudge across that boundary measures the jump between two functions.
 
 \subsection{The top-one trap}
 
-Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. Switch Transformers (Fedus and colleagues, 2021 preprint) instead compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. The winner now has a differentiable amplitude. For the same scores its probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
+Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. In Switch Transformers, \textcite{fedus2022switch} compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. The winner now has a differentiable amplitude. For the same scores its probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
+
+\checkit{With one winner, does a zero router gradient mean the prediction is correct?}{The winner returns 2 against target 1. Dividing its weight by itself removes the dependence on its score, even with an error of one.}
 
 \section{The slowest queue sets the pace}
 
-For $T$ tokens, a simple static implementation allocates
-$C=\lceil cTk/E\rceil$ slots to each expert, with capacity factor $c$. Tokens are grouped by destination, exchanged across devices if necessary, processed in batches and gathered back into their original positions. If too many assignments land on one device, the others may wait. A capped implementation can discard overflowing expert contributions while retaining the residual path. Alternatives allocate variable-sized buffers or reroute tokens. Each policy changes either cost or behavior.
+A large batch can fill one queue while other experts wait. How many calls can each expert accept? For $T$ tokens, a simple static implementation allocates
+$C=\lceil cTk/E\rceil$ slots to each expert, with capacity factor $c$. For eight words, one call each, four experts and $c=1$, each expert gets $\lceil 8/4\rceil=2$ slots. Group tokens by destination, send them to the devices that hold their experts and gather the results in the original order. If all calls cross devices, sending and returning $Tk$ vectors of width $d$ moves $2Tkdb$ bytes at $b$ bytes per number. Eight calls at width 512 and two bytes per number move 16 KiB before overhead. If too many assignments land on one device, the others may wait. A capped implementation can discard overflowing expert contributions while retaining the residual path. Alternatives allocate variable-sized buffers or reroute tokens. Trace the five calls to the busiest expert below and count the empty slots elsewhere.
 
 \begin{visual}
 \begin{tikzpicture}[x=1.15cm,y=.62cm]
@@ -83,13 +93,29 @@ $C=\lceil cTk/E\rceil$ slots to each expert, with capacity factor $c$. Tokens ar
 \caption{Eight top-one assignments fit eight slots in aggregate. The locations of the slots matter. Empty outlines represent reserved capacity.}
 \end{visual}
 
-A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier. Still, equal counts say little about the usefulness or diversity of the learned functions.
+Shazeer and colleagues gave less popular experts a chance to train by adding noise before selection. A second matrix $W_n$ has the same shape as $W_r$. Draw independent standard normal values $\epsilon_i$ and rank the noisy scores
+\[
+ H_i=(W_rx)_i+\epsilon_i\log(1+\exp((W_nx)_i)).
+\]
+The logarithm here is the softplus function applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$.
 
-Mixtral 8x7B (Jiang and colleagues, 2024) used two of eight experts per token per layer. Its routing analysis cautions against naming an expert after a subject based on a handful of prompts. DeepSeek-V3 added always-active shared capacity and adjusted per-expert biases to favor less busy routes. The biases affect selection while the mixture weights come from the original affinity scores. The report also describes a small sequence-level balancing loss. Inspect both batch averages and individual sequences when debugging a similar system.
+An expert's \textbf{importance} sums its mixture weights across the batch. Its expected \textbf{load} sums the probabilities that it wins a slot. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. The noisy gate penalized variation across experts in both quantities.
 
-\labsection{catch a silent router}
+A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier. Try the counts in the figure. If $f=P=(5,1,1,1)/8$, the cost is $4(25+1+1+1)/64=1.75$. Its gradient with respect to $P$ is $4f=(2.5,0.5,0.5,0.5)$. Keep those counts but set every $P_i$ to $1/4$. The cost falls to one even though the first queue still overflows. Check the counts themselves.
 
-Run \texttt{labs/24.py}. The program isolates the router with three fixed scalar experts. Central differences recover $0.140625$, zero and $4/27$ under the three conventions above. Change the third logit to just below zero and increase the difference step for the \emph{second} coordinate until it swaps places with the third. The derivative estimate becomes sensitive to step size. Restore the original scores before checking the assertions.
+Even equal counts say little about the usefulness or diversity of the learned functions.
+
+Mixtral 8x7B used two of eight experts per token per layer \parencite{jiang2024mixtral}. Its routing analysis cautions against naming an expert after a subject based on a handful of prompts. DeepSeek-V3 used always-active shared capacity and adjusted per-expert biases to favor less busy routes \parencite{deepseekai2024deepseekv3}. The biases affect selection while the mixture weights come from the original affinity scores. The report also describes a small sequence-level balancing loss. Inspect both batch averages and individual sequences when debugging a similar system.
+
+How many free slots are there in the illustrated batch? The other three experts each have one. Those three slots help only if you can redirect the calls.
+
+\labsection{Catch a silent router}
+
+Eight words make one call each. Five pick the same expert. How many calls overflow if each expert has two slots? Run \texttt{python labs/24.py}. Capacities of 2, 3 and 5 leave 3, 2 and 0 calls unserved.
+
+The script nudges the first score up and down by $h$ and divides the difference in losses by $2h$. This \textbf{central difference} estimates the slope. With two experts sharing the vote the slope is $0.140625$. Giving one winner the entire vote makes it zero. Keeping the winner's original share gives $4/27$.
+
+Watch the second score when the third trails it by $0.001$. A step of $0.0001$ gives a slope near $-0.141$. A step of $0.002$ changes who wins, so the estimate jumps below $-100$.
 
 A useful debugging routine logs the selected indices, pre-normalization probabilities and post-normalization weights separately. If the gate's task gradient suddenly disappears when you reduce $k$, inspect those values before blaming the optimizer. The task loss can continue to fall because the experts still receive gradients. A smooth loss curve may hide a gate that has stopped changing.
 
@@ -99,20 +125,19 @@ The queue experiment sweeps $c$ from one to $2.5$. Count how many extra slots yo
 
 Even a cheap call adds up if you make it dozens of times per picture. Why would an image generator choose to do that?
 
+\primaryreading
+\paper{https://openreview.net/forum?id=BkFEbNwIg}{Shazeer et al., 2017}{Outrageously large neural networks: The sparsely-gated mixture-of-experts layer}{Trace the noisy gate and the distinction between load and importance.}
+\paper{https://www.jmlr.org/papers/v23/21-0998.html}{Fedus et al., 2022}{Switch Transformers: Scaling to trillion parameter models with simple and efficient sparsity}{Check where the top-one probability enters the output.}
+\paper{https://doi.org/10.48550/arXiv.2401.04088}{Jiang et al., 2024 preprint}{Mixtral of experts}{Compare routing patterns across domains and adjacent positions.}
+\paper{https://doi.org/10.48550/arXiv.2412.19437}{DeepSeek-AI et al., 2024 preprint}{DeepSeek-V3 technical report}{Separate the balancing bias from the actual gate weight.}
+\paper{https://doi.org/10.48550/arXiv.2006.16668}{Lepikhin et al., 2020 preprint}{GShard: Scaling giant models with conditional computation and automatic sharding}{Find the capacity limit. What happens to an assignment when the expert fills up?}
 
-\section{Primary reading}
-\paper{https://arxiv.org/abs/1701.06538}{Shazeer et al., 2017}{Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer}{Trace the noisy gate and the distinction between load and importance.}
-\paper{https://arxiv.org/abs/2101.03961}{Fedus et al., 2021}{Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity}{Check where the top-one probability enters the output.}
-\paper{https://arxiv.org/abs/2401.04088}{Jiang et al., 2024}{Mixtral of Experts}{Compare routing patterns across domains and adjacent positions.}
-\paper{https://arxiv.org/abs/2412.19437}{DeepSeek-AI, 2024}{DeepSeek-V3 Technical Report}{Separate the balancing bias from the actual gate weight.}
-
-\section{Further reading}
-\further{yuksel2012twenty}{Surveys the gate designs, EM and gradient training rules, and hierarchical mixtures that came before sparse routing.}
+\furtherreading
 \further{he2022fastermoe}{Models the cost of all-to-all dispatch under skewed routing and copies popular experts to more devices to shorten the slowest queue.}
 \further{singh2023hybrid}{Combines tensor, expert, and data parallelism in one training system and cuts the communication that expert dispatch adds.}
 \further{cai2025survey}{Sorts recent sparse language models by gating rule, expert design, and system support, so you can place Mixtral and DeepSeek-V3 among their neighbors.}
-\further[Chapter 5]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
+\further[Section 5.3.3]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
 \further[Chapter 5]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
 
-\nocite{shazeer2017outrageous,fedus2021switch,jiang2024mixtral,deepseekai2024deepseekv3}
+\nocite{shazeer2017outrageous,fedus2022switch,jiang2024mixtral,deepseekai2024deepseekv3,lepikhin2020gshard}
 \chapterrefs
