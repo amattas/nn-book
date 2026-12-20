@@ -13,7 +13,7 @@ It would pick the wrong bird. A perfect score tells you nothing yet about its ab
 
 Making a question and its answer from the data is called \textbf{self-supervised learning}. In Chapters~\ref{ch:11} and~\ref{ch:20}, the next word supplied the answer. In Chapter~\ref{ch:17}, a speech model had to pick a hidden stretch of sound from several similar stretches of the same recording.
 
-Matching a photo to its dimmed copy pushes the program to ignore brightness. That helps a bird watcher recognize a finch in shadow. It hurts if you need to measure feather brightness. The edit you choose tells the program what it can ignore.
+Matching a photo to its dimmed copy pushes the program to ignore brightness. That helps a bird watcher recognize a finch in shadow. It hurts if you need to measure feather brightness. If the program learns to tell birds apart across changes in light, you can reuse those clues to teach it species names from a few labeled photos.
 
 \brush{To compare two views of a bird, represent each by a unit vector. Score each candidate by its dot product with the starting view. Softmax turns scores into probabilities. The loss is the negative log of the true twin's probability, zero if it gets all the probability and larger as its share shrinks. Chapter~\ref{ch:2} covers the two-choice case. Appendix~\ref{ch:A} reviews derivatives.}
 
@@ -74,7 +74,7 @@ Let $B$ count original files and $d$ count projected coordinates. With one finch
 
 The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the \textbf{temperature}, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
 
-For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent), a form of InfoNCE. For $k\ne i$,
+For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent), a form of InfoNCE. The contest works like the contrastive loss in Chapter~\ref{ch:17}. Here the other photos in the batch supply the distractors. For $k\ne i$,
 \[
  p_{ik}=\frac{\exp S_{ik}}{\sum_{m\ne i}\exp S_{im}}.
 \]
@@ -102,7 +102,7 @@ The head crop gives its partner 2 and each rival zero. The partner gets $e^2/(e^
 \checkit{What goes wrong if you leave the query in its own candidate list?}{The head crop scores 2 against itself. It ties its partner, whose probability falls to $e^2/(2e^2+2)\approx0.440$.}
 
 \section{What moves when the guess is wrong?}
-Swap the timestamps as in the opening. A matcher that reads them gives the true partner zero, the wrong bird 2 and the other rival zero. The partner gets just $1/(e^2+2)\approx0.107$ and the loss jumps to $2.240$. Raising the partner's score helps. Raising a rival's score hurts. How much does each change matter?
+Return to the uncropped copies in the opening. All four still have timestamps. Swap the stamps on the two dimmed copies and use the bright finch as the query. A stamp reader gives the dimmed finch zero, the dimmed gull 2 and the bright gull zero. The partner gets just $1/(e^2+2)\approx0.107$ and the loss jumps to $2.240$. Raising the partner's score helps. Raising a rival's score hurts. How much does each change matter?
 
 Differentiating the log of the sum divides each exponential by the sum. The first term subtracts one for the partner. Thus for $k\ne i$,
 \[
@@ -110,7 +110,7 @@ Differentiating the log of the sum divides each exponential by the sum. The firs
  \frac{\partial\ell_i}{\partial z_i}
  =\frac{\sum_{k\ne i}p_{ik}z_k-z_j}{\tau}.
 \]
-Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. For the swapped stamps, subtracting one from the partner's share gives derivatives $-0.893,0.787,0.107$. Now return to the correct match. The partner gets $0.787$ and each rival about $0.107$. Compare the effects.
+Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. After the swap, the score derivatives are $-0.893$ for the dimmed finch, $0.787$ for the dimmed gull and $0.107$ for the bright gull. Now return to the crops and the correct match. The partner gets $0.787$ and each rival about $0.107$. Compare the effects.
 \begin{center}
 \begin{tabular}{lr}
 \toprule
@@ -126,9 +126,9 @@ The query derivative is about $(-0.426,0.426)$.
 
 Let $G$ be the $2B\times2B$ array of derivatives of the summed loss with respect to $S$, with zero diagonal. Row $i$ of $Z$ gets $G_iZ/\tau$ as a query and $(G^\top)_iZ/\tau$ as a candidate for other queries. The full derivative is $(G+G^\top)Z/\tau$. Divide by $2B$ for the mean loss.
 
-If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives $dz=(du-z(z^\top du))/\|u\|$. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
+If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives $dz=(du-z(z^\top du))/\|u\|$. Write this as $dz=J\,du$ with $J=(I-zz^\top)/\|u\|$. The chain rule multiplies the gradient by $J^\top=J$, removing the component along $z$ and dividing by the original length. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
 
-Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo), \textcite{he2020momentum} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights follow the trained encoder's weights as a moving average, so older features change less abruptly relative to current ones. That averaging gives MoCo its name.
+Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo), \textcite{he2020momentum} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights track a moving average of the trained encoder's weights. This slows the changes and helps keep new features comparable to the fixed ones in the queue. That averaging gives MoCo its name.
 
 \textbf{Common pitfall.} A second photo of the same bird counts as a rival. The loss pushes it away from the query, penalizing features that identify the species. Check how often rivals share a species.
 
@@ -137,7 +137,7 @@ Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds 
 \section{Can the target come from yesterday's network?}
 If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \textbf{collapse}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query.
 
-The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the rivals and still learn useful differences? In Bootstrap Your Own Latent (BYOL), \textcite{grill2020bootstrap} trained one network to predict a second network's output without any rivals. A small extra network, the predictor, guesses the target's output on the online side. The target side has no predictor. Trace the lower solid path to the target, then follow the dashed arrow to see where the target network's weights come from.
+The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the rivals and still learn useful differences? In Bootstrap Your Own Latent (BYOL), \textcite{grill2020bootstrap} trained an online network to predict a target network's output without any rivals. Only the online side has an extra network, the predictor, to make that guess. Trace the lower solid path to the target, then follow the dashed arrow to see where the target network's weights come from.
 
 \begin{visual}
 % figure-id: 21-2
@@ -175,7 +175,7 @@ Grill and colleagues saw collapse when they removed the predictor from BYOL. \te
 \subsection{Predicting probabilities across crops}
 \textcite{caron2021emerging} called their method \textbf{DINO}, short for self-distillation with no labels. The teacher is a slowly averaged copy of the network. The network being trained, the student, learns to match the teacher's probabilities over $K$ numbered output slots. Nobody names the slots. Training determines what each means. The teacher sees large crops. The student also sees small ones.
 
-For teacher probabilities $q$ and student probabilities $p$ from different views, the loss is $-\sum_i q_i\log p_i$. If $q=(0.9,0.1)$ and $p=(0.5,0.5)$, the loss is $\log 2$ even though the teacher favors one category nine to one. If the student copies the teacher, $p=(0.9,0.1)$, the loss falls to $0.325$, the teacher's own entropy. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
+For teacher probabilities $q$ and student probabilities $p$ from different views, the loss is $-\sum_i q_i\log p_i$. If $q=(0.9,0.1)$ and $p=(0.5,0.5)$, the loss is $\log 2$ even though the teacher favors one slot nine to one. If the student copies the teacher, $p=(0.9,0.1)$, the loss falls to $0.325$, the teacher's own entropy. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
 
 \checkit{The teacher and student agree on every view. Have they learned to distinguish birds?}{Not necessarily. Try two different birds. If both networks return the same probabilities for every input, they agree even on mismatched pairs.}
 
@@ -201,15 +201,17 @@ Freeze the encoder and fit a linear classifier to a few labeled birds. Then let 
 \checkit{Does hiding three quarters of the patches make the whole model sixteen times faster?}{No. Only the encoder's pair count falls sixteenfold. Its per-patch layers dominate at this length and do a quarter of the work. The decoder still handles all 196 positions. He and colleagues measured a $2.8\times$ speedup in one training comparison.}
 
 \labsection{A matcher that never looks at the bird}
-Which matcher will fail if you put the gull's timestamp on the finch? Run \texttt{python labs/21.py}. The lab uses two views of a finch and two of a gull. Pick one view as the query. Its partner comes from the same photo. Both views of the other bird are rivals.
+Which matcher will the stamp swap fool? Run \texttt{python labs/21.py}. All four views keep their timestamps. For each finch view the other finch is its partner and both gulls are rivals.
 
-Two hand-built encoders both reach loss $0.240$ on the training photos. One reads the timestamp (labeled \texttt{tag} in the output). The other reads the bird. The script swaps the tags on the second copies while leaving both birds in place. The loss is the negative log of the probability the matcher gives the correct partner. Less credit means higher loss. The tag encoder's loss jumps from $0.240$ to $2.240$. The bird encoder's loss holds steady.
+One encoder reads the bird, the other the timestamp (\texttt{tag}). Both give the partner probability $0.787$ and loss $0.240$, its negative log probability. Swap the tags on the second copies. The tag encoder's loss jumps to $2.240$. The bird encoder's loss holds steady.
 
-The partner starts with probability $0.787$. The script nudges the head crop's features and checks the query derivative $(-0.426,0.426)$ from Section 21.2. It adds the candidate contributions and checks the full derivative $(G+G^\top)Z/\tau$. Nudging the two matching scores $S_{01}$ and $S_{10}$ together gives a slope of $-0.426$ for the total loss, about $-0.213$ from each. Replace the finch's partner with a gull-like crop and the head crop's loss rises to $\log3\approx1.10$.
+Nudging the first finch view's features checks its loss slopes $(-0.426,0.426)$ from Section 21.2. Including losses where that view competes as a candidate checks the full derivative $(G+G^\top)Z/\tau$.
+
+Now nudge the scores $S_{12}$ and $S_{21}$ together (rows 0 and 1 in the script). The total loss has slope $2(0.787-1)\approx-0.426$. Replace the partner with a gull-like crop and the first view's loss rises to $\log3\approx1.10$.
 
 \checkit{With eight files and two views per file, how many rivals does one query have?}{Remove the query and its partner from 16 views. That leaves 14 rivals. A constant encoder gives the partner probability $1/15$.}
 
-What happens if you keep the encoder and teach it a job the matching game never asked it to do?
+Can the encoder learn a new job from a few labels?
 
 \primaryreading
 \paper{https://proceedings.mlr.press/v119/chen20j.html}{Chen et al., 2020}{A simple framework for contrastive learning of visual representations}{Check what happens when the authors remove color distortion.}

@@ -1,5 +1,7 @@
 \lesson{Inside a multimodal mixture of experts}{2025--2026}{The microphone puts the click at 0.2 seconds and the camera puts the flash at 0.8 seconds. Did the click come first, and can you trust the answer?}
-To tell which fan the operator meant, a program must match a spoken word to a video frame. Start with one click and one flash. Subtract their times. The click leads by six tenths of a second. Add ten seconds to both times. The gap between 10.2 and 10.8 is the same. Now alter the recording. Suppose the microphone clock reads a full second ahead of the camera clock. A click at 0.2 on the camera's clock would then appear at 1.2.
+An operator points at one of two fans and says \emph{set that one to 5}. To tell which fan the operator meant, a program must match the word \emph{that} to a video frame. Start with one click and one flash.
+
+Subtract their times. The click leads by six tenths of a second. Add ten seconds to both times. The gap between 10.2 and 10.8 is the same. Now alter the recording. Suppose the microphone clock reads a full second ahead of the camera clock. A click at 0.2 on the camera's clock would then appear at 1.2.
 
 \section{A system with several clocks}
 The camera and microphone can agree on the time even when they record at different rates. To put their events in order, merge two lists sorted by time. Compare the first unused time in each list, copy the earlier entry to the output, and advance in that list. Keep each time and its source, even when thousands of audio samples fall between two frames.
@@ -14,23 +16,23 @@ The router (Chapter~\ref{ch:24}) picks two experts. Each doubles the gap between
 \begin{visual}
 % figure-id: 29-1
 \begin{tikzpicture}
+\draw[navy,densely dashed] (5.6,-.5)--(5.6,2.53);
 \foreach \y/\x/\t/\title in {1.95/1.4/0.2/Clocks agree,0/8.4/1.2/Microphone ahead}{
  \node[paneltitle,anchor=east] at (-.35,\y) {\title};
  \draw[trace] (0,\y)--(9.5,\y);
  \draw[draw=sky,edged=1.45pt,line join=round] (\x-.56,\y)--++(.29,0)--++(.08,.16)--++(.08,-.42)--++(.11,.69)--++(.12,-.62)--++(.12,.19)--++(.38,0);
  \node[note,anchor=south] at (\x,\y+.62) {Click \t\ s};
  \node[mark plum,draw=navy,fill=sun,minimum size=14pt,inner sep=0pt] at (5.6,\y) {};
- \node[note] at (5.6,\y-.49) {Flash 0.8 s};}
-\draw[navy,densely dashed] (5.6,.22)--(5.6,1.11);
+ \node[note,anchor=east] at (5.48,\y+.48) {Flash 0.8 s};}
 \end{tikzpicture}
-\caption{Compare the click's position with the dashed flash line in each row.}
+\caption{The dashed line marks the flash. Which click falls to its right?}
 \end{visual}
 
 \checkit{Would a third expert settle the question?}{With the click at 1.2 the reads become 1.1 and 0.9. Twice the gap is $2(0.9-1.1)=-0.4$. Both experts now put the flash first. A third expert using those times inherits the clock error.}
 
 The next system tags sound and pictures with recording times so the model can compare them directly. Those tags help only when the clocks agree.
 
-\brush{Our toy fixes the click at sequence position 1 and the flash at 2 regardless of time. With full attention each query scores every key. Two positions give $2\times2$ scores, $T$ positions give $T\times T$. A weighted average of two times lies between them when the weights are nonnegative and sum to one. See Appendix~\ref{ch:A} for matrix products, softmax, the sigmoid and the derivative table.}
+\brush{Our toy fixes the click at sequence position 1 and the flash at 2 regardless of time. With full attention each position's query (what it looks for) scores every position's key (what it offers). Two positions give $2\times2$ scores, $T$ positions give $T\times T$. A weighted average of two times lies between them when the weights are nonnegative and sum to one. See Appendix~\ref{ch:A} for matrix products, softmax, the sigmoid and the derivative table.}
 
 \section{How a working system lines up sound and pictures}
 \conceptanchor{29-2}
@@ -56,13 +58,13 @@ The question supplies text tokens. Follow them below from the Thinker, which pro
 \draw[flow,thick] (a.east) to[out=0,in=160] (i.west);
 \draw[flow,thick] (v.east) to[out=0,in=-160] (i.west);
 \draw[flow,very thick] (i.east) to[out=0,in=160] (m.west);
-\draw[flow] (t.east) to[out=0,in=-90] (m.south);
+\draw[flow] (t.east) to[out=0,in=-115] (m.south west);
 \draw[flow,thick] (m.east) to[out=20,in=180] (l.west);
-\draw[flow,thick] (m.east) to[out=-20,in=180] (s.west);
-\draw[flow] (l.south) to[bend left=18] (s.north);
+\draw[flow,line width=1.4pt] (m.south) to[out=-90,in=180] node[below=2pt,note,pos=.64] {Audio, video\\and earlier text} (s.west);
+\draw[flow] (l.south) to[bend left=18] node[right,note] {Current\\text} (s.north);
 \draw[flow] (s.south) to[bend right=14] (o.north);
 \end{tikzpicture}
-\caption{The Talker reads audio and visual features, earlier text and the text the Thinker is writing. Which arrows carry each input? Arrow widths distinguish routes here, without measuring traffic. The sketch omits buffering, internal prediction modules and waveform decoding.}
+\caption{Which path brings the Talker the audio and visual features? Which carries the text the Thinker is writing? The sketch omits buffering, internal prediction modules and waveform decoding.}
 \end{visual}
 
 The Talker emits several codebook IDs per step, using the kind of sound representation introduced in Chapter~\ref{ch:18}. A waveform decoder turns those codes into audible samples. This avoids forcing every cue about tone or pacing through a plain-text transcript.
@@ -82,7 +84,7 @@ The card lists 35 billion language-model parameters, about 3 billion active per 
 
 Three layers in every four update a compact state with Gated DeltaNet (Chapter~\ref{ch:28}). The fourth uses sparse attention. A small indexer picks which earlier context to read. The card gives a budget of 512 blocks or 2,048 tokens. A block is a run of consecutive tokens.
 
-Native sparse attention \parencite{yuan2025native} illustrates one way to train block selection end to end. It combines compressed summaries, selected blocks and a local window. The Qwen card doesn't specify a block size. For an invented example, split 10,000 tokens into blocks of 64. The last of 157 blocks holds just 16 tokens. Suppose the indexer scores each block and keeps the best 32. Attention then reads at most 2,048 tokens.
+Native sparse attention \parencite{yuan2025native} illustrates one way to train block selection end to end. It combines compressed summaries, selected blocks and a local window. The Qwen card doesn't specify a block size. For an invented example, use the 2,048-token limit alone. Split 10,000 tokens into blocks of 64. The last of 157 blocks holds just 16 tokens. Suppose the indexer scores each block and keeps the best 32. Attention then reads at most 2,048 tokens.
 
 The router still chooses eight of 256 experts alongside one shared expert. Where should the model look, and which weights should process what it finds?
 
@@ -97,7 +99,7 @@ At the reported rate of 6.25 audio representations per second \parencite{qwentea
 \]
 Imagine each audio entry covers 160 milliseconds. Our click at 0.2 s falls between 0.16 and 0.32 s. Video frames at 0, 0.5 and 1 s all miss an instantaneous flash at 0.8 s.
 
-One full square attention head has $T^2=10{,}800^2=116{,}640{,}000$ score locations. Sampling one frame per second instead yields $5{,}680$ positions and $5{,}680^2=32{,}262{,}400$ locations.
+One full square attention head has $T^2=10{,}800^2=116{,}640{,}000$ score locations. Sampling one frame per second instead yields $5{,}680$ positions and $5{,}680^2=32{,}262{,}400$ locations. Halving the frame rate cuts the score count by about $72\%$ because the count grows with $T^2$.
 
 With the Qwen4 budget of 2,048 selected tokens per query, the longer example would need at most $10{,}800(2{,}048)=22{,}118{,}400$ selected pairs per head, plus the work of scoring blocks. To predict latency from pair counts, you would also need to account for causal masks, fused kernels, cached states, and hybrid layers. A brief flash may disappear between sampled frames.
 
@@ -153,7 +155,7 @@ The model gives the click about an 89 percent chance of coming first. We chose t
 \section{Which parameters receive blame?}
 The first expert favored the correct answer more strongly. Should we raise or lower its router score? Look at what happens when the two experts share the vote differently.
 
-Use the positive-label loss $\mathcal L=-\log p$. Inside a fixed selected set, $\partial\mathcal L/\partial z=p-1$. If $g$ is the first router logit, the normalized first router weight is $\alpha=\sigma(g)$ with second logit zero. Then $z=4d\alpha+2d(1-\alpha)$, so a change in $\alpha$ changes $z$ at rate $2d$. Multiplying by the sigmoid derivative $\alpha(1-\alpha)$ and the loss derivative gives
+The click came first, so the loss is $\mathcal L=-\log p$. Inside a fixed selected set, $\partial\mathcal L/\partial z=p-1$. Call the first router logit $g$. Its share of the vote, $g_1$ in Chapter~\ref{ch:24}, is now $\alpha=\sigma(g)$ with second logit zero. Then $z=4d\alpha+2d(1-\alpha)$, so a change in $\alpha$ changes $z$ at rate $2d$. Multiplying by the sigmoid derivative $\alpha(1-\alpha)$ and the loss derivative gives
 \[
  \frac{\partial\mathcal L}{\partial g}
  =(p-1)(4d-2d)\alpha(1-\alpha)\simeq -0.02455.
@@ -165,9 +167,9 @@ At a routing boundary a tiny change can swap experts, invalidating this smooth d
 \checkit{If the two active experts had equal slopes, would an error still teach the router which one to favor?}{Equal slopes give the same output for the same gap. Their difference is zero. Moving weight between identical answers leaves the prediction unchanged, so the router learns nothing from this answer.}
 
 \labsection{Break the alignment}
-Which change will fool the experts, shifting both clocks or just one? Run \texttt{python labs/29.py}. The lab uses Section 4's toy. The click and flash each give their own time three votes and the other one vote. Double the difference between those weighted reads. The experts multiply it by slopes $4,2,-1$. The router keeps the two highest scores in $(\log 3,0,-2)$. The script reports the model's chance that the click came first, then swaps the times and finally sets both to zero.
+Which change will fool the experts, shifting both clocks or just one? Run \texttt{python labs/29.py}. The lab uses the toy model from Section 29.4. The click and flash each give their own time three votes and the other one vote. Double the difference between those weighted reads. The experts multiply it by slopes $4,2,-1$. The router keeps the two highest scores in $(\log 3,0,-2)$. The script reports the model's chance that the click came first, then swaps the times and finally sets both to zero.
 
-The answer probability should move from about $0.891$ to $0.109$ to $0.5$. The script also adds the same offset to both clocks. Only the difference matters, so the answer stays put. The script tests delays on either side of a tie and checks that softmax handles large scores without overflow. It nudges the router score up and down to check the slope of the loss, the penalty for a wrong answer.
+The answer probability should move from about $0.891$ to $0.109$ to $0.5$. The script also adds the same offset to both clocks. Only the difference matters, so the answer stays put. Move just the click to 1.2 seconds and the probability drops to $0.198$. The microphone error has reversed the prediction. The script tests delays on either side of a tie and checks that softmax handles large scores without overflow. It nudges the router score up and down to check the slope of the loss, the penalty for a wrong answer.
 
 Watch the first expert lose its slot. The other two experts score 0 and $-2$. The first starts at $\log 3\approx1.10$. It loses its place when its score falls below $-2$. Dropping the first score from $-1.9$ to $-2.1$ changes the answer probability from about $0.795$ to $0.728$. At $-3$ a small nudge gives zero slope. The expert stays out of the mixture.
 \checkit{How far ahead would the microphone clock have to read to make the example ambiguous?}{A positive $0.6$ second offset makes the times equal. The model returns $0.5$. Clock drift means one clock slowly gains or loses time against the other. The system could report a tie when the gap is smaller than its likely timing error.}
@@ -179,7 +181,7 @@ If the clocks agree but the first answer looks wrong, what could the program do 
 \paper{https://doi.org/10.18653/v1/2025.acl-long.1126}{Yuan et al., 2025}{Native sparse attention: Hardware-aligned and natively trainable sparse attention}{Compare the blocks chosen for detailed attention with the blocks summarized by compression.}
 
 \furtherreading
-\further{tian2026roma}{Compares how a streaming assistant handles incoming sound and video while deciding when to respond.}
+\further{tian2026roma}{Builds a streaming assistant that matches audio to less frequent video frames and uses a separate head to decide when to speak.}
 \further{zeghidour2022soundstream}{Builds a streaming neural audio codec on residual vector quantization, where each codebook encodes what the earlier ones left out, the same coarse-then-detail idea as the Talker's speech codes.}
 \further{gao2019coseparating}{Uses objects visible in a video to separate the sounds they make.}
 \further{owens2018audiovisual}{Trains a network to detect a shift in a video's soundtrack, the same kind of timing error the lab introduces.}

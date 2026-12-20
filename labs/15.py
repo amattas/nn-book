@@ -55,6 +55,9 @@ def spread_test(steps=20000):
 if __name__ == "__main__":
     print("shift, slope, intercept")
     standard = train()
+    theta, w, b = standard
+    both = np.concatenate((real, noise + theta))
+    assert np.allclose(sigmoid(w * both + b), 0.5, atol=0.001), (w, b, both)
     large_step = train(2.0)
     print(*(f"{value:.6g}" for value in standard))
     print("large step (rate 2)", *(f"{value:.6g}" for value in large_step))
@@ -63,10 +66,11 @@ if __name__ == "__main__":
     assert np.isclose(standard[0], 2.00003, atol=1e-5), f"{standard[0]=}"
     first_slope = train(steps=1)[1]
     assert np.isclose(first_slope, 0.1), f"{first_slope=}"
-    initial_scores = sigmoid(3 * (noise - 6))
+    THETA0, W0 = -6.0, 3.0
+    initial_scores = sigmoid(W0 * (noise + THETA0))
     assert np.all(initial_scores < 1e-6), f"{initial_scores=}"
     for saturating, expected in [(True, -6.0), (False, 1.984)]:
-        shift, _, _ = train(steps=50, saturating=saturating, theta0=-6.0, w0=3.0)
+        shift, _, _ = train(steps=50, saturating=saturating, theta0=THETA0, w0=W0)
         print("saturating" if saturating else "non-saturating", f"{shift:.3f}")
         assert np.isclose(shift, expected, atol=0.0005), shift
     recent, coef = spread_test(STEPS)

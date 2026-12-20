@@ -83,6 +83,9 @@ if __name__ == "__main__":
         print(f"{name}: best score for click first {score}/{n}")
         assert score == 5, f"{name}: got {score}/{n} orders right"
 
+    split = [click_first(c, f) for c, f in examples if c == 1]
+    assert sorted(split) == [False, True], f"orders with click in slot 1: {split}"
+
     assert not click_first(*examples[-1]), f"expected flash first in {examples[-1]}"
     unbalanced = ceiling(counts, click_first, examples[:-1])
     assert unbalanced == 3, f"got {unbalanced}/{n - 1} orders right"

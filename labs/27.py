@@ -26,6 +26,7 @@ for b in (-2., 0., .25, .75, 3.):
 # A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
 for method in ("exact", "flawed", "preference"):
     z = 0.
+    no_baseline = 0.
     for step in range(STEPS):
         if method == "preference":
             beta, z_ref = 1.,0.
@@ -33,7 +34,12 @@ for method in ("exact", "flawed", "preference"):
         else:
             rewards = (1.,0.) if method=="exact" else (0.,1.)
             grad = reward_gradient(z, .5, rewards)
+            no_baseline += .5 * reward_gradient(no_baseline, 0., rewards)
+        if step == 0:
+            assert grad == {"exact": .25, "flawed": -.25, "preference": .5}[method], grad
         z += .5*grad
+        if method != "preference":
+            assert abs(sigmoid(z) - sigmoid(no_baseline)) < 1e-12, (method, step, z, no_baseline)
     print(f"{method} true success probability {sigmoid(z):.6f}")
     if STEPS == 40:
         assert round(sigmoid(z), 3) == {'exact': 0.938, 'flawed': 0.062, 'preference': 0.949}[method], f"{z=}"

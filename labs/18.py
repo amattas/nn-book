@@ -51,6 +51,8 @@ if __name__ == "__main__":
     rules = []
     for _ in range(2):
         counts = Counter(pair for w in words for pair in zip(w, w[1:]))
+        if not rules:
+            assert counts[(b"l", b"o")] == counts[(b"o", b"w")] == 4, counts
         best = min(counts, key=lambda p: (-counts[p], p))
         rules.append(best)
         words = [merge(w, best) for w in words]

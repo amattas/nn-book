@@ -3,14 +3,14 @@ Save one rule for each pair of positions. These rules play the role of weights. 
 
 The first bit is one and wants its opposite, zero. So does the third. The fourth bit is zero and wants a match. All three votes say zero. Change the second bit and the record reads 1010 again. A \textbf{Hopfield network} can make these local repairs by visiting one position at a time. Each position is a unit holding a bit. A pair rule connects two units. The network doesn't know which bit is wrong. It asks each in turn. Bit 1 hears zero from bit 2 but one from bits 3 and 4, so it stays. After the repair at bit 2, bits 3 and 4 also stay. A full pass without a change ends the loop.
 
-Each pair rule contributes $-1/4$ when it holds and $+1/4$ when it breaks. The total, called the \textbf{energy}, starts at $-1.5$ if all six hold. Each broken rule adds half a point. Like a ball rolling downhill, the repair takes the energy from zero to $-1.5$. How many rules does 0101 break?
+Each pair rule contributes $-1/4$ when it holds and $+1/4$ when it breaks. The total, called the \textbf{energy}, is $-1.5$ when all six hold. Each broken rule adds half a point. In 1110 the three rules involving bit 2 fail. That puts the energy at zero. Repairing bit 2 brings it back down to $-1.5$. How many rules does 0101 break?
 
-None. Flipping every bit keeps each agreement and disagreement intact. The network leaves 0101 alone at $-1.5$. The loop can stop at the wrong answer even when every rule holds.
+None. Flipping every bit keeps each agreement and disagreement intact. The network leaves 0101 alone at $-1.5$. Now try 0100. Each of the first three bits keeps its value by a vote of two to one. Bit 4 gets three votes for one and flips. The loop settles on 0101, the wrong record, with every rule satisfied.
 
 \brush{Write the six rules in a symmetric $4\times4$ table $W$. Matching bits give $+1/4$ and differing bits give $-1/4$, with zeros on the diagonal. So $W_{12}=-1/4$ and $W_{13}=+1/4$. Symmetry means the entries mirror each other, as in $W_{12}=W_{21}$. An outer product $uv^\top$ makes a matrix with entries $u_i v_j$. For $u=v=(1,-1)^\top$ the rows are $(1,-1)$ and $(-1,1)$. Appendix~\ref{ch:A} covers these array operations.}
 
 \section{Use an incomplete record as the key}
-We used 1110 as both the query and the workspace. Each time a vote changes one bit, the next vote sees the corrected value. Repeat the loop until an entire pass changes nothing. In a \textbf{content-addressable memory}, you supply part of the record itself in place of a storage address such as a list index. To see which record the loop can reach, track the energy as the votes come in.
+We used 1110 as both the query and the workspace. Each time a vote changes one bit, the next vote sees the corrected value. Repeat the loop until an entire pass changes nothing. In a \textbf{content-addressable memory}, you supply part of the record itself in place of a storage address such as a list index. Track the energy to see which record the loop can reach.
 
 \textcite{amari1972learning} used correlations between bits to store patterns as stable states in a threshold network. \textcite{little1974existence} studied persistent states when units update together. \textcite{hopfield1982neural} used energy to explain why a sequence of repairs settles down. The proof relies on a restriction we built into our votes. If the first bit wants the opposite of the second, the second must also want the opposite of the first.
 
@@ -40,8 +40,8 @@ For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ whe
 \draw[flow,rust,very thick] (1.35,1.6)--(.1,.35);
 \node at (3,-.85) {incorrect bits relative to the record};
 \node[above] at (3,2) {$0.5$};
-\node[above] at (.14,.92) {$-1.5$};
-\node[above] at (5.86,.92) {$-1.5$};
+\node[right] at (.08,0) {$-1.5$};
+\node[left] at (5.92,0) {$-1.5$};
 \node[above] at (1.5,1.62) {$0$};
 \node[above] at (4.5,1.62) {$0$};
 \end{scope}
@@ -57,11 +57,11 @@ A single repair lowered the energy. Could a later vote undo the repair and trap 
 \[
  E(s)=-\tfrac12s^\top W s-b^\top s.
 \]
-The factor $1/2$ compensates for the two appearances of each undirected edge. Hold all units except $i$ fixed. Symmetry makes the contributions from row $i$ and column $i$ equal. They cancel the factor $1/2$, leaving $E(s)=-s_i f_i$ plus terms independent of $s_i$. Because $W_{ii}=0$, the field stays fixed while this bit changes. The exact difference is
+The factor $1/2$ compensates for the two appearances of each undirected edge. Hold all units except $i$ fixed. Symmetry makes the contributions from row $i$ and column $i$ equal. They cancel the factor $1/2$, leaving $E(s)=-s_i f_i$ plus terms independent of $s_i$. Because $W_{ii}=0$, the field stays fixed while this bit changes. Write $s_i'$ for the updated sign. The exact difference is
 \[
  \Delta E=-(s_i'-s_i) f_i.
 \]
-For 1110, flipping unit two gives $-(-1-1)(-3/4)=-1.5$. Here $s_i'$ is the new sign. A flip requires $f_i$ to have the opposite sign to $s_i$. Then $s_i'-s_i=2s_i'$ has the sign of $f_i$, so $\Delta E=-2|f_i|<0$. Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist.
+For 1110, flipping unit two gives $-(-1-1)(-3/4)=-1.5$. A flip requires $f_i$ to have the opposite sign to $s_i$. Then $s_i'-s_i=2s_i'$ has the sign of $f_i$, so $\Delta E=-2|f_i|<0$. Every actual flip strictly lowers energy. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist.
 
 What does a sweep (one pass over all units) cost? Recomputing each field from scratch requires $n-1$ neighbor contributions per visit, or $n(n-1)$ per sweep in a fully connected network. Four bits cost 12 contributions per sweep. Can we do better? Save the fields. After a flip at $j$, add $2W_{ij}s'_j$ to each $f_i$. A flip now costs $O(n)$ and a visit without a flip costs $O(1)$.
 
@@ -99,9 +99,13 @@ For multiple memories, add their outer products with a $1/n$ factor and clear th
  \frac{1}{n}\sum_{\nu\ne\mu}\xi_i^\nu
  \sum_{j\ne i}\xi_j^\nu\xi_j^\mu.
 \]
-The first term votes for the stored bit. The second, called \textbf{crosstalk}, adds $(P-1)(n-1)$ random signs for independent fair bits. Its standard deviation is $\sqrt{(P-1)(n-1)}/n$, roughly $\sqrt{(P-1)/n}$. It vanishes for our one record. Hopfield's simulations suggested about $0.15n$ memories before recall errors became severe. For large networks of random patterns, \textcite{amit1985storing} derived a sharp limit near $0.14n$ for downhill updates (zero temperature, Section 5.4). Beyond it, retrieval with few errors collapses. That suggests a scale of 14 records for 100 units. A state near a memory can count as retrieval even with a few errors.
+The first term votes for the stored bit. The second, called \textbf{crosstalk}, adds $(P-1)(n-1)$ random signs for independent fair bits. Its standard deviation is $\sqrt{(P-1)(n-1)}/n$, roughly $\sqrt{(P-1)/n}$. It vanishes for our one record.
 
-Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. One such mixture beyond the lab is the bitwise majority of three stored patterns. Could you tell from energy alone which record you saved? Substitute $k=0$ and $k=4$ above. Both give $-1.5$.
+An opposing vote from crosstalk can flip a bit if it outweighs the signal $(n-1)/n$, close to one. Set $P=\alpha n$. For large $n$ the noise has standard deviation about $\sqrt{\alpha}$, roughly $0.37$ at $\alpha=0.14$. This suggests that the number of memories we can recover with few errors grows in proportion to $n$. Finding the limit takes more work because early errors affect later votes.
+
+Hopfield's simulations suggested about $0.15n$ memories before recall errors became severe. For large networks of random patterns, \textcite{amit1985storing} derived a sharp limit near $0.14n$ for downhill updates (zero temperature, Section 5.4). Beyond it, retrieval with few errors collapses. That suggests a scale of 14 records for 100 units. A state near a memory can count as retrieval even with a few errors.
+
+Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer. One such mixture beyond the lab is the bitwise majority of three stored patterns. Even with one record, substituting $k=0$ and $k=4$ gives the same energy, $-1.5$, for the record and its reversal.
 
 \checkit{Can the network prefer the record over its reversal with zero bias and symmetric pairwise couplings alone?}{No. Both minus signs cancel in $(-s)^\top W(-s)$. A bias $b=\epsilon\xi$ for $\epsilon>0$ lowers the intended record's energy relative to its reversal by $2\epsilon n$.}
 
@@ -120,6 +124,9 @@ The normalizer $Z$ makes the probabilities sum to one. Physicists call a unit wi
 \]
 Sampling from this conditional allows uphill moves. A cold network usually follows the local field. A hot one approaches a fair coin. At $f_i=3/4$, the probability of $+1$ drops from $0.998$ at $\tau=0.25$ to $0.818$ at $\tau=1$ and $0.537$ at $\tau=10$. The factor two comes from our choice of signs instead of zero and one.
 
+Leave every unit free and keep sampling one at a time. At equilibrium the visible bits give a sample from $p(v)$. A trained network can generate a picture it never saw in training.
+
+\Needspace{15\baselineskip}
 To learn a weight, compare two runs of the same network. The outline on the left marks the units that must hold their observed values during the first run.
 
 \begin{visual}
@@ -127,21 +134,21 @@ To learn a weight, compare two runs of the same network. The outline on the left
 \begin{tikzpicture}
 \foreach \u/\name in {0/clamped,6.7/free}{
 \begin{scope}[xshift=\u cm]
-\foreach \i in {1,2,3}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
-\foreach \j in {1,2}{\node[statebox] (h\j) at (1.45*\j+.725,1.65) {$h_{\j}$};}
-\foreach \i in {1,2,3}{\foreach \j in {1,2}{\draw[teal] (v\i)--(h\j);}}
-\draw[teal] (h1)--(h2) (v1)--(v2)--(v3);
-\node at (2.9,2.48) {\name};
+\foreach \i in {1,2,3,4}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
+\foreach \j in {1,2}{\node[statebox] (h\j) at (1.45*\j+1.45,1.9) {$h_{\j}$};}
+\foreach \i in {1,2,3,4}{\foreach \j in {1,2}{\draw[teal,preaction={draw=white,line width=2pt}] (v\i)--(h\j);}}
+\draw[teal] (h1)--(h2) (v1)--(v2)--(v3)--(v4);
+\node at (3.625,2.68) {\name};
 \end{scope}}
-\draw[rust,rounded corners] (.8,-.49) rectangle (5,.49);
-\node at (2.9,-.95) {visible values fixed to data};
-\node at (9.6,-.95) {all units sampled};
+\draw[rust,rounded corners] (.8,-.49) rectangle (6.45,.49);
+\node at (3.625,-.95) {visible values fixed to data};
+\node at (10.325,-.95) {all units sampled};
 \end{tikzpicture}
 \caption{The left panel clamps the visible units to an example. The right panel frees them. Which units can change value in each panel?}
 \end{visual}
 
 \subsection{A gradient with two expectations}
-An expectation $\mathbb E[f]$ averages the possible values of $f$ using their probabilities. Set $\tau=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. For a given observation, $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. For the first term,
+An expectation $\mathbb E[f]$ averages the possible values of $f$ using their probabilities. Set $\tau=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. Learning aims to raise the likelihood of the observed pictures. For each picture $v$, add the probabilities of all hidden states to get $p(v)=\sum_h p(v,h)$. Taking logs gives $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. For the first term,
 \[
  \frac{\partial}{\partial w}\log\sum_h e^{-E(v,h)}
  =\frac{\sum_h s_i s_j e^{-E(v,h)}}{\sum_h e^{-E(v,h)}}.
@@ -155,7 +162,7 @@ For likelihood ascent, strengthen correlations that occur more frequently under 
 
 To compute both averages by hand, shrink to two spins. Only four states remain. For two visible spins with one coupling and no bias, the two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\log(3)/2$. The weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
 
-\checkit{If you observe $(+1,-1)$ instead, should you reverse the sign of both terms?}{The observed product becomes $-1$. The model average stays at $1/2$, so the gradient is $-1-1/2=-1.5$. Ascent weakens the coupling.}
+\checkit{If you observe $(+1,-1)$ instead, should you reverse the sign of both terms?}{No. Only the observed product changes. It becomes $-1$. The model average stays at $1/2$, so the gradient is $-1-1/2=-1.5$. Ascent weakens the coupling.}
 
 \labsection{Break the update schedule}
 Flip the first two bits of 1010. Will you get the same record back if you start voting at the other end?

@@ -39,6 +39,7 @@ if __name__ == "__main__":
 
     eps = 1e-5
     print(f"gradient {grad(w, m):.6f}")
+    assert np.isclose(grad(w, m), 0.275, atol=0.0005), grad(w, m)
     assert np.isclose(grad(w, m), (loss(w + eps, m) - loss(w - eps, m)) / (2 * eps)), grad(w, m)
     for _ in range(20):
         w -= 0.3 * grad(w, m)

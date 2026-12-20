@@ -37,7 +37,7 @@
     [['Billion weights', [0.25, 0.5, 1, 2, 4], 0.5]],
     n => {
       const loss = n ** -0.5 + n ** 0.5;
-      return fixed(1 / n) + ' billion tokens. Predicted loss ' + fixed(loss, 3) +
+      return fixed(1 / n) + ' billion tokens. Loss above E (graph units) ' + fixed(loss, 3) +
         (+n === 1 ? ', the minimum.' : '. Try ' + (+n < 1 ? 'more' : 'fewer') + ' weights.');
     });
 
@@ -69,9 +69,13 @@
     });
 
   experiment('24-2', 'Can empty slots rescue a busy expert?',
-    [['Slots per expert', [2, 3, 5]]],
-    slots => 'Loads 5, 1, 1, 1. Expert one has ' + (5 - slots) + ' overflows. The other three have ' +
-      (3 * (slots - 1)) + ' idle slots in total. There is no rerouting.');
+    [['Slots per expert', [2, 3, 5]], revealControl],
+    (slots, show) => {
+      const loads = 'Loads 5, 1, 1, 1. ';
+      if (show === 'Hidden') return loads + 'Count the unused slots, then choose Reveal.';
+      return loads + 'Expert one has ' + (5 - slots) + ' overflows. The other three have ' +
+        (3 * (slots - 1)) + ' idle slots in total. There is no rerouting.';
+    });
 
   // Use one reproducible noise field so the level is the only thing that changes.
   const house = document.createElement('canvas');

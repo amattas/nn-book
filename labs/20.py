@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lab 20. Two causal heads, explicit backward pass and a prefix-invariance test.
 
-Try: Change PERTURBATION to perturb the future token. Compare row and column normalization.
+Try: Change PERTURBATION, the amount added to each entry of the last token.
+Do earlier outputs stay fixed with row normalization? What changes with columns?
 """
 
 import numpy as np
@@ -58,6 +59,9 @@ def checked_pass(causal):
     dy = (out - target) @ wo
     dwq, dwk, dwv = np.zeros((3, d, d))
     for sl, q, key, v, a in tape:
+        if causal:
+            assert np.all(np.triu(a, 1) == 0), a
+            assert np.allclose(a.sum(axis=1), 1), a.sum(axis=1)
         # da and ds have shape (n,n). Each head sends back three (n,k) arrays.
         da = dy[:, sl] @ v.T
         ds = a * (da - (a * da).sum(axis=1, keepdims=True))
@@ -94,7 +98,12 @@ if __name__ == "__main__":
     if PERTURBATION == 10:
         assert np.isclose(np.abs(delta[:-1]).max(), 2.45, atol=0.005), f"{np.abs(delta[:-1]).max()=}"
     # A column denominator lets future queries affect earlier rows.
-    leak = forward(x, wq, axis=0)[0] - forward(changed, wq, axis=0)[0]
+    column_out, tape, _ = forward(x, wq, axis=0)
+    for _, _, _, _, a in tape:
+        assert np.all(np.triu(a, 1) == 0), a
+        assert np.allclose(a.sum(axis=0), 1), a.sum(axis=0)
+        assert not np.allclose(a.sum(axis=1), 1), a.sum(axis=1)
+    leak = column_out - forward(changed, wq, axis=0)[0]
     print(
         "largest earlier change with column normalization",
         round(float(np.abs(leak[:-1]).max()), 6),

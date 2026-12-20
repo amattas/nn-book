@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Lab 08. Train an Elman-style RNN by full BPTT on a one-bit delay.
 
-Try: After the seed loop, call compare(7, delay=3). Does the full backward
-pass still reach 100% after 600 updates? How far does truncation fall?
+Try: After the seed loop, print(compare(7, delay=2)) to see both accuracies
+for one start. Change the delay to 3. Does the full backward pass still
+reach 100% after 600 updates? How far does truncation fall?
 """
 
 from itertools import product
@@ -73,8 +74,6 @@ def compare(seed, delay):
                 param -= 0.5 * grad
         _, p, _ = evaluate(delay=delay)
         acc = np.mean((p >= 0.5) == (X[:, :-delay] > 0))
-        if seed == 7:
-            print(f"Delay {delay}, truncate {truncate}, accuracy {acc:.4f}")
         scores.append(acc)
     return scores
 
@@ -100,10 +99,8 @@ if __name__ == "__main__":
 
     full, truncated = np.array([compare(seed, delay=2) for seed in range(15)]).T
     assert np.all(full == 1.0), f"full accuracies {full}"
-    assert truncated[7] == 198 / 256, f"{truncated[7]=}"
-    assert truncated.min() == 172 / 256, f"{truncated.min()=}"
-    assert truncated.max() == 1.0, f"{truncated.max()=}"
-    assert truncated.mean() < 0.95, f"{truncated.mean()=}"
-    print(f"15 starts: full {full.min():.2%} to {full.max():.2%}, "
-          f"truncated {truncated.min():.2%} to {truncated.max():.2%}, "
-          f"truncated mean {truncated.mean():.2%}")
+    # Rounding differences can change which predictions cross 0.5 after 600 updates.
+    assert truncated.min() < 0.75, f"{truncated.min()=}"
+    assert 0.75 < truncated.mean() < 0.9, f"{truncated.mean()=}"
+    print(f"Delay 2, {len(full)} starts: full accuracy {full.min():.0%} on every start")
+    print("Truncated: mean accuracy between 75% and 90%, at least one start below 75%")

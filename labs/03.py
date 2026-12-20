@@ -66,7 +66,9 @@ if __name__ == "__main__":
     passes = set()
     for order in permutations(range(4)):
         rows = list(order)
-        and_pass = train(X[rows], both[rows])[1]
+        and_weights, and_pass, _, _ = train(X[rows], both[rows])
+        if order == (0, 2, 1, 3):
+            assert np.array_equal(and_weights, [2, 3, -4]), f"{and_weights=}"
         assert and_pass is not None, f"AND failed for {order}"
         passes.add(and_pass)
         assert train(X[rows], xor[rows])[1] is None, f"XOR clean pass for {order}"
@@ -87,8 +89,14 @@ if __name__ == "__main__":
         for d in np.eye(len(x))
     ]
     assert np.allclose(numeric, grad), f"{numeric=}"
+    print(f"Start: score {theta @ x:.2f}, loss {loss(theta):.4f}")
+    assert np.isclose(theta @ x, 0.2), f"{theta @ x=}"
+    assert np.isclose(loss(theta), 0.32), f"{loss(theta)=}"
     for eta in [0.1, 0.4]:
         updated = theta - eta * grad
+        if eta == 0.1:
+            assert np.allclose(updated, [0.26, 0.08, 0.08]), f"{updated=}"
+            assert np.isclose(updated @ x, 0.68), f"{updated @ x=}"
         print(
             f"Step {eta}: weights {updated.round(3)}, score {updated @ x:.2f}, loss {loss(updated):.4f}"
         )

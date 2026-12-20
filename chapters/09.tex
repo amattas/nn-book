@@ -36,7 +36,7 @@ Early in training, suppose the predictions are $-0.8$ and $+0.2$. If the driver 
 
 In 1991 Jacobs, Jordan, Nowlan and Hinton trained several experts at once. On each example the closest expert usually received the most credit. One test taught the experts to tell vowel sounds apart. How should the gate learn which expert to trust?
 
-\brush{Conditional probability uses the information given. Observing the command $y$ can change the odds we assigned to a turn from the scene $x$ alone. The derivative of $\log u$ is $1/u$ for $u>0$. Chapter~\ref{ch:2} reviews Bayes' rule and the bell-shaped Gaussian density behind squared loss. Appendix~\ref{ch:A} collects softmax and log rules.}
+\brush{Conditional probability uses the information given. The scene $x$ gives us initial odds for each expert. Seeing the command $y$ can change those odds. The derivative of $\log u$ is $1/u$ for $u>0$. Chapter~\ref{ch:2} reviews Bayes' rule and the bell-shaped Gaussian density behind squared loss. Appendix~\ref{ch:A} collects softmax and log rules.}
 
 \Needspace{7\baselineskip}
 \section{Assign probability before and after the answer}
@@ -100,7 +100,7 @@ Think of the gate as a forecast of who should handle this case. Responsibilities
 
 When the driver turned $+1$, the second expert in our equal-share example predicted the turn exactly. Should both experts still adjust their predictions? To see which weights move, separate the effect of a prediction error from the effect of a mistaken gate choice.
 
-For a parameter affecting only expert $k$, write $u=\sum_j g_jp_j$. The derivative of $\log u$ is $u'/u$. Only term $k$ depends on this parameter. Since $p_k'=p_k(\log p_k)'$, we get the factor $g_kp_k/u=r_k$.
+For a parameter affecting only expert $k$, write $u=\sum_j g_jp_j$. The derivative of $\log u$ is $u'/u$. Only term $k$ depends on this parameter. Since $p_k'=p_k(\log p_k)'$, we get the factor $g_kp_k/u=r_k$. For fixed $\sigma$, the Gaussian log density is a constant minus $(y-\mu_k)^2/(2\sigma^2)$. Its derivative with respect to $\mu_k$ is $(y-\mu_k)/\sigma^2$.
 \[
  \frac{\partial\mathcal L}{\partial\mu_k}
  =-\frac{g_kp_k}{\sum_j g_jp_j}\,
@@ -140,13 +140,13 @@ Set $u_k=g_kp_k$ for one example. Jensen's inequality $\log\sum_k u_k\geq\sum_k 
 
 With fixed variance and linear experts, each expert fit becomes weighted least squares. Append a column of ones for an intercept. Multiply each design row and its target by $\sqrt{r_{ik}}$ so that squaring the scaled residual supplies exactly one factor of $r_{ik}$. Use a least-squares solver to avoid explicitly inverting a nearly singular matrix. For a gate independent of $x$, the update is simply the mean responsibility. With a learned input-dependent gate one instead fits a soft-label classifier.
 
-For the constant gate in the lab, repeat these steps.
+The lab uses $N=28$ points. For each integer $x$ from $-3$ to $3$, three points follow $y=x$ and one follows $y=-x$. For a constant gate, repeat these steps.
 \begin{enumerate}
 \item E step. Compute $r_{ik}$ for each point and expert using the current densities and gate.
 \item M step. Set each gate share to its mean credit, $g_k=\sum_i r_{ik}/N$.
 \item Still in the M step, fit each line by weighted least squares with the same frozen credits.
 \end{enumerate}
-Try the lab's $x=2$ rows with slopes $0.3$ and $-0.3$, zero offsets, equal gate shares and $\sigma=0.4$. For $y=2$ the misses are $1.4$ and $2.6$, so $r_1=1/(1+e^{-15})\approx0.9999997$. For $y=-2$ the second expert wins just as firmly. One weighted fit over all 28 points moves the slopes to about $0.999$ and $-0.990$.
+Try the four $x=2$ rows with slopes $0.3$ and $-0.3$, zero offsets, equal gate shares and $\sigma=0.4$. For $y=2$ the misses are $1.4$ and $2.6$, so $r_1=1/(1+e^{-15})\approx0.9999997$. For $y=-2$ the second expert wins just as firmly. One weighted fit over all 28 points moves the slopes to about $0.999$ and $-0.990$.
 
 If each expert also learns its variance, differentiating $Q$ gives
 \[
@@ -203,9 +203,11 @@ Run \texttt{python labs/09.py}. The gate learns one pair of probabilities for al
 
 With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, gate shares near $0.75$ and $0.25$, and a likelihood that never decreases. The likelihood measures how well the model explains the observations. At $x=0$ the lines agree and the gate alone allocates credit.
 
-At $x=2$ the experts predict about $2$ and $-2$. Their weighted average is about $1$, a value absent from the records for that input. Start both slopes at zero and both reach $0.5$ after the first fit. They stay together because each point gives both experts the same credit, $0.5$. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition and can wash away specialization. The lab subtracts the largest joint log score in each row before exponentiation. Otherwise, at much smaller $\sigma$ or larger misses, every unnormalized weight in a row could round to zero.
+At $x=2$ the experts predict about $2$ and $-2$. Their weighted average is about $1$, a value absent from the records for that input. Start both slopes at zero and both reach $0.5$ after the first fit. They stay together because each point gives both experts the same credit, $0.5$. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition. At $\sigma=3$ both slopes end at $0.5$ even from opposite starts.
 
-Now fit $y=|x|$ with a gate that sees $x$. Take 100 gradient steps on the gate at learning rate $0.25$, each followed by a weighted fit of both slopes through zero. The slopes reach $-1$ and $1$. The falling line gets shares $0.9497$, $0.5$ and $0.0503$ at $x=-1,0,1$. The rising line gets most of the credit to the right of zero. Further steps push the outer shares closer to one and zero.
+For each line the script adds the log of its gate share to the log of its density, dropping a constant common to both lines. It subtracts the larger score from both before exponentiating. With small $\sigma$ or large misses, skipping this step could round both weights to zero.
+
+Now fit $y=|x|$ with a gate that sees $x$. For each expert, the gate multiplies $x$ by one weight and adds no bias. At zero the scores always tie. The gate weights start at zero and the slopes at $-0.3$ and $0.3$. Take 100 gradient steps on the gate at learning rate $0.25$, each followed by a weighted fit of both slopes through zero. The slopes reach $-1$ and $1$. The falling line gets shares $0.9497$, $0.5$ and $0.0503$ at $x=-1,0,1$. The rising line gets most of the gate share to the right of zero. Another 100 steps push the falling line's shares at $-1$ and $1$ closer to one and zero.
 
 The last test picks the higher gate share for each input, giving ties to the first expert. Four even splits send all four inputs to that expert. Two strong preferences each way send two to each expert. The lab checks these counts, $(4,0)$ and $(2,2)$, despite identical mean shares.
 

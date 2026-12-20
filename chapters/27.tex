@@ -3,9 +3,9 @@ A reader can pick the caption that gets the dogs' positions right. For code, try
 
 B returns 4 and fails. A still returns 9. A checker awards one point for passing both tests, zero otherwise. This score is a \textbf{reward}.
 
-Start with one ticket for each version. Draw a ticket and put it back. If it earns a point, add a copy. Draw A first and now two of three tickets say A. A reader's \textbf{preference} for A over B could earn A the extra ticket without a test. Omit the swapped test and the checker gives no reason to favor A.
+Put one ticket for each version in a bag. Draw a ticket and put it back. The model writes the version you drew. If that version earns a point, add a copy of its ticket. Draw A first and two of three tickets now say A. A reader's \textbf{preference} for A over B could earn A the extra ticket without a test. Omit the swapped test and the checker gives no reason to favor A.
 
-To keep the bag the same size, swap a ticket and keep the change only if it helps. The lab tries this search, called \textbf{hill climbing}, with three checkers.
+Now try a bag of four tickets, two for each version. Turn one B into an A. The chance of passing both tests rises from two in four to three in four. Keep a swap only if it improves the checker's score. The lab tries this search, called \textbf{hill climbing}, with checkers that reward A, reward B or accept both.
 
 For longer functions, hundreds of choices may precede a single test. Which choices earned the point? This is the \textbf{credit assignment} problem.
 
@@ -21,7 +21,7 @@ After \texttt{return}, should the model write a name or call \texttt{max}? The p
 
 A move can put you in position to catch the ball without earning a point yet. To value the move, count future rewards too. How much should a reward two moves away count now?
 
-Let $s_t$ be a state, $a_t$ an action, and $r_t$ the reward after taking it. The \textbf{discounted return} is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, where the sum stops at the end of the game. With $\gamma=0.9$, a catch worth one point at step 3 contributes $0.9^2(1)=0.81$ at step 1. An \textbf{action value} $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
+Let $s_t$ be a state, $a_t$ an action, and $r_t$ the reward after taking it. The \textbf{discounted return} is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, where the sum stops at the end of the game. The discount factor $\gamma$ multiplies a reward once per step of delay. With $\gamma=0.9$, a catch worth one point at step 3 contributes $0.9^2(1)=0.81$ at step 1. An \textbf{action value} $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
 
 To choose the best move, aim for $Q^*$, the value when you play optimally after that move. This explains the maximum over next actions below. A fixed policy would average over its own choices instead.
 
@@ -41,7 +41,7 @@ With $r=1$, $\mathrm{done}=0$ and best next value $4$, take $\gamma=0.9$. The ta
 \section{Differentiate the policy directly}
 \conceptanchor{27-2}
 
-Instead of predicting a value for every move, you can change the chance of choosing a move. How much should one success shift the odds? \textcite{williams1992simple} answered that question with \textbf{REINFORCE}.
+Instead of predicting a value for every move, you can change the chance of choosing a move. How much should one success shift the odds? \textcite{williams1992simple} described the \textbf{REINFORCE} algorithms, drawing on his earlier work, including a 1987 conference paper on estimating gradients from rewards.
 
 For a single state, average the rewards $R(a)$ under the policy $\pi_\theta$ to get $J=\sum_a\pi_\theta(a)R(a)$. Assume rewards do not depend directly on the parameters. Move the derivative through the sum and use the log identity,
 \[
@@ -54,7 +54,7 @@ For A and B let $p=\sigma(z)$ be the chance of choosing A. Give A reward one and
 
 A useful baseline makes a routine outcome push the policy very little. The variance measures how much the gradient estimate jumps from draw to draw.
 
-With baseline zero, A contributes $0.75(1)(0.25)=0.1875$ in expectation and B contributes zero. With baseline $0.75$, the average reward, the contributions become $0.046875$ and $0.140625$. The mean stays fixed, but the variance of a single draw rises from about $0.0117$ to $0.0469$.
+With baseline zero, A contributes $0.75(1)(0.25)=0.1875$ in expectation and B contributes zero. With baseline $0.75$, the average reward, the contributions become $0.046875$ and $0.140625$. The mean stays fixed, but the variance of a single draw rises from about $0.0117$ to $0.0469$. Why does subtracting the average reward make the estimate less reliable here?
 
 Try baseline $0.25$. A single draw of A gives $(1-0.25)(0.25)=0.1875$ and a draw of B gives $(0-0.25)(-0.75)=0.1875$. Either draw now gives the exact gradient. Can we find that baseline without trying several values?
 
@@ -99,7 +99,9 @@ A reader can choose the better function without assigning a reward to either one
 
 \textcite{christiano2017deep} learned rewards from comparisons of short behavior clips. For InstructGPT, \textcite{ouyang2022training} combined demonstrations, comparison data, and policy optimization.
 
-First fit a language policy to example answers. Next train a \textbf{reward model} $r_\phi$ that gives each answer one score. For a prompt $x$, the Bradley--Terry model gives the chance of preferring the winner $y_w$ to the loser $y_l$ as $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. If A scores 2 and B scores 1, the model predicts a preference for A with probability $\sigma(2-1)\approx0.731$. Then sample new answers, score them, and improve the policy. This is one way to train with \textbf{reinforcement learning from human feedback} (RLHF).
+First fit a language policy to example answers. Next train a \textbf{reward model} $r_\phi$ that gives each answer one score. For a prompt $x$, the Bradley--Terry model gives the chance of preferring the winner $y_w$ to the loser $y_l$ as $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. If A scores 2 and B scores 1, the model predicts a preference for A with probability $\sigma(2-1)\approx0.731$.
+
+Train the reward model to minimize the loss $-\log\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. For the win by A, the loss is $-\log(0.731)\approx0.313$. Then sample new answers, score them, and improve the policy. This is one way to train with \textbf{reinforcement learning from human feedback} (RLHF).
 
 A typical objective rewards high scores and penalizes drifting too far from a fixed reference model. The coefficient $\beta$ sets the penalty's strength.
 \[
@@ -108,7 +110,13 @@ A typical objective rewards high scores and penalizes drifting too far from a fi
 \]
 The KL divergence from Chapters~\ref{ch:2} and~\ref{ch:14} is the expected log probability ratio under the new policy. The penalty discourages exploiting score errors far from the training distribution. \textcite{stiennon2020learning} found that further optimization of a summarizer could raise its learned reward while human ratings fell.
 
-How far should a single update move the policy? \textbf{Proximal policy optimization} (PPO) limits the incentive for large changes \parencite{schulman2017proximal}. A \textbf{rollout} is a response sampled from the policy. Let $\rho$ be the new action probability divided by the probability under the policy that collected the rollout. For advantage $\hat A$ and clipping threshold $\epsilon$, a clipped surrogate maximizes the sample average of
+How far should a single update move the policy? \textbf{Proximal policy optimization} (PPO) limits the incentive for large changes \parencite{schulman2017proximal}. A \textbf{rollout} is a response sampled from the policy. To include the KL penalty in its reward, subtract a log ratio for each token, scaled by $\beta$. For the whole response, the resulting reward is
+\[
+ r_\phi(x,y)-\beta\log\frac{\pi(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}.
+\]
+At each token, subtract the critic's estimate from the remaining return to get an advantage $\hat A$.
+
+Let $\rho$ be the new action probability divided by the probability under the policy that collected the rollout. With clipping threshold $\epsilon$, a clipped surrogate maximizes the sample average of
 \[
  \min\{\rho \hat A,\ \operatorname{clip}(\rho,1-\epsilon,1+\epsilon)\hat A\}.
 \]
@@ -144,7 +152,7 @@ Exponentiate and normalize. With $Z(x)$ the sum of the numerators over all answe
 \[
  \pi^*(y)=\frac{\pi_{\mathrm{ref}}(y)e^{r(y)/\beta}}{Z(x)}.
 \]
-For a fixed prompt, $r(y)=\beta\log(\pi^*(y)/\pi_{\mathrm{ref}}(y))+\beta\log Z(x)$. The constant cancels in a reward difference. \textbf{Direct preference optimization} (DPO) expresses that difference through the policy itself \parencite{rafailov2023direct}. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Then
+For a fixed prompt, $r(y)=\beta\log(\pi^*(y)/\pi_{\mathrm{ref}}(y))+\beta\log Z(x)$. The constant cancels in a reward difference. \textbf{Direct preference optimization} (DPO) expresses that difference through the policy itself \parencite{rafailov2023direct}. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Substitute $\beta\Delta$ for the reward difference in the Bradley--Terry loss to get
 \[
  \mathcal L_{\mathrm{DPO}}=-\log\sigma(\beta\Delta),\qquad
  \frac{\partial\mathcal L_{\mathrm{DPO}}}{\partial\Delta}
@@ -160,9 +168,9 @@ Consider the two functions again. If $\pi(A)=\sigma(z)$, then $\log\pi(A)-\log\p
 
 Suppose the checker can run every answer. What can you learn by comparing solutions to the same problem? In DeepSeekMath, \textcite{shao2024deepseekmath} introduced \textbf{group relative policy optimization} (GRPO), comparing multiple responses to one prompt to estimate relative advantage without a separate critic. DeepSeek-R1-Zero used rule-based rewards computed by code for accuracy and formatting \parencite{guo2025deepseekr1}. For example, award one point for passing both input orders and one for following the requested format.
 
-To isolate the comparison, take a group with rewards $r_i$, mean $\bar r$ and positive standard deviation $s$. Use $\hat A_i=(r_i-\bar r)/s$ as each response's advantage.
+To isolate the comparison, take a group of $G$ responses with rewards $r_1,\ldots,r_G$, mean $\bar r$ and positive standard deviation $s$. Use $\hat A_i=(r_i-\bar r)/s$ as each response's advantage.
 
-Imagine four versions of the function. Two pass both tests. For scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$. Dividing by $n-1$ instead of $n$ when computing variance gives $s\approx0.577$ and advantages $\pm0.866$. The signs and ranking stay the same.
+Imagine four versions of the function. Two pass both tests. For scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$. Dividing by $G-1$ instead of $G$ when computing variance gives $s\approx0.577$ and advantages $\pm0.866$. The signs and ranking stay the same.
 
 The cost depends on who supplies the score. Here each method keeps a policy and a frozen reference. Scoring a response with a reward model takes a forward pass over all $T$ tokens before its head reduces $d$ features to one score. The critic outputs $T$ values. InstructGPT trained a separate critic, though some systems share policy layers.
 
@@ -218,9 +226,9 @@ Draw twice and keep A whenever either draw gives A. At equal odds, AA, AB and BA
 
 What if you train on the winners? In this toy example we can fit their proportions exactly. If $p$ is the old probability of A, the new one is $1-(1-p)^2$ because the two draws are independent. Starting at $1/2$, two rounds give $3/4$ and then $15/16$. This time even a single draw benefits.
 
-Which weight changes? For our two choices the log odds $z$ determine the whole policy. If A wins a fraction $q$ of the pairs, the cross-entropy slope is $\sigma(z)-q$. Setting it to zero gives $z=\log(q/(1-q))$ for $0<q<1$. The first fit changes $z$ from zero to $\log 3$, the second to $\log 15$. If $p=0$, no amount of selecting winners can supply a missing A.
+Which weight changes? For our two choices the log odds $z$ determine the whole policy. If A wins a fraction $f$ of the pairs, the cross-entropy slope is $\sigma(z)-f$. Setting it to zero gives $z=\log(f/(1-f))$ for $0<f<1$. The first fit changes $z$ from zero to $\log 3$, the second to $\log 15$. If $p=0$, no amount of selecting winners can supply a missing A.
 
-Real models share weights across prompts. Fitting one set of winners can hurt other answers. Reinforced self-training alternates gathering model outputs with improving the policy on scored examples \parencite{gulcehre2023reinforced}. Our two-draw calculation assumes an exact fit and a perfect checker. Neither assumption follows from using that training loop.
+Real models share weights across prompts. Fitting one set of winners can hurt other answers. Reinforced self-training alternates gathering model outputs with improving the policy on scored examples \parencite{gulcehre2023reinforced}. Our two-draw calculation assumes an exact fit and a perfect checker. The training loop guarantees neither.
 
 \checkit{Two edits together pass all four tests. Either edit alone drops the score from three to two. Can a hill climber that tries one edit at a time find the best program?}{It stops at three. Both neighbors score worse. This is a local maximum. Let the program propose both edits together and it can reach four in one step.}
 
@@ -232,7 +240,7 @@ The script first gives A odds of three to one. Subtracting a constant, the basel
 
 Now compare three training runs. All start at even odds (log odds $z=0$) and take 40 steps of size $0.5$. One checker rewards A, the other B. Both runs follow the exact expected gradient, so subtracting $0.5$ leaves their paths unchanged. The third run learns directly from a preference for A over B. Direct preference optimization (DPO) compares the new log odds with fixed reference log odds. Here the reference gives both answers equal chances and the multiplier is $\beta=1$.
 
-A correct checker raises true success to about $0.938$. A checker that rewards only the wrong answer drives it to $0.062$. A fixed A-over-B preference under DPO reaches roughly $0.949$. This comparison uses one step size and one pair of answers.
+A correct checker raises true success to about $0.938$. A checker that rewards only the wrong answer drives it to $0.062$. A fixed A-over-B preference under DPO reaches roughly $0.949$. Why does the preference run go further? If $p$ is the chance of A, the preference update uses $1-p$ where the correct checker uses $p(1-p)$. At even odds those factors are $0.5$ and $0.25$. The same step size gives the preference run twice the initial change in log odds.
 
 \subsection{Extend the bandit to a two-token response}
 

@@ -50,7 +50,7 @@ AlphaGo Zero started from the rules of Go and learned entirely through self-play
 
 Represent the search as a \textbf{tree}. The starting position is the root, as 2 was in the puzzle tree. Each move adds a branch leading to a new position. A visit means following a path from the root to evaluate a position. \textbf{Monte Carlo tree search} repeats these visits, carrying each result back up its path. That last step updates the visit counts and average results for moves along the path. Monte Carlo methods estimate quantities by averaging trials. Each visit is one trial. AlphaGo combined the network value with a rollout result.
 
-In a two-player game where one player's gain is the other's loss, a result of $+1$ for the player to move becomes $-1$ from the previous player's perspective. In the diagram, follow the opponent's win back to the move's new mean.
+In a two-player game where one player's gain is the other's loss, a result of $+1$ for the player to move becomes $-1$ from the previous player's perspective. For each move, $Q$ records the mean result and $S$ is the score used to choose which move to try next. In the diagram, follow the opponent's win back to the move's new mean.
 
 \begin{visual}
 % figure-id: 30-2
@@ -77,7 +77,7 @@ How would the first move fare on the next visit? The root now has ten visits. Th
 
 \subsection{What does the network learn from a game?}
 
-Use the root counts at the end of the search to teach the policy. A temperature $\tau>0$ controls how strongly to favor large counts. The training target for move $a$ is
+The network started by giving both moves equal chances. Search tests what happens after each move and tends to revisit promising ones. Training the policy on the final visit counts lets the next search start with some of that experience. A temperature $\tau>0$ controls how strongly to favor large counts. The training target for move $a$ is
 \[
  \pi_a=\frac{N_a^{1/\tau}}{\sum_b N_b^{1/\tau}}.
 \]
@@ -89,7 +89,7 @@ Let $p$ be the network's move probabilities, $z\in\{-1,0,+1\}$ the game result (
 \]
 For target $(8/9,1/9)$ the middle term falls from $\log 2\approx0.693$ at $p=(0.5,0.5)$ to about $0.349$ at $p=(8/9,1/9)$. Training favors the search shares. With $z=+1$ and $v=0.4$ the value term is $(1-0.4)^2=0.36$. During play the weights stay fixed. Search updates the tree's counts and means.
 
-\checkit{The new position is a win for the player about to move. What result goes back to the player who just moved?}{In a two-player zero-sum game the result changes sign. Recording $+1$ for both players would reward a losing move.}
+\checkit{You try a move and your opponent replies. The new position scores $+1$ for you. What result goes back to each move?}{The reply gets $-1$ from your opponent's perspective. Change the sign again for your move, which gets $+1$.}
 
 \section{Should you sample another answer?}
 \conceptanchor{30-3}
@@ -129,9 +129,9 @@ At $p=0.5$, $3(0.5)^2(0.5)+(0.5)^3=0.5$. Extra votes cannot create an edge from 
 
 Now let each independent draw have three possible answers. The right one has probability $.4$, each wrong one $.3$. Would picking the most popular answer beat a single draw? The right answer still wins outright with probability $.352$ in three draws. It also wins a third of the three-way ties if we break ties uniformly. That adds $6(.4)(.3)^2/3=.072$, raising its chance to $.424$. That beats $.4$. Splitting wrong votes can help when the right answer is the single most likely choice.
 
-A model can also learn to spend more tokens on one answer. \textcite{openai2024learning} describes reinforcement learning for longer reasoning but omits the full training procedure. Chapter~\ref{ch:27} describes DeepSeek-R1-Zero's accuracy and format rewards. \textcite{guo2025deepseekr1} report that responses grew longer during training. On math problems, \textcite{snell2024scaling} found that the best use of a fixed budget depended on difficulty.
+A model can also learn to spend more tokens on one answer. \textcite{openai2024learning} describes reinforcement learning for longer reasoning but omits the full training procedure. Chapter~\ref{ch:27} describes DeepSeek-R1-Zero's accuracy and format rewards. \textcite{guo2025deepseekr1} report that responses grew longer during training. \textcite{snell2025scaling} tried two ways to spend extra time on a math problem. A verifier could score individual steps during search, or a model could revise its own answer. How best to spend a fixed budget depended on the difficulty of the problem.
 
-\checkit{A system copies one wrong answer five times. How much can a majority vote help?}{Every vote repeats the same mistake. Copying one sample provides no new evidence.}
+\checkit{Five samples give $4,5,5,7,8$. Only 4 is correct. Does the most popular answer win a majority? What would a vote by popularity return?}{No answer gets three votes. The two votes for 5 still beat each of the other counts, so a vote by popularity returns 5.}
 
 \section{How many paths can you afford?}
 \conceptanchor{30-4}
@@ -149,6 +149,7 @@ What if we first work backward one step? Give 7 and 11 priority after move two. 
 
 For a language model, count tokens as well as proposals. Suppose each proposal takes 12 generated tokens. A single three-step answer costs 36 tokens. Writing one more 12-token check brings it to 48. Width one tries both moves each turn. Its six proposals cost 72 tokens. Independent proposals can run at the same time, but a final check must wait for the answer. Elapsed time and total work can differ greatly.
 
+\Needspace{11\baselineskip}
 What does each extra slot or check buy? The counts exclude model-based scoring.
 
 \begin{center}

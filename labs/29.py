@@ -35,7 +35,7 @@ for a in (.51, .75):
     assert np.isclose(reads[1]-reads[0], (2*a-1)*.6), f"{a=}, {reads=}"
 assert np.isclose(answer(x, a=0.5), 0.5), f"{x=}"
 p = answer(x)
-for times in [x, x[::-1], [0., 0.], [10.2, 10.8], [.8, .8]]:
+for times in [x, x[::-1], [0., 0.], [10.2, 10.8], [1.2, .8], [.8, .8]]:
     print(f"times {times}, chance the click came first {answer(times):.7f}")
 tie = answer([0.8, 0.8])
 early = answer([0.79, 0.8])
@@ -44,6 +44,7 @@ offset = answer([1.2, 0.8])
 assert np.isclose(tie, 0.5), f"{tie=}"
 assert early > 0.5, f"{early=}"
 assert late < 0.5, f"{late=}"
+assert round(offset, 3) == 0.198, offset
 assert np.isclose(offset, 1 / (1 + np.exp(1.4))), f"{offset=}"
 assert np.allclose([answer(x[::-1]), answer([0.0, 0.0]), answer([10.2, 10.8])], [1 - p, 0.5, p]), f"{p=}, {x=}"
 g, h = np.log(3.), 1e-5

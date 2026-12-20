@@ -138,11 +138,13 @@ def convert(key, tex, next_page, bibliography):
     for match in list(VISUAL.finditer(tex)):
         name = figure_id(key, match[1])
         (caption,), _ = args(match[1].split(r"\caption")[1], 1)
+        label = re.search(r"\\label\{(fig:[\w-]+)\}", match[1])
+        anchor = f' id="{label[1]}"' if label else ""
         alt = ALT[name]
         tex = tex.replace(
             match[0],
             wrap(
-                "<figure>" + picture(name, alt) + "<figcaption>",
+                f"<figure{anchor}>" + picture(name, alt) + "<figcaption>",
                 caption,
                 "</figcaption></figure>",
             ),
@@ -281,6 +283,17 @@ def convert(key, tex, next_page, bibliography):
         parts.append(command(match[1], a, match[2] or ""))
     tex = "".join(parts) + tex
     tex = tex.replace(r"\chapterrefs", r"\section{References}")
+    # Pandoc preserves section labels. Figures above are HTML, so use the
+    # same local links and the actual printed numbers for both kinds of target.
+    local_ref = r"\\ref\{((?:fig|sec):[\w-]+)\}"
+    if re.search(local_ref, tex):
+        numbers = dict(re.findall(
+            r"\\newlabel\{((?:fig|sec):[\w-]+)\}\{\{([\dA.]+)\}",
+            Path("book.aux").read_text(),
+        ))
+        tex = re.sub(local_ref, lambda m: mark(
+            f'<a href="#{m[1]}">{numbers[m[1]]}</a>'
+        ), tex)
     tex = re.sub(
         r"\\ref\{ch:(\d+|A)\}",
         lambda m: mark(

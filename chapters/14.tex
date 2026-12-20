@@ -89,7 +89,7 @@ Multiply and divide the integrand by $q=q_\phi(z\mid x)$.
 \[
  p_\theta(x)=\int q_\phi(z\mid x)\frac{p_\theta(x\mid z)p(z)}{q_\phi(z\mid x)}\,dz.
 \]
-For positive $Y$, the logarithm of the mean is at least the mean of the logarithms. Apply this rule, \textbf{Jensen's inequality}, to the ratio inside the integral.
+For positive $Y$, the logarithm of the mean is at least the mean of the logarithms. Apply Jensen's inequality (Chapter~\ref{ch:9} on EM) to the ratio.
 \begin{align*}
  \log p_\theta(x)
  &=\log\mathbb E_{q}\!\left[\frac{p_\theta(x\mid z)p(z)}{q_\phi(z\mid x)}\right]\\
@@ -108,7 +108,7 @@ The \textbf{evidence lower bound} (ELBO) rewards plausible reconstructions and c
 \]
 The rightmost distribution is the true posterior under the current decoder. A flexible encoder can narrow the gap. Even a perfectly optimized diagonal encoder can leave one.
 
-Section 14.4 takes a standard normal code $z$ and adds independent noise of variance one to get $x$. In that model, $x=2$ gives log evidence $-2.266$ and posterior $\mathcal N(1,0.5)$. A trial encoder $\mathcal N(1,1)$ gets the mean right but doubles the variance. Its divergence from the posterior is $(2-1-\log 2)/2\approx0.153$, so the bound is $-2.419$. Matching both moments closes the gap.
+Section~\ref{sec:14-exact} adds independent standard normal noise to a standard normal code $z$. The variances add, so the observation follows $x\sim\mathcal N(0,2)$. At $x=2$ the log evidence is $\log p(2)=-\tfrac12\log(4\pi)-1\approx-2.266$ and the posterior is $\mathcal N(1,0.5)$. A trial encoder $\mathcal N(1,1)$ gets the mean right but doubles the variance. Its divergence from the posterior is $(2-1-\log 2)/2\approx0.153$, so the bound is $-2.419$. Matching both moments closes the gap.
 
 To minimize a loss, negate the bound, $\mathcal L(x)=-\operatorname{ELBO}(x)$. With unit-variance Gaussian observations, the first cost is expected squared reconstruction error divided by two, up to an additive constant. For Bernoulli pixels use binary cross-entropy. Averaging reconstruction error over pixels while summing the divergence over coordinates changes their relative importance. The weighting can decide whether the decoder uses the code at all.
 
@@ -131,7 +131,7 @@ This analytic term needs no sampled estimate. For the threes at $(20,-6)$ with l
 
 For one coordinate, drop the common constant $-\tfrac12\log(2\pi)$. Both log densities are quadratics in $z$, and under $q$ we have $\mathbb E[z^2]=\mu^2+e^\ell$. Then $\mathbb E_q[\log q]=-(\ell+1)/2$ and $\mathbb E_q[\log p]=-(\mu^2+e^\ell)/2$. Subtract the second from the first to recover the penalty above. At $\mu=1$, $\ell=0$ the penalty is $(1+1-1-0)/2=0.5$.
 
-Suppose $g$ is the derivative of the sampled reconstruction cost with respect to $z$. The decoder has already multiplied by its transposed Jacobian to produce $g$. For one sample, combine both costs to get
+Let $g\in\mathbb R^k$ be the gradient of the sampled reconstruction cost with respect to $z$. We get $g$ by multiplying the output gradient by the decoder's transposed Jacobian. Each $z_j$ has slope one in $\mu_j$ and slope $\tfrac12\sigma_j\epsilon_j$ in $\ell_j$. Multiply $g_j$ by each slope, then add the penalty derivatives $\mu_j$ and $\tfrac12(\exp\ell_j-1)$. For one draw this gives
 \[
  \nabla_\mu\mathcal L=g+\mu,\qquad
  \nabla_\ell\mathcal L=
@@ -141,7 +141,7 @@ Shrink the drawing to one number. Let the decoder predict $x=z$ with observation
 
 \checkit{Why keep the same noise draw when you nudge the mean up and down to check a derivative?}{A fresh draw changes the reconstruction even when the mean stays fixed. Dividing that random change by a tiny step can swamp the slope.}
 
-\section{A model you can solve exactly}
+\section{A model you can solve exactly}\label{sec:14-exact}
 One draw tells you which way to step, but where should training end? Keep the one-number decoder and solve for the distribution of its code given the observation.
 
 Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z,1)$. The terms in twice the negative log posterior that depend on $z$ come from
@@ -154,7 +154,7 @@ What if you double the penalty for leaving the prior? Give the divergence weight
 \[
  \tfrac12\big[(x-\mu)^2+v+\beta(\mu^2+v-\log v)\big].
 \]
-Setting the derivatives to zero gives $(1+\beta)\mu=x$ and $1+\beta-\beta/v=0$. At $\beta=2$ the mean moves to $x/3$ and the variance rises to $2/3$. Both changes pull the code toward the prior. Watch the variance as the weight rises.
+Setting the derivatives to zero gives $(1+\beta)\mu=x$ and $1+\beta-\beta/v=0$. At $\beta=1$ the optimum recovers the exact posterior $\mathcal N(x/2,1/2)$, so the bound equals the log evidence. At $\beta=2$ the mean moves to $x/3$ and the variance rises to $2/3$. Both changes pull the code toward the prior.
 \begin{center}
 \begin{tabular}{rrr}
 \toprule
@@ -177,10 +177,10 @@ A small reconstruction error can hide a useless code. A sufficiently expressive 
 
 Suppose the error rises from $0.31$ to $0.32$ after shuffling. If the usual variation between runs is $0.03$, that difference tells you little. These numbers are illustrative.
 
-One experiment is to start with a small divergence weight and gradually raise it. This \textbf{warm-up} gives the decoder time to learn to use the code \parencite{bowman2016generating,sonderby2016ladder}. Another method, called \textbf{free bits}, stops rewarding further reductions in a group's average divergence once it drops below a chosen allowance such as $0.5$ nats \parencite{kingma2016improved}. The objective appears in Appendix C.8 of the preprint (arXiv:1606.04934). Compare both methods with the same shuffle test.
+One experiment is to start with a small divergence weight and gradually raise it. This \textbf{warm-up} gives the decoder time to learn to use the code \parencite{bowman2016generating,sonderby2016ladder}. With \textbf{free bits}, give each group of code coordinates an allowance, say $0.5$ nats. A group can contain just one coordinate. Once its average divergence falls below the allowance, further reductions earn no reward \parencite{kingma2016improved}. The objective appears in Appendix C.8 of the preprint (arXiv:1606.04934). Compare both methods with the same shuffle test.
 
+\Needspace{20\baselineskip}
 \subsection{How do you bend a Gaussian?}
-\Needspace{17\baselineskip}
 Our example has a Gaussian posterior. Suppose instead that the likely codes for a digit lie along a curved arc. For instance, stroke width might rise as the digit leans farther to either side. Start with a pair $(u,w)$ of independent standard normal draws and return $(u,2w+u^2)$. The center of each vertical slice now follows a parabola. You can recover $w$ by subtracting $u^2$ from the second coordinate and dividing by two. Compare the bent band of points with a Gaussian ellipse.
 
 \begin{visual}
@@ -198,7 +198,7 @@ Our example has a Gaussian posterior. Suppose instead that the likely codes for 
 \draw[navy,fill=jade] (\u,\w) circle (2pt);
 \draw[navy,fill=jade] ({8.5+\u},{2*\w+\u*\u}) circle (2pt);}
 \end{tikzpicture}
-\caption{Illustrative draws before and after the bend. The dashed ellipses extend two standard deviations along each axis. Where does the right ellipse include space far from the curve?}
+\caption{Illustrative draws before and after the bend, with the vertical axes compressed. The solid rust curve $u^2$ marks the center of each vertical slice. The dashed ellipses extend two standard deviations along each axis. Where does the right ellipse include space far from the curve?}
 \end{visual}
 
 The stretch doubles each slice's height, so its density must halve to preserve probability. For example, $(1,0)$ moves to $(1,1)$ and its density drops from about $0.097$ to $0.048$. A \textbf{normalizing flow} chains invertible changes like this to give the encoder a more flexible posterior \parencite{rezende2015variational}. For a smooth step $z'=f(z)$ with nonsingular Jacobian $J_f$, use
@@ -212,7 +212,7 @@ Our triangular Jacobian has diagonal entries 1 and 2, so the correction subtract
 \labsection{Where should the encoder put the center?}
 Let one number stand for a drawing. The starting rule gives the code a center of zero and a variance of one. Variance measures spread by averaging squared distances from the center. If you observe 2 and trust it as much as the starting rule, where should the encoder put the new center?
 
-Run \texttt{python labs/14.py}. The decoder adds noise of variance one to the code. The encoder chooses a center $\mu=ax$ and a log variance $\ell=b$ for each observation $-2,-1,1,2$. The program checks its calculated gradients by nudging each parameter up and down and comparing the two losses (a centered finite difference). Then it takes 300 descent steps.
+Run \texttt{python labs/14.py}. The decoder adds noise of variance one to the code. The encoder uses a center $\mu=ax$ and one shared log variance $\ell$ (\texttt{ell} in the script) for the observations $-2,-1,1,2$. The program checks its calculated gradients by nudging each parameter up and down and comparing the two losses (a centered finite difference). Then it takes 300 descent steps.
 
 The fitted slope $a$ and the variance both reach $0.5$. An observation of 2 gives center 1. These values match the exact posterior, the distribution of codes given the observation. Compare the two printed scores. The training bound (ELBO) matches the exact log likelihood (log evidence) at $-1.5155$ for $|x|=1$ and $-2.2655$ for $|x|=2$.
 

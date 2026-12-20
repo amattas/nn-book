@@ -48,7 +48,7 @@ An earlier image captioning model from \textcite{xu2015show} generated one word 
 
 How can you tell which patches touch the chair once you turn the grid into a list?
 
-Take a four-row, six-column grayscale photo. Cut it into two-by-two squares. That gives the same two rows of three patches. Suppose the first square contains 2 and 4 above 6 and 8. List its pixels as $(2,4,6,8)$. A row of four weights equal to $1/4$ gives a mean of 5. A second row $(1,-1,0,0)$ gives a contrast of $-2$. The patch now has two features. Each feature is a number computed from the input, here mean brightness and left-minus-right contrast. Stack the two weight rows to get the matrix $A$ below.
+Take a four-row, six-column grayscale photo. Cut it into two-by-two squares. That gives the same two rows of three patches. Suppose the first square contains 2 and 4 above 6 and 8. List its pixels as $(2,4,6,8)$. A row of four weights equal to $1/4$ gives a mean of 5. A second row $(1,-1,0,0)$ gives a contrast of $-2$. The patch now has two features. Each feature is a number computed from the input, here mean brightness and left-minus-right contrast in the top row. Stack the two weight rows to get the matrix $A$ below.
 
 The Vision Transformer (ViT), first described in a 2020 preprint \parencite{dosovitskiy2021image}, cuts an $H\times W$ image with $C$ channels (numbers per pixel) into non-overlapping $P\times P$ patches. Assume both dimensions are divisible by $P$. List the entries of each patch in a fixed order to flatten it into $p_i\in\mathbb R^{P^2C}$ and multiply by a learned matrix to produce $d$ features,
 \[
@@ -94,9 +94,9 @@ Which patches show black fur? Which of those also contain an edge of the chair? 
 
 Take a table $X$ with $s$ patches and $c$ features per patch. The first MLP works on each length-$s$ column with the same weights. The second works on each length-$c$ row with its own shared weights. Each adds its result to its input.
 
-For a two-patch example, omit normalization and use a linear map $M$ that swaps the rows and halves them. Then add the first feature to the second in each row.
+For a two-patch example, omit normalization and use a linear map $T$ that swaps the rows and halves them. Then add the first feature to the second in each row.
 \[
- X+MX=\begin{pmatrix}2&0\\0&4\end{pmatrix}
+ X+TX=\begin{pmatrix}2&0\\0&4\end{pmatrix}
  +\begin{pmatrix}0&2\\1&0\end{pmatrix}
  =\begin{pmatrix}2&2\\1&4\end{pmatrix}
  \ \longrightarrow\
@@ -171,35 +171,37 @@ A CLIP-style index can precompute image embeddings. It answers retrieval queries
 \draw[flow,thick] (r.east) to[bend left=10] (c.west);
 \draw[flow,thick,dashed] (p.east) to[bend right=10] (s.west);
 \draw[flow] (t.north) -- (c.south);
-\draw[flow,dashed] (t.south) -- (s.north);
+\draw[flow,dashed] (t.east) -- (m.west);
 \draw[flow,thick] (c.east) to[out=0,in=90] (m.north);
 \draw[flow,thick,dashed] (s.east) to[out=0,in=-90] (m.south);
 \draw[flow] (m.east) -- (o.west);
 \end{tikzpicture}
-\caption{Text queries resampled latents along the solid route. Projected patches form a visual prefix along the dashed route. Which route treats visual vectors as ordinary input positions?}
+\caption{Along the solid route, text positions query the resampled latents. Along the dashed route, the text follows the projected patches into the language model. Which route gives you a way to limit how many visual vectors the language model sees?}
 \end{visual}
 
-Flamingo \parencite{alayrac2022flamingo} uses a \textbf{resampler} to turn a variable number of visual features into a fixed set of $M$ latent vectors per image or video (64 in the paper). Gated cross-attention layers let text positions query that memory. For $L$ text queries and $M$ visual keys, each head forms an $L\times M$ score matrix. For example, 20 text queries against 196 patches give 3,920 scores per head. Doubling both image dimensions would quadruple that count. The resampler keeps it at $20(64)=1{,}280$. A small $M$ limits cost but can bottleneck dense scenes.
+Flamingo \parencite{alayrac2022flamingo} uses a \textbf{resampler} to turn a variable number of visual features into a fixed set of $M$ latent vectors per image or video (64 in the paper). Gated cross-attention layers let text positions query that memory. For $L$ text queries and $M$ visual keys, each head forms an $L\times M$ score matrix. For example, 20 text queries against 196 patches give 3,920 scores per head. Doubling both image dimensions would quadruple that count. Resampling keeps the text-to-image count at $20(64)=1{,}280$.
 
-The original LLaVA \parencite{liu2023visual} learned a linear projector from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $W_p\in\mathbb R^{d_\ell\times d_v}$, $H_v W_p^\top$ supplies a visual prefix of $N$ positions of width $d_\ell$.
+The resampler runs once per image. Its 64 queries attend to both the 196 visual features and the 64 latents, or $64(196+64)=16{,}640$ scores per head per resampler layer. Each later cross-attention layer can reuse the same 64 outputs.
+
+The original LLaVA \parencite{liu2023visual} learned a linear projector from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $W_p\in\mathbb R^{d_\ell\times d_v}$, $H_v W_p^\top$ supplies a visual prefix of $N$ positions of width $d_\ell$. The illustrative grid in Section 26.1 keeps every patch at the cost of 196 extra positions in the model's context. Flamingo's resampler gives each text query just 64 visual keys, but it may lose details such as the chair's edge.
 
 A teacher-forced loss can score only the answer tokens. Gradients still reach the projector because each answer attends to preceding visual positions. A projected patch is a continuous vector and need never be assigned an ID in the text vocabulary. A query about \emph{behind the chair} can give extra weight to patches or latents that capture the chair's edge crossing black fur.
 
-A still image can show which dog the chair hides. To ask which event a sound accompanies, we need a clock. A spectrogram records how much energy falls in each frequency band during each short window, and video brings frames sampled on another grid. Qwen2.5-Omni marks each audio and video token with a time position, much as ViT marks each patch with its location. Time-aligned Multimodal RoPE (TMRoPE) uses one step per 40 milliseconds so simultaneous sounds and frames share a time coordinate. The streams interleave in two-second chunks \parencite{xu2025qwen25omni}.
+A still image can show which dog the chair hides. To ask which event a sound accompanies, we need a clock. A spectrogram records how much energy falls in each frequency band during each short window, and video brings frames sampled on another grid. Qwen2.5-Omni marks each audio and video token with a time position, much as ViT marks each patch with its location. Time-aligned Multimodal RoPE (TMRoPE) adapts the rotary positions of Chapter~\ref{ch:20}. It uses one time step per 40 milliseconds so simultaneous sounds and frames share a time coordinate. The streams interleave in two-second chunks \parencite{xu2025qwen25omni}.
 
 Suppose a red light flashes at one second and a blue one at two. A bell rings at one second. The caption reads \emph{a red flash, a blue flash and a bell}. Keep that caption and frames fixed and delay the sound by one second. The caption stays true.
 
-\checkit{Which light flashed when the delayed bell rang?}{Blue.}
+\checkit{Which light flashed when the delayed bell rang?}{One second spans $1{,}000/40=25$ time steps. The delay moves the bell 25 steps from the red flash to the blue one.}
 
 \labsection{Learn a shared coordinate system}
 
 Can a matcher distinguish two identical descriptions of the dogs? Run \texttt{python labs/26.py}. Picture four arrows pointing right, up, left, and down. Each arrow stands for one image. Its matching caption points a quarter turn away. The program learns a $2\times2$ table that turns the image vectors toward the right captions. Nudging each table entry in turn checks the gradient formula. The program prints the best caption index for each row.
 
-Before training, each image picks the next caption, $[1,2,3,0]$. The trained projection gives $[0,1,2,3]$ with loss near $0.0365$. The script then copies caption 0 over caption 1. Is the most probability image 0 can give either copy $1$, $1/2$ or $1/4$?
+Before training, each image picks the next caption, $[1,2,3,0]$. The trained projection gives $[0,1,2,3]$ with loss near $0.0365$. The script then copies caption 0 over caption 1. Could image 0 give either copy more than half the probability?
 
-Image 0 gives each copy about $0.496$ probability. Image 1 has lost its match and now prefers caption 2. The result is $[0,2,2,3]$. Only the first image faces a tie for first place. NumPy's argmax returns the first maximum, so the leading 0 reflects the tie rule. Caption 1 scored just as well.
+No. The copies tie, and image 0 gives each one about $0.496$ probability. Image 1 has lost its match. Caption 2 wins narrowly with about $0.39$ against $0.30$ for each copy. The result is $[0,2,2,3]$. Only the first image faces a tie for first place. NumPy's argmax returns the first maximum, so the leading 0 reflects the tie rule. Caption 1 scored just as well.
 
-The last two printed lines, \emph{Across patches} and \emph{Across features}, show how a Mixer combines two patches with two features each. Start with rows $(2,0)$ and $(0,4)$. Add half of each row to the other using the original values. Then add the first feature to the second in each updated row. Predict whether reversing the operations changes the output. Check the final assertion.
+The last two printed lines, \emph{Across patches} and \emph{Across features}, show how an MLP-Mixer first mixes information across patches, then across features within each patch. Start with rows $(2,0)$ and $(0,4)$. Add half of each row to the other using the original values. Then add the first feature to the second in each updated row. Predict whether reversing the operations changes the output. Check the final assertion.
 
 For these linear maps the order makes no difference because one multiplies on the left and one on the right. A nonlinear activation can change that result.
 

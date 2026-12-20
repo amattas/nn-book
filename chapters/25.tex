@@ -7,9 +7,9 @@ Nearby pixels may help. A bright patch of sky suggests a different answer than a
 
 Suppose 90 and 100 are the two equally likely explanations for 57. Square each miss. Guessing 12 costs 0 or 25. Guessing 9.5 costs 6.25 either way. The average cost falls from 12.5 to 6.25, its minimum. Subtracting 9.5 and doubling gives 95, missing both originals. Averaging whole pictures this way can blur the result.
 
-Chapter~\ref{ch:15}'s generator learned from a rival network. Here your own code supplies an answer for every pixel. To draw, start with random static. Use the estimate to take a small step toward a less noisy picture, then ask again. For a simplified step, move a fifth of the way from 57 to 95. That gives $57+(95-57)/5=64.6$. Ask again at a weaker noise level. The sampler below also adds fresh noise along the way.
+Chapter~\ref{ch:15}'s generator learned from a rival network. Here your own code supplies an answer for every pixel. To draw, start with random static. Use the estimate to take a small step toward a less noisy picture, then ask again. For a simplified step, move a fifth of the way from 57 to 95. That gives $57+(95-57)/5=64.6$. Ask again at a weaker noise level.
 
-A different starting pattern can lead to a different drawing. This drawing loop is a \textbf{sampler}. Smaller steps keep each estimate local but cost more network calls.
+A different starting pattern can lead to a different drawing. This drawing loop is a \textbf{sampler}. Some samplers add a little fresh noise along the way. Smaller steps keep each estimate local but cost more network calls.
 
 \Needspace{15\baselineskip}
 You could also teach the program which way to change each pixel and how fast. This rate of change is its \textbf{velocity}. Learning velocities along paths from static to pictures is called \textbf{flow matching}. If the pixel goes from 40 to 90 at constant velocity, it gains 50 units per trip. Ten equal steps give $40,45,\ldots,90$. Nearly straight paths can take fewer, longer steps.
@@ -70,9 +70,11 @@ Draw $t$, draw $\epsilon$, construct $x_t$ and minimize
 \[
  \mathcal L=\tfrac12\|\epsilon_\theta(x_t,t)-\epsilon\|_2^2 .
 \]
-The denoiser takes a $d$-entry picture and a time index from 1 to $T$. It returns $d$ predicted noise values.
+The denoiser takes a $d$-entry picture and a time index from 1 to $T$, the number of noising steps. It returns $d$ predicted noise values.
 
-Where does the squared error come from? In the variational bound, each intermediate reverse step compares two Gaussian distributions using the KL divergence of Chapter~\ref{ch:14}. With fixed reverse variance $\sigma_t^2>0$, the part depending on the predicted mean is the squared distance between the means divided by $2\sigma_t^2$. The true posterior mean is
+Where does the squared error come from? In the variational bound, each intermediate reverse step compares two Gaussian distributions using the KL divergence of Chapter~\ref{ch:14}. With fixed reverse variance $\sigma_t^2>0$, the part depending on the predicted mean is the squared distance between the means divided by $2\sigma_t^2$.
+
+The true posterior $q(x_{t-1}\mid x_t,x_0)$ describes the previous image given the current one and the clean original. Its Gaussian mean combines $x_t$ and $x_0$. Substituting for $x_0$ from the shortcut gives
 \[
  \mu_t=\frac1{\sqrt{\alpha_t}}\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right).
 \]
@@ -168,9 +170,9 @@ For a continuous version of the earlier process, let $t$ run from data to noise 
  \bar\alpha(t)=\exp\left(-\int_0^t\beta(s)\,ds\right),\qquad
  \dot x=-\tfrac12\beta(t)\bigl(x+\nabla_x\log p_t(x)\bigr).
 \]
-Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree. Seven weeks earlier, the preprint of \textcite{song2021denoising} gave a separate sampler, DDIM, that can run deterministically using a DDPM noise predictor in far fewer steps.
+Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree. \textcite{song2021denoising} first posted their DDIM sampler about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
 
-Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow \parencite{liu2022flow}. \textcite{albergo2023building} studied a broader family of paths called stochastic interpolants. All three flow papers first appeared as preprints in late 2022.
+Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow \parencite{liu2023flow}. \textcite{albergo2023building} studied a broader family of paths called stochastic interpolants. All three flow papers first appeared as preprints in late 2022.
 
 Here reset the clock so $t=0$ is noise and $t=1$ is data. Below, $Z$ plays the role of $\epsilon$ and $X$ the role of $x_0$. For one simple independent pairing of noise $Z$ and data $X$, take
 \[
@@ -218,15 +220,17 @@ If the drawing loop misses its target, will more steps help? Run \texttt{python 
 
 Mix $0.8$ times the clean reading with $0.6$ times the noise. The program learns to predict the noise draw by multiplying the mixture by one number. Compare the fitted multiplier with the value $0.20548$ you would get with unlimited data.
 
-The script also fits velocity from samples. At $t=0.5$ the slope is about $1.20$. Now set the fits aside. The exact velocity is proportional to the current value, so one multiplier tracks the whole cloud. Its scale (standard deviation) grows from 1 to 2.
+Next, join each noise draw to its clean reading by a straight path. At time $t$, take $1-t$ times the noise plus $t$ times the reading. You start at noise ($t=0$) and end at data ($t=1$). The velocity along each path is the reading minus the noise. The script fits one slope per time to predict velocity from the current value. Halfway through, the slope is about $1.20$.
+
+Now set the fits aside. The exact mean velocity at each time is proportional to the current value, so one multiplier tracks the whole cloud. Its scale (standard deviation) starts at 1, dips to about $0.89$ at $t=0.2$ and ends at 2.
 
 A solver follows velocity step by step. Compare two ways to compute a step. The Euler method uses the velocity at the start. The \textbf{midpoint method} spends a second call to estimate the velocity halfway along.
 
 With one call, Euler sends every number to zero. With four calls, four Euler steps give a scale of $1.36$ and two midpoint steps give $1.978$. Predict the 16-call Euler scale before checking the output ($1.823$). At 256 calls, Euler reaches only $1.988$.
 
-Finally, the script deliberately multiplies each velocity by $1.01$. After 16,384 Euler steps the exact field gives a scale near $2.000$, but the field that runs one percent too fast gives $2.014$. Smaller steps reduce the solver error. They cannot fix a wrong velocity.
+Finally, the script deliberately multiplies each velocity by $1.01$. Why does that matter even with tiny steps? When velocity is proportional to the current value, the slope is the rate of change of the log scale. Doubling the scale adds $\log 2$ to its logarithm. Multiplying every slope by $1.01$ makes the increase $1.01\log 2$, giving a final scale of $2^{1.01}\approx2.014$.
 
-The script checks the fitted coefficient against its theoretical value, compares midpoint with Euler at each shared budget, and checks that Euler error falls while the faster field still gives about $2^{1.01}\approx2.014$.
+After 16,384 Euler steps the exact field gives a scale near $2.000$, but the faster field still gives $2.014$. Smaller steps reduce solver error. They cannot fix a wrong velocity.
 
 \checkit{Could the noise predictor ignore the time $t$ if the noisy readings follow the same distribution at every step?}{In general, no. Now give the clean readings standard deviation 1 as well. The noisy readings stay standard Gaussian, yet the best multiplier for predicting the draw is $\sqrt{1-\bar\alpha_t}$, where $\bar\alpha_t$ is the fraction of signal power retained. The reading alone cannot tell you which multiplier to use.}
 
@@ -250,5 +254,5 @@ If you can use a caption to guide a drawing, can you use it to find the right pi
 \further{song2021denoising}{Builds sampling paths that use fewer denoising steps with the same trained network.}
 \further{ho2022classifier}{Mixes predictions made with and without a prompt to control how closely samples follow it.}
 
-\nocite{sohldickstein2015deep,song2019generative,ho2020denoising,song2021scorebased,rombach2022highresolution,liu2022flow,lipman2023flow}
+\nocite{sohldickstein2015deep,song2019generative,ho2020denoising,song2021scorebased,rombach2022highresolution,liu2023flow,lipman2023flow}
 \chapterrefs

@@ -48,11 +48,18 @@ for r in (0., .5, 1.):
     for n in (1, 7, 64):
         b = batch[:, :n]
         ok = ((b == 1).any(axis=1) & ~(b == 2).any(axis=1)).mean()
-        print(f"copy probability {r:.1f}, {n:2} attempts, success {ok:.5f}, exact {copied(r, n):.5f}")
+        unit = "attempt" if n == 1 else "attempts"
+        print(f"copy probability {r:.1f}, {n:2} {unit}, selected accuracy {ok:.5f}, exact {copied(r, n):.5f}")
         assert abs(ok - copied(r, n)) < 0.01, f"{ok=}, {n=}"
 assert np.allclose([copied(0.0, n) for n in range(1, 65)], selected), f"{selected=}"
 if BAD == .02 and GOOD == .35:
+    # After an initial miss, each later try misses if it copies or draws another miss.
+    half_coverage = 1 - (1-GOOD) * (.5 + .5*(1-GOOD))**6
+    print(f"half-copy coverage at seven attempts {half_coverage:.5f}")
+    assert round(half_coverage, 3) == .795, half_coverage
     partial = [copied(0.5, 7), copied(0.5, 64)]
+    assert half_coverage < coverage[6] and partial[0] < selected[6] and partial[1] > selected[-1]
+    assert np.allclose([copied(1., n) for n in (1, 7, 64)], GOOD)
     assert np.allclose(partial, [0.73803, 0.52029], atol=1e-05), f"{partial=}"
 
 theta = 0.

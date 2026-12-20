@@ -61,8 +61,9 @@
       const random = randomStream(9173 + 1319 * draw);
       const digit = random() < 0.5 ? '3' : '8';
       const separation = {'−2 and 2': 2, '−0.5 and 0.5': 0.5, 'Both 0': 0}[centers];
-      const point = (digit === '3' ? -separation : separation) + normal(random);
-      const clue = 'One coordinate: ' + point.toFixed(2) + '. Both spreads are 1. The first center belongs to 3.';
+      const point = (digit === '3' ? separation : -separation) + normal(random);
+      const clue = 'One coordinate: ' + point.toFixed(2) + '. Both spreads are 1. ' +
+        (separation ? 'The positive center belongs to 3.' : 'Both digits have center 0.');
       if (reveal === 'Hide') return clue + (guess === 'Undecided' ? '' : ' You chose ' + guess + '.');
       return clue + ' Source: ' + digit + '.' + (guess === 'Undecided' ? '' : guess === digit ? ' Correct.' : ' Miss.') +
         (separation === 0 ? ' Equal centers leave you guessing at chance.' : '');

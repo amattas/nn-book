@@ -14,16 +14,22 @@ t = np.eye(2)[y]
 left = np.ones((len(y), 1))
 right = np.array([[1 if clue == 'lent' else -1]
                   for _, _, clue in samples])
+
+def evaluate(x, w):
+    logits = x @ w.T
+    p = np.exp(logits - logits.max(axis=1, keepdims=True))
+    p /= p.sum(axis=1, keepdims=True)
+    return p, -np.log(p[np.arange(len(y)), y]).mean()
+
+
 for name, x in [('prefix', left), ('both_sides', np.hstack([left, right]))]:
     w = np.array([[1.0], [0.0]]) if name == 'prefix' else np.zeros((2, x.shape[1]))
     for step in range(STEPS + 1):
-        logits = x @ w.T
-        p = np.exp(logits - logits.max(axis=1, keepdims=True))
-        p /= p.sum(axis=1, keepdims=True)
-        loss = -np.log(p[np.arange(len(y)), y]).mean()
+        p, loss = evaluate(x, w)
         if step == 0 and name == 'prefix':
             print(f"initial prefix loss {loss:.5f} nats")
             assert loss > np.log(2) + .1, f"{loss=}"
+            assert np.array_equal(w[:, 0], [1., 0.]), w
             assert round(loss, 3) == .813, f"{loss=}"
         if step < STEPS:
             w -= .5 * (p-t).T @ x / len(y)
@@ -40,12 +46,21 @@ for name, x in [('prefix', left), ('both_sides', np.hstack([left, right]))]:
             assert round(np.exp(loss), 3) == 1.005, f"{loss=}"
         swapped = x.copy()
         swapped[:, 1] *= -1
-        wrong = swapped @ w.T
-        wrong_loss = (np.logaddexp.reduce(wrong, axis=1) - wrong[np.arange(len(y)), y]).mean()
+        wrong, wrong_loss = evaluate(swapped, w)
         print(f"swapped verbs: {wrong_loss:.3f} nats")
         if STEPS == 200:
             assert np.all(wrong.argmax(axis=1) != y), f"{wrong=}"
             assert round(wrong_loss, 3) == 5.294, f"{wrong_loss=}"
+        # Keep training on the original verbs, then test both sets again.
+        for _ in range(STEPS):
+            w -= .5 * (p-t).T @ x / len(y)
+            p, longer_loss = evaluate(x, w)
+        _, longer_wrong = evaluate(swapped, w)
+        print(f"after {2*STEPS} steps: original {longer_loss:.5f}, swapped {longer_wrong:.3f} nats")
+        assert longer_loss < loss and longer_wrong > wrong_loss
+        if STEPS == 200:
+            assert round(longer_loss, 5) == .00251, longer_loss
+            assert round(longer_wrong, 3) == 5.988, longer_wrong
 
 # Illustrative equal-exponent compute allocation.
 budget = 6e18

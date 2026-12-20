@@ -29,6 +29,10 @@ for t in (.25, .5):
     if DATA_SD == 2.0:
         assert abs(fitted-a(t)) < .02, f"{t=}, {fitted=}"
 if DATA_SD == 2.0:
+    t = .2
+    minimum = np.hypot(1-t, DATA_SD*t)
+    assert np.isclose(a(t), 0) and round(minimum, 2) == .89, minimum
+    print(f"time {t}: minimum scale {minimum:.5f}")
     assert np.isclose(a(.5), 1.2), f"{a(.5)=}"
     assert round(population, 5) == .20548, f"{population=}"
 
@@ -46,7 +50,7 @@ def scale(n, midpoint=False, multiplier=1.):
 errors = []
 for n in (1, 4, 16, 64, 256):
     s = scale(n)
-    print(f"{n} calls, Euler scale {s:.6f}")
+    print(f"{n} call{'s' if n != 1 else ''}, Euler scale {s:.6f}")
     if n >= 4:
         mid = scale(n//2, midpoint=True)
         print(f"{n} calls, midpoint scale {mid:.6f}")

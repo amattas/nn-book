@@ -36,7 +36,7 @@ The book draws its portraits and bubbles from characters.tex. The file contains 
 The first command refreshes the SVG and PNG artwork for video. The second updates characters.tex from the same SVG rectangles. Rebuild the book and check the researcher notes and dialogue at page size.
 
 ## Run the labs
-Use Python 3.10 or later with NumPy 1.24 or later. CI runs every lab on Python 3.10 with NumPy 1.24 on Linux and Windows and checks the reference output on Python 3.12 on Linux. No dataset downloads, GPU or API keys required.
+Use Python 3.10 or later with NumPy 1.24 or later. CI runs every lab on Python 3.10 with NumPy 1.24 on Linux and Windows and checks the reference output on Python 3.12 with NumPy 2.5.4 on Linux. No dataset downloads, GPU or API keys required.
 
     python -m pip install -r requirements.txt
     python labs/18.py
@@ -49,7 +49,7 @@ Copy a chapter fragment, change its lesson heading and supply a matching lab. Up
 
 ## Build the web reader
 
-Install Python 3.12+, Pandoc 3, Poppler (including pdftocairo), and the TeX tools above. The PDF build creates book.bbl, which the web checks read. From the repository root after building the PDF, run
+Install Python 3.12+, Pandoc 3, Poppler (including pdftocairo), and the TeX tools above. The reader uses `book.aux` for figure and section numbers and checks references against `book.bbl`. From the repository root after building the PDF, run
 
     python -m pip install -r requirements-docs.txt
     python web/build.py
@@ -58,7 +58,7 @@ Install Python 3.12+, Pandoc 3, Poppler (including pdftocairo), and the TeX tool
 
 Open [the local reader](http://127.0.0.1:8000/). You can also open site/index.html offline. The version menu appears on versioned Pages paths with a parent versions.json. Every page offers its own copy of the PDF.
 
-Pandoc converts LaTeX to reflowable HTML and MathML. XeLaTeX renders each TikZ drawing and Poppler exports it as SVG. Each drawing opens at full size. Add descriptions to web/alt.json using chapter and figure order. Check captions and keyboard access on a phone-sized screen.
+Pandoc converts LaTeX to reflowable HTML and MathML. XeLaTeX renders each TikZ drawing and Poppler exports it as SVG. Each drawing opens at full size. Use the drawing's permanent `figure-id` for its description in `web/alt.json`. Check captions and keyboard access on a phone-sized screen.
 
 The web build runs Pandoc citeproc on references.bib with the bundled [APA 7 style](https://github.com/citation-style-language/styles/blob/master/apa.csl). It compares the reference keys in each chapter against Biber, checks the DOI targets and tests internal links and fragment IDs. It also matches the readings against readings.csv. The offline file web/doi-records.json stores author surnames, title, year and venue from Crossref or DataCite by lowercase DOI. When adding a DOI, include its registry record in this file. A missing record fails the build. Catalog differences are printed for review because accents, name particles and proceedings titles vary across sources.
 

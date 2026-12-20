@@ -24,9 +24,9 @@ Write the $T$ symbols as $w_1,\ldots,w_T$. Each chance depends on the words that
 \[
  P(w_1,\ldots,w_T)=\prod_{t=1}^T P(w_t\mid w_1,\ldots,w_{t-1}).
 \]
-The preceding words form the \textbf{history}. Our window holds $n$ words, with start markers filling any empty places. An \textbf{$n$-gram} is a run of $n$ words. An $n$-gram table counts how often each word follows a run of $n-1$ words, since the predicted word itself occupies the last place.
+The preceding words form the \textbf{history}. Our window holds $n$ words, with start markers filling any empty places. An \textbf{$n$-gram} is a run of $n$ words. Counting the predicted word as well as the $n$ history words gives an $(n+1)$-gram. For example, \emph{the cat} followed by \emph{sleeps} makes a trigram.
 
-A table for a vocabulary of $V$ symbols needs up to $V^n$ history rows. Even two words from a vocabulary of 50,000 give 2.5 billion possible histories. If the program has never seen \emph{the dog}, it can fall back to the shorter history \emph{dog}. Can it also borrow evidence from \emph{the cat}?
+With $V$ symbols in the vocabulary, the table needs up to $V^n$ history rows. Even two words from a vocabulary of 50,000 give 2.5 billion possible histories. If the program has never seen \emph{the dog}, it can fall back to the shorter history \emph{dog}. Can it also borrow evidence from \emph{the cat}?
 
 Chapter~\ref{ch:4} found coordinates by compressing a count matrix. Prediction errors can teach a network the coordinates directly. \textcite{hinton1986learning} learned lists of features for concepts from facts about families. \textcite{bengio2000neural} presented a neural language model and gave a fuller account three years later \parencite{bengio2003neural}. It learns the shared word table and the prediction function together.
 
@@ -69,7 +69,7 @@ With $V=50{,}000$ words and $m=512$ hidden units, which matrix needs $25.6$ mill
 \draw[flow,rust] (p.south) .. controls (13,-2.4) and (2.4,-2.4) .. (e.south);
 \node at (8,-2.55) {Loss gradient to selected rows};
 \end{tikzpicture}
-\caption{Multiplying by two one-hot inputs simply selects two rows. The output matrix $U$ alone holds $50{,}000\times512=25.6$ million weights. If the history were \emph{the the}, which row would receive both gradients?}
+\caption{Multiplying by two one-hot inputs simply selects two rows. If the history were \emph{the the}, which row would receive both gradients?}
 \end{visual}
 
 \checkit{Does swapping \emph{the} and \emph{cat} leave that hidden unit unchanged?}{Now $x=(0,2,1,0)^\top$, so the unit returns zero. The first two weights read the older word and the last two read the newer one. Swapping the words changes which block sees each row. Adding the two rows before applying the predictor would erase this order information.}
@@ -85,7 +85,7 @@ For target index $y$, minimize $\mathcal L=-\log p_y=-s_y+\log\sum_j \exp(s_j)$.
  \nabla_U\mathcal L=(p-e_y)h^\top,\quad
  \nabla_x\mathcal L=W^\top\!\left[(1-h^2)\odot U^\top(p-e_y)\right].
 \]
-The score gradient $p-e_y$ uses the same difference as the gate gradient in Chapter~\ref{ch:9}, with a one-hot target. Square each entry of $h$ separately. Split $\nabla_x\mathcal L$ into $n$ length-$d$ pieces and add each to its corresponding row gradient. When a word appears twice, both contributions go to the same row. An implementation that overwrites the first gradient silently learns a different model.
+The score gradient $p-e_y$ uses the same difference as the gate gradient in Chapter~\ref{ch:9}, with a one-hot target. Multiplying by $U^\top$ gives the $m$ slopes on $h$. Multiply each by its $\tanh$ slope $1-h_j^2$ to get the slopes on $Wx+b$. Then $W^\top$ maps those to $nd$ slopes on $x$. Split $\nabla_x\mathcal L$ into $n$ length-$d$ pieces and add each to its corresponding row gradient. When a word appears twice, both contributions go to the same row. An implementation that overwrites the first gradient silently learns a different model.
 
 Take a one-word history and one hidden coordinate with $W=1$, $x=0$ and no biases. Let $U=(1,0,-1)^\top$, and suppose class one is correct. Then $h=0$, all probabilities are $1/3$, and
 \[
@@ -106,12 +106,12 @@ The tokenizer (Chapter~\ref{ch:4}) splits text into the units the model predicts
 
 \section{Word2vec changes the question}
 
-Scoring every possible next word took 25.6 million output weights in our example. If we only need the word vectors, can we learn them with a cheaper prediction task?
+The output matrix $U$ alone needed $50{,}000\times512=25.6$ million weights in our example. If we only need the word vectors, can we learn them with a cheaper prediction task?
 
 \textcite{collobert2008unified} shared word features across language tasks. \textcite{mikolov2013efficient} made it practical to train vectors on billions of words.
 
 \Needspace{15\baselineskip}
-Section 11.1 used only the words to the left. Word2vec drops the nonlinear hidden layer and uses words on both sides. \textbf{Continuous bag of words} (CBOW) predicts the missing center word from the words around it, its context. \textbf{Skip-gram} takes the center word and predicts each context word in turn. The radius counts how many words on each side qualify. Both tasks still have $V$ possible answers. In the drawing, which arrows point to \emph{cat}?
+Section 11.1 used only the words to the left. Word2vec drops the nonlinear hidden layer and uses words on both sides. \textbf{Continuous bag of words} (CBOW) predicts the missing center word from the words around it, its context. It averages their vectors and scores each possible center word by its dot product with that average. \textbf{Skip-gram} takes the center word and predicts each context word in turn. The radius counts how many words on each side qualify. Both tasks still have $V$ possible answers. In the drawing, which arrows point to \emph{cat}?
 
 \begin{visual}
 % figure-id: 11-2
@@ -145,11 +145,11 @@ Use separate center and context tables, with vectors $v_i,u_j\in\mathbb R^d$. Sc
 \]
 The derivative of the log term with respect to $s$ is $\exp(s)/(1+\exp(s))=\sigma(s)$. Subtract the binary label $z$ and multiply by the score derivative $u_j$. For $k=5$ noise draws and $d=100$, six dot products use 600 coordinate multiplications per observed pair.
 
-At score zero, a genuine pair moves $v_i$ toward $u_j$ by half the learning rate times that vector. For a noise pair, subtract the noise context vector times $\sigma(s)$ and the learning rate. The noise word can have a different direction from the real word. At $s=0$ either label costs $\log 2\approx0.69$. At $s=2$ the real pair costs $0.13$ and the noise pair costs $2.13$. A full softmax with 50,000 words of width 100 needs five million multiplications for the output scores alone. Each pair has its own sigmoid. It estimates the chance that this pair came from the text. Across words, those chances need not sum to one.
+At score zero, a genuine pair moves $v_i$ toward $u_j$ by half the learning rate times that vector. For a noise pair, subtract the noise context vector times $\sigma(s)$ and the learning rate. If the two context vectors point in different directions, these updates need not cancel even at equal scores. At $s=0$ either label costs $\log 2\approx0.69$. At $s=2$ the real pair costs $0.13$ and the noise pair costs $2.13$. A full softmax with 50,000 words of width 100 needs five million multiplications for the output scores alone. Each pair has its own sigmoid. It estimates the chance that this pair came from the text. Across words, those chances need not sum to one.
 
-What score would one pair get if it could choose freely? Let it have a private score. With $c$ real occurrences and $r$ expected noise occurrences, the loss derivative is $(c+r)\sigma(s)-c$. For positive counts, setting it to zero gives $s=\log(c/r)$. Nine observations against $4.5$ noise draws give $\log 2$. The score measures how much more often the pair comes from text than noise on a log scale.
+What if each pair could have its own score? With $n_+$ real occurrences and $n_-$ expected noise occurrences, the loss derivative is $(n_++n_-)\sigma(s)-n_+$. For positive counts, setting it to zero gives $s=\log(n_+/n_-)$. Nine observations against $4.5$ noise draws give $\log 2$. The score measures how much more often the pair comes from text than noise on a log scale.
 
-For $k$ draws from raw context frequencies, \textcite{levy2014neural} showed that this score equals the pair's pointwise mutual information (the log ratio of its probability to what independence predicts) minus $\log k$. Raising the frequencies to the $3/4$ power changes the context term. The lab shows the compromise when pairs share short vectors.
+For $k$ draws from raw context frequencies, \textcite{levy2014neural} showed that this score equals the pair's pointwise mutual information (the log ratio of its probability to what independence predicts) minus $\log k$. Raising the frequencies to the $3/4$ power changes the context term. In the lab, many pairs share short vectors. They cannot all get their best individual scores. Which distinctions survive?
 
 \subsection{What do the neighbors tell you?}
 You can use these rows as inputs to another model. First check which words land close together. Neighbors have high cosine. Divide the dot product by both lengths (Appendix~\ref{ch:A}). Matching directions give one, perpendicular rows zero and opposite directions $-1$.
@@ -170,7 +170,7 @@ Training contrasts each observed pair with one random pairing, as in negative sa
 
 With two numbers per word, the loss per observation falls from about $1.386$ to $1.197$. At the start, the observed pair and a random pair both score near zero. Together they cost about $2\log 2=1.386$. Picture each word as an arrow from the origin. The cosine of the angle between two arrows is one when they point the same way. The cosine for cat and dog approaches one, while cat and bus score around $-0.39$.
 
-Two coordinates could separate all four words. This fit mainly records the overall level and the animal--vehicle split. A third coordinate can capture how cat favors eats while dog favors sleeps. Their cosine falls to $0.884$.
+Two coordinates could separate all four words. Here they mainly capture the overall level and the animal--vehicle split, so cat and dog point almost the same way. A third coordinate can capture a mix of two equally strong differences in the counts, cat versus dog and bus versus car. With the lab's starting values (random seed 42), the cat--dog cosine falls to $0.884$.
 
 Here both dog and cat already occur with sleeps. The fit measures similarity. It cannot tell us how well the model predicts an unseen pair. After the swap, cat points toward bus. The model learned from the counts alone. It had no independent information about animals.
 

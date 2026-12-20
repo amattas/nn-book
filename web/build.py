@@ -172,7 +172,7 @@ def main():
             for url in re.findall(r"\\paper\{([^}]+)", sources[k]):
                 if f'href="{url}"' not in unescape(body):
                     raise ValueError(f"Chapter {k} lost the reading link {url}")
-            if body.count("<figure>") != sources[k].count(r"\begin{visual}"):
+            if len(re.findall(r"<figure\b", body)) != sources[k].count(r"\begin{visual}"):
                 raise ValueError(f"Chapter {k} lost a figure")
         if len(re.findall(r'<div class="scroll" [^>]+><table\b', body)) != body.count("<table"):
             raise ValueError(f"{k}: unwrapped table")

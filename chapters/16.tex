@@ -7,7 +7,7 @@ Imagine saving just two counts, color words and nouns. For \emph{the red house b
 
 Instead, keep a note for each English word, the numbers the reader produces as it passes that word. They can include clues from nearby words. Give the writer access to all the notes. Before writing a word, it scores each note against what it needs next. A higher score gives that note more influence. This is \textbf{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
 
-For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. Raise $e\approx2.72$ to those powers and divide by the total. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
+For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. A score can be zero or negative. To give every note a positive vote, raise $e\approx2.72$ to each score. Divide each vote by the total. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
 
 \readerpair{I could move the color word to the end every time.}{Try \emph{the red house by the river}. What would turn red?}
 
@@ -27,13 +27,13 @@ Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_
  s_t &= g(s_{t-1},E_y[y_{t-1}]),&
  p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+b_y)_{y_t}.
 \end{align*}
-Here $E_x[x_j]$ denotes a table row transposed to give a column vector. The start symbol $y_0$ is supplied by the program. For encoder width $d_h$, decoder width $d_s$ and target vocabulary size $V$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
+Start the encoder at $h_0=0$ and the decoder with the symbol $y_0$. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
 
 The probability chain rule from Chapter~\ref{ch:11} gives a training objective with one loss per output token,
 \[
  -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
 \]
-Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}. Each step then has a known right answer. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. If the writer starts with \emph{le} by mistake, it must continue from \emph{le}. For this sentence teacher forcing always supplied \emph{la} there, even after a wrong prediction.
+Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}. Each step then has a known right answer. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. For this sentence, teacher forcing always supplied \emph{la} at step two, even when the writer predicted \emph{le} at step one. The writer never practiced continuing this translation from \emph{le}.
 
 Greedy decoding chooses the most probable next token. Beam search keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. After \emph{la}, suppose the two highest probabilities are $0.5$ for \emph{maison} and $0.3$ for \emph{rouge}. Greedy decoding picks \emph{maison}. A beam of width two keeps both prefixes for the next step. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
 
@@ -103,14 +103,14 @@ One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorn
 \caption{Illustrative attention weights, with each row normalized across the source. The noun and adjective switch order. This rounded teaching example uses 90 percent for red, close to the 91 percent computed above.}
 \end{visual}
 
-This construction gives a short differentiable path from the current output to a distant source position. It also costs $ST$ score evaluations for a full translation, and the recurrent decoder remains sequential. \textcite{luong2015effective} compared global and local alignment strategies and several scoring functions, including dot products. Global attention scores every source word. Local attention scores just a window around a predicted position. Try a longer sentence. For 40 source positions and 50 output steps, global attention computes 2,000 scores. You can compute $W_hh_j$ once per source position and reuse those 40 results across all 50 steps. You still have to combine each result with the changing query.
+This construction gives a short differentiable path from the current output to a distant source position. It also costs $ST$ score evaluations for a full translation, and the recurrent decoder remains sequential. \textcite{luong2015effective} compared global and local alignment strategies and several scoring functions, including dot products. Global attention scores every source word. Their local variants score only a window centered at source position $t$ for step $t$ or at a position the model predicts. Try a longer sentence. For 40 source positions and 50 output steps, global attention computes 2,000 scores. You can compute $W_hh_j$ once per source position and reuse those 40 results across all 50 steps. You still have to combine each result with the changing query.
 
-The additive scorer has $a(d_s+d_h+2)$ parameters. With $d_s=d_h=512$ and $a=256$, that gives $256\times1{,}026=262{,}656$. Projecting source notes costs $O(Sad_h)$ and projecting queries costs $O(Tad_s)$. The remaining nonlinearities and dot products take $O(STa)$ work. At an illustrative width $a=256$, the 2,000 pairs require 512,000 hidden activations. Storing just the alignment weights takes $ST=2{,}000$ entries. A direct dot product between equal-width states skips the extra hidden layer.
+The additive scorer has $a(d_s+d_h+2)$ parameters. With $d_s=d_h=512$ and $a=256$, that gives $256\times1{,}026=262{,}656$. Projecting source notes costs $O(Sad_h)$ and projecting queries costs $O(Tad_s)$. The remaining nonlinearities and dot products take $O(STa)$ work. The 2,000 pairs require 512,000 hidden activations. Forming the contexts adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds here. Storing just the alignment weights takes $ST=2{,}000$ entries. A direct dot product between equal-width states skips the extra hidden layer.
 
 \checkit{If every source score rises by two, does the writer pay more attention to the color?}{Every exponential gains the same factor $e^2$, which cancels when you divide by the sum. Only score differences matter.}
 
 \section{How a read learns to move}
-Suppose the writer needed \emph{red} but gave too much weight to \emph{house}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
+Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
 
 Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. For this word's training loss $\mathcal L$, an incoming derivative $\delta=\nabla_c\mathcal L$ gives
 \[
@@ -124,7 +124,7 @@ Consider one output and drop the target index. Stack source annotations as colum
 \]
 Increasing a score shifts the context toward that annotation. This helps when the shift points downhill for the loss, $\delta^\top(h_k-c)<0$. Each annotation also receives a direct gradient $\alpha_k\delta$ from its role as a value, plus contributions through the scoring network.
 
-Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $\delta=-1$. The score derivatives are $0.75,-0.75$. Descent increases the second score and decreases the first. The model can learn alignment from the translation loss without an explicit dictionary of position pairs. Compare the signs for the first two notes.
+Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $\delta=-1$. Which word's score will descent raise?
 \begin{center}
 \begin{tabular}{lrrr}
 \toprule
@@ -136,14 +136,23 @@ red & 5 & $3/4$ & $-0.75$\\
 \end{tabular}
 \end{center}
 
-The derivatives sum to zero because a common score shift leaves softmax unchanged. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
+Descent raises the score for \emph{red} and lowers the score for \emph{the}. The derivatives sum to zero because a common score shift leaves softmax unchanged. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
+
+How do these slopes reach the shared weights? Write $s$ for the previous decoder state, $u_k=\tanh(W_s s+W_h h_k+b_a)$ for the scorer's hidden vector and $g_k=\partial\mathcal L/\partial e_k$ for the score slope. Backpropagating through $e_k=v^\top u_k$ and $\tanh$ gives $a$ slopes on the hidden inputs, $r_k=g_k v\odot(1-u_k^2)$. Sum the contributions from all notes for this read.
+\[
+ \begin{aligned}
+ \nabla_v\mathcal L&=\sum_k g_k u_k, & \nabla_{b_a}\mathcal L&=\sum_k r_k,\\
+ \nabla_{W_h}\mathcal L&=\sum_k r_k h_k^\top, & \nabla_{W_s}\mathcal L&=\Big(\sum_k r_k\Big)s^\top .
+ \end{aligned}
+\]
+For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Translation errors can train the scorer even when nobody labels the word pairs.
 
 \checkit{What if both notes contain the number 5 and you want an output of 4?}{Any weighted average stays at 5. Both score derivatives vanish despite the error. To improve this read, change the values themselves.}
 
 \labsection{Learn a reverse read}
 If the input is $5,-2,9,3$, which number should come first when you read backward? Run \texttt{python labs/16.py}. The program learns a four-by-four table of scores. Each output gets a row. The first row should favor the last input, 3.
 
-Softmax turns each row into shares $\alpha$ that sum to one. A read is the weighted average of the notes using these shares. Label each input with a one-hot vector (Chapter~\ref{ch:11}), a list with a 1 at its position and zeros elsewhere. The weighted average of those labels gives back the shares themselves. Cross-entropy measures the loss as the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
+Softmax turns each row into shares $\alpha$ that sum to one. A read is the weighted average of the notes using these shares. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a list with a 1 at its position and zeros elsewhere. The weighted average of those labels gives back the shares themselves. Cross-entropy measures the loss as the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
 
 Replace the one-hot values with $5,-2,9,3$. The same shares now give approximately $3.01,8.95,-1.94,4.99$. The first output is close to 3, the last input. \textbf{Masking} a position sets its score to minus infinity before softmax, making its weight zero. Use this to ignore padding in a short sentence. Mask the last position. The first row's remaining scores match, so each gets $1/3$. Mask the entire row and the script rejects it because no source position is left to read. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
 
@@ -151,7 +160,7 @@ The second fit swaps only the middle positions, as in the French word order. Tre
 
 The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3 and verifies that adding two to every score leaves the shares unchanged.
 
-\checkit{Try scoring note $h_j$ by $u^\top s_{t-1}+w^\top h_j$, where $s_{t-1}$ is the writer's state and $u,w$ are fixed weights. Can the writer favor different notes for \emph{maison} and \emph{rouge}?}{No. The state term adds the same amount to every score and cancels in softmax. Additive attention applies a nonlinear function after joining the projections so the state can change the ranking.}
+\checkit{Try scoring note $h_j$ by $u^\top s_{t-1}+w^\top h_j$, where $s_{t-1}$ is the writer's state and $u,w$ are fixed weights. Can the writer favor different notes for \emph{maison} and \emph{rouge}?}{No. The state term adds the same amount to every score and cancels in softmax. In additive attention the scorer multiplies the state and the note by separate weight matrices, adds the results and applies $\tanh$ before scoring. That bend lets the same change in state affect two notes differently.}
 
 On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
 

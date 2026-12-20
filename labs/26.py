@@ -53,6 +53,8 @@ print("image 0 probabilities", probabilities[0].round(4).tolist())
 # argmax returns the first maximum in row 0, a tie.
 assert probabilities[0, 0] == probabilities[0, 1], f"{probabilities[0]=}"
 if STEPS == 60:
+    print("image 1 probabilities", probabilities[1].round(4).tolist())
+    assert np.array_equal(probabilities[1].round(2), [.30, .30, .39, .01]), probabilities[1]
     top = probabilities.max(axis=1, keepdims=True)
     assert np.array_equal((probabilities == top).sum(axis=1), [2, 1, 1, 1]), f"{probabilities=}"
     assert np.array_equal(pred, [0, 2, 2, 3]), f"{pred=}"

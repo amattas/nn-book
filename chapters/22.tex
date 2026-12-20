@@ -33,14 +33,14 @@ The BERT paper first appeared in 2018 as a \textbf{preprint}, a public draft bef
 BERT also used a next-sentence prediction task. Did a second sentence really follow the first in the source text? The masked objective alone does not give the left-to-right factorization above.
 
 \Needspace{12\baselineskip}
-For the lab, keep just two choices after \emph{the}, as in \emph{the bat flew} and \emph{the bank lent}. Which row below can use \emph{lent} to rule out \emph{bat}?
+The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}. Which row can use the next verb to decide between them?
 
 \begin{visual}
 % figure-id: 22-1
 \begin{tikzpicture}
 \node[anchor=east] at (-1.3,0) {Causal};
 \node[wordbox] (a) at (0,0) {the};
-\node[hot] (b) at (3,0) {bank?};
+\node[hot] (b) at (3,0) {\_\_\_};
 \node[text=ink] (verb) at (6,0) {lent};
 \draw[flow,thick] (a) to[bend left=16] (b);
 \draw[rust,dashed,thick] (verb.west) to[bend right=16] node[midway,fill=white,inner sep=1pt] {$\times$} (b.east);
@@ -87,7 +87,7 @@ A descent step changes both rows of $W$. The \emph{bank} row moves toward $h$ an
 \section{Three ways to reuse the work}
 The model has practiced predicting missing words. To sort news stories, do you need to change its weights?
 
-In Chapter~\ref{ch:21} you froze the bird encoder, leaving its weights unchanged. For \textbf{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{head}, to turn the vector into class logits. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
+In Chapter~\ref{ch:21} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
 
 ELMo (Embeddings from Language Models) ran one network left to right and another right to left. Each task could choose a weighted blend of the numbers each layer produced for a word \parencite{peters2018deep}.
 
@@ -119,7 +119,7 @@ Prompt examples & None & 0 & 200 \\
 \section{How much model can the data support?}
 In a dense layer, training an extra weight costs work on every token. With a fixed budget, how many tokens would you give up for a larger model?
 
-\textcite{kaplan2020scaling} measured smooth empirical trends in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
+\textcite{kaplan2020scaling} measured smooth empirical trends in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
 
 \textcite{hoffmann2022training} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Many earlier runs used fewer than 100 million parameters. Measuring loss partway through a shared learning-rate schedule also overstated the loss of shorter runs with a schedule matched to their length.
 
@@ -127,7 +127,7 @@ Their 70-billion-parameter Chinchilla model, trained on roughly 1.4 trillion tok
 
 \textbf{Common pitfall.} Refit the ratio for your data, architecture and cost target. Tracking the best runs at each budget led Hoffmann and colleagues to about 20 tokens per parameter. That ratio depends on the training conditions.
 
-A simplified fit for dense training predicts loss $L$ from parameter count $N$, tokens processed $D$, positive fitted constants and approximate training operations $C$,
+A simplified fit for dense training predicts loss $L$ from parameter count $N$ and tokens processed $D$. With positive fitted constants and an estimate for the number of training operations $C$, we have
 \[
  L=E+A N^{-\alpha}+B D^{-\beta},\qquad C\approx6ND.
 \]
@@ -139,9 +139,9 @@ The factor six estimates two operations per weight per token (one multiply and o
  \qquad
  N_*=\left(\frac{\alpha A}{\beta B}K^\beta\right)^{1/(\alpha+\beta)} .
 \]
-The second derivative with respect to $\log N$ is $\alpha^2 A N^{-\alpha}+\beta^2 B(N/K)^\beta$. Both terms are positive, so this stationary point is the unique minimum of the fit. At the minimum the marginal gain from more weights balances the cost of fewer training tokens.
+At fixed $C$, setting the derivative to zero gives model size $N_*$ and token count $D_*=K/N_*$. The second derivative with respect to $\log N$ is $\alpha^2 A N^{-\alpha}+\beta^2 B(N/K)^\beta$. Both terms are positive, so this stationary point is the unique minimum of the fit. At the minimum the marginal gain from more weights balances the cost of fewer training tokens.
 
-With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quadrupling compute doubles both, whatever the coefficients. But how many tokens should each weight get? With $\alpha=\beta$, the derivative vanishes when $A N_*^{-\alpha}=B D_*^{-\alpha}$, so $D_*/N_*=(B/A)^{1/\alpha}$. A larger data coefficient $B$ favors more tokens per weight. For $A=B$, the toy fit gives just one, since $N_*=D_*=\sqrt K$ in the chosen units. Compare the loss at half and twice the best size in the figure.
+With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quadrupling compute doubles both, whatever the coefficients. But how many tokens should each weight get? With $\alpha=\beta$, the derivative vanishes when $A N_*^{-\alpha}=B D_*^{-\alpha}$, so $D_*/N_*=(B/A)^{1/\alpha}$. A larger data coefficient $B$ favors more tokens per weight. For $A=B$, the toy fit gives just one, since $N_*=D_*=\sqrt K$ in the chosen units. Compare the loss at the best size and at four times that size.
 
 \begin{visual}
 % figure-id: 22-2
@@ -149,14 +149,17 @@ With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quad
 \draw[flow] (-3,0)--(3.35,0) node[right] {$\log_2(N/N_*)$};
 \draw[flow] (-3,0)--(-3,3.5) node[above right]{Loss above $E$ (illustrative units)};
 \draw[signal,domain=-3:3,samples=61] plot (\x,{2^(-.5*\x)+2^(.5*\x)});
-\draw[rust,dashed] (0,0)--(0,2);
+\foreach \y in {2,2.5}{\draw[ink] (-3,\y)--(-3.08,\y) node[left] {$\y$};}
+\draw[rust,dashed] (0,0)--(0,2) (2,0)--(2,2.5);
+\draw[pointmark] (2,2.5) circle (2pt);
+\node[above left] at (2,2.5) {$2.5$};
 \draw[pointmark] (0,2) circle (2pt);
-\node[above] at (0,2.08) {Balanced};
+\node[above] at (0,2.08) {Balanced ($2$)};
 \foreach \i in {-2,-1,0,1,2}{\node[below] at (\i,0) {$\i$};}
-\node[align=center] at (-1.9,1.06) {Too few\\weights};
-\node[align=center] at (1.9,1.06) {Too few\\tokens};
+\node[align=center] at (-1.15,1.06) {Too few\\weights};
+\node[align=center] at (1.15,1.06) {Too few\\tokens};
 \end{tikzpicture}
-\caption{The lab's fixed-budget curve $2^{-0.5x}+2^{0.5x}$ in scaled units, where $x=\log_2(N/N_*)$. How much loss does a model four times too large add?}
+\caption{At fixed cost, the lab's scaled loss above $E$ is $2^{-0.5x}+2^{0.5x}$ for $x=\log_2(N/N_*)$. How much does it rise if you use four times the optimal number of weights?}
 \end{visual}
 
 Take the lab's $A=B=1$, $\alpha=\beta=0.5$ and $C=6\times10^{18}$. At $N=D=10^9$, excess loss is $2\times10^{-4.5}\approx6.32\times10^{-5}$. With $N=4\times10^9$ and $D=2.5\times10^8$, it rises to $7.91\times10^{-5}$, up 25 percent (2 to 2.5 on the graph).
@@ -168,13 +171,13 @@ Grow weights and tokens together as the budget rises. For deployment, a smaller 
 \labsection{Measure the value of one clue}
 The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
 
-The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). After 200 steps at learning rate 0.5, the prefix probe drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
+The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). The prefix probe starts with scores of 1 for \emph{bat} and 0 for \emph{bank}. That bias costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
 
-The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. Longer training pushes the second loss toward zero because the verb settles the answer.
+The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. The verb settles the answer.
 
-Now flip the verb feature's sign and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Longer training makes it more confident, so this penalty grows.
+Now flip the verb feature's sign and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Train for 200 more steps on the original sentences. The probe trusts the verb even more. Its loss falls to 0.00251 nats on those sentences and rises to 5.988 on the swapped ones.
 
-The last test asks how to spend a fixed training budget. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Why does this give one token per weight? The toy fit treats both quantities symmetrically. With equal exponents $\alpha$, the minimum above gives $D_*/N_*=(B/A)^{1/\alpha}$. Equal coefficients give 1. A larger data coefficient favors more tokens. Chinchilla's roughly 20 came from comparing runs at different budgets.
+The last test asks how to spend a fixed training budget. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section 22.4 shows why this toy fit gives one token per weight. Chinchilla's roughly 20 came from comparing runs at different budgets.
 
 \checkit{A model predicting one token at a time from earlier tokens assigns probabilities $1/2$ and $1/8$ to the two observed tokens. What is its perplexity?}{Their joint probability is $1/16$. The inverse geometric mean is $\sqrt{16}=4$. Averaging the inverse probabilities instead would give 5 and would disagree with the log-loss definition.}
 
@@ -186,10 +189,10 @@ How can you fit the trained model on a laptop and still adapt it to a new job?
 \paper{https://doi.org/10.18653/v1/N19-1423}{Devlin et al., 2019}{BERT: Pre-training of deep bidirectional Transformers for language understanding}{Check the corruption probabilities and downstream input formats.}
 \paper{https://proceedings.neurips.cc/paper_files/paper/2020/hash/1457c0d6bfcb4967418bfb8ac142f64a-Abstract.html}{Brown et al., 2020}{Language models are few-shot learners}{Distinguish demonstrations in context from parameter updates.}
 \paper{https://doi.org/10.48550/arXiv.2001.08361}{Kaplan et al., 2020 preprint}{Scaling laws for neural language models}{Inspect the ranges over which power laws are fitted.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2022/hash/c1e2faff6f588870935f114ebe04a3e5-Abstract-Conference.html}{Hoffmann et al., 2022}{An empirical analysis of compute-optimal large language model training}{Compare three ways to estimate an allocation at fixed compute.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2022/hash/c1e2faff6f588870935f114ebe04a3e5-Abstract-Conference.html}{Hoffmann et al., 2022}{An empirical analysis of compute-optimal large language model training}{The preprint appeared as Training compute-optimal large language models. Compare three ways to estimate an allocation at fixed compute.}
 
 \furtherreading
-\further{howard2018universal}{Shows the recurrent route to transfer: pretrain an LSTM language model on Wikipedia text, fine-tune it on the target domain, then unfreeze the classifier one layer at a time so early layers keep what they learned.}
+\further{howard2018universal}{Shows how to adapt an LSTM trained on Wikipedia to a new subject, then unfreeze layers one at a time from the classifier back toward the input.}
 \further{rogers2020primer}{Collects probing and ablation studies of what BERT's layers and attention heads encode, and explains why a probe that succeeds may not reflect what the model itself uses.}
 \further{liu2023pretrain}{Puts GPT-3-style demonstrations, hand-written templates, and learned prompts into one notation, so you can see which parameters each method changes and which it leaves fixed.}
 \further{qiu2020pretrained}{Sorts pretrained language models by architecture, pretraining objective, and adaptation method; its tables place ELMo, GPT, and BERT beside their successors.}

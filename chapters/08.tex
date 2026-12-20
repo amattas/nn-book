@@ -7,7 +7,7 @@ The previous bit is always one step back. To test a longer memory, mix a special
 
 Suppose a network saves a one and keeps half at each step. Three steps leave a half, then a quarter, then an eighth. Chapter~\ref{ch:6} trained the alarm by tracing how a small change would move the score. Nudge the saved one by 1 and after twenty halvings the final value moves by less than a millionth. What can a mistake that far away teach the early step?
 
-\brush{Keeping half means new $=0.5\times$ old. The slope is $0.5$, so a nudge of 1 becomes $0.5$, then $0.25$. With two state numbers the slopes form a $2\times2$ table of partial derivatives, the Jacobian $J$. Each row names a new number and each column an old one. Nudge the old state by $d x=(0.1,0)^\top$ and the new state moves by about $J\,d x$. Appendix~\ref{ch:A} works a Jacobian. See the notation sheet on page~\pageref{notation:sheet}.}
+\brush{Keeping half means new $=0.5\times$ old. The slope is $0.5$, so a nudge of 1 becomes $0.5$, then $0.25$. With two state numbers the slopes form a $2\times2$ table of partial derivatives, the Jacobian $J$. Each row names a new number and each column an old one. Nudge the old state by $dh=(0.1,0)^\top$ and the new state moves by about $J\,dh$. Appendix~\ref{ch:A} works a Jacobian. See the notation sheet on page~\pageref{notation:sheet}.}
 
 \section{A loop with learned state}
 \conceptanchor{8-1}
@@ -145,10 +145,10 @@ If each multiplication leaves at most $0.8$ of any vector's length, then after t
 
 \node at (10,-3.05) {steps traversed};
 \end{tikzpicture}
-\caption{Each gridline marks ten times the value below. When does the $0.8$ curve fall below $0.1$? When does the $1.2$ curve pass 10?}
+\caption{Each gridline marks ten times the value below. Near which marked step does the $0.8$ curve fall below $0.1$? Between which two marks does the $1.2$ curve pass 10?}
 \end{visual}
 
-The crossings come at steps 11 and 13. A nudge of $0.1$ shrinks to $0.1\cdot0.8^{11}\approx0.0086$ after eleven steps. An error sent back shrinks by the same factor per step. Sepp Hochreiter traced this decay in his 1991 diploma thesis. He later summarized the work in English \parencite{hochreiter1998vanishing}.
+At step 10 the lower curve still sits at $0.8^{10}\approx0.107$. It drops below $0.1$ at step 11. The upper curve passes 10 at step 13, when $1.2^{13}\approx10.7$. A nudge of $0.1$ shrinks to $0.1\cdot0.8^{11}\approx0.0086$ after eleven steps. An error sent back shrinks by the same factor per step. Sepp Hochreiter traced this decay in his 1991 diploma thesis. He later summarized the work in English \parencite{hochreiter1998vanishing}.
 
 Bengio, Simard and Frasconi (1994) studied a tradeoff. Shrinking small disturbances helps a network hold a bit steady. It also weakens the signal that teaches the network how to store the bit.
 
@@ -167,11 +167,11 @@ After 300 updates the network gets all 320 decisions right. Resetting the state 
 
 What if the streams get longer? The same trained network gets all 24,500 predictions right on 500 new random sequences of length 50. That tests longer streams with the same delay. It says little about longer delays.
 
-Now ask for the sign from two steps ago. The lab trains twice from the same starting weights. Both runs keep the state, but only one sends corrections back through time. After 600 updates the full backward pass scores $100\%$. Cutting the backward path at each step gives $77.34\%$ on this run.
+Now ask for the sign from two steps ago. For each of 15 random starts, the lab trains two networks from identical weights for 600 updates. Both keep the state. One sends corrections back through time and gets all 256 predictions right every time. The other cuts the backward path at each step. Its average accuracy falls between $75\%$ and $90\%$. On at least one start it falls below $75\%$. Rounding can change the exact counts. Try \texttt{print(compare(7, delay=2))} to see both results for one start.
 
-Across 15 random starts, truncation ranged from $67\%$ to $100\%$. Full backpropagation through time reached $100\%$ every time. Truncation cuts the path back to the step that saw the bit, so that prediction contributes zero gradient there. The shrinking factors in the figure leave a path intact but weaken it as the delay grows. Chapter~\ref{ch:10} returns to that weakening.
+Cutting the path, or \textbf{truncation}, stops the correction from reaching the step that saw the bit. The shrinking factors in the figure leave a path intact but weaken it as the delay grows. Chapter~\ref{ch:10} returns to that weakening.
 
-\checkit{Switch back to bits for the hand calculation. At each step the same weight $U$ multiplies the current bit. For inputs $(1,0)$, only the second prediction counts. It gives a probability of $0.5875$ for one. If you block corrections across steps but keep the state, can this error still teach the input weight $U$?}{The probability remains $0.5875$. The cut blocks the gradient through the first use of $U$. The second use contributes zero because the second input $x_2=0$. The first bit still affects the prediction, but this error can no longer change how $U$ stores it.}
+\checkit{Return to the hand calculation in \emph{Credit for a silent step} (Section 8.3). At each step the same weight $U$ multiplies the current bit. For inputs $(1,0)$, only the second prediction counts. It gives a probability of $0.5875$ for one. If you block corrections across steps but keep the state, can this error still teach the input weight $U$?}{The probability remains $0.5875$. The cut blocks the gradient through the first use of $U$. The second use contributes zero because the second input $x_2=0$. The first bit still affects the prediction, but this error can no longer change how $U$ stores it.}
 
 Memory helped because the previous bit settled the question. Sometimes even a full record leaves two good answers. What happens if a program averages them?
 
@@ -187,7 +187,7 @@ Memory helped because the previous bit settled the question. Sometimes even a fu
 \further{jordan1997serial}{Describes Jordan's feedback from outputs to self-connected state units for ordering actions, including how one speech sound influences the next.}
 \further{hochreiter1998vanishing}{Bounds how fast errors shrink or grow along a recurrent path.}
 \further[Section 14.5]{stewart2020calculus}{Explains why the chain rule adds contributions from every use of a weight.}
-\further[Section 6.2]{strang2023introduction}{Studies powers of a fixed matrix. Eigenvalues alone cannot predict growth for changing Jacobians.}
+\further[Section 6.2]{strang2023introduction}{Shows how diagonalization simplifies powers of a fixed matrix.}
 
 \nocite{williams1989learning,elman1990finding,werbos1990backpropagation,bengio1994learning}
 \Needspace{7\baselineskip}

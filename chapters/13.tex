@@ -3,7 +3,9 @@ Early experiments with deeper networks sometimes produced more errors even on th
 
 In a \textbf{residual block}, a group of layers computes a correction. The residual is what's left to add to reach the right answer. A shortcut carries the original numbers around the group so the program can add the correction to them. This gives a deep network, one with many layers in a row, a way to keep useful work from earlier layers.
 
-Ten blocks each add three to a correct score of 80. What comes out, and is it still correct? You get 110. Even with shortcuts, you need to check how the numbers change as they pass through the network.
+Ten blocks each add three to a correct score of 80. What comes out, and is it still correct?
+
+Each shortcut preserves the score it receives, including every earlier correction. After ten blocks you have $80+10\times3=110$, already 30 too high.
 
 You can choose the size of the random starting weights (initialization) or rescale each layer's outputs (normalization). Suppose each layer halves its input. After one layer 80 becomes 40, after two it becomes 20 and after ten it's about $0.08$. The squares fall to a quarter at each step. How can you keep the signal from disappearing?
 
@@ -25,7 +27,7 @@ Return to the rectified linear unit from Chapter~\ref{ch:6}, $\operatorname{ReLU
 
 \textcite{nair2010rectified} tested rectifiers in restricted Boltzmann machines. \textcite{glorot2011deep} trained deep rectifier networks on large labeled datasets without unsupervised pretraining. The $2/n$ rule came later. It preserves expected power at initialization, though one random stack can still shrink or amplify the signal.
 
-With 64 inputs of power one and weight variance $1/64$, the weighted sum has power one. The rectifier leaves half. Doubling the variance to $2/64$ restores power one. The left plot shows how the rectifier treats negative inputs. On the right, which rule keeps log power level?
+With 64 inputs of power one and weight variance $1/64$, the weighted sum has power one. The rectifier leaves half. Doubling the variance to $2/64$ restores power one. In Figure~\ref{fig:13-1}, the left plot shows how the rectifier treats negative inputs. On the right, which rule keeps log power level?
 
 \begin{visual}
 % figure-id: 13-1
@@ -39,17 +41,19 @@ With 64 inputs of power one and weight variance $1/64$, the weighted sum has pow
 \draw[->,ink] (0,-2.3)--(0,.5) node[above] {$\log_{10}(q_\ell/q_0)$};
 \draw[->,ink] (0,0)--(6,0) node[right] {layer};
 \draw[signal] (0,0)--(5.4,0) node[pos=.9,above,ink] {$2/n$};
-\draw[comparison,dashed] (0,0)--(5.4,-2.1) node[right,ink] {$1/n$};
+\draw[comparison,dashed] (0,0)--(5.4,-2.1) node[above right,ink] {$1/n$};
 \node[left] at (0,-2.1) {$-6$};
 \draw[dashed,ink] (0,-2.1)--(5.4,-2.1)--(5.4,0);
 \draw[ink] (0,0)--(-.1,0) node[left] {$0$};
-\node[below] at (5.4,-2.1) {20};
+\draw[ink] (0,-1.05)--(-.1,-1.05) node[left] {$-3$};
+\draw[ink] (2.7,0)--(2.7,-.1) node[below] {10};
+\node[below=3pt] at (5.4,-2.1) {20};
 \end{scope}
 \end{tikzpicture}
-\caption{The rectifier zeros negative inputs. At layer $\ell$, $q_\ell$ denotes mean squared output. A log ratio of $-6$ means one millionth of the original power. The idealized expected power after twenty layers with weight variance $1/n$ is $2^{-20}$ of its starting value. At about which layer does the $1/n$ line reach $-3$?}
+\caption{The rectifier zeros negative inputs. At layer $\ell$, $q_\ell$ denotes mean squared output. A log ratio of $-6$ means one millionth of the original power. The idealized expected power after twenty layers with weight variance $1/n$ is $2^{-20}$ of its starting value. At about which layer does the $1/n$ line reach $-3$?}\label{fig:13-1}
 \end{visual}
 
-A unit can switch off for good. Take $x=(2,-1)^\top$, $w=(1,1)^\top$, $\hat y=\operatorname{ReLU}(w^\top x)$ and loss $(\hat y-3)^2/2$. The score is one and the upstream derivative is $-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the score becomes negative. The loss rises from $2$ to $4.5$, but the gradient is $(0,0)$, so descent cannot move the weights back on this example. A unit on the negative side for every example can stay dead. At the kink, use the zero-slope convention of Chapter~\ref{ch:6}.
+A unit can switch off for good. Take $x=(2,-1)^\top$, $w=(1,1)^\top$, $\hat y=\operatorname{ReLU}(w^\top x)$ and loss $(\hat y-3)^2/2$. The score is one and the upstream derivative is $-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the weighted sum falls to $-1$, so the rectifier returns zero. The loss rises from $2$ to $4.5$, but the gradient is $(0,0)$, so descent cannot move the weights back on this example. A unit on the negative side for every example can stay dead. At the kink, use the zero-slope convention of Chapter~\ref{ch:6}.
 
 \checkit{What if every preactivation is negative on a batch? Does variance $2/n$ rescue that batch?}{No. Every rectifier returns zero. The power calculation averages over random weights. Print \texttt{(z > 0).mean()} per layer to see the active fraction.}
 
@@ -104,7 +108,7 @@ Layer normalization & One example, three features & $(-1.22,0,1.22)$\\
 \end{center}
 
 \subsection{Rescaling an update}
-With the gradient $(-4,2)$ from Section 13.1, ordinary descent moves the first weight twice as far as the second. \textbf{Adam} \parencite{kingma2014adam} divides each step by a running estimate of the typical gradient size in that coordinate. A moving average blends old and new values in a fixed ratio such as $0.9$ to $0.1$. Adam tracks moving averages of gradients $g_t$ and their coordinatewise squares. Here $v_t$ stores a running second moment, separate from the weight variance $v$. Start both averages at zero and count steps from one.
+With the gradient $(-4,2)$ from Section 13.1, ordinary descent moves the first weight twice as far as the second. \textbf{Adam} \parencite{kingma2014adam} divides each step by a running estimate of the typical gradient size in that coordinate. A moving average blends old and new values in a fixed ratio such as $0.9$ to $0.1$. Adam tracks moving averages of gradients $g_t$ and their coordinatewise squares. Call these averages $m_t$ and $v_t$, separate from the output count $m$ and the weight variance $v$. Start both averages at zero and count steps from one.
 \begin{align*}
  m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,&
  v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2,\\
@@ -112,7 +116,7 @@ With the gradient $(-4,2)$ from Section 13.1, ordinary descent moves the first w
  \hat v_t&=v_t/(1-\beta_2^t),\\
  \theta_t&=\theta_{t-1}-\eta\,\hat m_t/(\sqrt{\hat v_t}+\epsilon).
 \end{align*}
-The suggested settings are $\beta_1=0.9$, $\beta_2=0.999$, and $\epsilon=10^{-8}$. These constants belong to Adam, separate from the offset and stabilizer in normalization. All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero. For a first gradient $(-4,2)$ the parameter change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$. Adam still needs a suitable learning rate and cannot revive an identically zero gradient from a cold start.
+The suggested settings are $\beta_1=0.9$, $\beta_2=0.999$, and $\epsilon=10^{-8}$. These constants belong to Adam, separate from the offset and stabilizer in normalization. All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero. On the first step, $m_1=0.1g_1$ and $v_1=0.001g_1^2$. For $g_1=(-4,2)$, skipping the correction would move each weight by $0.1\eta/\sqrt{0.001}\approx3.16\eta$. With the correction, the change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$. Adam still needs a suitable learning rate and cannot revive an identically zero gradient from a cold start.
 
 \checkit{A model has a million weights. How many extra numbers does Adam store for its two averages?}{Each average has the same shape as the weights. That adds two million numbers before counting gradients or saved activations.}
 

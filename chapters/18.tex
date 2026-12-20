@@ -1,7 +1,7 @@
 \lesson{Tokenization across text, images, audio and video}{1990s--2022}{Your log reader knows the computer names \texttt{lab7} and \texttt{lab8}. What should it do the first time it sees \texttt{lab9}?}
 A log records events one line at a time. Yours lists crash reports from a school computer lab, one machine name per line. If the program replaces every unfamiliar name with \texttt{unknown}, a crash on \texttt{lab9} looks just like one on \texttt{lab10}. Try keeping a dictionary of pieces instead. Suppose it assigns the number 42 to \texttt{lab}, 6 to \texttt{9}, and 7 to \texttt{8}. It can write \texttt{lab9} as the list \texttt{[42, 6]}. Which computer does \texttt{[42, 7]} name?
 
-The speech recognizer in Chapter~\ref{ch:17} needed five steps to spell BOOK, including a blank between the two O's. Giving OO its own dictionary entry cut that to three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}. A \textbf{tokenizer} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
+Chapter~\ref{ch:17}'s recognizer needs a blank between repeated letters. To spell BOOK it writes B, O, blank, O, K in five steps. With a dictionary entry for OO it can write B, OO, K in just three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}. A \textbf{tokenizer} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
 
 With only \texttt{lab}, \texttt{8} and \texttt{9} in the dictionary, \texttt{lab10} still fails. Nothing spells 1 or 0. Computers usually store text as bytes using UTF-8. Each byte has 256 possible values. The letter \texttt{l} takes one byte and \texttt{é} takes two. A dictionary with all 256 values can spell any name, though it may need many pieces.
 
@@ -43,7 +43,7 @@ Each token becomes one row of numbers, one position in the list the network read
 
 \brush{With 100 entries of width four, represent ID 42 by a $1\times100$ row of zeros with a single one at address 42. Multiplying by the $100\times4$ table copies out row 42. The $100\times1$ transpose sends a $1\times4$ gradient back to that row alone. Softmax converts scores to probabilities (Appendix~\ref{ch:A}). An expectation averages outcomes using those probabilities as weights.}
 
-\textcite{schuster2012japanese} used wordpieces in speech recognition, choosing dictionary entries to increase the probability of the training text. The BPE rule counts occurrences instead. A frequent fragment can cut through a meaningful root. Merging \texttt{er} in \texttt{erase} splits off the first two letters even though they aren't a prefix here.
+\textcite{schuster2012japanese} used wordpieces in speech recognition, choosing dictionary entries to increase the probability of the training text. The BPE rule counts occurrences instead. A frequent fragment can cut through a meaningful root. Merging \texttt{er} can split \texttt{erase} into \texttt{er} and \texttt{ase}, even though \texttt{er} has no meaning of its own in this word.
 
 \section{The boundary between code and weights}
 The network sees numbers. How does it know that 42 means \texttt{lab}? Trace the name through the tokenizer to see what the model must keep fixed.
@@ -56,7 +56,7 @@ For a dictionary (also called a vocabulary) with $V$ entries of width $d$, let $
 \[
  X=OE,\qquad \nabla_E\mathcal L=O^\top\nabla_X\mathcal L.
 \]
-As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. If you swap IDs, swap the associated rows of the embedding table and any output projection over that vocabulary.
+The array $X\in\mathbb R^{n\times d}$ holds one embedding per position. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive gradient rows $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. If you swap IDs, swap the associated rows of the embedding table and any output projection over that vocabulary.
 
 \Needspace{7\baselineskip}
 \checkit{You move \texttt{lab} from ID 42 to ID 6. Can you reuse the trained table unchanged?}{Row 6 still contains the embedding for 9. Move the table rows along with the IDs or keep the old numbering.}
@@ -109,7 +109,7 @@ Vocabulary training and runtime segmentation are separate choices. Knowing that 
  F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in P}
  F(i)\,p_{s[i:j]}.
 \]
-Suppose the input has $N$ characters and the longest piece has $L$. With a dictionary tree (a trie) that follows one character per edge, start at each character and walk forward at most $L$ steps. Add a contribution to the corresponding endpoint whenever a walk spells a piece. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. This assumes that finding an edge takes roughly the same time as the dictionary grows, as in an average lookup in a Python dictionary.
+Suppose the input has $N$ characters and the longest piece has $L$. With a dictionary tree (a trie) that follows one character per edge, start at each character and walk forward at most $L$ steps. Add a contribution to the corresponding endpoint whenever a walk spells a piece. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. This cost assumes constant average time per edge lookup, as with single-character keys in a Python dictionary.
 
 For \texttt{ab}, let the probabilities of \texttt{a}, \texttt{b}, and \texttt{ab} be $0.4,0.4,0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins.
 
@@ -200,12 +200,12 @@ Eight video frames give $8\cdot16=128$ patch positions. ViViT, a video Transform
 Averaging loses which frame came first. A timestamp for the pair cannot recover that order. Chapter~\ref{ch:29} takes up a related timing problem when camera and microphone clocks disagree.
 
 \subsection{Audio}
-These windows match the 20 ms spacing of the audio frames in Chapter~\ref{ch:17}. Slice the samples into nonoverlapping windows of 320. Each window lasts $320/16000=0.020$ seconds. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
+Divide the sound into nonoverlapping windows of 320 samples. Each lasts $320/16000=0.020$ seconds, matching the 20 ms spacing of the audio frames in Chapter~\ref{ch:17}. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
 
 An audio encoder can pass on continuous features. A codec such as SoundStream can instead select entries from several learned dictionaries, called codebooks, as in Chapter~\ref{ch:17}. Each successive choice describes part of the error the earlier choices left behind \parencite{zeghidour2022soundstream}. With an illustrative four codebooks per window, you get 200 IDs for the 50 windows. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
 
 \subsection{Putting the streams together}
-Use two text positions, 50 audio positions, and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares every row with every other row scores $116^2=13{,}456$ pairs or $180^2=32{,}400$ pairs. Halving the video count saves about 58 percent of those comparisons.
+Use two text positions, 50 audio positions, and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares each row with every row, including itself, computes $116^2=13{,}456$ or $180^2=32{,}400$ scores. Halving the video count saves about 58 percent of those comparisons.
 
 The projection costs more parameters. Including one bias per output, patches need $768d+d$ and tubelets need $1536d+d$. At $d=128$ those counts are 98,432 and 196,736.
 

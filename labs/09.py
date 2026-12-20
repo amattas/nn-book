@@ -26,6 +26,8 @@ def fit(start, sigma=0.4):
         trace.append((peak + np.log(Z)).sum())
         R = joint / Z
         assert np.allclose(R.sum(axis=1), 1.0), f"{R.sum(axis=1)=}"
+        if start == 0:
+            assert np.allclose(R, 0.5), f"unequal credits at iteration {iteration}: {R}"
         gate = R.mean(axis=0)
         for k in range(2):
             s = np.sqrt(R[:, k])
@@ -54,15 +56,21 @@ def local_experts():
         e = np.exp(a - a.max(axis=1, keepdims=True))
         return e / e.sum(axis=1, keepdims=True)
 
-    for _ in range(100):
+    for step in range(200):
         logits = np.outer(x, router)
         gate = softmax(logits)
+        if step == 100:
+            # Save the fit after 100 updates, before taking another 100.
+            gate_100, slopes_100 = gate, slopes
         errors = targets[:, None] - np.outer(x, slopes)
         credit = softmax(logits - 0.5 * (errors / 0.4) ** 2)
         # One gradient step on the gate, then weighted fits through zero.
         router -= 0.25 * x @ (gate - credit) / len(x)
         slopes = ((x * targets) @ credit) / ((x * x) @ credit)
-    gate = softmax(np.outer(x, router))
+    gate_200 = softmax(np.outer(x, router))
+    assert gate_200[8, 0] > gate_100[8, 0], f"gate at -1: {gate_200[8]}"
+    assert gate_200[16, 0] < gate_100[16, 0], f"gate at 1: {gate_200[16]}"
+    gate, slopes = gate_100, slopes_100
     assert np.allclose(slopes, [-1.0, 1.0], atol=0.001), f"{slopes=}"
     assert np.allclose(gate[8:17:4, 0], [0.9497, 0.5, 0.0503], atol=0.00005), f"{gate[8:17:4, 0]=}"
     assert (gate[x < 0, 0] > 0.5).all(), f"{gate[x < 0, 0]=}"
@@ -97,7 +105,8 @@ if __name__ == "__main__":
     assert np.allclose(gate, weights[::-1]), f"{gate=}"
     broad_slopes = fit(0.3, sigma=3)[0][:, 0]
     assert np.allclose(broad_slopes, [0.5, 0.5]), f"{broad_slopes=}"
-    merged, _ = fit(0.0)
+    merged, merged_gate = fit(0.0)
+    assert np.allclose(merged_gate, 0.5), f"{merged_gate=}"
     assert np.allclose(merged[:, 0], [0.5, 0.5]), f"{merged[:, 0]=}"
     local_experts()
 

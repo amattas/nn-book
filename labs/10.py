@@ -13,12 +13,15 @@ def run(pulse, f, steps=100, close=False, feedback=False):
     for t in range(steps):
         if feedback:
             f = 1 / (1 + np.exp(-(np.log(99) + 2 * h)))
+            if close and t > 0:  # The previous output gate was nearly closed.
+                assert abs(f - 0.99) < 1e-6, f"retention at step {t + 1}: {f}"
         c = f * c  # candidate is tanh(0), input gate still 0.5
         o = 1e-6 if close and t < steps - 1 else 0.5
         h = o * np.tanh(c)
         if close and t == 49:
-            assert abs(h) < 1e-6, f"{abs(h)=}"
-            if not feedback:
+            if feedback:
+                assert abs(c) > 0.1, f"lost the pulse at step {t + 1}: {c}"
+            else:
                 # Hidden from the output, still stored.
                 expected = 0.5 * np.tanh(pulse) * f ** (t + 1)
                 assert np.isclose(c, expected, rtol=1e-10, atol=1e-12), f"stored {c} at step {t + 1}"
@@ -56,7 +59,10 @@ if __name__ == "__main__":
         assert np.array_equal(np.sign(output), [1, -1]), f"{np.sign(output)=}"
         print(f"Keep {keep}, Celsius and Fahrenheit flags", flags)
         observed.append(flags)
-    assert np.array_equal(observed, [[0, 0], [1, -1]]), f"flags at threshold {threshold}: {observed}"
+    if threshold == 0.01:
+        assert np.array_equal(observed, [[0, 0], [1, -1]]), f"flags at threshold {threshold}: {observed}"
+    elif threshold == 0.1:
+        assert not np.any(observed), f"flags at threshold {threshold}: {observed}"
     opened = run(a, 0.99, feedback=True)
     closed = run(a, 0.99, close=True, feedback=True)
     print(f"Celsius with feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
@@ -64,7 +70,8 @@ if __name__ == "__main__":
     assert np.allclose(
         [opened, closed], [0.09201, 0.07292], atol=5e-6
     ), f"{[opened, closed]=}"
-    assert closed > threshold, f"{closed=}"
+    if threshold == 0.01:
+        assert closed > threshold, f"{closed=}"
     opened = run(-a, 0.99, feedback=True)
     closed = run(-a, 0.99, close=True, feedback=True)
     print(f"Fahrenheit with feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
