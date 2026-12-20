@@ -21,7 +21,7 @@ def recall(W, cue, order=None):
             if f != 0 and np.sign(f) != s[i]:
                 s[i] *= -1
                 trace.append(energy())
-                assert trace[-1] < trace[-2]
+                assert trace[-1] < trace[-2], f"{trace[-1]=}"
         if np.array_equal(previous, s):
             return s, trace
     raise RuntimeError("No convergence")
@@ -41,14 +41,15 @@ if __name__ == "__main__":
         cue[i] *= -1
         result, trace = recall(W, cue)
         print(cue, "->", result, "energies", trace)
-        assert np.array_equal(result, memory)
-        assert np.allclose(trace, [0, -1.5])
+        assert np.array_equal(result, memory), f"{result=}"
+        assert np.allclose(trace, [0, -1.5]), f"{trace=}"
     cue = memory.copy()
     cue[:2] *= -1
     for order, expected in [(range(4), memory), (range(3, -1, -1), -memory)]:
         result, trace = recall(W, cue, order)
         print("Two errors, first visit", order[0] + 1, "->", result, "energies", trace)
-        assert np.array_equal(result, expected) and trace[-1] == -1.5
+        assert np.array_equal(result, expected), f"{result=}"
+        assert trace[-1] == -1.5, f"{trace[-1]=}"
     # Compare the two sweep directions for every possible cue.
     outcomes = [[] for _ in range(5)]
     for bits in product((-1, 1), repeat=4):
@@ -57,7 +58,7 @@ if __name__ == "__main__":
         row = []
         for order in (range(4), range(3, -1, -1)):
             result, trace = recall(W, cue, order)
-            assert trace[-1] == -1.5
+            assert trace[-1] == -1.5, f"{trace[-1]=}"
             row.append(np.array_equal(result, memory))
         outcomes[distance].append(row)
     print("Errors | cues | recovered forward | recovered backward | changed")
@@ -65,24 +66,33 @@ if __name__ == "__main__":
         forward, backward = np.array(rows).T
         changed = np.count_nonzero(forward != backward)
         print(d, len(rows), forward.sum(), backward.sum(), changed, sep=" | ")
-        assert forward.sum() == backward.sum() == [1, 4, 3, 0, 0][d]
-        assert changed == (4 if d == 2 else 0)
+        assert forward.sum() == backward.sum() == [1, 4, 3, 0, 0][d], f"{forward.sum()=}"
+        assert changed == (4 if d == 2 else 0), f"{changed=}"
     W2 = np.array([[0, 1], [1, 0]])
     start = np.array([1, -1])
     step = np.sign(W2 @ start)
-    assert np.array_equal(step, -start)
-    assert np.array_equal(np.sign(W2 @ step), start)
+    assert np.array_equal(step, -start), f"{step=}"
+    assert np.array_equal(np.sign(W2 @ step), start), f"{np.sign(W2 @ step)=}"
     result, trace = recall(W2, start)
-    assert np.array_equal(result, [-1, -1]) and trace == [1.0, -1.0]
+    assert np.array_equal(result, [-1, -1]), f"{result=}"
+    assert trace == [1.0, -1.0], f"{trace=}"
     print("sequential", result, "energies", trace)
+    result, trace = recall(W2, start, order=[1, 0])
+    assert np.array_equal(result, [1, 1]), f"{result=}"
+    assert trace == [1.0, -1.0], f"{trace=}"
+    print("second unit first", result, "energies", trace)
+    result, trace = recall(np.zeros((2, 2)), start)
+    assert np.array_equal(result, start), f"{result=}"
+    assert trace == [0.0], f"{trace=}"
     eps = 1e-5
     w = np.log(3) / 2
     numerical = (log_prob(w + eps) - log_prob(w - eps)) / (2 * eps)
     pairs = np.array([a * b for a, b in product((-1, 1), repeat=2)])
     weights = np.exp(w * pairs)
     correlation = (weights @ pairs) / weights.sum()
-    assert np.isclose(correlation, 0.5) and np.isclose(numerical, 1 - correlation)
+    assert np.isclose(correlation, 0.5), f"{correlation=}"
+    assert np.isclose(numerical, 1 - correlation), f"{numerical=}"
     print(f"P(+,+) {np.exp(log_prob(w)):.3f}, log gradient {numerical:.3f}")
-    assert np.isclose(np.exp(log_prob(w)), 3 / 8)
-    assert np.isclose(numerical, 1 - np.tanh(w))
-    assert np.isclose(numerical, 0.5)
+    assert np.isclose(np.exp(log_prob(w)), 3 / 8), f"{np.exp(log_prob(w))=}"
+    assert np.isclose(numerical, 1 - np.tanh(w)), f"{numerical=}"
+    assert np.isclose(numerical, 0.5), f"{numerical=}"

@@ -20,7 +20,8 @@ def load():
 
 def words(value):
     # The CSV uses plain text for math and typography.
-    for tex, plain in [(r"\tanh", "tanh"), (r"\top", "T"), (r"\beta", "beta"), (r"\Lambda", "Λ"),
+    value = value.replace(r"\emph{", "{")
+    for tex, plain in [(r"\tanh", "tanh"), (r"\top", "T"), (r"\beta", "beta"), (r"\Lambda", "Lambda"),
                        (r"\times", "x"), (r"\&", "&"), (r"\ln", "ln")]:
         value = value.replace(tex, plain)
     return "".join(c for c in value.casefold() if c.isalnum())
@@ -61,6 +62,11 @@ def check_record(key, number, pointer, row, bibliography):
     expected_title = entry["title"] + (f" ({pointer})" if pointer else "")
     expected_url = ("https://doi.org/" + entry["DOI"] if entry.get("DOI")
                     else entry.get("URL", ""))
+    # The COLM forum is still behind a verification screen. Keep the DOI
+    # until the proceedings page can be checked against the published paper.
+    open_copy = entry.get("DOI", "").startswith("10.52202/") and key != "gu2024mamba"
+    if (open_copy or key == "widrow1960adaptive") and entry.get("URL"):
+        expected_url = entry["URL"]
     if not author.startswith(family) or not re.search(r"\b" + year + r"[ab]?\b", author):
         raise ValueError(f"Chapter {number}, {key}: expected {family}, {year} in {author}")
     if words(expected_title) != words(title) or expected_url != url:
@@ -73,6 +79,10 @@ def compare_readings(sources):
 
     bibliography = load()
     registry_differences(bibliography)
+    with Path("timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row["bibkey"] not in bibliography:
+                raise ValueError(f"Missing timeline source: {row['bibkey']}")
     expected = []
     for chapter, tex in sources.items():
         if not chapter.isdigit():

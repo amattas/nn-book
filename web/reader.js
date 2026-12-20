@@ -32,13 +32,16 @@ toggle.hidden = false;
 toggle.onclick = () => choose(sidebar.hidden);
 closeButton.onclick = () => choose(false);
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !sidebar.hidden) choose(false);
+  if (!e.defaultPrevented && e.key === 'Escape' && narrow.matches && !sidebar.hidden) choose(false);
 });
 document.addEventListener('click', e => {
   if (narrow.matches && !sidebar.hidden && !sidebar.contains(e.target) && e.target !== toggle) choose(false);
 });
 sidebar.addEventListener('click', e => {
-  if (narrow.matches && e.target.closest('a')) choose(false);
+  if (narrow.matches && e.target.closest('a')) {
+    remember(mode(), false);
+    display(false);
+  }
 });
 for (const part of sidebar.querySelectorAll('details')) {
   part.open = preference(part.dataset.part, part.open);

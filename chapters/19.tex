@@ -1,23 +1,25 @@
 \lesson{Learning on graphs}{2005--2019}{You have a list of atoms and a list of bonds. If you sort the atoms by name, should a program change its prediction about the molecule?}
-Suppose the program predicts the total energy of a molecule. Sorting the file should leave that number unchanged. Start with water. Label its atoms \texttt{H1}, \texttt{O}, and \texttt{H2}. Each hydrogen has a bond to the oxygen. Give every atom a counter set to zero. For each bond, add one to the counter at each end. Oxygen finishes with two and each hydrogen with one.
+Suppose the program predicts the total energy of a molecule. Chemists use energy to compare the stability of atomic arrangements. Predicting it could save a slow physics simulation. Our counters only trace how information moves. Sorting the file should leave that number unchanged. Start with water. Label its atoms \texttt{H1}, \texttt{O}, and \texttt{H2}. Each hydrogen has a bond to the oxygen. Give every atom a counter set to zero. For each bond, add one to the counter at each end. Oxygen finishes with two and each hydrogen with one. That pass is one round. Each atom updates once using the old values.
 
-Number the atoms from zero. The bonds are $(0,1)$ and $(1,2)$. Put oxygen first, followed by the two hydrogens. Now the bonds are $(0,1)$ and $(0,2)$. As long as the bonds still point to the same atoms, the counts follow their atoms. The biggest count is still two.
+Number the atoms from zero. The bonds are $(0,1)$ and $(1,2)$. Sort by name to get \texttt{H1}, \texttt{H2}, \texttt{O}. Now the bonds are $(0,2)$ and $(1,2)$. As long as the bonds still point to the same atoms, the counts follow their atoms. The biggest count is still two. Adding the counts gives four in either order. Such a total can feed a prediction for the whole molecule.
 
 A \textbf{graph} stores items called nodes and the links between them, called edges. Here each atom is a node and each bond is an edge.
 
-In a \textbf{graph neural network}, neighbors send each other numbers along those edges. Training determines what to send and how to use it. One round reaches only direct neighbors. Can the two hydrogens exchange information in one round, or must a message go through oxygen first?
+In a \textbf{graph neural network}, neighbors send each other numbers along those edges. A trained network learns what to send in place of the fixed one. One round reaches only direct neighbors. Can the two hydrogens exchange information in one round, or must a message go through oxygen first?
 
-Try a second round in which each atom adds up its neighbors' old counts. Both hydrogens should now get two. Keep two lists of counters. Read the old list while you write the new one. If you write 2 into the first hydrogen's old counter, oxygen reads $2+1=3$ instead of $1+1=2$. The first hydrogen can count the other bond only after oxygen has counted it.
+Try a second round in which each atom adds up its neighbors' old counts. Both hydrogens should now get two. Keep two lists of counters. Read the old list while you write the new one. If you write 2 into the first hydrogen's old counter, oxygen reads $2+1=3$ instead of $1+1=2$. Both hydrogens now hold two, oxygen's old count. News of the other hydrogen took two rounds to get there.
 
-\brush{For water, the adjacency matrix is a three-by-three table. Put a one wherever a bond connects the row atom and column atom, and zero elsewhere. A permutation matrix $P$ shuffles rows, and $P^\top$ undoes that shuffle. Put the bond counts $1,2,1$ along the diagonal of a second table and zeros elsewhere. Multiplying on the left by this diagonal matrix doubles the oxygen row and leaves the others alone. See Appendix~\ref{ch:A} for the shapes in a matrix product.}
+In a ring of six identical atoms or two separate rings of three, every atom has two neighbors. Counting alone gives the same results round after round. Would letting the program run longer help? \textcite{scarselli2009graph} repeated updates until the numbers barely changed. Other networks use a fixed number of layers, one round apiece.
 
-Scarselli and colleagues studied repeated updates until another round barely changes the values. Graph filters change the strength of patterns across connected nodes. \textcite{bruna2013spectral} defined them using eigenvectors of a matrix called the graph Laplacian. Their preprint appeared in 2013 before the 2014 conference. \textcite{defferrard2016convolutional} used Chebyshev polynomials to avoid computing those eigenvectors. Kipf and Welling (2017) reduced each layer to a one-hop update. The message-passing framework that Gilmer and colleagues described in 2017 lets us write many such updates with one loop.
+\brush{For water, the adjacency matrix is a three-by-three table. Put a one wherever a bond connects the row atom and column atom, and zero elsewhere. Multiply by a column of ones to get $(1,2,1)$, then multiply by this result to get $(2,2,2)$. The degree matrix puts the bond counts on its diagonal and zeros elsewhere. Section 19.2 uses them to limit the influence of busy nodes. For name order, build $P$ from identity rows $(1,0,0)$, $(0,0,1)$ and $(0,1,0)$. Multiplication by $P$ shuffles rows and $P^\top$ undoes the shuffle. See Appendix~\ref{ch:A} for the shapes in a matrix product.}
+
+Earlier networks read trees and other structured inputs \parencite{sperduti1997supervised}. In the year the journal account of the recurrent graph network appeared, \textcite{micheli2009neural} used a stack of layers in place of the loop.
 
 \Needspace{7\baselineskip}
 \section{A network inside a neighborhood}
 In the first round each bond adds one to the counters at its ends. A prediction may depend on the kind of bond. To change what each atom sends, keep the loop over neighbors and put a small network inside it.
 
-Let the column vector $h_i$ hold the current numbers at node $i$ and $e_{ji}$ the attributes of edge $j\to i$. Write $\mathcal N(i)$ for the neighbors of $i$, the two hydrogens for oxygen. The \textbf{message function} $M$ builds a message for each edge. The \textbf{update function} $U$ writes the new state from the old state and the sum $m_i$ of incoming messages.
+The message-passing framework of \textcite{gilmer2017neural} describes many such updates in one loop. Let the column vector $h_i$ hold the current numbers at node $i$ and $e_{ji}$ the attributes of edge $j\to i$. Write $\mathcal N(i)$ for the neighbors of $i$, the two hydrogens for oxygen. The \textbf{message function} $M$ builds a message for each edge. The \textbf{update function} $U$ writes the new state from the old state and the sum $m_i$ of incoming messages.
 \[
  m_i=\sum_{j\in\mathcal N(i)} M(h_i,h_j,e_{ji}),\qquad
  h'_i=U(h_i,m_i).
@@ -26,11 +28,12 @@ For example, take a state with $d$ entries, an edge with $b$ attributes, and a m
 
 $M$ and $U$ can be small multilayer networks shared across nodes. For a molecule, the message function might use a different weight matrix for each bond type. For a software dependency graph, the direction of the dependency could select a matrix. Mixing incoming and outgoing edges indiscriminately loses that distinction.
 
-The counter example sets $M$ to return one on every bond and $U$ to keep the sum. To implement a learned version, gather source states along an edge list, apply $M$, and add each message to the destination's buffer. After $k$ synchronous local rounds, a node can use evidence from at most $k$ edges away.
+In round one $M$ returns one per bond and $U$ keeps the sum, giving $(1,2,1)$. In round two $M$ returns the neighbor's old count $h_j$, giving oxygen $1+1=2$ and each hydrogen two. To implement a learned version, gather source states along an edge list, apply $M$, and add each message to the destination's buffer. After $k$ synchronous local rounds, a node can use evidence from at most $k$ edges away.
 
 Water spans only two bonds. In the five-node chain, how far from node zero can a message start and still reach it in two rounds?
 
 \begin{visual}
+% figure-id: 19-1
 \begin{tikzpicture}
 \foreach \t/\name in {0/Input,1/One round,2/Two rounds}{
 \node at (5*\t,1.6) {\name};
@@ -45,38 +48,43 @@ Water spans only two bonds. In the five-node chain, how far from node zero can a
 \draw[flow,rust] (5*\t-1.74,1.1)--(v\t0);
 }
 \end{tikzpicture}
-\caption{Filled circles mark the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}
+\caption{The arrow marks node 0. Filled circles mark the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}
 \end{visual}
 
-\checkit{Can a single round tell the first hydrogen that the other hydrogen changed?}{It reads oxygen's old state. A change at the second hydrogen must reach oxygen before oxygen can pass it on.}
+\checkit{How many rounds does a change at node 4 need to reach node 0?}{Four. A message crosses one edge per round.}
 
 \section{From a filter to a sparse multiply}
 \conceptanchor{19-2}
 A smoothing filter should keep patterns that change slowly across bonds and damp those that flip sign. How can a local sum distinguish them?
 
-For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A_{ij}$, the \textbf{normalized Laplacian} is $L=I-D^{-1/2}AD^{-1/2}$. A real symmetric matrix has an orthonormal eigenbasis, so $L=U\Lambda U^\top$. Each column of $U$ describes a pattern of values on the nodes. Its eigenvalue measures how sharply that pattern varies across edges. In particular,
+For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A_{ij}$, the \textbf{normalized Laplacian} is $L=I-D^{-1/2}AD^{-1/2}$. A real symmetric matrix has an orthonormal eigenbasis, so $L=Q\Lambda Q^\top$. Each column of $Q$ describes a pattern of values on the nodes. Its eigenvalue measures how sharply that pattern varies across edges. In particular,
 \[
  x^\top Lx=\tfrac12\sum_{i,j} A_{ij}
  \left(\frac{x_i}{\sqrt{D_{ii}}}-\frac{x_j}{\sqrt{D_{jj}}}\right)^2.
 \]
-A low eigenvalue corresponds to little variation of the degree-adjusted signal along edges. A filter $Ug(\Lambda)U^\top x$ changes the gain of each mode. A polynomial $g$ of degree $k$ gives the same result through powers of $L$ up to $k$. That observation connects frequency selection to repeated local operations and avoids storing a dense eigenbasis.
+\textcite{bruna2013spectral} built graph filters from Laplacian eigenvectors. Their preprint appeared in 2013 before the 2014 conference. \textcite{defferrard2016convolutional} used Chebyshev polynomials to avoid computing the eigenvectors. \textcite{kipf2017semisupervised} reduced each layer to a one-hop update.
 
-For example, $Ug(\Lambda)U^\top x=g(L)x=c_0x+c_1Lx+\cdots+c_kL^kx$. The squared differences above are nonnegative. Bounding each by $(a-b)^2\le 2a^2+2b^2$ gives $x^\top Lx\le 2x^\top x$, so every eigenvalue lies between zero and two.
+A low eigenvalue corresponds to little variation of the degree-adjusted signal along edges. A filter $Qg(\Lambda)Q^\top x$ changes the gain of each mode. A polynomial $g$ of degree $k$ gives the same result through powers of $L$ up to $k$. That observation connects frequency selection to repeated local operations and avoids storing a dense eigenbasis.
 
-Take $g(\lambda)=2-\lambda$. Then $g(L)=I+D^{-1/2}AD^{-1/2}$. On water, the oxygen row is $(1/\sqrt2,1,1/\sqrt2)$. A mode with eigenvalue zero doubles on each pass. To avoid that growth, change the operator by including the self-links before normalizing.
+Writing $g$ as a polynomial, $Qg(\Lambda)Q^\top x=g(L)x=c_0x+c_1Lx+\cdots+c_kL^kx$. The squared differences above are nonnegative. Bounding each by $(a-b)^2\le 2a^2+2b^2$ gives $x^\top Lx\le 2x^\top x$. An eigenvector $x$ with eigenvalue $\lambda$ gives $x^\top Lx=\lambda x^\top x$, so $0\le\lambda\le2$.
 
-\subsection{Adding self-links before scaling}
-A \textbf{graph convolutional network} (GCN) can add a link from each node to itself and recompute the degrees. With $n$ nodes, row-stacked features $X\in\mathbb R^{n\times d}$, weights $W\in\mathbb R^{r\times d}$, and an elementwise activation $\sigma$,
+Take $g(\lambda)=2-\lambda$. Then $g(L)=I+D^{-1/2}AD^{-1/2}$. On water, the oxygen row is $(1/\sqrt2,1,1/\sqrt2)$. A mode with eigenvalue zero doubles on each pass. To avoid that growth, change the operator by including self-loops before normalizing. A self-loop connects a node to itself so it reads its own old value too.
+
+\subsection{Adding self-loops before scaling}
+A \textbf{graph convolutional network} (GCN) adds these self-loops and recomputes the degrees. With $n$ nodes, row-stacked features $X\in\mathbb R^{n\times d}$, weights $W\in\mathbb R^{r\times d}$, and an elementwise activation $\sigma$,
 \[
  \tilde A=A+I,\quad \tilde D_{ii}=\sum_j\tilde A_{ij},\quad
  S=\tilde D^{-1/2}\tilde A\tilde D^{-1/2},\quad
  H=\sigma(SXW^\top).
 \]
-Each edge contributes a factor $1/\sqrt{\tilde D_{ii}\tilde D_{jj}}$. The center row below sums to $1/3+2/\sqrt6\approx1.15$. An endpoint row sums to $1/2+1/\sqrt6\approx0.91$. Symmetric normalization need not give an average. The added self-loop also gives an isolated node a valid update.
+Each edge contributes a factor $1/\sqrt{\tilde D_{ii}\tilde D_{jj}}$. The center row below sums to $1/3+2/\sqrt6\approx1.15$. An endpoint row sums to $1/2+1/\sqrt6\approx0.91$. The center weights don't sum to one. Applying them to $(1,0,2)$ gives $3/\sqrt6\approx1.22$, as in the diagram. The added self-loop also gives an isolated node a valid update.
+
+The row sums give the output for $(1,1,1)$. It keeps about $99.5\%$ of its length. By comparison, $(1,-1,1)$ becomes about $(0.09,0.48,0.09)$ and keeps just $29\%$. Neither input is a mode of $S$, a pattern it only rescales. Try $(\sqrt2,\sqrt3,\sqrt2)$ instead. It comes back unchanged.
 
 For a sparse graph with edge set $E$, propagating $d$ features costs order $(n+|E|)d$ operations, apart from the learned projection. Associativity lets you project first when $r$ is much smaller than $d$. In the three-node path below, compare the weight of the center loop with the weight of either incoming edge.
 
 \begin{visual}
+% figure-id: 19-2
 \begin{tikzpicture}
 \node[box] (a) at (0,0) {$x_0=1$};
 \node[hot] (b) at (3.9,0) {$x_1=0$};
@@ -84,24 +92,24 @@ For a sparse graph with edge set $E$, propagating $d$ features costs order $(n+|
 \draw[flow] (a)--node[above]{$1/\sqrt 6$}(b);
 \draw[flow] (c)--node[above]{$1/\sqrt 6$}(b);
 \draw[flow] (b) to[loop below] node[below]{$1/3$} (b);
-\node[anchor=west,align=left] at (9.1,0) {Center sum\\$\frac1{\sqrt6}+0\cdot\frac13+\frac2{\sqrt6}$\\$=3/\sqrt6$};
+\node[anchor=west,align=left] at (9.1,0) {Center output\\$\frac1{\sqrt6}+0\cdot\frac13+\frac2{\sqrt6}$\\$=3/\sqrt6$};
 \end{tikzpicture}
 \caption{One row of the normalized operator for a three-node path. Self-loops increase the endpoint degrees to two and the center degree to three.}
 \end{visual}
 
-\checkit{Does the center give itself weight one after normalization?}{Its degree including the self-link is three, so its own weight is $1/3$. Reusing the old degree would give $1/2$.}
+\checkit{What weight does the center give itself after normalization?}{Its degree including the self-loop is three, so its own weight is $1/3$. Reusing the old degree would give $1/2$.}
 
 \section{Training from one labeled node}
 Suppose only the center of that path has a label. Can the endpoints still affect what the network learns? Trace their two contributions to the gradient.
 
-Use identity activation and the scalar input in the figure. Number the nodes from zero. The center, node 1, has a target of 1. The propagated features are $m=SX=(1/2,3/\sqrt 6,1)^\top$. A scalar weight $w$ gives
+Keep the shape of water, H1--O--H2, and invent a reading for each atom, $1,0,2$. Number the nodes from zero. Only oxygen, node 1, has a target, also invented, of 1. Use the identity activation. The propagated features are $m=SX=(1/2,3/\sqrt 6,1)^\top$. A scalar weight $w$ gives
 \[
  \mathcal L=\tfrac12(wm_1-1)^2,\qquad
  \frac{d\mathcal L}{dw}=(wm_1-1)m_1.
 \]
-At $w=1$ this derivative is $1.5-3/\sqrt6\approx0.2753$. It is positive, so a descent step reduces $w$. The endpoints have no direct loss but their features determine the entire update.
+Here $m_1=1/\sqrt6+0/3+2/\sqrt6$. The endpoints supply about $0.41$ and $0.82$. Both factors in the derivative depend on $m_1$. At $w=1$ this derivative is $1.5-3/\sqrt6\approx0.2753$. It is positive, so a descent step reduces $w$. The endpoints have no direct loss. Their features alone set the update because the center input is zero.
 
-At $w\approx0.8165$ the endpoints predict about $0.41$ and $0.82$. Neither value has a label to check it. The endpoints take part in the computation during training, a setting called \textbf{transductive learning} when those same nodes are the test cases. Sharing computation does not guarantee that the one available target is representative.
+At $w\approx0.8165$ the endpoints predict about $0.41$ and $0.82$. Training with a few labels plus the unlabeled structure is called \textbf{semi-supervised learning}. The endpoints take part in the computation during training, a setting called \textbf{transductive learning} when those same nodes are the test cases. We tuned the weight on just the center, so nothing checks either endpoint prediction.
 
 For classification, let $Z$ contain a row of class scores per node and let $Y$ hold one-hot targets on the labeled nodes $\mathcal Y_L$. Use only those rows for the loss,
 \[
@@ -116,7 +124,7 @@ For a full layer let $G$ be the gradient at the preactivation, including the act
 \]
 The transpose sends credit backward across edges. On directed graphs, sending it along the original edges would confuse incoming and outgoing neighborhoods.
 
-\checkit{The center target is one. Why does the weight move below one?}{The center already receives $3/\sqrt6\approx1.225$. A weight of $\sqrt6/3\approx0.8165$ brings its prediction down to one.}
+\checkit{If the center target were two, which way would $w$ move from one?}{Up. The gradient $(1.225-2)\times1.225\approx-0.95$ is negative.}
 
 \section{Which distinctions survive?}
 Reordering the file should move each prediction with its atom and preserve the total energy. Check both claims by shuffling the rows with the permutation matrix $P$.
@@ -125,39 +133,60 @@ The new operator is $PSP^\top$, since degrees are shuffled too. Applying the lay
 
 Can the choice of summary hide a difference? The lists $(1,1,2,2)$ and $(1,2)$ both have mean $1.5$ and maximum 2. Their sums are six and three. A sum can preserve information about how many neighbors sent a message.
 
-One test of expressive power is \textbf{color refinement}, also called 1-WL. Give each node a new label for its old label together with the list of neighbor labels, ignoring order but keeping repeats. A graph isomorphism network (GIN) uses a related sum. It feeds $(1+\epsilon)h_i+\sum_{j\in\mathcal N(i)}h_j$ to a multilayer network. The scalar $\epsilon$ controls the contribution from the node itself.
+One test of expressive power is \textbf{color refinement}, also called the one-dimensional Weisfeiler--Leman test (1-WL). Give each node a new label for its old label together with the list of neighbor labels, ignoring order but keeping repeats. Refine both graphs together so the same inputs always get the same new label. If a color covers different numbers of nodes, no relabeling can make the graphs identical. Equal counts alone cannot prove that such a relabeling (an isomorphism) exists.
+
+The \textbf{graph isomorphism network} (GIN) of \textcite{xu2019powerful} uses a related sum. It feeds $(1+\epsilon)h_i+\sum_{j\in\mathcal N(i)}h_j$ to a multilayer network. The scalar $\epsilon$ controls the contribution from the node itself.
 
 \subsection{Can attention tell a ring from two triangles?}
-\textbf{Graph attention} uses the weighted read from Chapter~\ref{ch:16} within a neighborhood. Project $d$ features to $r$ with an $r\times d$ matrix $W$. For each neighbor and the node itself, join two projections and score them with a vector $a$ of length $2r$,
+\textbf{Graph attention} \parencite{velickovic2018graph} uses the weighted read from Chapter~\ref{ch:16} within a neighborhood. Project $d$ features to $r$ with an $r\times d$ matrix $W$. For each neighbor and the node itself, join two projections and score them with a vector $a$ of length $2r$,
 \[
- e_{ij}=\operatorname{LeakyReLU}(a^\top[Wh_i;Wh_j]),\quad
- \alpha_{ij}=\frac{\exp(e_{ij})}{\sum_{k\in\mathcal N(i)\cup\{i\}}\exp(e_{ik})}.
+ s_{ij}=\operatorname{LeakyReLU}(a^\top[Wh_i;Wh_j]),\quad
+ \alpha_{ij}=\frac{\exp(s_{ij})}{\sum_{k\in\mathcal N(i)\cup\{i\}}\exp(s_{ik})}.
 \]
-The update is $h'_i=\sigma(\sum_j\alpha_{ij}Wh_j)$ over the same set. One head costs $O(nrd)$ for the projections and $O((n+|E|)r)$ for scoring and mixing. Attention can favor informative neighbors. What if the neighbors look identical?
+The update is $h'_i=\sigma(\sum_j\alpha_{ij}Wh_j)$ over the same set. One set of attention scores costs $O(nrd)$ for the projections and $O((n+|E|)r)$ for scoring and mixing. Attention can favor informative neighbors. What if the neighbors look identical?
 
-Consider a six-cycle and two disconnected triangles. Give every vertex the same feature. Each sees two identical neighbors. Those neighbors get equal shares, and even changing the shares would mix identical vectors. By induction every vertex receives the same update in both graphs forever under the shared message rule above. Even a sum readout sees six copies of the same vector. A triangle-count feature would break the tie by supplying additional structural knowledge.
+Consider a six-cycle and two disconnected triangles. Give every node the same feature. Each sees two identical neighbors. Those neighbors get equal shares, and even changing the shares would mix identical vectors. By induction every node receives the same update in both graphs forever under the shared message rule above. Even a sum readout sees six copies of the same vector. Compare the neighbors of any node in these two graphs.
 
-Repeated smoothing can erase a distinction even when the first round preserves it. Apply $S$ to $(1,0,2)^\top$ five times on the three-node path. The ratio of the first endpoint to the last goes from $0.50$ after one round to $0.75$, $0.86$, $0.93$, and $0.96$. If linked users tend to take opposite roles, averaging their features can destroy the signal in a single round. Compare a feature-only model against a graph model before trusting an improvement from added depth.
+\begin{visual}
+% figure-id: 19-rings
+\begin{tikzpicture}
+\foreach \x/\step in {0/60,5/120,8.5/120}{
+\begin{scope}[xshift=\x cm]
+\draw[navy,very thick] (90:1.35)
+\foreach \angle in {1,...,\the\numexpr360/\step\relax}{ -- ({90+\angle*\step}:1.35)};
+\foreach \angle in {1,...,\the\numexpr360/\step\relax}{
+\draw[navy,fill=jade,thick] ({90+\angle*\step}:1.35) circle (5pt);}
+\end{scope}}
+\node[below] at (0,-1.6) {One ring};
+\node[below] at (6.75,-1.6) {Two triangles};
+\end{tikzpicture}
+\caption{Every node has two identical neighbors. Which extra feature would let a node tell which graph it belongs to?}
+\end{visual}
 
-\checkit{Connect a buyer with feature $+1$ to a seller with $-1$. What happens after one normalized round with self-links and unit weight?}{Each gets half of each feature, hence zero. The update erases the distinction immediately. Compare with a prediction made from each node alone.}
+A triangle count would break the tie. Each node in the second graph belongs to a triangle. None in the first graph does.
+
+\subsection{What does repeated smoothing erase?}
+Repeated smoothing can erase a distinction even when the first round preserves it. This is called \textbf{oversmoothing}. Apply $S$ to $(1,0,2)^\top$ five times on the three-node path. The ratio of the first endpoint to the last goes from $0.50$ after one round to $0.75$, $0.86$, $0.93$, and $0.96$. If linked users tend to take opposite roles, averaging their features can destroy the signal in a single round. Compare a feature-only model against a graph model before trusting an improvement from added depth.
+
+\checkit{Connect a buyer with feature $+1$ to a seller with $-1$. What happens after one normalized round with self-loops and unit weight?}{Each gets half of each feature, hence zero. The update erases the distinction immediately. Compare with a prediction made from each node alone.}
 
 \labsection{Test the relabeling guarantee}
-If you reorder the three atoms and update the bond indices, should the sum of all three outputs change? Run \texttt{python labs/19.py}. The input $X$ lists one number per atom, $(1,0,2)$, and $A$ records the bonds between them. The script checks that the outputs follow their atoms and their sum stays fixed.
+If you reorder the three atoms and update the bond indices, should the sum of all three outputs change? Run \texttt{python labs/19.py}. The input $X$ uses water's shape, H1--O--H2, with invented readings $1,0,2$. Only oxygen has a target, also invented, of 1. The matrix $A$ records the bonds. The script rotates the labels, moving the rows of $X$ and the rows and columns of $A$ together. It checks that the outputs follow their atoms and their sum stays fixed.
 
-Count each atom as its own neighbor. To weight a message, multiply the neighbor counts at the two ends of its link and divide the message by the square root of that product. Counting self-links, the center has three neighbors and each end has two. The center receives $1/\sqrt6+0/3+2/\sqrt6\approx1.225$.
+Count each atom as its own neighbor. To weight a message, multiply the neighbor counts at the two ends of its link and divide the message by the square root of that product. Counting self-loops, the center has three neighbors and each end has two. The center receives $1/\sqrt6+0/3+2/\sqrt6\approx1.225$.
 
-What multiplier $w$ would bring that down to 1? The loss is half the squared difference between the center prediction and 1. The script checks the slope of the loss by nudging $w$ both ways (finite differences). After 20 updates of size $0.3$, expect $w\approx0.8165$ and a center prediction near 1.
+What multiplier $w$ would bring that down to 1? The loss is half the squared difference between the center prediction and 1. The script checks the gradient by nudging $w$ both ways by $10^{-5}$ and comparing the resulting slope (a finite difference) with the formula. After 20 steps at learning rate $0.3$, expect $w\approx0.8165$ and a center prediction near 1.
 
-Now compare a ring of six nodes with two separate triangles. Each node has two neighbors besides itself. With identical inputs, five nonlinear rounds give identical states and sums on both graphs. Give one node a 1 and set the others to zero. After two rounds, compare the number of vertices that have received any of that signal. The six-cycle reaches five vertices including the source, while the triangles reach only three.
+Now compare a ring of six nodes with two separate triangles. Each node has two neighbors besides itself. With identical inputs, five rounds with a tanh activation give identical states and sums on both graphs. The script gives one node a 1 and sets the others to zero. After two rounds, it counts the nodes that have received any of that signal. The six-cycle reaches five nodes including the source, while the triangles reach only three. Marking a node supplies information the identical inputs lacked.
 
 \checkit{What breaks if you shuffle the rows of $X$ and leave $A$ untouched?}{Features are reassigned to different graph positions. Shuffle the rows and columns of the bond table $A$ together. Move each node's label with its row.}
 A bond tells you who can send a message. For a sentence, what if every word could receive a message from every other word and learn how much to use?
 
 \primaryreading
 \paper{https://doi.org/10.1109/TNN.2008.2005605}{Scarselli et al., 2009}{The graph neural network model}{Compare recurrent convergence with a fixed stack of propagation layers.}
-\paper{https://arxiv.org/abs/1609.02907}{Kipf and Welling, 2017}{Semi-supervised classification with graph convolutional networks}{Follow the spectral approximation and self-loop renormalization.}
+\paper{https://openreview.net/forum?id=SJU4ayYgl}{Kipf and Welling, 2017}{Semi-supervised classification with graph convolutional networks}{Follow the spectral approximation and self-loop renormalization.}
 \paper{https://proceedings.mlr.press/v70/gilmer17a.html}{Gilmer et al., 2017}{Neural message passing for quantum chemistry}{Identify the message, update and readout in different architectures.}
-\paper{https://arxiv.org/abs/1710.10903}{Veličković et al., 2018}{Graph attention networks}{Look at how masking limits softmax to neighbors.}
+\paper{https://openreview.net/forum?id=rJXMpikCZ}{Veličković et al., 2018}{Graph attention networks}{Look at how masking limits softmax to neighbors.}
 \paper{https://openreview.net/forum?id=ryGs6iA5Km}{Xu et al., 2019}{How powerful are graph neural networks?}{Study which multisets different aggregators can distinguish.}
 
 \furtherreading
@@ -165,8 +194,8 @@ A bond tells you who can send a message. For a sentence, what if every word coul
 \further{shuman2013emerging}{Builds the graph Fourier transform from Laplacian eigenvectors and shows why a degree-$k$ polynomial filter mixes only nodes within $k$ hops.}
 \further{bronstein2017geometric}{Covers spectral graph networks, Chebyshev polynomial filters and spatial methods on graphs and meshes in one framework, with Bruna among the authors.}
 \further{morris2019weisfeiler}{Proves that message passing can tell apart no more graphs than the one-dimensional Weisfeiler--Leman test, the limit behind the six-cycle and two-triangle example, then builds higher-order networks that get past it.}
-\further[Chapter 6]{strang2023introduction}{Works through the eigendecomposition of a symmetric matrix that gives $L=U\Lambda U^\top$ its orthonormal basis.}
-\further{bruna2013spectral}{Defines filters in the coordinates supplied by a graph Laplacian.}
+\further[Section 6.3]{strang2023introduction}{Works through the eigendecomposition of a symmetric matrix that gives $L=Q\Lambda Q^\top$ its orthonormal basis.}
+\further{bruna2013spectral}{Builds filters from Laplacian eigenvectors alongside a locally connected spatial version. Smoothing the spectral multipliers restores some locality, but each layer still multiplies by the dense eigenvector matrix.}
 
 \nocite{scarselli2009graph,kipf2017semisupervised,gilmer2017neural,velickovic2018graph,xu2019powerful}
 \chapterrefs

@@ -1,14 +1,28 @@
 """Translate book-specific commands. Pandoc handles prose, math and citations."""
 
+import csv
 import json
 from html import escape, unescape
 from pathlib import Path
 import re
 import subprocess
 
-from figures import VISUAL
+from figures import VISUAL, figure_id
 
-ALT = json.loads(Path("web/alt.json").read_text())
+
+def unique_json(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"{path}: duplicate key {key}")
+            result[key] = value
+        return result
+
+    return json.loads(Path(path).read_text(), object_pairs_hook=unique)
+
+
+ALT = unique_json("web/alt.json")
 MAPS = ["objectives", "branches", "efficiency"]
 
 
@@ -31,17 +45,28 @@ def args(text, count):
     return values, text
 
 
-def table(tex, title, main=False):
+def table(tex, title, name_key="main"):
+    main = name_key == "main"
+    with Path("timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
+        records = [row for row in csv.DictReader(stream) if row["map"] == name_key]
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
     rows = []
     lanes = dict(re.findall(r"\\lanedot\{(\w+)\}~([^\\]+)", tex))
     if main:
         lanes = dict(coral="Main path", sky="Text", jade="Vision", iris="Memory and sequences",
                      sun="Generation", rose="Experts", lime="Feedback", slate="Graphs", plum="Loops")
-    for raw in re.findall(r"\\(?:itemrow|maprow)(\{.*)", tex):
+    lines = re.findall(r"\\(?:itemrow|maprow)(\{.*)", tex)
+    for index, (raw, record) in enumerate(zip(lines, records, strict=True), 1):
         if main:
-            (_, _, _, hue, date, name, ch, detail), _ = args(raw, 8)
+            (row, _, _, hue, date, name, ch, detail), _ = args(raw, 8)
         else:
-            (hue, _, _, date, name, detail, ch), _ = args(raw, 7)
+            (hue, _, row, date, name, detail, ch), _ = args(raw, 7)
+        year, month = record["date"].split("-")
+        month_name = months[int(month) - 1]
+        if (str(index) != record["row"] or row != record["row"] or name != record["milestone"]
+                or date != f"{month_name} {year[-2:]}"):
+            raise ValueError(f"{name_key} row {index}: {date} {name} disagrees with {record}")
+        date = f"{month_name} {year}"
         lane = lanes.get(hue, "")
         attrs = f' data-lane="{hue}"' if main else ""
         rows.append(
@@ -60,7 +85,7 @@ def table(tex, title, main=False):
 def picture(name, alt):
     src = f"assets/{name}.svg"
     return (
-        f'<a class="art" href="{src}" aria-label="Open full-size diagram: {escape(alt)}">'
+        f'<a class="art" href="{src}">'
         f'<img loading="lazy" src="{src}" alt="{escape(alt)}"></a>'
     )
 
@@ -88,7 +113,7 @@ def convert(key, tex, next_page, bibliography):
         tex = (
             tex[:start]
             + VISUAL.search(main)[0]
-            + block(table(main, "Milestones on the history map", True))
+            + block(table(main, "Milestones on the history map"))
             + (main.split(r"\end{tabular*}")[1].split(r"\endgroup")[0])
             + tex[end:]
         )
@@ -103,19 +128,21 @@ def convert(key, tex, next_page, bibliography):
                 + title
                 + "}"
                 + intro
-                + block(picture(name, ALT[name]) + table(source, title))
+                + block(picture(name, ALT[name]) + table(source, title, {"objectives": "targets", "branches": "architectures"}.get(name, name)))
                 + tail,
             )
         tex = tex.replace(
             r"\frontieryears", re.search(r"\\frontieryears\{([^}]+)", main)[1]
         )
-    for i, match in enumerate(list(VISUAL.finditer(tex)), 1):
+        tex = tex.replace(r" (p.~\pageref{sec:one-decision})", "")
+    for match in list(VISUAL.finditer(tex)):
+        name = figure_id(key, match[1])
         (caption,), _ = args(match[1].split(r"\caption")[1], 1)
-        alt = ALT[f"{key}-{i}"]
+        alt = ALT[name]
         tex = tex.replace(
             match[0],
             wrap(
-                "<figure>" + picture(f"{key}-{i}", alt) + "<figcaption>",
+                "<figure>" + picture(name, alt) + "<figcaption>",
                 caption,
                 "</figcaption></figure>",
             ),
@@ -156,7 +183,7 @@ def convert(key, tex, next_page, bibliography):
         if name == "brush":
             return wrap(
                 '<aside class="deeper" id="going-deeper"><strong>Going deeper</strong>'
-                f'<nav><a href="#lab">Try the lab</a><a href="{next_page}.html">Continue to '
+                f'<nav aria-label="Going deeper"><a href="#lab">Try the lab</a><a href="{next_page}.html">Continue to '
                 + (
                     "Appendix A"
                     if next_page == "reference"
@@ -169,9 +196,9 @@ def convert(key, tex, next_page, bibliography):
         if name == "readerpair":
             return "".join(
                 wrap(
-                    f'<aside class="person {who}"><img alt="" src="assets/{who}.svg"><div>',
+                    f'<div class="person {who}" role="group" aria-label="{who.title()}"><img alt="" src="assets/{who}.svg"><div>',
                     r"\textbf{" + who.title() + r"}~" + line,
-                    "</div></aside>",
+                    "</div></div>",
                 )
                 for who, line in zip(["mina", "leo"], a)
             )
@@ -179,14 +206,14 @@ def convert(key, tex, next_page, bibliography):
             who, hue, author, bib, line = a
             year = re.search(r"\d{4}", bib)[0]
             return wrap(
-                f'<aside class="person {hue}"><img alt="" src="assets/{who}.svg"><div>',
+                f'<div class="person {hue}" role="group" aria-label="Note from {escape(author)}"><img alt="" src="assets/{who}.svg"><div>',
                 r"\textbf{"
                 + author
                 + "} "
                 + mark(f'<a href="#ref-{bib}">{year}</a>')
                 + " "
                 + line,
-                "</div></aside>",
+                "</div></div>",
             )
         if name == "labsection":
             return (
@@ -198,7 +225,7 @@ def convert(key, tex, next_page, bibliography):
             )
         if name == "checkit":
             return wrap(
-                '<aside class="check"><strong>Try it</strong>', a[0], "</aside>"
+                '<div class="check" role="group" aria-label="Try it"><strong>Try it</strong>', a[0], "</div>"
             ) + wrap("<details><summary>Solution</summary>", a[1], "</details>")
         if name == "paper":
             url, author, paper, prompt = a
@@ -215,6 +242,10 @@ def convert(key, tex, next_page, bibliography):
                 + "\n\n"
             )
         if name == "further":
+            # Citeproc treats a comma in a locator as a new citation suffix.
+            locator = opt[1:-1] if "," in opt else ""
+            if locator:
+                opt = ""
             return (
                 "\n\n"
                 + r"\textcite"
@@ -222,6 +253,7 @@ def convert(key, tex, next_page, bibliography):
                 + "{"
                 + a[0]
                 + "} "
+                + (locator + ". " if locator else "")
                 + mark(
                     f'<a href="#ref-{a[0]}">{escape(bibliography[a[0]]["title"])}</a>'
                 )
@@ -258,13 +290,13 @@ def convert(key, tex, next_page, bibliography):
     )
     tex = tex.replace(r"\furtherreading", r"\section{Further reading}")
     tex = tex.replace(r"\primaryreading", r"\section{Primary reading}").replace(
-        r"\researchtest", r"\subsection{A test worth running}"
+        r"\researchtest", r"\subsection"
     )
+    notation = r"notation sheet on page~\pageref{notation:sheet}"
+    if notation in tex:
+        tex = tex.replace(notation, mark('<a href="02.html#notation:sheet">notation sheet</a>'))
     if key == "guide":
-        tex = tex.replace(
-            r"notation sheet on page~\pageref{notation:sheet}",
-            mark('<a href="02.html#notation:sheet">notation sheet</a>'),
-        ).replace("The page numbers there", "The links there")
+        tex = tex.replace("The page numbers there", "The links there")
     tex = re.sub(r"(?:page~)?\\pageref\{notation:sheet\}",
                  lambda _: mark('<a href="02.html#notation:sheet">Chapter 2</a>'), tex)
     tex = re.sub(r"\{\\rm (\w+)\}", r"{\\mathrm{\1}}", tex)
@@ -338,7 +370,18 @@ def convert(key, tex, next_page, bibliography):
         return (f'<div class="scroll" tabindex="0" role="group" aria-label="{kind} — {label}">'
                 + match[0] + "</div>")
 
-    html = re.sub(r"<table\\b.*?</table>|<pre>.*?</pre>", scrollable, html, flags=re.S)
+    html = re.sub(r"<table\b.*?</table>|<pre>.*?</pre>", scrollable, html, flags=re.S)
     if key == "guide":
         html = html.replace("Download the source", '<a download href="labs.zip">Download all 31 labs and the runner</a> or get the source')
+        html = html.replace("<code>results.txt</code>", '<a download href="labs.zip"><code>results.txt</code> in the lab archive</a>')
+    if key == "01":
+        html = html.replace("<code>timeline-sources.csv</code>", '<a href="timeline-sources.csv">timeline-sources.csv</a>')
+    if key == "contributors":
+        for url, local in {
+            "https://creativecommons.org/licenses/by-sa/4.0/": "LICENSES/CC-BY-SA-4.0.txt",
+            "https://opensource.org/license/mit": "LICENSES/MIT.txt",
+        }.items():
+            html = html.replace(f'href="{url}"', f'href="{local}"')
+        html = re.sub(r'href="https://github.com/amattas/nn-book/blob/[^/]+/THIRD-PARTY-NOTICES.txt"',
+                      'href="THIRD-PARTY-NOTICES.txt"', html)
     return title, html

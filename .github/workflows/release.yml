@@ -52,7 +52,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd site && zip -qr ../reader.zip .)
-          gh release upload "$TAG" site/book.pdf reader.zip --repo "$GITHUB_REPOSITORY"
+          existing=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for file in site/book.pdf reader.zip; do
+            name=$(basename "$file")
+            if grep -Fxq "$name" <<< "$existing"; then
+              echo "::warning::Skipping $name because it is already attached to $TAG"
+            else
+              gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
 
   docs:
     needs: [release, attach]

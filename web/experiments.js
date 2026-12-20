@@ -1,29 +1,66 @@
-// Keep the source figures and captions intact in print and without scripting.
+// Use a typographic minus for displayed numbers. Keep select values machine-readable.
+function displayNumbers(text) {
+  return String(text).replace(/(^|[\s[(,=]|\de)-(?=\d)/gi, '$1−');
+}
+
+// A masked diagram must not offer a link to the unmasked SVG. Restore the
+// original figure for print and when the reader uncovers the evidence.
+function clue(id, crop, description) {
+  const image = document.querySelector('img[src="assets/' + id + '.svg"]');
+  if (!image) return () => {};
+  const link = image.closest('a.art');
+  const href = link.getAttribute('href');
+  const caption = image.closest('figure')?.querySelector('figcaption');
+  const alt = image.alt;
+  const print = matchMedia('print');
+  let covered = false;
+  function display() {
+    const mask = covered && !print.matches;
+    image.style.clipPath = mask ? crop : '';
+    image.alt = mask ? description : alt;
+    link.removeAttribute('aria-label');
+    if (mask) link.removeAttribute('href');
+    else link.setAttribute('href', href);
+    if (caption) caption.hidden = mask;
+  }
+  print.addEventListener('change', display);
+  return mask => { covered = mask; display(); };
+}
+
+const revealControl = ['Show', ['Hidden', 'Reveal']];
 function experiment(id, question, controls, calculate) {
   const image = document.querySelector('img[src="assets/' + id + '.svg"]');
   if (!image) return;
   const form = document.createElement('form');
   form.className = 'experiment';
   const title = document.createElement('strong');
-  title.textContent = question;
+  title.id = 'question-' + id;
+  form.setAttribute('aria-labelledby', title.id);
+  if (Array.isArray(question)) title.append(...question);
+  else title.textContent = question;
   form.append(title);
-  const inputs = controls.map(([name, choices]) => {
+  const inputs = controls.map(([name, choices, initial = choices[0]], index) => {
     const label = document.createElement('label');
     label.append(name + ' ');
     const input = document.createElement('select');
-    for (const choice of choices) input.add(new Option(choice, choice));
+    input.id = 'control-' + id + '-' + index;
+    for (const choice of choices) {
+      const selected = choice === initial;
+      input.add(new Option(displayNumbers(choice), choice, selected, selected));
+    }
     label.append(input);
     form.append(label);
     return input;
   });
   const result = document.createElement('output');
+  result.setAttribute('for', inputs.map(input => input.id).join(' '));
   const reset = document.createElement('button');
   reset.type = 'reset';
   reset.textContent = 'Reset';
   form.append(reset, result);
   form.dataset.figure = id;
   (image.closest('figure') || image.closest('.art')).after(form);
-  const update = () => { result.textContent = calculate(...inputs.map(input => input.value)); };
+  const update = () => { result.textContent = displayNumbers(calculate(...inputs.map(input => input.value))); };
   form.onchange = update;
   form.onreset = () => requestAnimationFrame(update);
   update();
@@ -59,11 +96,18 @@ if (rows.length) {
 }
 
 for (const id of ['03-2', '06-1']) {
-  const form = experiment(id, 'Which line separates the four cases?',
-    [['Coordinates', ['Inputs', 'Helpers']], ['Rule', ['XOR', 'AND']],
-     ['Weight on first coordinate', [1, 0, -1]], ['Weight on second coordinate', [1, 0, -1]],
-     ['Cutoff', [0.5, 1.5, -0.5, -1.5]]],
-    (mode, rule, first, second, cutoff) => {
+  const helpers = id === '06-1';
+  const question = helpers
+    ? 'Which line separates the cases? Each helper subtracts one bit from the other and clips negative results to zero.'
+    : 'Which line separates the four inputs?';
+  const form = experiment(id, question,
+    [...(helpers ? [['Coordinates', ['Inputs', 'Helper outputs (Chapter 6)']]] : []),
+     ['Rule', ['XOR', 'AND']],
+     ['Weight on first coordinate', [-1, 0, 1], 1], ['Weight on second coordinate', [-1, 0, 1], 1],
+     ['Cutoff', [-1.5, -0.5, 0.5, 1.5], 0.5], revealControl],
+    (...values) => {
+      const mode = helpers ? values.shift() : 'Inputs';
+      const [rule, first, second, cutoff, show] = values;
       const points = [[0,0],[0,1],[1,0],[1,1]].map(([x,y]) => {
         const [a,b] = mode === 'Inputs' ? [x,y] : [Math.max(0,x-y), Math.max(0,y-x)];
         const expected = rule === 'XOR' ? x !== y : Boolean(x && y);
@@ -82,15 +126,16 @@ for (const id of ['03-2', '06-1']) {
         plot.innerHTML = '<path d="M50 15V170H207" fill="none" stroke="#182C3D"/>'+
           '<path stroke="#AB431D" stroke-width="2" d="'+line+'"/>'+
           points.map(({x:i,y:j,a,b,expected}) => {
-            const offset = mode === 'Helpers' && i===1 && j===1 ? 28 : -15;
+            const offset = mode !== 'Inputs' && i===1 && j===1 ? 28 : -15;
             return '<g transform="translate('+x(a)+' '+y(b)+')"><circle r="7" stroke="#182C3D" fill="'+
               (expected ? '#2DD4BF' : 'white')+'"/><text text-anchor="middle" y="'+offset+'">'+i+j+(expected?' +':' −')+'</text></g>';
           }).join('');
       }
+      if (show === 'Hidden') return 'Predict which inputs raise the alarm, then choose Reveal.';
       const errors = points.filter(p => p.alarm !== p.expected).length;
       const note = mode === 'Inputs' && rule === 'XOR' ?
         '\nBoth diagonals have midpoint (0.5, 0.5). A line separating their endpoints would put that midpoint on both sides.' :
-        mode === 'Helpers' ? '\n00 and 11 now share a location. Can you still distinguish them?' : '';
+        mode !== 'Inputs' ? '\n00 and 11 now share a location. Can you still distinguish them?' : '';
       return points.map(p => '('+p.x+', '+p.y+') → ('+p.a+', '+p.b+')   '+(p.alarm?'alarm':'quiet')+
         (p.alarm===p.expected?' ✓':' — wrong')).join('\n')+'\nMistakes: '+errors+' of 4.'+note;
     });
@@ -103,8 +148,11 @@ for (const id of ['03-2', '06-1']) {
     form.onchange();
   }
 }
-experiment('18-3', 'Which change saves more pairs for lab9?',
-  [['Frames per group', [1,2,4,8]], ['Audio hop in samples', [320,160]], ['Frame order', ['Original','Swap first two']]],
+const recording = document.createElement('code');
+recording.textContent = 'lab9';
+experiment('18-3', ['How many position pairs does a layer score for the ', recording,
+  ' recording? Change the video grouping or audio hop and compare with 180 positions and 32,400 pairs.'],
+  [['Frames per group', [1,2,4,8]], ['Audio hop in samples', [160,320], 320], ['Frame order', ['Original','Swap first two']]],
   (frames, hop, order) => {
     const audio = Math.floor((16000-320)/hop)+1;
     const video = 128/frames;
@@ -121,7 +169,7 @@ experiment('29-1', 'When does the flash appear to come first?',
     return 'Click '+click/10+' s, flash '+flash/10+' s. '+(click===flash ? 'Tie.' : click<flash ? 'Click first.' : 'Flash first.');
   });
 experiment('31-1', 'Would one more attempt help the verifier?',
-  [['Attempts', Array.from({length:64},(_,i)=>i+1)], ['Persuasive errors (%)', [2,0,1,5,10]]],
+  [['Attempts', Array.from({length:64},(_,i)=>i+1)], ['Persuasive errors (%)', [0,1,2,5,10], 2]],
   (n, rate) => {
     const bad = rate/100;
     const selected = k => (1-bad)**k - (0.65-bad)**k;

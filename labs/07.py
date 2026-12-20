@@ -58,45 +58,54 @@ if __name__ == "__main__":
         delta = np.zeros_like(K)
         delta[idx] = 1e-6
         numeric = (loss(K + delta) - loss(K - delta)) / 2e-6
-        assert np.isclose(grad[idx], numeric, atol=1e-8)
-    # Equal weights give three winning windows per image. Probe an entry
-    # that belongs to the first vertical winner but not the horizontal one.
+        assert np.isclose(grad[idx], numeric, atol=1e-8), f"{grad[idx]=}"
+    # All-ones filters give three tied windows. The vertical filter's
+    # middle-right weight lines up with the bar only in the leftmost tie.
     patch, label = train[0][:1], train[1][:1]
 
     def vertical_loss(filters):
         return -np.log(forward_backward(patch, label, filters)[0][0, 0])
 
     tied = np.ones_like(K)
-    assert (patch @ tied.T == 3).sum(axis=1).tolist() == [[3, 3]]
+    tie_counts = (patch @ tied.T == 3).sum(axis=1).tolist()
+    assert tie_counts == [[3, 3]], f"{tie_counts=}"
     direction = np.zeros_like(K)
     direction[0, 5] = 1e-6
     left = (vertical_loss(tied) - vertical_loss(tied - direction)) / 1e-6
     right = (vertical_loss(tied + direction) - vertical_loss(tied)) / 1e-6
     picked = forward_backward(patch, label, tied)[1][0, 5]
     print(f"Tie: left {left:.3f}, right {right:.3f}, first winner {picked:.3f}")
-    assert (
-        np.isclose(picked, -0.5)
-        and np.isclose(left, 0, atol=1e-6)
-        and np.isclose(picked, right, atol=1e-6)
-    )
+    assert np.isclose(picked, -0.5), f"{picked=}"
+    assert np.isclose(left, 0, atol=1e-6), f"{left=}"
+    assert np.isclose(picked, right, atol=1e-6), f"{picked=}"
+    assert train[0].shape == (2, 49, 9), f"{train[0].shape=}"
+    assert (train[0] @ K.T).shape == (2, 49, 2), f"{(train[0] @ K.T).shape=}"
     before = loss(K)
+    assert np.isclose(before, 0.69698, atol=5e-6), f"{before=}"
     for step in range(200):
+        winners = (train[0] @ K.T).argmax(axis=1).diagonal()
+        assert winners.tolist() == [23, 24], f"step {step}: winners {winners}"
         _, grad = forward_backward(*train, K)
         K -= 0.3 * grad
+    assert np.isclose(loss(K), 0.02445, atol=5e-6), f"{loss(K)=}"
+    final = forward_backward(*train, K)[0].diagonal()
+    print("Correct-class probabilities", final.round(3))
+    assert np.allclose(final, [0.976, 0.975], atol=5e-4), f"{final=}"
     prob, _ = forward_backward(*test, K)
     correct = (prob.argmax(axis=1) == test[1]).sum()
     print(f"Training cross-entropy {before:.5f} -> {loss(K):.5f}")
-    assert loss(K) < before
+    assert loss(K) < before, f"{loss(K)=}"
     vertical, horizontal = K.reshape(2, 3, 3)
     print("Vertical-class filter", vertical.round(2), sep="\n")
     print("Horizontal-class filter", horizontal.round(2), sep="\n")
-    assert vertical.sum(axis=0).argmax() == 2
-    assert horizontal.sum(axis=1).argmax() == 1
+    assert np.allclose(vertical[:, 2], 1.70, atol=0.005), f"{vertical[:, 2]=}"
+    assert vertical.sum(axis=0).argmax() == 2, f"{vertical.sum(axis=0).argmax()=}"
+    assert horizontal.sum(axis=1).argmax() == 1, f"{horizontal.sum(axis=1).argmax()=}"
     print("Held-out translations", correct, "/", len(prob))
-    assert correct == 48
-    assert (
-        np.max(np.abs(prob - np.tile(forward_backward(*train, K)[0], (24, 1)))) < 0.001
-    )
+    assert correct == 48, f"{correct=}"
+    reference = np.tile(forward_backward(*train, K)[0], (24, 1))
+    max_change = np.max(np.abs(prob - reference))
+    assert max_change < 0.001, f"{max_change=}"
 
     ring = [
         (i, j) for i in range(1, 8) for j in range(1, 8) if i in (1, 7) or j in (1, 7)
@@ -105,9 +114,12 @@ if __name__ == "__main__":
     prob, _ = forward_backward(*border, K)
     misses = np.flatnonzero(prob.argmax(axis=1) != border[1])
     print("Border translations", len(prob) - len(misses), "/", len(prob))
-    assert len(prob) == 48 and len(misses) == 7
-    assert all(index % 2 == 0 and ring[index // 2][1] == 1 for index in misses)
-    assert np.isclose(prob[0, 1], 0.80, atol=0.01)
+    assert len(prob) == 48, f"{len(prob)=}"
+    assert len(misses) == 7, f"{len(misses)=}"
+    for index in misses:
+        assert index % 2 == 0, f"Unexpected horizontal miss at {ring[index // 2]}"
+        assert ring[index // 2][1] == 1, f"Unexpected missed center {ring[index // 2]}"
+    assert np.isclose(prob[0, 1], 0.80, atol=0.01), f"{prob[0, 1]=}"
 
     # Baseline with independent weights at all 81 positions.
     dense_train = bars([(4, 4)], dense=True)
@@ -120,4 +132,4 @@ if __name__ == "__main__":
     dense_correct = (probs.argmax(axis=1) == dense_test[1]).sum()
     print("Independent pixel weights", dense_correct, "/", len(probs))
     print("Horizontal confidence at (1, 1)", round(float(prob[0, 1]), 3))
-    assert dense_correct == 19
+    assert dense_correct == 19, f"{dense_correct=}"

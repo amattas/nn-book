@@ -1,42 +1,67 @@
 # SPDX-License-Identifier: MIT
-"""Lab 23. Can a rank-one correction restore the route for a lost bag?"""
+"""Lab 23. Can a rank-one correction restore the route for a lost bag?
+
+Try: Set RANK to 16. What happens to adapter storage for the large layer?
+"""
 import numpy as np
 
+RANK = 8
 
 # Rows are desks (train, bus, ferry). Columns count coach, platform, dock.
 W = np.array([[.49, 1., 0.], [.51, 0., 0.], [0., 0., 1.]])
 x = np.array([1., 0., 0.])
 step = .25
-codes = np.clip(np.rint(W / step), -8, 7).astype(np.int8)
+
+
+def quantize(matrix):
+    return np.clip(np.rint(matrix / step), -8, 7).astype(np.int8)
+
+
+q = quantize(np.array([3., -3.]))
+assert q.tolist() == [7, -8], f"{q=}"
+assert np.isclose(3 - q[0]*step, 1.25), f"{q=}"
+codes = quantize(W)
 base = codes * step  # Emulate four-bit values, without packing them.
-assert np.allclose(W @ x, [.49, .51, 0.])
-assert np.allclose(base @ x, [.5, .5, 0.])
-assert np.argmax(W @ x) == 1 and np.argmax(base @ x) == 0
+assert np.allclose(W @ x, [0.49, 0.51, 0.0]), f"{W=}, {x=}"
+assert np.allclose(base @ x, [0.5, 0.5, 0.0]), f"{base=}, {x=}"
+assert np.argmax(W @ x) == 1, f"{W=}, {x=}"
+assert np.argmax(base @ x) == 0, f"{base=}, {x=}"
 print("Coach scores:", W @ x, "rounded:", base @ x)
 
 # Fit the original scores on this one example by squared error.
 A = np.array([[1., 0., 0.]])
 B = np.zeros((3, 1))
-error = base @ x + B @ (A @ x) - W @ x
-dB = np.outer(error, A @ x)
-dA = np.outer(B.T @ error, x)
-assert np.allclose(dB[:, 0], [.01, -.01, 0.]) and not dA.any()
+
+
+def grads(A, B):
+    error = base @ x + B @ (A @ x) - W @ x
+    return np.outer(error, A @ x), np.outer(B.T @ error, x)
+
+
+dB0, dA0 = grads(np.zeros_like(A), np.zeros_like(B))
+assert not dB0.any(), f"{dB0=}"
+assert not dA0.any(), f"{dA0=}"
+dB, dA = grads(A, B)
+assert np.allclose(dB[:, 0], [0.01, -0.01, 0.0]), f"{dB=}"
+assert not dA.any(), f"{dA=}"
 B -= dB
 A -= dA
 corrected = base + B @ A
-assert A.size + B.size == 6 and W.size == 9
-assert np.allclose(corrected, W) and np.argmax(corrected @ x) == 1
+assert A.size + B.size == 6, f"{A=}, {B=}"
+assert W.size == 9, f"{W=}"
+assert np.allclose(corrected, W), f"{corrected=}, {W=}"
+assert np.argmax(corrected @ x) == 1, f"{corrected=}, {x=}"
 print("After one step:", corrected @ x)
 
 # A second independent rounding error survives the same training example.
 target = W.copy()
 target[2, 2] = .94
-assert np.allclose(np.rint(target / step) * step, base)
-assert np.allclose(target @ x, corrected @ x)
-assert np.linalg.matrix_rank(target - base) == 2
+assert np.allclose(quantize(target) * step, base), f"{base=}, {step=}"
+assert np.allclose(target @ x, corrected @ x), f"{target=}, {x=}"
+assert np.linalg.matrix_rank(target - base) == 2, f"{target=}, {base=}"
 dock = np.array([0., 0., 1.])
 gap = (corrected @ dock - target @ dock)[2]
-assert np.isclose(gap, .06)
+assert np.isclose(gap, 0.06), f"{gap=}"
 print(f"Remaining dock error: {gap:.2f}")
 
 # Keep only the largest singular direction, this time fitting all columns.
@@ -44,8 +69,9 @@ delta = target - base
 u, s, vt = np.linalg.svd(delta)
 best = s[0] * np.outer(u[:, 0], vt[0])
 residual = np.linalg.norm(delta - best)
-assert np.allclose(best @ dock, delta @ dock) and np.allclose(best @ x, 0)
-assert np.isclose(residual, np.sqrt(2)*.01)
+assert np.allclose(best @ dock, delta @ dock), f"{best=}, {dock=}"
+assert np.allclose(best @ x, 0), f"{best=}, {x=}"
+assert np.isclose(residual, np.sqrt(2) * 0.01), f"{residual=}"
 print(f"Best rank-one residual {residual:.5f}")
 
 
@@ -60,6 +86,8 @@ def storage(m, n, block=64, r=1):
     return total, 2*weights
 
 
-assert storage(3, 3) == (19, 18)
-total, dense = storage(4096, 4096, r=8)
-assert round(total/dense, 3) == .270
+small = storage(3, 3)
+assert small == (19, 18), f"Small layer bytes: {small}"
+total, dense = storage(4096, 4096, r=RANK)
+if RANK == 8:
+    assert round(total/dense, 3) == .270, f"{total=}, {dense=}"

@@ -1,17 +1,19 @@
 \lesson{Autoencoders and deep pretraining}{2006--2008}{Two sensors report a temperature every second. If you can save just one number per second, how much of the original data can you recover?}
 Your file says 21 degrees. Did the sensors report 20 and 22 or 22 and 20? The program lost that distinction in two short functions. Its \texttt{save(a,b)} returns \texttt{(a+b)/2}. Its \texttt{rebuild(h)} returns \texttt{(h,h)}. Either way you get 21 twice, missing both readings by one degree.
 
-An \textbf{autoencoder} learns both functions. Its encoder produces a \textbf{code}, the numbers you keep. Here you keep just 21. Its decoder tries to rebuild the readings from that code.
+An \textbf{autoencoder} learns both functions. Its encoder learns \texttt{save} and produces a \textbf{code}, the numbers you keep. Here you keep just 21. Its decoder learns \texttt{rebuild} and tries to recover the readings from that code.
 
-You already have the right answers in the original file, so nobody has to \textbf{label} the data by writing an answer beside each example. Training rewards close guesses. If the sensors usually agree, saving the average may work well, even though it loses the very clue you need to spot a faulty sensor.
+The right answer for each pair is the pair itself, so nobody has to \textbf{label} the data by writing an answer beside each example. Training rewards close guesses. If the sensors usually agree, saving the average works well. A broken sensor might show up as a large gap. The code hides that gap, but each rebuilt reading misses by half the gap, three degrees for a six-degree difference.
 
-To train the pair of functions, run each stored reading through both. Square each miss so errors in opposite directions add up. For our two misses, the total is two. Adjust the functions to drive that total down across the file.
+Rebuilding $(20,22)$ as $(21,21)$ misses by $+1$ and $-1$. Added together the errors cancel. Square them first and the total is two. Let \texttt{save} return $w_1a+w_2b$ and \texttt{rebuild} return $(uh,vh)$. Our program uses $w_1=w_2=1/2$ and $u=v=1$. Training adjusts all four weights to reduce the total squared error across the file.
 
-\textcite{ackley1985learning} studied a similar puzzle. How do you copy the input through a smaller set of hidden units?
+\textcite{ackley1985learning} posed a similar puzzle for Boltzmann machines (Chapter~\ref{ch:5}), whose units switch on at random. Copy an input through a few hidden units that hold the code, then rebuild it. \textcite{rumelhart1986internal} trained deterministic encoders on such tasks with backpropagation.
 
-By the mid-2000s researchers wanted to train many layers, the stages a network passes numbers through. When they trained all the layers at once, the first ones often learned very little. One local job for a layer was \textbf{reconstruction}, rebuilding the input from its code. This \textbf{pretraining} gave the network a head start when it had to learn a harder task, such as identifying a faulty sensor. What would happen if the first layer had already thrown away the difference between the readings?
+By the mid-2000s researchers wanted to train many layers, the stages a network passes numbers through. When they trained all the layers at once, the first ones often learned very little. The correction could shrink on its way back through the network, as in Chapter~\ref{ch:10}.
 
-\brush{Rebuilding $(20,22)$ as $(21,21)$ projects the readings onto the line where both sensors agree. Covariance measures how the readings vary together. In the lab their covariance is $1.5$. A covariance matrix collects these values and the individual variances. Its eigenvectors give directions it only stretches or shrinks. The corresponding eigenvalues tell you the variance along each direction. Chapter~\ref{ch:2} works through covariance and eigenvectors.}
+Give each layer a local job it can practice with its own inputs and outputs. It might rebuild the input from the code (\textbf{reconstruction}) or learn which inputs are likely. Training one layer at a time before training the stack together is called \textbf{pretraining}. It gave the network a head start on harder tasks such as spotting faulty sensors. What if the first layer already threw away the difference between readings?
+
+\brush{Rebuilding $(20,22)$ as $(21,21)$ projects the readings onto the line where both sensors agree. Covariance measures how the readings vary together. In the lab four centered pairs give variances $2.5$ and covariance $1.5$. Their covariance matrix sends $(1,1)$ to $(4,4)$ and $(1,-1)$ to itself. These directions are eigenvectors. Their stretch factors, the eigenvalues $4$ and $1$, give the variances along them. Chapter~\ref{ch:2} works through covariance and eigenvectors. Appendix~\ref{ch:A} reviews the matrix operations.}
 
 \section{The architecture and its loopholes}
 \conceptanchor{12-1}
@@ -23,21 +25,26 @@ For an input $x\in\mathbb R^d$, code $h\in\mathbb R^k$ and reconstruction $\hat 
  h=\phi(Ax+b),\qquad \hat x=Bh+c,\qquad
  \mathcal L=\tfrac12\|\hat x-x\|_2^2,
 \]
-where $A$ has shape $k\times d$ and $B$ has shape $d\times k$. The bias vectors $b$ and $c$ have lengths $k$ and $d$. The reconstruction has length $d$. The function $\phi$ acts on each entry separately, for example by applying the sigmoid from Chapter~\ref{ch:10}.
+where $A$ has shape $k\times d$ and $B$ has shape $d\times k$. The bias vectors $b$ and $c$ have lengths $k$ and $d$. The reconstruction has length $d$. The function $\phi$ acts on each entry separately, for example by applying the sigmoid from Chapter~\ref{ch:2}.
 
 For the opening, take $A=(1/2,1/2)$, $B=(1,1)^\top$, zero biases, and $\phi(z)=z$. Then $(20,22)$ becomes 21 and returns as $(21,21)$. The factor $1/2$ turns the total squared error of two into a loss of one. It cancels the two from differentiating the square and leaves the minimizing weights unchanged.
 
-Now store four sensor readings in two numbers. In this example, $d=4$ and $k=2$. Two dense maps use $2dk=16$ weights plus six biases. Tie the weights by setting $B=A^\top$. You still need both matrix products, but the decoder reuses each encoder weight.
+Two sensors and one code number need four weights, or just two if we reuse them. The drawing uses four readings and two code numbers ($d=4$, $k=2$). Two dense maps connect each input to each output and use $2dk=16$ weights plus $k+d=6$ biases, one offset per code entry and rebuilt reading. Tie the weights by setting $B=A^\top$. You still need both matrix products, but the decoder reuses each encoder weight.
 
 A linear output permits negative values, which is useful for centered measurements. A sigmoid output with binary cross-entropy could model binary observations. The loss specifies which mistakes the model should care about. Check the units before squaring an error. Changing one reading from degrees to millidegrees changes what the network learns to prioritize.
 
+\Needspace{16\baselineskip}
 Trace the highlighted pair of connections for the second sensor. The first number in the code receives its reading and helps rebuild it.
 
 \begin{visual}
+% figure-id: 12-1
 \begin{tikzpicture}
 \foreach \x/\n in {0/a,10/b}{
 \foreach \y in {0,1,2,3}{
 \node[draw=navy,fill=jade!62,circle,minimum size=5mm,inner sep=0pt] (\n\y) at (\x,\y) {};}}
+\foreach \y/\i in {3/1,2/2,1/3,0/4}{
+\node[left] at (a\y.west) {$x_{\i}$};
+\node[right] at (b\y.east) {$\hat x_{\i}$};}
 \foreach \y in {0,1}{
 \node[hot] (h\y) at (5,.8+1.4*\y) {$h_{\the\numexpr2-\y\relax}$};
 \foreach \j in {0,1,2,3}{
@@ -52,36 +59,60 @@ Trace the highlighted pair of connections for the second sensor. The first numbe
 \node at (2.5,-.5) {Encode with $A$};
 \node at (7.5,-.5) {Decode with $B$};
 \end{tikzpicture}
-\caption{Four measurements compressed to two coordinates. The decoder receives only the code. How many distinct weights remain after tying $B=A^\top$?}
+\caption{Four sensor readings compressed to two coordinates. The decoder receives only the code. Find the reverse connection that reuses $A_{12}$.}
 \end{visual}
 
-The two sides share all eight weights. If $k\ge d$ and both layers are linear, an identity map can solve the task exactly. Even a narrow nonlinear code may memorize a finite training set. A small reconstruction error on held-out samples tests whether the compression generalizes. To test whether the code helps with a second task, freeze the encoder and fit a simple classifier to a small labeled subset. Compare with the same classifier on raw inputs, using identical splits.
+If $k\ge d$ and both layers are linear, an identity map can solve the task exactly. Even a narrow nonlinear code may memorize a finite training set. A small reconstruction error on held-out samples (readings set aside before training) tests whether the compression generalizes. To test whether the code helps with a second task, freeze the encoder (stop changing its weights) and fit a simple classifier to a small labeled subset. Compare with the same classifier on raw inputs, using identical splits.
+
+\checkit{How many distinct weights remain in the drawing after tying $B=A^\top$?}{Eight. The decoder reuses all $2\times4$ entries of $A$. The biases remain separate.}
 
 \checkit{One sensor reports an error of one degree and another reports the same error as 1,000 millidegrees. Which dominates the loss?}{The second contributes a million times as much. Convert both readings to the same unit before comparing reconstructions.}
 
 \section{Why a linear bottleneck finds principal components}
 
-For two sensors and one number, would you save the sum or the difference? This narrow part of the network is a \textbf{bottleneck}. With a linear decoder, we can choose the best line for rebuilding the readings.
+For two sensors and one number, would you save the sum or the difference? The first \textbf{principal component} points along the line of greatest spread. For our sensors, that will be the line through $(1,1)$ where both readings agree. The part of the network that stores one number is the \textbf{bottleneck}. With a linear decoder, we can choose the best line for rebuilding the readings.
 
-With a linear output layer, the decoder can reconstruct only points in a low-dimensional subspace, up to a shift. Bourlard and Kamp (1988) showed how to find an optimal fit by singular value decomposition. Nonlinear hidden units cannot beat that squared error. Chapter~\ref{ch:4} used the same fixed-rank approximation to compress document counts.
+With just one hidden layer feeding a linear output layer, the decoder can reconstruct only points in a $k$-dimensional subspace, up to a shift. \textcite{bourlard1988autoassociation} showed how to find an optimal fit by singular value decomposition. Nonlinear units in that single hidden layer cannot beat that squared error. Chapter~\ref{ch:4} used the same fixed-rank approximation to compress document counts.
 
 For a classroom example, use centered data, zero biases, and one linear unit. Tie the weights. For now, constrain $w$ to unit length. Then $h=w^\top x$ and $\hat x=ww^\top x$. The residual is perpendicular to the projection. Pythagoras gives
 \[
  \|x-ww^\top x\|^2=\|x\|^2-(w^\top x)^2 .
 \]
-For $N$ observations let $C=N^{-1}\sum_i x_ix_i^\top$. Averaging the second term gives $w^\top Cw$. Minimizing reconstruction error therefore maximizes variance captured by a unit direction. Differentiating $w^\top Cw-\lambda(w^\top w-1)$ with respect to $w$ yields $2Cw-2\lambda w=0$. At a stationary point, $Cw=\lambda w$ and captured variance equals $\lambda$. Here $\lambda$ is a Lagrange multiplier that enforces unit length. Choose the largest eigenvalue.
+For $N$ observations let $C=N^{-1}\sum_i x_ix_i^\top$. Averaging the second term gives $w^\top Cw$. Minimizing reconstruction error therefore maximizes variance captured by a unit direction.
 
-For the lab, $C$ has $2.5$ on the diagonal and $1.5$ elsewhere. Multiplying by $(1,1)^\top$ gives $(4,4)^\top$. What happens to $(1,-1)^\top$? It stays unchanged. The first direction captures four times as much variance.
+Add a Lagrange multiplier $\lambda$ for the length constraint. At the maximum, the slope points along $w$, where the constraint blocks further movement. Differentiating $w^\top Cw-\lambda(w^\top w-1)$ with respect to $w$ yields $2Cw-2\lambda w=0$. At a stationary point, $Cw=\lambda w$ and captured variance equals $\lambda$. Choose the largest eigenvalue.
 
-With $k$ orthonormal directions the corresponding projection uses the leading $k$ \textbf{principal components}, the perpendicular directions that capture the most variance together. An untied linear network can learn different coordinates for the same subspace. Insert any invertible code transform $R$ in the encoder and its inverse in the decoder. The composite map $(BR^{-1})(RA)$ is unchanged. A low loss alone cannot identify the meaning of each coordinate.
+The lab subtracts 21 from both readings. Pairs $(23,23)$ and $(19,19)$ become $\pm(2,2)$, while $(22,20)$ and $(20,22)$ become $\pm(1,-1)$. The diagonal entries of $C$ are $(4+4+1+1)/4=2.5$. The off-diagonal entries are $(4+4-1-1)/4=1.5$. Multiplying by $(1,1)^\top$ gives $(4,4)^\top$. What happens to $(1,-1)^\top$? It stays unchanged. The first direction captures four times as much variance. Look for the points that project to zero on the solid line.
+
+\begin{visual}
+% figure-id: 12-scatter
+\begin{tikzpicture}
+\draw[flow] (-2.65,0)--(2.65,0) node[right] {Sensor 1};
+\draw[flow] (0,-2.45)--(0,2.5) node[above] {Sensor 2};
+\draw[teal,very thick] (-2.3,-2.3)--(2.3,2.3) node[right] {Variance 4};
+\draw[rust,thick,dashed] (-1.5,1.5) node[left] {Variance 1}--(1.5,-1.5);
+\foreach \x in {-2,2}{
+\draw[navy,fill=jade] (\x,\x) circle (2.5pt);}
+\foreach \x in {-1,1}{
+\draw[navy,fill=coral] (\x,-\x) ++(-.09,-.09) rectangle ++(.18,.18);}
+\node[left] at (-2,-2) {$(-2,-2)$};
+\node[left] at (2,2) {$(2,2)$};
+\node[left] at (-1,1) {$(-1,1)$};
+\node[right] at (1,-1) {$(1,-1)$};
+\end{tikzpicture}
+\caption{Which two points lose the most when you keep only the solid line?}
+\end{visual}
+
+With $k$ orthonormal directions (perpendicular and of length one), the corresponding projection uses the leading $k$ principal components, the perpendicular directions that capture the most variance together. An untied linear network can learn different coordinates for the same subspace. Insert any invertible code transform $R$ in the encoder and its inverse in the decoder. The composite map $(BR^{-1})(RA)$ is unchanged. A low loss alone cannot identify the meaning of each coordinate.
 
 \checkit{If you reverse the sign of $w$, will the reconstructed pair change?}{The code changes sign, but the decoder changes sign too. Compare reconstructed readings when two runs find opposite directions.}
 
+\Needspace{9\baselineskip}
 \section{Two gradient paths for one parameter}
 
 Train the tied network without the unit-length constraint. Each weight affects both the code and the reconstruction. Count both effects in the update.
 
-Define $e=wh-x$. A small change $dw$ affects both uses of the vector.
+Define $e=wh-x$ and consider a small change $dw$.
 \[
  dh=x^\top dw,\qquad
  d\mathcal L=e^\top(h\,dw+w\,dh),\qquad
@@ -93,7 +124,7 @@ Why should the learned vector have length one if we no longer enforce it? Write 
 \]
 Since $2s^2-s^4=1-(s^2-1)^2$, length one minimizes the loss for any direction that captures some signal.
 
-The two highlighted connections in the four-sensor drawing show the same split. The first term in the gradient comes directly from the decoder. The second flows through the code. For $x=(2,2)^\top$ and $w=(0.5,0)^\top$, the code is $1$, the reconstruction is $(0.5,0)^\top$ and $e=(-1.5,-2)^\top$. The gradient is $(-1.5,-2)^\top-0.75(2,2)^\top=(-3,-3.5)^\top$. A step of size $0.1$ moves $w$ to $(0.8,0.35)^\top$. The loss falls from $3.125$ to about $0.727$ on this example. Initializing at zero instead makes both gradient terms vanish despite a large error.
+In the four-sensor drawing, tying makes $A_{12}$ and $B_{21}$ one weight, so its gradient has two parts. The first term in the gradient comes directly from the decoder. The second flows through the code. For the first centered pair $x=(2,2)^\top$ and $w=(0.5,0)^\top$, the code is $1$, the reconstruction is $(0.5,0)^\top$ and $e=(-1.5,-2)^\top$. The gradient is $(-1.5,-2)^\top-0.75(2,2)^\top=(-3,-3.5)^\top$. A step of size $0.1$ moves $w$ to $(0.8,0.35)^\top$. The loss falls from $3.125$ to about $0.727$ on this example. Initializing at zero instead makes both gradient terms vanish despite a large error.
 
 \checkit{The first weight moved from $0.5$ to $0.65$ instead of $0.8$. Which contribution might be missing?}{The decoder alone gives $0.5-0.1(-1.5)=0.65$. Check that the code also sends its gradient to the shared weight.}
 
@@ -106,62 +137,74 @@ Start with Chapter~\ref{ch:5}'s Boltzmann machine. Use zero and one here in plac
  E(v,h)=-a^\top v-b^\top h-h^\top Wv,\qquad
  P(v,h)\propto\exp(-E(v,h)).
 \]
-Holding $v$ fixed, switching $h_j$ from zero to one changes the energy by $-b_j-(Wv)_j$. The resulting odds yield $P(h_j=1\mid v)=\sigma(b_j+(Wv)_j)$. These independent conditional probabilities give a practical representation to pass to the next layer. For $b_j=0$ and $(Wv)_j=2$, the chance of switching on is $\sigma(2)\approx0.881$.
+The visible and hidden biases $a,b$ play the roles of $c,b$ in the autoencoder. The matrix $W$ takes the place of $A$ and $W^\top$ acts in reverse. Here the hidden units are random bits.
+
+Holding $v$ fixed, switching $h_j$ on changes the energy by $-b_j-(Wv)_j$. The odds are $r=\exp(b_j+(Wv)_j)$ to one, so $P(h_j=1\mid v)=r/(1+r)=\sigma(b_j+(Wv)_j)$. Each hidden unit gets its own formula because no hidden units connect to one another.
+
+Set $v_i=1$ if sensor $i$ reads above 21 and zero otherwise. With $W=(2,2)$ and $b=-3$, the chance of switching on is $\sigma(1)\approx0.73$ when both run hot, $\sigma(-1)\approx0.27$ for one and $\sigma(-3)\approx0.05$ for neither. Pass these probabilities to the next layer.
 
 Compare the clamped and free runs from Chapter~\ref{ch:5}. To fit a visible example $v$, differentiate its log probability. The numerator sums over compatible hidden states. The normalizing constant sums over all states. Each derivative brings down a pair product, giving
 \[
  \nabla_W\log P(v)=
  \mathbb E_{h\mid v}[hv^\top]-\mathbb E_{v',h'\sim P}[h'v'^\top].
 \]
-One-step contrastive divergence approximates the second term by starting at the data, sampling hidden units, rebuilding the visible units, and sampling the hidden units again. An RBM and a deterministic reconstruction network have distinct training objectives.
+One-step \textbf{contrastive divergence} approximates the second term by starting at the data, sampling hidden units, rebuilding the visible units, and sampling the hidden units again. For data and hidden sample $(v^{(0)},h^{(0)})$ and rebuilt pair $(v^{(1)},h^{(1)})$, one sampled update is
+\[
+ \Delta W=\eta(h^{(0)}v^{(0)\top}-h^{(1)}v^{(1)\top}).
+\]
+With one unit each, $\eta=0.1$, $v^{(0)}=h^{(0)}=h^{(1)}=1$ and $v^{(1)}=0$, the weight rises by $0.1$. An RBM and a deterministic reconstruction network have distinct training objectives.
 
-Hinton, Osindero, and Teh (2006) built a \textbf{deep belief network} by training one RBM at a time. The top pair of layers forms an associative memory. Lower layers generate the visible data from those hidden features.
+\textcite{hinton2006fast} built a \textbf{deep belief network} by training one RBM at a time. The top pair of layers forms an associative memory. Lower layers generate the visible data from those hidden features.
 
-Hinton and Salakhutdinov (2006) used a stack of pretrained layers to initialize a deep autoencoder. Train the first RBM, transform data through it, and train another on those representations. Continue until reaching a compact code. Unfold the stack into encoder and decoder halves, initialize the reverse weights from the forward ones, and fine-tune the whole reconstruction with backpropagation. In the diagram, match the first set of features to the two places it appears after unfolding.
+\textcite{hinton2006reducing} used a stack of pretrained layers to initialize a deep autoencoder. Train the first RBM, transform data through it, and train another on those representations. Continue until reaching a compact code. Unfold the stack into encoder and decoder halves. Find $h_1$ in both rows of the drawing.
 
 \begin{visual}
+% figure-id: 12-2
 \begin{tikzpicture}
 \node[box] (x) at (0,1.5) {Data};
-\node[box] (h) at (3,1.5) {First features};
-\node[hot] (c) at (6,1.5) {Code};
-\draw[flow] (x)--(h);\draw[flow] (h)--(c);
-\node at (1.25,2.35) {RBM 1 on data};
-\node at (5.5,2.35) {RBM 2 on first features};
+\node[box] (h) at (3,1.5) {First features $h_1$};
+\node[hot] (c) at (6,1.5) {Code $h_2$};
+\draw[flow] (x)--(h) node[midway,above=.55cm]{RBM 1 on data};
+\draw[flow] (h)--(c) node[midway,above=.55cm]{RBM 2 on first features};
 \node[box] (x2) at (0,0) {$x$};
 \node[box] (h2) at (3,0) {$h_1$};
 \node[hot] (c2) at (6,0) {$h_2$};
 \node[box] (h3) at (9,0) {$\hat h_1$};
 \node[box] (x3) at (12,0) {$\hat x$};
-\draw[flow] (x2)--(h2);\draw[flow] (h2)--(c2);\draw[flow] (c2)--(h3);\draw[flow] (h3)--(x3);
-\draw[flow,rust] (x3.south) .. controls (12,-2) and (1.5,-2) .. (1.5,-.03);
-\node at (6.8,-1.98) {Gradient of reconstruction loss};
+\draw[flow] (x2)--(h2);\draw[flow] (h2)--(c2);\draw[flow,dashed] (c2)--(h3);\draw[flow,dashed] (h3)--(x3);
+\draw[navy] (0,-.6)|-(3,-.75) node[below]{Encoder}--(5.9,-.75)--(5.9,-.6);
+\draw[navy] (6.1,-.6)|-(9,-.75) node[below]{Decoder}--(12,-.75)--(12,-.6);
+\draw[flow,rust,thick] (x3.east) .. controls (13.7,-2.7) and (1.5,-3.6) .. (1.5,-.03);
+\node at (6.8,-2.77) {The loss gradient updates the first weights};
 \end{tikzpicture}
-\caption{Greedy pretraining above and the unfolded network below. The decoder starts from the reverse maps. The gradient then reaches the entire stack.}
+\caption{Greedy pretraining above and the unfolded network below. Which arrows reverse the encoder maps?}
 \end{visual}
 
-Their deep autoencoder compressed images more accurately than principal component analysis in their tests. Pretraining also influenced which solutions training reached, which could help on new examples. Chapter~\ref{ch:13} shows how better starting weights and shortcuts let networks train directly from labeled examples.
+\checkit{Which weights does the decoder start with, and how do they change?}{It starts with the transposed encoder maps. Backpropagation then adjusts all layers together to reduce reconstruction loss.}
 
-Vincent and colleagues (2008) explored a different local task. Corrupt $x$ into $\tilde x$, for example by randomly setting coordinates to zero, and train the decoder to reconstruct clean $x$. This is a \textbf{denoising autoencoder}.
+On handwritten digits, the deep autoencoder used 30 numbers per image and averaged $3.00$ squared error per image, versus $13.87$ for 30 principal components \parencite{hinton2006reducing}. The nonlinear layers on both sides of the code let it escape the single-layer limit. Pretraining also influenced which solutions training reached, which could help on new examples \parencite{erhan2010why}. Chapter~\ref{ch:13} shows how better starting weights and shortcuts let networks train directly from labeled examples.
 
-For squared loss, the best unconstrained reconstruction at each damaged input is the conditional mean $\mathbb E[x\mid\tilde x]$. The steering example in Chapter~\ref{ch:9} showed why squared error favors an average. For equally likely clean readings of 20 and 22, the best guess is 21. When several clean explanations fit, that mean can blur details. A deterministic autoencoder also supplies no general rule for sampling plausible new codes. Later generative models address this additional problem.
+\textcite{vincent2008extracting} explored a different job for one layer. Corrupt $x$ into $\tilde x$, for example by randomly setting coordinates to zero, and train the decoder to reconstruct clean $x$. This is a \textbf{denoising autoencoder}.
+
+For squared loss, the best unconstrained reconstruction at each damaged input is the conditional mean $\mathbb E[x\mid\tilde x]$. The steering example in Chapter~\ref{ch:9} showed why squared error favors an average. Suppose the first sensor reads 20 and you hide the second. If the second reading was equally likely to be 20 or 22 given the first, the best guess is 21. When several clean explanations fit, that mean can blur details. A deterministic autoencoder also supplies no general rule for sampling plausible new codes. Later generative models address this additional problem.
 
 \checkit{You hide one sensor reading before training a denoising autoencoder. Should the target also have a missing reading?}{Keep the original pair as the target. Otherwise copying the blank could earn a perfect score.}
 
-\labsection{Recover a principal direction}
+\labsection{Which sensor readings survive compression?}
 
 Subtract a reference temperature of 21 from the opening readings. You get $(-1,1)$. What happens to that pair if you save only its average? You keep zero, just as you would for $(1,-1)$. Would a different choice let you rebuild the readings more accurately across the file?
 
-Run \texttt{python labs/12.py}. The four points are $\pm(2,2)$ and $\pm(1,-1)$. The program multiplies each reading by its own weight and adds the two products to make a code. To rebuild each reading, it multiplies the code by that sensor's weight again. Using the same weights both ways ties the encoder to the decoder.
+Run \texttt{python labs/12.py}. The four points are $\pm(2,2)$ and $\pm(1,-1)$. The program multiplies each reading by its own weight and adds the two products to make a code. To rebuild each reading, it multiplies the code by that sensor's weight again. Using the same weights both ways ties the encoder to the decoder. The script checks the gradient $(-3,-3.5)$ from Section 12.3 and compares the formula with finite differences. It covers the autoencoder alone, leaving out RBMs and stacking.
 
 Here the agreeing readings spread farther from zero than the disagreeing ones. The best line follows the agreeing pair. The covariance matrix has diagonal entries $2.5$ and off-diagonal entries $1.5$. Its eigenvalues, four and one, measure the spread (variance) along the two directions. Keeping the first leaves one unit of variance. The loss counts half the squared error per pair on average, so the best loss is $1/2$.
 
-The script trains the tied model from $(0.2,0.1)$ and checks the loss. Starting at zero leaves the loss at $2.5$. Starting at $(0.3,-0.3)$ traps training on the shorter axis at loss two. An update can stall with every slope (gradient entry) at zero even when a better fit exists.
+The script trains the tied model from $(0.2,0.1)$ and checks the loss. Starting at zero leaves the loss at $2.5$. Starting at $(0.3,-0.3)$ traps training on the shorter axis at loss two. This is a saddle. The slope vanishes there, but the loss falls in a nearby direction. Nudge the start to $(0.3,-0.29)$ and the same 200 steps reach loss $1/2$.
 
 The second run replaces the short pair with $\pm(3,-3)$. Which direction should the encoder keep now? The disagreeing pair spreads farther. The principal line rotates by ninety degrees. The discarded variance becomes four, so the optimal loss becomes two. The loss from a zero start rises to $6.5$. The encoder now keeps the difference between the readings and loses their average. The printed alignment compares the learned direction with the line of greatest spread, given by the leading eigenvector of each covariance matrix.
 
 \checkit{Suppose the classification label is the sign of the sensor difference for inputs that disagree. Can the optimal one-dimensional code in the original lab distinguish the two disagreeing points?}{Both project to zero along $(1,1)$. The classifier receives identical codes for opposite labels. Keeping the average loses which sensor ran hotter, just as keeping one direction in Chapter~\ref{ch:4} merged disk and drive.}
 
-Once you stack several trained encoders, how do you keep the last one from undoing useful work by the first?
+If the first layer saves only the average, every later layer gets the same code for $(22,20)$ and $(20,22)$. No deterministic layer can recover that lost distinction. When the first layer does keep a useful clue, how can you make it easy for later layers to leave it alone?
 
 \primaryreading
 \paper{https://doi.org/10.1007/BF00332918}{Bourlard and Kamp, 1988}{Auto-association by multilayer perceptrons and singular value decomposition}{Identify the assumptions behind the low-rank solution.}
@@ -175,7 +218,7 @@ Once you stack several trained encoders, how do you keep the last one from undoi
 \further{bengio2007greedy}{Pretrains deep networks layer by layer with RBMs, with plain autoencoders and with a supervised criterion, then compares how each initialization fine-tunes.}
 \further{bengio2013representation}{Surveys RBMs, denoising and contractive autoencoders and the manifold view of reconstruction, and asks which properties make a learned code useful downstream.}
 \further[Chapter 10]{deisenroth2020mathematics}{Derives PCA twice, as maximum captured variance and as minimum reconstruction error, the same equivalence this chapter shows for one tied linear unit.}
-\further[Chapter 7]{strang2023introduction}{Works through the singular value decomposition behind Bourlard and Kamp's result, including how the singular vectors of the data matrix give the principal components.}
+\further[Sections 7.1 and 7.3]{strang2023introduction}{Works through the singular value decomposition behind Bourlard and Kamp's result, including how the singular vectors of the data matrix give the principal components.}
 
 \nocite{bourlard1988autoassociation,hinton2006fast,hinton2006reducing,vincent2008extracting}
 \chapterrefs

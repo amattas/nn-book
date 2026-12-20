@@ -1,19 +1,22 @@
 \lesson{Neural language models and embeddings}{2003--2013}{Your program has seen \emph{the cat sleeps} and \emph{the dog runs}. How could it guess that a dog might sleep?}
-Make a list of words that follow \emph{cat} and another for \emph{dog}. Looking up \emph{dog} gives you only \emph{runs}. Now suppose you read a hundred more sentences. Both \emph{cat} and \emph{dog} often precede \emph{eats} or \emph{plays}. In the same sentences, \emph{bus} usually precedes \emph{stops} or \emph{parks}. If you had to borrow a list for \emph{dog}, which would you pick?
+The only word you've seen after \emph{dog} is \emph{runs}. Now suppose you read a hundred more sentences. Both \emph{cat} and \emph{dog} often precede \emph{eats} or \emph{plays}. In the same sentences, \emph{bus} usually precedes \emph{stops} or \emph{parks}. If you had to borrow evidence for \emph{dog}, would you choose \emph{cat} or \emph{bus}?
 
-A \textbf{language model} is a rule that assigns a probability to each possible next word. A neural model stores a short list of numbers for each word in a table. Each row is an \textbf{embedding}. The same function takes any of these lists and scores possible next words.
+A \textbf{language model} is a rule that assigns a probability to each possible next word. Instead of keeping a separate count for each possible follower, a neural model learns a short row of numbers for each word. Each row is an \textbf{embedding}. The same function takes any of these lists and scores possible next words.
 
-When the model guesses badly, training can change both the numbers in the list and the function that reads them. Both animals often precede \emph{eats}, so errors on that word can push their lists in similar directions. If the lists for \emph{cat} and \emph{dog} become similar, a change that raises the score of \emph{sleeps} for one can help the other.
+When the model guesses badly, training can change both the numbers in the list and the function that reads them. Both animals often precede \emph{eats}, so errors on that word can push their lists in similar directions.
 
-To turn a longer text into practice questions, slide a window two words wide along it. For \emph{the cat sleeps}, look up the rows for \emph{the} and \emph{cat}, join the two lists, and score the next word. Slide one place. Now \emph{cat sleeps} should predict the end of the sentence.
+Try these invented rows. Let \emph{cat} have $(0.9,0.1)$, \emph{dog} $(0.8,0.2)$ and \emph{bus} $(0.1,0.9)$. To score \emph{sleeps}, triple the first number and subtract the second. The scores are $2.6$, $2.2$ and $-0.6$. Raise the multiplier from three to four. Cat gains $0.9$ and dog gains almost as much. Bus gains just $0.1$.
+
+To turn a longer text into practice questions, slide a window two words wide along it. For \emph{the cat sleeps}, look up the rows for \emph{the} and \emph{cat}, join the two lists, and predict \emph{sleeps}. Slide one place. Given \emph{cat sleeps}, the answer is a stop marker the program adds after every sentence.
 
 One row per word also has a drawback. Which numbers should the program save for \emph{bank} if half its examples describe a river and the others describe money?
 
-\brush{The one-hot vector $e_i$ from Chapter~\ref{ch:4} has a single one at position $i$. Multiplying $E^\top$ by it picks one row of the word table $E$ and returns it as a column. As $v$ changes, the slopes of $u^\top v$ are the entries of $u$. See Appendix~\ref{ch:A}.}
+\brush{The one-hot vector $e_i$ from Chapter~\ref{ch:4} has a single one at position $i$. Transposing $E$ turns rows into columns (Chapter~\ref{ch:2}). Multiplying $E^\top$ by it picks one row of the word table $E$ and returns it as a column. Later $v$ holds one word's numbers and $u$ those of a possible neighbor. Their dot product scores the pair. As $v$ changes, the slopes of $u^\top v$ are the entries of $u$. See Appendix~\ref{ch:A}.}
 
+\Needspace{7\baselineskip}
 \section{A probability distribution over sentences}
 
-How likely is \emph{the cat sleeps} as a complete sentence? The program has to predict when to stop. Treat the end of the sentence as one more word, a stop symbol.
+How likely is \emph{the cat sleeps} as a complete sentence? The program has to predict when to stop. Count the stop marker as one more word.
 
 Multiply the chances the model gave the actual words and the stop symbol as they arrived. If the chances for \emph{the}, \emph{cat}, \emph{sleeps}, and stop are respectively $0.5$, $0.2$, $0.4$, and $0.5$, the sentence gets $0.02$.
 
@@ -21,29 +24,30 @@ Write the $T$ symbols as $w_1,\ldots,w_T$. Each chance depends on the words that
 \[
  P(w_1,\ldots,w_T)=\prod_{t=1}^T P(w_t\mid w_1,\ldots,w_{t-1}).
 \]
-A model with a fixed window sees only the last $n$ words, padded with start symbols when needed. Here $n$ counts history words. A conventional $n$-gram includes the predicted word too, so it uses only $n-1$ words of history.
+The preceding words form the \textbf{history}. Our window holds $n$ words, with start markers filling any empty places. An \textbf{$n$-gram} is a run of $n$ words. An $n$-gram table counts how often each word follows a run of $n-1$ words, since the predicted word itself occupies the last place.
 
 A table for a vocabulary of $V$ symbols needs up to $V^n$ history rows. Even two words from a vocabulary of 50,000 give 2.5 billion possible histories. If the program has never seen \emph{the dog}, it can fall back to the shorter history \emph{dog}. Can it also borrow evidence from \emph{the cat}?
 
 Chapter~\ref{ch:4} found coordinates by compressing a count matrix. Prediction errors can teach a network the coordinates directly. \textcite{hinton1986learning} learned lists of features for concepts from facts about families. \textcite{bengio2000neural} presented a neural language model and gave a fuller account three years later \parencite{bengio2003neural}. It learns the shared word table and the prediction function together.
 
-For a simplified version, omit the direct path from the input to the output. Let the embedding table $E\in\mathbb R^{V\times d}$ store a row per symbol. The column vector $v_i=E^\top e_i$ gives the numbers in row $i$. Join the selected vectors in order. Use $m$ hidden units with offsets $b$ and one score per word with offsets $c$.
+Bengio and colleagues also let the joined input feed the output scores directly, skipping the hidden layer. We omit that shortcut. Let the embedding table $E\in\mathbb R^{V\times d}$ store a row per symbol. The column vector $v_i=E^\top e_i$ gives the numbers in row $i$. Join the selected vectors in order. Use $m$ hidden units with biases $b$ and one score per word with biases $c$.
 \[
  \begin{aligned}
  x&=[v_{w_{t-n}};\ldots;v_{w_{t-1}}]\in\mathbb R^{nd},\\
  h&=\tanh(Wx+b),\qquad W\in\mathbb R^{m\times nd},\\
  s&=Uh+c,\qquad U\in\mathbb R^{V\times m},\\
- p_j&=\frac{\exp(s_j)}{\sum_{y=1}^{V}\exp(s_\ell)} .
+ p_j&=\frac{\exp(s_j)}{\sum_{\ell=1}^{V}\exp(s_\ell)} .
  \end{aligned}
 \]
 For \emph{the cat}, suppose the two rows are $(1,0)$ and $(0,2)$. The four entries of $x$ feed one hidden unit with $W=(1,0,0,-1)$ and zero bias. The unit sees $1-2=-1$ and returns $\tanh(-1)\approx-0.762$.
 
-The same table serves all positions. Different blocks of $W$ let the predictor distinguish \emph{dog bites} from \emph{bites dog}. The computation after lookup costs roughly $mnd+Vm$ multiply-adds. For $V=50{,}000$ and $m=512$, the output map alone uses $25.6$ million weights.
+The same table serves all positions. Different blocks of $W$ let the predictor distinguish \emph{dog bites} from \emph{bites dog}. The computation after lookup costs roughly $mnd+Vm$ multiply-adds.
 
 \Needspace{15\baselineskip}
-In the diagram, follow the two short rows into the much larger output.
+With $V=50{,}000$ words and $m=512$ hidden units, which matrix needs $25.6$ million weights? Look for the step that turns $m$ numbers into $V$ scores.
 
 \begin{visual}
+% figure-id: 11-1
 \begin{tikzpicture}
 \node[wordbox] (a) at (0,.7) {the};
 \node[wordbox] (b) at (0,-.7) {cat};
@@ -55,25 +59,25 @@ In the diagram, follow the two short rows into the much larger output.
 \node[hot] (cat) at (7,0) {Concatenate};
 \node[above] at (cat.north) {$nd$};
 \node[box] (h) at (10,0) {$h$};
-\node[above] at (10,.94) {$m$};
-\node[hot] (p) at (13,0) {Softmax};
+\node[above] at (10,1.28) {$m$};
+\node[hot,minimum height=24mm] (p) at (13,0) {Softmax $p$};
 \node[above] at (p.north) {$V$};
 \draw[flow] (a)--(e);\draw[flow] (b)--(e);\draw[flow] (e)--(va);\draw[flow] (e)--(vb);
-\draw[flow] (va)--(cat);\draw[flow] (vb)--(cat);\draw[flow] (cat)--(h);\draw[flow] (h)--(p);
+\draw[flow] (va)--(cat);\draw[flow] (vb)--(cat);\draw[flow] (cat)--node[below] {$x$}(h);\draw[flow] (h)--(p);
 \node at (9.6,.73) {$\tanh(Wx+b)$};
-\node at (11.4,-.65) {$Uh+c$};
+\node at (11.0,-.76) {$s=Uh+c$};
 \draw[flow,rust] (p.south) .. controls (13,-2.4) and (2.4,-2.4) .. (e.south);
-\node at (8,-2.27) {Loss gradient to selected rows};
+\node at (8,-2.55) {Loss gradient to selected rows};
 \end{tikzpicture}
-\caption{A two-token history. A dense matrix operation on one-hot inputs reduces to gathering two rows. If the history were \emph{the the}, which row would receive both gradients?}
+\caption{Multiplying by two one-hot inputs simply selects two rows. The output matrix $U$ alone holds $50{,}000\times512=25.6$ million weights. If the history were \emph{the the}, which row would receive both gradients?}
 \end{visual}
 
-\checkit{Does swapping \emph{the} and \emph{cat} leave that hidden unit unchanged?}{Now $x=(0,2,1,0)^\top$, so the unit returns zero. Adding the two rows before applying the predictor would erase this order information.}
+\checkit{Does swapping \emph{the} and \emph{cat} leave that hidden unit unchanged?}{Now $x=(0,2,1,0)^\top$, so the unit returns zero. The first two weights read the older word and the last two read the newer one. Swapping the words changes which block sees each row. Adding the two rows before applying the predictor would erase this order information.}
 
 \section{One prediction updates several vectors}
 \conceptanchor{11-2}
 
-Follow the return arrow in the word table diagram. If \emph{the} appears twice, the predictor uses one row in two positions. How much should a single error change that row?
+Follow the return arrow in the diagram. One wrong guess sends a gradient back through the output, the hidden layer and the join. Which numbers in the table does it change?
 
 For target index $y$, minimize $\mathcal L=-\log p_y=-s_y+\log\sum_j \exp(s_j)$. The log cancels the exponential on the target term. In the second term, differentiating a log divides by the sum while differentiating the selected exponential returns its numerator. Thus
 \[
@@ -88,13 +92,15 @@ Take a one-word history and one hidden coordinate with $W=1$, $x=0$ and no biase
  \nabla_x\mathcal L=1\cdot(1-0)\cdot
  (1,0,-1)(-2/3,1/3,1/3)^\top=-1.
 \]
-With learning rate $0.1$, the selected entry becomes $0.1$. Holding the other parameters fixed, the first logit rises and the third falls. The output matrix itself receives zero gradient on this example because $h=0$. Two different word vectors can lead to similar predictions. Synonyms can still end up far apart.
+With learning rate $0.1$, the selected entry becomes $0.1$. Holding the other parameters fixed, the first logit rises and the third falls. The output matrix itself receives zero gradient on this example because $h=0$.
+
+For the two words \emph{the cat} and $W=(1,0,0,-1)$, let $g$ be the slope at the hidden unit's input. Then $\nabla_x\mathcal L=(g,0,0,-g)^\top$. One prediction sends $(g,0)$ to the row for \emph{the} and $(0,-g)$ to the row for \emph{cat}. Two different word vectors can lead to similar predictions. Synonyms can still end up far apart.
 
 \subsection{Measure predictive performance}
 
-Do the updates improve predictions on unseen text? Average the held-out loss over $N$ target tokens and exponentiate to get \textbf{perplexity}, $\exp(\sum_t\mathcal L_t/N)$. A uniform predictor over $V$ tokens has perplexity $V$. A predictor assigning the true token probability $1/4$ every time scores four.
+Do the updates improve predictions on unseen text? Set aside some text before training. Average the held-out loss over $N$ target tokens and exponentiate to get \textbf{perplexity}, $\exp(\sum_t\mathcal L_t/N)$. A uniform predictor over $V$ tokens has perplexity $V$. A predictor assigning the true token probability $1/4$ every time scores four, as uncertain on average as a fair four-sided die.
 
-A \textbf{tokenizer} splits text into the units the model predicts. Changing it changes both the outcomes and $N$. Compare reversible encodings of the same $B$ bytes with the same boundary rules. If $p_t$ is the chance assigned to the observed token at step $t$, the cost in bits per byte is $-\sum_t\log_2 p_t/B$. Two tokens with probability $1/4$ each cost four bits. If they encode eight bytes, the cost is half a bit per byte.
+The tokenizer (Chapter~\ref{ch:4}) splits text into the units the model predicts. Changing it changes both the outcomes and $N$. Different splits of one sentence can produce different token counts (Chapter~\ref{ch:18}). Compare reversible encodings of the same $B$ bytes with the same boundary rules. If $p_t$ is the chance assigned to the observed token at step $t$, the cost in bits per byte is $-\sum_t\log_2 p_t/B$. Two tokens with probability $1/4$ each cost four bits. If they encode eight bytes, the cost is half a bit per byte.
 
 \checkit{A word occurs twice in a window. The two lookups send back slopes $-1$ and $0.4$ for the same entry. How far does it move at learning rate $0.1$?}{Add the slopes first. The entry rises by $0.06$. Keeping only the last slope would lower it by $0.04$.}
 
@@ -102,9 +108,13 @@ A \textbf{tokenizer} splits text into the units the model predicts. Changing it 
 
 Scoring every possible next word took 25.6 million output weights in our example. If we only need the word vectors, can we learn them with a cheaper prediction task?
 
-\textcite{collobert2008unified} shared word features across language tasks. \textcite{mikolov2013efficient} made it practical to train vectors on billions of words. \textbf{Continuous bag of words} (CBOW) combines surrounding vectors to predict a center word. \textbf{Skip-gram} reverses that direction. Both tasks use words on either side of the center. Neither directly scores sentences from left to right. In the drawing, which arrows point to \emph{cat}?
+\textcite{collobert2008unified} shared word features across language tasks. \textcite{mikolov2013efficient} made it practical to train vectors on billions of words.
+
+\Needspace{15\baselineskip}
+Section 11.1 used only the words to the left. Word2vec drops the nonlinear hidden layer and uses words on both sides. \textbf{Continuous bag of words} (CBOW) predicts the missing center word from the words around it, its context. \textbf{Skip-gram} takes the center word and predicts each context word in turn. The radius counts how many words on each side qualify. Both tasks still have $V$ possible answers. In the drawing, which arrows point to \emph{cat}?
 
 \begin{visual}
+% figure-id: 11-2
 \begin{tikzpicture}
 \foreach \x/\t in {0/the,2/cat,4/sleeps}{
 \node[wordbox] at (\x,0) (l\x) {\t};
@@ -120,41 +130,53 @@ Scoring every possible next word took 25.6 million output weights in our example
 \caption{With radius one, CBOW pools left and right evidence. Skip-gram trains on the ordered pairs (cat, the) and (cat, sleeps). A training window can cross many more positions.}
 \end{visual}
 
-One way to avoid all $V$ output scores is \textbf{hierarchical softmax}. Put the words at the leaves of a binary tree and predict each turn on the path to the right word. A balanced tree for 50,000 words needs about $\log_2(50{,}000)\approx16$ decisions.
+\textcite{morin2005hierarchical} used a shortcut for neural language models called \textbf{hierarchical softmax}. Put the words at the leaves of a binary tree and predict each turn on the path to the right word. For four words, first choose animal or vehicle, then choose between \emph{cat} and \emph{dog} or between \emph{bus} and \emph{car}. Multiply the chances of animal and then cat given animal to get the probability of cat.
 
-In a second paper, \textcite{mikolov2013distributed} simplified noise-contrastive estimation \parencite{gutmann2010noise} into \textbf{negative sampling}. Instead of predicting the word, ask whether a pair came from the text or from a random draw. They sampled noise words in proportion to frequency raised to the power $3/4$. A word seen 16 times as often gets eight times the chance. They also randomly skipped frequent words in the text to spend fewer updates on them.
+A balanced tree for 50,000 words needs about $\log_2(50{,}000)\approx16$ decisions. Word2vec builds a Huffman tree from word frequencies \parencite{mikolov2013efficient}. Frequent words get short paths at the expense of rare ones.
 
-Use separate center and context tables, with vectors $v_i,u_j\in\mathbb R^d$. Score a pair by $s=u_j^\top v_i$. Given a genuine pair with label $y=1$ or a randomly constructed pair with label $y=0$, its binary loss is
+In a second paper, \textcite{mikolov2013distributed} simplified noise-contrastive estimation \parencite{gutmann2010noise} into \textbf{negative sampling}. Both approaches train a model to distinguish real data from random draws. Negative sampling asks which source supplied a pair. Here (cat, eats) occurs in the text. Pairing \emph{cat} with a randomly drawn \emph{stops} gives a negative example, or noise, even if the pair also occurs in the text.
+
+Mikolov and colleagues sampled noise words in proportion to frequency raised to the power $3/4$. A word seen 16 times as often gets eight times the chance. They also randomly skipped frequent words in the text to spend fewer updates on them.
+
+Use separate center and context tables, with vectors $v_i,u_j\in\mathbb R^d$. Score a pair by $s=u_j^\top v_i$. Given a genuine pair with label $z=1$ or a randomly constructed pair with label $z=0$, its binary loss is
 \[
- \mathcal L_{\mathrm{pair}}=\log(1+\exp(s))-ys,\qquad
- \nabla_{v_i}\mathcal L_{\mathrm{pair}}=(\sigma(s)-y)u_j .
+ \mathcal L_{\mathrm{pair}}=\log(1+\exp(s))-zs,\qquad
+ \nabla_{v_i}\mathcal L_{\mathrm{pair}}=(\sigma(s)-z)u_j .
 \]
-The derivative of the log term with respect to $s$ is $\exp(s)/(1+\exp(s))=\sigma(s)$. Subtract the binary label $y$ and multiply by the score derivative $u_j$. For $k=5$ noise draws and $d=100$, six dot products use 600 coordinate multiplications per observed pair.
+The derivative of the log term with respect to $s$ is $\exp(s)/(1+\exp(s))=\sigma(s)$. Subtract the binary label $z$ and multiply by the score derivative $u_j$. For $k=5$ noise draws and $d=100$, six dot products use 600 coordinate multiplications per observed pair.
 
-At score zero, a genuine pair moves $v_i$ toward $u_j$ by half the learning rate times that vector. For a noise pair, subtract the noise context vector times $\sigma(s)$ and the learning rate. The noise word can have a different direction from the real word. At $s=0$ either label costs $\log 2\approx0.69$. At $s=2$ the real pair costs $0.13$ and the noise pair costs $2.13$. A full softmax with 50,000 words of width 100 needs five million multiplications for the output scores alone. The sigmoid estimates the chance that this pair came from the text. Across words, those chances need not sum to one.
+At score zero, a genuine pair moves $v_i$ toward $u_j$ by half the learning rate times that vector. For a noise pair, subtract the noise context vector times $\sigma(s)$ and the learning rate. The noise word can have a different direction from the real word. At $s=0$ either label costs $\log 2\approx0.69$. At $s=2$ the real pair costs $0.13$ and the noise pair costs $2.13$. A full softmax with 50,000 words of width 100 needs five million multiplications for the output scores alone. Each pair has its own sigmoid. It estimates the chance that this pair came from the text. Across words, those chances need not sum to one.
 
-What score would one pair get if it could choose freely? With $c$ real occurrences and $r$ expected noise occurrences, the loss derivative is $(c+r)\sigma(s)-c$. For positive counts, setting it to zero gives $s=\log(c/r)$. Nine observations against $4.5$ noise draws give $\log 2$. Sharing short vectors forces many pairs to compromise.
+What score would one pair get if it could choose freely? Let it have a private score. With $c$ real occurrences and $r$ expected noise occurrences, the loss derivative is $(c+r)\sigma(s)-c$. For positive counts, setting it to zero gives $s=\log(c/r)$. Nine observations against $4.5$ noise draws give $\log 2$. The score measures how much more often the pair comes from text than noise on a log scale.
+
+For $k$ draws from raw context frequencies, \textcite{levy2014neural} showed that this score equals the pair's pointwise mutual information (the log ratio of its probability to what independence predicts) minus $\log k$. Raising the frequencies to the $3/4$ power changes the context term. The lab shows the compromise when pairs share short vectors.
 
 \subsection{What do the neighbors tell you?}
-You can use these rows as inputs to another model. First check which words land close together. For an analogy test, try these invented coordinates. Subtract \emph{walk} $(1,0)$ from \emph{walked} $(1,1)$ and add \emph{jump} $(2,0)$. The result $(2,1)$ has cosine one with \emph{jumped} at $(2,1)$ and about $0.45$ with \emph{rain} at $(0,1)$. Exclude the three query words from the search. Changing the candidate list or the relationships you test can change the result.
+You can use these rows as inputs to another model. First check which words land close together. Neighbors have high cosine. Divide the dot product by both lengths (Appendix~\ref{ch:A}). Matching directions give one, perpendicular rows zero and opposite directions $-1$.
 
-The geometry depends on the evidence. Opposites like \emph{hot} and \emph{cold} can both precede \emph{coffee}. Later contextual models compute a new hidden representation per occurrence while still beginning with a lookup table.
+If \emph{walk} becomes \emph{walked}, what does \emph{jump} become? Try these invented coordinates. Subtract \emph{walk} $(1,0)$ from \emph{walked} $(1,1)$ and add \emph{jump} $(2,0)$. The result $(2,1)$ has cosine one with \emph{jumped} at $(2,1)$ and $1/\sqrt5\approx0.45$ with \emph{rain} at $(0,1)$. Exclude the three query words from the search. Changing the candidate list or the relationships you test can change the result.
+
+The geometry depends on the evidence. Opposites like \emph{hot} and \emph{cold} can both precede \emph{coffee}. One row for \emph{bank} cannot distinguish a river bank from a money bank. Chapter~\ref{ch:22} starts with a lookup table but computes different numbers for each occurrence from the words around it.
 
 \checkit{A pair occurs just as often in real and noise data. Does an ideal score of zero mean the words never occur together?}{Equal positive counts give $\log 1=0$. The pair gives you no clue about which source supplied it.}
 
 \labsection{Place four words on a map}
 
-Make a table of word pairs. Give cat, dog, bus, and car one row each. Use the columns to count how often each word was followed by eats, sleeps, stops, or parks. Counts for cat are $(9,7,1,1)$ and for dog $(7,9,1,1)$. The vehicles favor the last two contexts. Should cat end up closer to dog or bus?
+Make a table of word pairs. Give cat, dog, bus, and car one row each. Use the columns to count how often each word was followed by eats, sleeps, stops, or parks. Counts for cat are $(9,7,1,1)$ and for dog $(7,9,1,1)$. Bus has $(1,1,9,7)$ and car $(1,1,7,9)$. Should cat end up closer to dog or bus? Predict what will happen when the lab swaps the counts for dog and bus.
 
 Run \texttt{python labs/11.py}. The program learns a list of numbers for each word and another for each possible context. It multiplies corresponding entries and adds them to get a score. Training rewards high scores for observed pairs and low scores for randomly paired words.
 
-For each observation, imagine drawing a random context with equal chances for all four. This is \textbf{negative sampling}. The lab uses the expected counts directly to remove sampling noise. Each row contains 18 observations, giving $18/4=4.5$ expected negative examples per column.
+Training contrasts each observed pair with one random pairing, as in negative sampling. Every context occurs 18 times, so raising frequencies to the $3/4$ power gives equal chances here. The lab averages over all possible draws exactly. Each row contains 18 observations, giving $18/4=4.5$ expected negative examples per column.
 
-With two numbers per word, the loss per observation falls from about $1.386$ to $1.197$. Picture each word as an arrow from the origin. The cosine of the angle between two arrows is one when they point the same way. The cosine for cat and dog approaches one, while cat and bus score around $-0.39$. At width two the fit keeps the animal and vehicle distinction but assigns nearly the same direction to both animals. With three coordinates, their cosine falls to $0.884$.
+With two numbers per word, the loss per observation falls from about $1.386$ to $1.197$. At the start, the observed pair and a random pair both score near zero. Together they cost about $2\log 2=1.386$. Picture each word as an arrow from the origin. The cosine of the angle between two arrows is one when they point the same way. The cosine for cat and dog approaches one, while cat and bus score around $-0.39$.
 
-Here both dog and cat already occur with sleeps. The fit measures similarity. It cannot tell us how well the model predicts an unseen pair. Swap the dog and bus count rows. Cat now points toward bus, so the original neighbor checks should fail. The model learned from the counts alone. It had no independent information about animals.
+Two coordinates could separate all four words. This fit mainly records the overall level and the animal--vehicle split. A third coordinate can capture how cat favors eats while dog favors sleeps. Their cosine falls to $0.884$.
+
+Here both dog and cat already occur with sleeps. The fit measures similarity. It cannot tell us how well the model predicts an unseen pair. After the swap, cat points toward bus. The model learned from the counts alone. It had no independent information about animals.
 
 \checkit{Rotate every word arrow $v$ and every context arrow $u$ by the same rotation $R$. Does the negative-sampling loss change?}{No. Lengths and angles stay the same, so every pair keeps its score. In matrix form that score becomes $u^\top R^\top Rv=u^\top v$. More generally, replace $v$ by $Av$ and $u$ by $A^{-\top}u$ for any invertible $A$. The factors cancel in each score. Such a stretch can change the cosines between word vectors without changing the loss.}
+
+The loss alone cannot fix those cosines. In this run, gradient descent from small random values keeps the two tables at similar scales. The reported cosines describe that particular fit.
 
 A sentence gives you a free answer key. Hide a word and predict it from its neighbors. What could serve as an answer key for a pair of sensor readings?
 
@@ -168,8 +190,8 @@ A sentence gives you a free answer key. Hide a word and predict it from its neig
 \further{pennington2014glove}{Fits word vectors by weighted least squares to the logarithm of global co-occurrence counts and derives that objective from ratios of co-occurrence probabilities.}
 \further{levy2015improving}{Ports skip-gram's preprocessing choices, such as context-distribution smoothing and subsampling, to PPMI and SVD vectors and finds that most of the gap between count-based and predictive methods closes.}
 \further{bojanowski2017enriching}{Builds each word vector as a sum of character n-gram vectors inside the skip-gram objective, so the model can produce vectors for words it never saw in training.}
-\further[Chapter 23]{russell2021artificial}{Covers n-gram language models and how to smooth them, the count-based baseline that the neural model in this chapter competes with.}
-\further[Chapter 24]{russell2021artificial}{Starts from word embeddings and carries them into recurrent and transformer language models.}
+\further[Sections 23.1.2--23.1.4]{russell2021artificial}{Covers n-gram language models and how to smooth them, the count-based baseline that the neural model in this chapter competes with.}
+\further[Sections 24.1, 24.2 and 24.4]{russell2021artificial}{Starts from word embeddings and carries them into recurrent and transformer language models.}
 
 \nocite{bengio2003neural,mikolov2013efficient,mikolov2013distributed}
 \chapterrefs

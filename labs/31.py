@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: MIT
-"""Lab 31. Independent guesses with a verifier that prefers rare persuasive errors."""
+"""Lab 31. Independent guesses with a verifier that prefers rare persuasive errors.
+
+Try: Set BAD to 0. Which budget wins when wrong answers always score lower?
+"""
 import numpy as np
 rng = np.random.default_rng(42)
 def curves(bad, good):
@@ -8,40 +11,58 @@ def curves(bad, good):
 
 GOOD = .35
 BAD = .02
+P = [1-BAD-GOOD, GOOD, BAD]
 coverage, selected = curves(BAD, GOOD)
 best = selected.argmax()+1
 print("best budget", best)
 if BAD == .02 and GOOD == .35:
-    assert best == 7
-    assert np.all(np.diff(selected[:7]) > 0) and np.all(np.diff(selected[6:]) < 0)
-    assert np.allclose(selected[5:8], [.823319, .828736, .825947], atol=1e-6)
+    assert best == 7, f"{best=}"
+    assert np.all(np.diff(selected[:7]) > 0), f"{selected=}"
+    assert np.all(np.diff(selected[6:]) < 0), f"{selected=}"
+    assert np.allclose(selected[5:8], [0.823319, 0.828736, 0.825947], atol=1e-06), f"{selected=}"
+    assert round(coverage[6], 3) == .951, f"{coverage[6]=}"
+    assert round(selected[-1], 3) == .274, f"{selected[-1]=}"
 print("tries  coverage  selected  simulation")
+types = rng.choice(3, size=(50000, 64), p=P)
+scores = np.array([0, 1, 2])[types]
 for n in [1, 4, 7, 8, 16, 32, 64]:
-    counts = rng.multinomial(n, [1-BAD-GOOD, GOOD, BAD], size=50000)
-    won = (counts[:,2]==0) & (counts[:,1]>0)
-    print(f"{n:5}  {coverage[n-1]:8.5f}  {selected[n-1]:8.5f}  {won.mean():10.5f}")
-    assert abs(won.mean()-selected[n-1]) < .01
+    winner = types[np.arange(len(types)), scores[:, :n].argmax(axis=1)]
+    sim = (winner == 1).mean()
+    print(f"{n:5}  {coverage[n-1]:8.5f}  {selected[n-1]:8.5f}  {sim:10.5f}")
+    assert abs(sim - selected[n - 1]) < 0.01, f"{sim=}, {n=}"
 clean_coverage, clean_selected = curves(0., GOOD)
-assert np.allclose(clean_coverage, clean_selected)
+assert np.allclose(clean_coverage, clean_selected), f"{clean_selected=}"
 print("best budget without persuasive errors", clean_selected.argmax()+1)
-assert clean_selected.argmax()+1 == 64
+assert clean_selected.argmax() + 1 == 64, f"{clean_selected=}"
 
-# Repeating one draw makes all candidates succeed or fail together.
-outcomes = rng.choice(3, size=50000, p=[1-BAD-GOOD, GOOD, BAD])
-for n in (1, 7, 64):
-    batch = np.broadcast_to(outcomes[:, None], (len(outcomes), n))
-    covered = (batch == 1).any(axis=1)
-    picked = covered & ~(batch == 2).any(axis=1)
-    assert np.array_equal(covered, picked) and abs(picked.mean()-GOOD) < .01
-    print(f"{n} identical attempts, success {picked.mean():.5f}")
+# Each later attempt copies the first with copy probability r, else draws fresh.
+def copied(r, n):
+    a = r + (1-r)*(1-BAD)
+    b = r + (1-r)*(1-BAD-GOOD)
+    return GOOD*a**(n-1) + (1-BAD-GOOD)*(a**(n-1)-b**(n-1))
+first = rng.choice(3, size=50000, p=P)
+fresh = rng.choice(3, size=(50000, 63), p=P)
+for r in (0., .5, 1.):
+    copy = rng.random((50000, 63)) < r
+    batch = np.concatenate([first[:, None], np.where(copy, first[:, None], fresh)], axis=1)
+    for n in (1, 7, 64):
+        b = batch[:, :n]
+        ok = ((b == 1).any(axis=1) & ~(b == 2).any(axis=1)).mean()
+        print(f"copy probability {r:.1f}, {n:2} attempts, success {ok:.5f}, exact {copied(r, n):.5f}")
+        assert abs(ok - copied(r, n)) < 0.01, f"{ok=}, {n=}"
+assert np.allclose([copied(0.0, n) for n in range(1, 65)], selected), f"{selected=}"
+if BAD == .02 and GOOD == .35:
+    partial = [copied(0.5, 7), copied(0.5, 64)]
+    assert np.allclose(partial, [0.73803, 0.52029], atol=1e-05), f"{partial=}"
+
 theta = 0.
 for _ in range(100):
     theta -= .1*((theta-1) + 3*theta)
-assert np.isclose(theta, .25)
-assert np.isclose(theta-1 + 3*theta, 0)
+assert np.isclose(theta, 0.25), f"{theta=}"
+assert np.isclose(theta - 1 + 3 * theta, 0), f"{theta=}"
 A = B = np.eye(1)
 z, goal, rho = np.array([2.]), np.array([5.]), .5
 u = np.linalg.solve(B.T@B + rho*np.eye(1), B.T@(goal-A@z))
 print(f"retained parameter {theta:.4f}, action {u[0]:.4f}")
-assert np.allclose(B.T @ (A@z+B@u-goal) + rho*u, 0)
-assert np.isclose(u[0], 2.)
+assert np.allclose(B.T @ (A @ z + B @ u - goal) + rho * u, 0), f"{rho=}, {u=}"
+assert np.isclose(u[0], 2.0), f"{u=}"

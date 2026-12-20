@@ -9,9 +9,9 @@ from html import escape, unescape
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-from convert import convert
+from convert import ALT, MAPS, convert, unique_json
 import references
-from figures import ASSETS, draw
+from figures import ASSETS, VISUAL, draw, figure_id
 
 SITE = Path("site")
 TITLE = "A History of Neural Networks"
@@ -110,9 +110,22 @@ def main():
     paths += [Path("reference.tex"), Path("concepts.tex"), Path("contributors.tex"), Path("errata.tex")]
     sources = {p.stem: p.read_text() for p in paths}
     keys = list(sources)
+    ids = set(MAPS)
+    for key, source in sources.items():
+        for body in VISUAL.findall(source):
+            name = figure_id(key, body)
+            if name in ids:
+                raise ValueError(f"Duplicate figure ID {name}")
+            ids.add(name)
+    if ids != ALT.keys() or not all(ALT.values()):
+        raise ValueError(f"Missing, unused or empty figure descriptions: {ids ^ ALT.keys()}")
+    unused = unique_json("web/experiment-cases.json").keys() - ids
+    if unused:
+        raise ValueError(f"Exercises without illustrations: {unused}")
     references.compare_readings(sources)
     draw(sources)
     shutil.copy("book.pdf", SITE)
+    shutil.copy("timeline-sources.csv", SITE)
     shutil.copy("web/reader.css", SITE)
     shutil.copy("web/versions.js", SITE)
     shutil.copy("web/reader.js", SITE)
@@ -130,7 +143,7 @@ def main():
         (SITE / lab).write_text(lab.read_text().rstrip() + "\n\n" + comments + "\n")
     with ZipFile(SITE / "labs.zip", "w", ZIP_DEFLATED) as bundle:
         for name in ("run_labs.py", "requirements.txt", "results.txt", "contents.tex"):
-            shutil.copy(name, SITE)
+            (SITE / name).unlink(missing_ok=True)  # Remove loose copies from older builds.
             bundle.write(name)
         bundle.write("LICENSES/MIT.txt", "LICENSE.txt")
         for lab in sorted(Path("labs").glob("*.py")):
@@ -161,6 +174,8 @@ def main():
                     raise ValueError(f"Chapter {k} lost the reading link {url}")
             if body.count("<figure>") != sources[k].count(r"\begin{visual}"):
                 raise ValueError(f"Chapter {k} lost a figure")
+        if len(re.findall(r'<div class="scroll" [^>]+><table\b', body)) != body.count("<table"):
+            raise ValueError(f"{k}: unwrapped table")
         if "WEBMARK" in body or 'class="math ' in body:
             raise ValueError(f"Unconverted material in {k}")
     references.compare(pages, bibliography)

@@ -36,13 +36,13 @@ The book draws its portraits and bubbles from characters.tex. The file contains 
 The first command refreshes the SVG and PNG artwork for video. The second updates characters.tex from the same SVG rectangles. Rebuild the book and check the researcher notes and dialogue at page size.
 
 ## Run the labs
-Use Python 3.10 or later with NumPy. Tested with Python 3.12 and NumPy 2.3.5 on CPU. No dataset downloads, GPU or API keys required.
+Use Python 3.10 or later with NumPy 1.24 or later. CI runs every lab on Python 3.10 with NumPy 1.24 on Linux and Windows and checks the reference output on Python 3.12 on Linux. No dataset downloads, GPU or API keys required.
 
     python -m pip install -r requirements.txt
     python labs/18.py
     python run_labs.py
 
-The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. Different platforms can produce small numerical differences. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.
+The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. A successful run ends with `All 31 labs passed.` The comparison is exact. Even a rounding difference in the last digit can fail it when every assertion passes. Below the first `@@` line, `-` marks the saved output and `+` marks your run. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.
 
 ## Extend the book
 Copy a chapter fragment, change its lesson heading and supply a matching lab. Update both contents.tex and navigation.tex. Use the visual environment around TikZ diagrams. Give each checkit command a question and a worked answer. Each paper command takes a URL, attribution, title and reading prompt. The runner checks the numbered labs against contents.tex. Update the final chapter number in the Going deeper cue and the reading guide when adding chapters.
@@ -66,7 +66,7 @@ To test the 65 interactive figures, install Playwright and its Chromium browser 
 
 ## GitHub Actions and Pages
 
-Checks runs on pull requests and pushes to main. It validates version.json, runs the labs, builds the PDF and reader, and uploads book-pdf and reader artifacts. Pull request jobs have read-only permissions. Main also calls Docs, which packages the tested reader with Zensical and mike and pushes gh-pages. The workflow explicitly requests a Pages build when Pages is enabled.
+Checks runs on pull requests and pushes to main. It validates version.json, runs the labs, builds the PDF and reader, checks strict Zensical packaging, and uploads book-pdf and reader artifacts. Pull request jobs have read-only permissions. Main also calls Docs, which packages the tested reader with Zensical and mike and pushes gh-pages. The workflow explicitly requests a Pages build when Pages is enabled.
 
 For a public repository such as amattas/nn-book, enable GitHub Actions and access to the shared mattas-net/.github release workflow. After the first successful main build creates gh-pages, open Settings → Pages → Deploy from a branch. Select gh-pages and the root folder. The site uses relative links and works under a repository subpath.
 

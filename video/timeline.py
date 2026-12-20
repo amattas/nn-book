@@ -1,4 +1,5 @@
 """Export Chapter 1's TikZ timeline for video. Run with Python 3 and fonttools."""
+from math import cos, pi, sin
 import re
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -78,6 +79,39 @@ def branches(pitch, weight, project):
     return shapes
 
 
+lanes = {
+    'coral': 'Main path', 'sky': 'Text', 'iris': 'Memory', 'jade': 'Vision',
+    'sun': 'Generation', 'rose': 'Experts', 'lime': 'Feedback', 'slate': 'Graphs',
+    'plum': 'Loops',
+}
+
+
+def marker(hue, x, y, radius):
+    """Use Chapter 1's symbols so adjacent branches survive grayscale export."""
+    r = radius
+    if hue == 'coral':
+        shape = f'circle r="{r}"'
+    elif hue in ('sky', 'slate'):
+        w, h = (.85*r, .85*r) if hue == 'sky' else (1.25*r, .65*r)
+        shape = f'rect x="{-w}" y="{-h}" width="{2*w}" height="{2*h}" rx="{r/8}"'
+    else:
+        sides = {'iris': 4, 'jade': 3, 'lime': 3, 'sun': 6, 'rose': 5, 'plum': 10}[hue]
+        start = pi/2 if hue == 'lime' else -pi/2
+        points = []
+        for i in range(sides):
+            a = start + i * 2*pi / sides
+            d = r * (.53 if hue == 'plum' and i % 2 else 1.14)
+            points.append(f'{d*cos(a):.2f},{d*sin(a):.2f}')
+        shape = 'polygon points="' + ' '.join(points) + '"'
+    return (f'<{shape} transform="translate({x} {y})" stroke="{navy}" '
+            f'stroke-width="{r*.21}" stroke-linejoin="round" fill="#{palette[hue]}"/>')
+
+
+def legend(y):
+    return [marker(hue, x, y, 11) + label(name, x+23, y, 24, anchor='left')
+            for x, (hue, name) in zip(range(100, 1920, 198), lanes.items())]
+
+
 def frontier(project, section=None):
     row = float(re.search(r'\\def\\frontierrow\{([\d.]+)\}', chapter)[1])
     years = re.search(r'\\def\\frontieryears\{([^}]+)\}', chapter)[1].replace('--', '–')
@@ -85,10 +119,11 @@ def frontier(project, section=None):
     if section is not None and x // 1920 != section:
         return []
     compact = project is overview_x
-    y, end, size = (-420, 399, 24) if compact else (-228, 241, 21)
+    y, end, size = (-420, 399, 24) if compact else (-480, 241, 30)
+    leader = f'M{x} {y + size}' if compact else f'M{x+15} {y + size} V-207 H{x}'
     return ['<g id="research-frontier">',
-            label(f'Research frontier · {years}', x if compact else x + 75, y, size),
-            f'<path d="M{x} {y + size} V{end}" stroke="{navy}" '
+            label(f'Research frontier · {years}', x, y, size),
+            f'<path d="{leader} V{end}" fill="none" stroke="{navy}" '
             'stroke-width="2.5" stroke-dasharray="10 9"/>', '</g>']
 
 
@@ -112,7 +147,7 @@ def overview_chart():
         shapes.append(f'<g id="event-{row}"><title>{name} · {date}</title>')
         if abs(tx-x) > 46:
             shapes.append(f'<path d="M{x} {y} L{tx} {ty}" stroke="{color}" stroke-width="2.5"/>')
-        shapes.append(f'<circle cx="{x}" cy="{y}" r="12" fill="white" stroke="{color}" stroke-width="7"/>')
+        shapes.append(marker(hue, x, y, 13))
         shapes.append(f'<rect x="{tx-39}" y="{ty-14}" width="78" height="28" rx="14" fill="white"/>')
         shapes.append(f'<rect x="{tx-39}" y="{ty-14}" width="78" height="28" rx="14" fill="{color}" fill-opacity=".32"/>')
         shapes.append(label(date, tx, ty, 20))
@@ -142,10 +177,10 @@ def scene(section):
         h, w = 62, 166
         shapes.append(f'<g id="event-{row}"><title>{name} · {date}</title>')
         shapes.append(f'<path d="M{x} {y} V{dy-sign*h/2}" stroke="{color}" stroke-width="4"/>')
-        shapes.append(f'<circle cx="{x}" cy="{y}" r="{radius}" fill="white" stroke="{color}" stroke-width="{weight*.8}"/>')
+        shapes.append(marker(hue, x, y, radius))
         shapes.append(f'<rect x="{x-w/2}" y="{dy-h/2}" width="{w}" height="{h}" rx="{h/2}" fill="{color}" fill-opacity=".32"/>')
         shapes.append(label(date, x, dy, date_size))
-        max_width = 270
+        max_width = 330 if len(name.split()) == 1 else 270
         lines = [name]
         if width(name, size) > max_width:
             words = name.split()
@@ -162,16 +197,19 @@ def scene(section):
 
 def export(filename, overview=False, section=None):
     width_px = 1920 if overview or section is not None else 5760
-    title = 'A history of neural networks'
+    title = re.search(r'\\node.*?\) \{([^}]+)\};', drawing)[1]
+    years = re.search(r'\\def\\timelineyears\{([^}]+)\}', chapter)[1].replace('--', ' – ')
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width_px}" height="1080" viewBox="0 0 {width_px} 1080" stroke-linecap="round" role="img">',
            f'<title>{title}</title>', '<rect width="100%" height="100%" fill="white"/>']
     if overview:
         svg += [label(title, 80, 64, 54, anchor='left'),
-                label('1943 – 2026', 1840, 64, 38, '#006E70', 'right')]
-        svg += ['<path d="M80 109h1760" stroke="#CADEDF" stroke-width="2"/>',
-                '<g transform="translate(0 563)">', overview_chart(), '</g>']
+                label(years, 1840, 64, 38, '#006E70', 'right')]
+        svg += legend(106)
+        svg += ['<path d="M80 133h1760" stroke="#CADEDF" stroke-width="2"/>',
+                '<g transform="translate(0 584)">', overview_chart(), '</g>']
     else:
         svg += [f'<g transform="translate({-1920*(section or 0)} 540)">', scene(section), '</g>']
+        svg += legend(1030)
     (OUT / filename).write_text('\n'.join(svg + ['</svg>\n']))
 
 

@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""Lab 26. A toy paired retrieval task. Fit a linear image-to-text projection."""
+"""Lab 26. A toy paired retrieval task. Fit a linear image-to-text projection.
+
+Try: Change STEPS to 10. Does every image already find its caption?
+"""
 import numpy as np
+
+STEPS = 60
 rng = np.random.default_rng(22)
 images = np.array([[1.,0.],[0.,1.],[-1.,0.],[0.,-1.]])
 texts = np.roll(images, 1, axis=0)
@@ -22,28 +27,39 @@ def evaluate(W, target):
     dh = (du-u*(du*u).sum(axis=1, keepdims=True))/lengths
     return loss, dh.T @ images, p.argmax(axis=1), scores, p
 
-d = np.array([[1e-5, 0.],[0.,0.]])
-fd = (evaluate(W+d,texts)[0]-evaluate(W-d,texts)[0])/2e-5
-assert np.isclose(fd, evaluate(W,texts)[1][0,0])
-for step in range(61):
+numeric = np.zeros_like(W)
+for index in np.ndindex(W.shape):
+    d = np.zeros_like(W)
+    d[index] = 1e-5
+    numeric[index] = (evaluate(W+d, texts)[0]-evaluate(W-d, texts)[0])/2e-5
+grad = evaluate(W, texts)[1]
+assert np.allclose(numeric, grad, rtol=1e-5, atol=1e-8), f"{numeric=}, {grad=}"
+for step in range(STEPS+1):
     loss, grad, ids, _, _ = evaluate(W,texts)
-    if step in (0, 10, 60):
+    if step in (0, 10, STEPS):
         print(f"step {step} loss {loss:.6f} retrieval {ids}")
     if step == 0:
-        assert np.array_equal(ids, [1, 2, 3, 0])
-    if step < 60:
+        assert np.array_equal(ids, [1, 2, 3, 0]), f"{ids=}"
+    if step < STEPS:
         W -= .15*grad
-assert round(loss, 4) == .0365
-assert np.array_equal(ids,np.arange(4))
+if STEPS == 60:
+    assert round(loss, 4) == 0.0365, f"{loss=}"
+    assert np.array_equal(ids, np.arange(4)), f"{ids=}"
 duplicate = texts.copy()
 duplicate[1] = duplicate[0]
 _, _, pred, scores, probabilities = evaluate(W, duplicate)
 print("with duplicate captions", pred)
-print("image 0 probabilities", probabilities[0].round(4))
-assert np.array_equal(pred, [0, 2, 2, 3])
-assert np.array_equal(scores[:, 0], scores[:, 1])
-assert np.all(probabilities[:, :2] <= .5)
-assert np.all(probabilities[0, :2].round(3) == .496)
+print("image 0 probabilities", probabilities[0].round(4).tolist())
+# argmax returns the first maximum in row 0, a tie.
+assert probabilities[0, 0] == probabilities[0, 1], f"{probabilities[0]=}"
+if STEPS == 60:
+    top = probabilities.max(axis=1, keepdims=True)
+    assert np.array_equal((probabilities == top).sum(axis=1), [2, 1, 1, 1]), f"{probabilities=}"
+    assert np.array_equal(pred, [0, 2, 2, 3]), f"{pred=}"
+assert np.array_equal(scores[:, 0], scores[:, 1]), f"{scores=}"
+assert np.all(probabilities[:, :2] <= 0.5), f"{probabilities=}"
+if STEPS == 60:
+    assert np.all(probabilities[0, :2].round(3) == 0.496), f"{probabilities=}"
 
 # Linear special case of the two residual mixing operations.
 patches = np.array([[2., 0.], [0., 4.]])
@@ -51,9 +67,9 @@ spatial = np.array([[0., .5], [.5, 0.]])
 channels = np.array([[0., 1.], [0., 0.]])
 mixed = patches + spatial @ patches
 output = mixed + mixed @ channels
-assert np.array_equal(mixed, [[2, 2], [1, 4]])
-assert np.array_equal(output, [[2, 4], [1, 5]])
+assert np.array_equal(mixed, [[2, 2], [1, 4]]), f"{mixed=}"
+assert np.array_equal(output, [[2, 4], [1, 5]]), f"{output=}"
 reverse = patches + patches @ channels
-assert np.array_equal(output, reverse + spatial @ reverse)
+assert np.array_equal(output, reverse + spatial @ reverse), f"{output=}, {spatial=}"
 print('Across patches:', mixed.tolist())
 print('Across features:', output.tolist())

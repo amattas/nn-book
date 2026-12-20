@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""Lab 27. Compare reward gradients, preference fitting and hill climbing."""
+"""Lab 27. Compare reward gradients, preference fitting and hill climbing.
+
+Try: Set STEPS to 80. How far apart do the two reward runs end up?
+"""
 from math import exp, log
+
+STEPS = 40
+
 def sigmoid(z):
     return 1/(1+exp(-z))
 
@@ -8,18 +14,19 @@ def reward_gradient(z, baseline, rewards):
     p = sigmoid(z)
     return p*(rewards[0]-baseline)*(1-p)+(1-p)*(rewards[1]-baseline)*(-p)
 
-assert abs(reward_gradient(log(3), .5, (1., 1.))) < 1e-12
+tie = reward_gradient(log(3), 0.5, (1.0, 1.0))
+assert abs(tie) < 1e-12, f"{tie=}"
 for b in (-2., 0., .25, .75, 3.):
     g = reward_gradient(log(3), b, (1.,0.))
     variance = .75*((1-b)*.25-g)**2 + .25*(b*.75-g)**2
     print(f"baseline {b}, gradient {g:.4f}, variance {variance:.6f}")
-    assert abs(variance - 3/16*(b-.25)**2) < 1e-12
-    assert abs(g-3/16) < 1e-12
+    assert abs(variance - 3 / 16 * (b - 0.25) ** 2) < 1e-12, f"{variance=}, {b=}"
+    assert abs(g - 3 / 16) < 1e-12, f"{g=}"
 
 # A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
 for method in ("exact", "flawed", "preference"):
     z = 0.
-    for step in range(40):
+    for step in range(STEPS):
         if method == "preference":
             beta, z_ref = 1.,0.
             grad = beta*sigmoid(-beta*(z-z_ref))
@@ -28,13 +35,14 @@ for method in ("exact", "flawed", "preference"):
             grad = reward_gradient(z, .5, rewards)
         z += .5*grad
     print(f"{method} true success probability {sigmoid(z):.6f}")
-    assert round(sigmoid(z), 3) == {"exact": .938, "flawed": .062, "preference": .949}[method]
+    if STEPS == 40:
+        assert round(sigmoid(z), 3) == {'exact': 0.938, 'flawed': 0.062, 'preference': 0.949}[method], f"{z=}"
 
 # Two-token extension. Only AB pays. B as first token leads to a fair coin.
 def expected(z, w):
     p, q = sigmoid(z), sigmoid(w)
     paths = {"AA": p*(1-q), "AB": p*q, "BA": (1-p)/2, "BB": (1-p)/2}
-    assert abs(sum(paths.values())-1) < 1e-12
+    assert abs(sum(paths.values()) - 1) < 1e-12, f"{paths=}"
     return paths["AB"]
 
 for z, w in [(0., 0.), (-6., 0.)]:
@@ -42,7 +50,12 @@ for z, w in [(0., 0.), (-6., 0.)]:
     dz = (expected(z+h,w)-expected(z-h,w))/(2*h)
     dw = (expected(z,w+h)-expected(z,w-h))/(2*h)
     p, q = sigmoid(z), sigmoid(w)
-    assert abs(dz-p*(1-p)*q)<1e-9 and abs(dw-p*q*(1-q))<1e-9
+    assert abs(dz - p * (1 - p) * q) < 1e-09, f"{dz=}, {q=}"
+    assert abs(dw - p * q * (1 - q)) < 1e-09, f"{dw=}, {p=}"
+    expected_dw = {0.: .125, -6.: 6.18e-4}[z]
+    assert abs(dw - expected_dw) < 1e-6, f"{dw=}"
+    if z == 0:
+        assert abs(dz - .125) < 1e-9, f"{dz=}"
     print(f"two tokens {z} {w} gradients {dz:.6g} {dw:.6g}")
 
 # Post-training by local search. Store the probability of A as a count
@@ -73,7 +86,7 @@ for checker, target in [(comparison_share, [2, 3, 4]),
                         (reversed_reward, [2, 1, 0]),
                         (lambda k: 1, [2])]:
     path = climb(2, nearby, checker)
-    assert path == target
+    assert path == target, f"{path=}, {target=}"
     print("A tickets out of four", path, "checker", [checker(k) for k in path],
           "passes both tests", [comparison_share(k) for k in path])
 
@@ -84,12 +97,12 @@ for expected_share in (.75, .9375):
     pairs = [(a, b, pa*pb) for a, pa in [('A', p), ('B', 1-p)]
              for b, pb in [('A', p), ('B', 1-p)]]
     winner_share = sum(mass for a, b, mass in pairs if 'A' in (a, b))
-    assert winner_share == 1 - (1-p)**2 == expected_share
+    assert winner_share == 1 - (1 - p) ** 2 == expected_share, f"{winner_share=}"
     print("Before fitting", p, "after fitting pair winners", winner_share)
     # Fit the log odds so a new single draw has the winners' distribution.
     z_fit = log(winner_share / (1 - winner_share))
-    assert abs(z_fit - log(3 if p == .5 else 15)) < 1e-12
-    assert abs(sigmoid(z_fit) - winner_share) < 1e-12
+    assert abs(z_fit - log(3 if p == 0.5 else 15)) < 1e-12, f"{z_fit=}, {p=}"
+    assert abs(sigmoid(z_fit) - winner_share) < 1e-12, f"{winner_share=}"
     p = winner_share
 
 # Each bit toggles one of two changes. A joint change can cross a valley.
@@ -98,5 +111,5 @@ def flip_one(bits):
     a, b = bits
     return [(1-a, b), (a, 1-b)]
 
-assert climb((0, 0), flip_one, tests_passed.get) == [(0, 0)]
-assert climb((0, 0), lambda bits: list(tests_passed), tests_passed.get) == [(0, 0), (1, 1)]
+assert climb((0, 0), flip_one, tests_passed.get) == [(0, 0)], f"{tests_passed=}"
+assert climb((0, 0), lambda bits: list(tests_passed), tests_passed.get) == [(0, 0), (1, 1)], f"{tests_passed=}"

@@ -1,5 +1,6 @@
 """The release workflow accepts SemVer. The book displays a shorter label."""
 
+from datetime import date
 import json
 from pathlib import Path
 import re
@@ -19,11 +20,29 @@ if (
     or r"\newcommand{\bookversion}{" + cover + "}" not in Path("book.tex").read_text()
 ):
     raise SystemExit(f"Expected {expected} on the cover and in version.json")
-if not beta and not re.search(
-    r"Version[ ~]+" + re.escape(cover) + r"(?![.\d]| Beta)",
-    Path("errata.tex").read_text(),
-):
-    raise SystemExit("Add this stable version to errata.tex before finalizing")
+notices_ref = "main" if beta else tag
+if f"/blob/{notices_ref}/THIRD-PARTY-NOTICES.txt" not in Path("contributors.tex").read_text():
+    raise SystemExit("Use the current release tag for the notices link (main during beta)")
+errata = re.sub(r"(?m)(?<!\\)%.*", "", Path("errata.tex").read_text())
+headings = re.findall(r"\\(?:sub)*section\*?\{(Version[ ~]+[^}]+)\}", errata, re.I)
+if any(re.search(r"beta|alpha|preview|(?:^|[ ~-])rc\d*", h, re.I) for h in headings):
+    raise SystemExit("Keep prerelease entries out of the change log")
+if beta:
+    if not headings and "This page will list corrections" not in errata:
+        raise SystemExit("Keep the introductory notice until the first full release")
+else:
+    if "This page will list corrections" in errata:
+        raise SystemExit("Replace the introductory notice for the first full release")
+    first = re.fullmatch(
+        r"Version[ ~]+" + re.escape(cover) + r"[ ~]+(?:---|—)[ ~]+(\d{4}-\d{2}-\d{2})",
+        headings[0] if headings else "",
+    )
+    if not first:
+        raise SystemExit(f"Start the change log with Version {cover} --- YYYY-MM-DD")
+    try:
+        date.fromisoformat(first[1])
+    except ValueError:
+        raise SystemExit("Invalid change log date") from None
 for filename, label in (("README.md", f"Version {cover}"), ("AGENTS.md", f"**Version {cover}**")):
     if label not in Path(filename).read_text():
         raise SystemExit(f"Expected {label} in {filename}")

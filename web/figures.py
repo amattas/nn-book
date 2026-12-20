@@ -9,18 +9,27 @@ ASSETS = Path("site/assets")
 VISUAL = re.compile(r"\\begin\{visual\}(.*?)\\end\{visual\}", re.S)
 
 
+def figure_id(key, body):
+    """IDs stay with the illustration when figures move within a chapter."""
+    match = re.match(r"\s*% figure-id: ([-a-z0-9]+)\s*\n", body)
+    if not match or not match[1].startswith(key + "-"):
+        raise ValueError(f"Missing or invalid figure ID in {key}: {body[:70]}")
+    return match[1]
+
+
 def draw(sources):
     BUILD.mkdir(exist_ok=True)
     ASSETS.mkdir(parents=True, exist_ok=True)
     pages = []
     for key, tex in sources.items():
-        for i, figure in enumerate(VISUAL.findall(tex), 1):
+        for figure in VISUAL.findall(tex):
+            name = figure_id(key, figure)
             prefix = ""
-            if key == "01" and i == 1:
+            if name == "01-1":
                 prefix = tex[
-                    tex.index(r"\def\milestones") : tex.index(r"\begin{visual}")
+                    tex.index(r"\def\milestones") : tex.index(r"\begin{visual}", tex.index(r"\def\milestones"))
                 ]
-            pages.append((f"{key}-{i}", prefix + figure.split(r"\caption")[0]))
+            pages.append((name, prefix + figure.split(r"\caption")[0]))
     for name in ("objectives", "branches", "efficiency"):
         tex = Path(name + ".tex").read_text()
         diagram = tex[

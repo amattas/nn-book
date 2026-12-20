@@ -1,48 +1,97 @@
 # SPDX-License-Identifier: MIT
 """Lab 01. Which questions survive when we throw away the times?
 
-Try: Change the gap question in the loop to test a one-step gap.
+Try: Change range(3) to range(4). Predict the order and gap scores for each
+encoding. Run the script and see which assertion fails. Then restore the
+three slots and try GAP = 1. Why do the best scores stay the same?
 """
 
-from itertools import permutations
-from collections import Counter, defaultdict
-
-# Each pair gives the click time and flash time, in that order.
-examples = list(permutations(range(3), 2))
-assert len(examples) == 6 and sum(c < f for c, f in examples) == 3
+GAP = 2
+slots = range(3)
+examples = []
+for click in slots:
+    for flash in slots:
+        if click != flash:
+            examples.append((click, flash))
 
 
 def ceiling(encode, question, recordings=examples):
-    """Best possible number correct by choosing each group's majority answer."""
-    groups = defaultdict(Counter)
+    """Count how many answers the best guess for each saved value gets right."""
+    groups = {}
     for click, flash in recordings:
-        groups[encode(click, flash)][question(click, flash)] += 1
-    return sum(max(v.values()) for v in groups.values())
+        key = encode(click, flash)
+        if key not in groups:
+            groups[key] = {True: 0, False: 0}
+        answer = question(click, flash)
+        groups[key][answer] += 1
+
+    total = 0
+    for counts in groups.values():
+        total += max(counts.values())
+    return total
 
 
 def click_first(c, f):
     return c < f
 
 
+def has_gap(c, f):
+    return abs(c - f) == GAP
+
+
 def counts(c, f):
     return (1, 1)
 
 
+def both_times(c, f):
+    return (c, f)
+
+
+def click_time(c, f):
+    return c
+
+
+def flash_in_slot_two(c, f):
+    return f == 2
+
+
 if __name__ == "__main__":
+    n = len(examples)
+    positives = sum(c < f for c, f in examples)
+    assert positives == n // 2, f"{positives} of {n} start with a click"
+
+    checks = []
+    # Save the two counts, just the order, or both times.
     for name, encode, expected in [
         ("Counts", counts, (3, 4)),
         ("Order bit", click_first, (6, 4)),
-        ("Times", lambda c, f: (c, f), (6, 6)),
+        ("Times", both_times, (6, 6)),
     ]:
         order = ceiling(encode, click_first)
-        gap = ceiling(encode, lambda c, f: abs(c - f) == 2)
-        print(f"{name}: best score for click first {order}/6, two-step gap {gap}/6")
-        assert (order, gap) == expected
+        gap = ceiling(encode, has_gap)
+        print(f"{name}: best score for click first {order}/{n}, {GAP}-step gap {gap}/{n}")
+        checks.append((name, order, gap, expected))
 
-    assert ceiling(lambda c, f: c, click_first) == 5
-    assert ceiling(lambda c, f: f == 2, click_first) == 5
-    assert ceiling(counts, click_first, examples[:-1]) == 3
+    for name, order, gap, expected in checks:
+        assert order == expected[0], f"{name}: got {order}/{n} orders right"
+        if GAP in (1, 2):
+            assert gap == expected[1], f"{name}: got {gap}/{n} gaps right"
+
+    for name, encode in [("Click time only", click_time),
+                         ("Flash in slot 2 only", flash_in_slot_two)]:
+        score = ceiling(encode, click_first)
+        print(f"{name}: best score for click first {score}/{n}")
+        assert score == 5, f"{name}: got {score}/{n} orders right"
+
+    assert not click_first(*examples[-1]), f"expected flash first in {examples[-1]}"
+    unbalanced = ceiling(counts, click_first, examples[:-1])
+    assert unbalanced == 3, f"got {unbalanced}/{n - 1} orders right"
+    assert ceiling(has_gap, has_gap) == n, "the gap bit alone answers the gap question"
+
     weights, bias = (-1, 1), 0
     for c, f in examples:
         score = weights[0] * c + weights[1] * f + bias
-        assert (score >= 0) == click_first(c, f)
+        assert (score >= 0) == click_first(c, f), f"score {score} for {(c, f)}"
+    tie = weights[0] * 1 + weights[1] * 1 + bias
+    assert tie >= 0, f"a tied score of {tie} should pass the inclusive test"
+    assert not tie > 0, f"a tied score of {tie} should fail the strict test"

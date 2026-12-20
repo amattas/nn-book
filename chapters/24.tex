@@ -1,27 +1,29 @@
 \lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
 A code editor sees \texttt{return total}. A sales report says \emph{the total rose}. A rule that looks only at the spelling of \emph{total} sends both cases to the same place.
 
-Recall the experts in Chapter~\ref{ch:9}. Here a \textbf{router} reads what the network has learned about the word and its surroundings so far. It scores each specialist, called an \emph{expert}. Suppose the scores for three experts are 8, 2, and 6. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely.
+In Chapter~\ref{ch:9} every expert ran on every case. The gate decided how much to trust each answer. Here the gate, also called a \textbf{router}, reads what the network has learned about the word and its surroundings so far. Each expert is a small network with its own weights. The router scores all of them. Suppose the scores for three experts are 8, 2, and 6. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely.
 
-For the sales report, suppose the scores are 2, 8, and 6. Which function stays idle now? It is the first. You can store all three functions while paying for just two calls per word.
+For the sales report, suppose the scores are 2, 8, and 6. Which function stays idle now?
 
-Return to the code editor. Send ten words to experts one and three. Each expert can take six calls.
+Collect these invented scores in a table with a row per word and a column per expert. Send the word's numbers and its row number to each winner. Add each answer to that row, scaled by the expert's share of the vote. Section 3 looks at what a real router learns.
+
+The first expert sits out the sales report. Back in the code editor, suppose a \textbf{batch} of ten words arrives for processing together. Each word calls experts one and three. Each expert has six slots in its work list. Reserving space in advance lets experts run in parallel.
 
 \readerpair{Ten words, six slots. Do four calls have to wait?}{Each word calls two experts. Count the queues separately.}
 
-Collect the scores into a table with one row per input token (here, one word) and one column per expert. In the row for \texttt{total}, keep the entries 8 and 6. Send a copy of the input to each winner along with the row number. When the results come back, the row number tells you where to add them. Keep the scores too, since they determine how much each result counts.
+Each busy expert receives ten calls. Four overflow at each, eight in all. Suppose the system drops the extra calls. A word keeps its original numbers plus any result from its other expert. Even an allocation of seven slots apiece (20 calls divided by three and rounded up) falls short for the two busy experts.
 
-Each of the two busy experts receives ten calls. Four overflow at each, eight in all. The second expert sits idle. A useful router has to deal with traffic as well as meaning.
+If the router always favors experts one and three, how will the others ever learn?
 
-A gate is another name for a router. The gate in Chapter~\ref{ch:9} could give an expert almost no weight and still pay for the call. \textcite{shazeer2017outrageous} skipped unselected experts between recurrent layers. They added noise to the scores during training to give other experts a chance to compete.
-
-\brush{With six slots per batch, ten calls need two batches. Rounding the quotient up gives the batch count. Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. A derivative taken with those indices fixed describes a local change only.}
+\brush{Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. Softmax turns the winning scores 8 and 6 into shares of $e^8/(e^8+e^6)\approx0.881$ and $0.119$. Away from ties, a tiny nudge changes the shares smoothly. A bigger nudge can change who wins.}
 
 \section{Replace a feed-forward sublayer}
 
-A feed-forward sublayer transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
+\textcite{shazeer2017outrageous} skipped unselected experts between recurrent layers. During training they added small random numbers, called noise, to the scores. That let an expert who usually lost a close contest win some words to learn from.
 
-The running list of features for a token is its \textbf{residual stream}. Normalize those features as in Chapter~\ref{ch:13} and call the resulting column $x\in\mathbb R^d$. A router matrix $W_r\in\mathbb R^{E\times d}$ has one row per expert. Chapter~\ref{ch:9} called this count $K$. The matrix produces $E$ scores $z=W_rx$.
+Each Transformer block (Chapter~\ref{ch:20}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
+
+A token's \textbf{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Normalize those features as in Chapter~\ref{ch:13} and call the resulting column $x\in\mathbb R^d$. A router matrix $W_r\in\mathbb R^{E\times d}$ has one row per expert. Chapter~\ref{ch:9} called this count $K$. The matrix produces $E$ scores $z=W_rx$.
 
 Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The hidden width $h$ counts the intermediate features. The activation $\phi$ acts on each one, for example by setting negative values to zero. The experts can have identical architectures and independently learned parameters.
 
@@ -31,11 +33,12 @@ For a \textbf{sparse mixture}, take the set $S$ of $k$ winners and divide the vo
  g_i=\frac{\exp z_i}{\sum_{j\in S}\exp z_j}\quad(i\in S),\qquad
  \hat y=\sum_{i\in S} g_iF_i(x).
 \]
-With the opening scores, the first expert gets $e^8/(e^8+e^6)\approx0.881$ and the third gets the rest. To make the fractions easier to follow in the figure, switch to scores $(\log 3,0,\log 0.5)$. The first two win, with shares $3/(3+1)$ and $1/(3+1)$.
+The refresher's shares $0.881$ and $0.119$ are $g_1$ and $g_3$ for the opening scores. To make the fractions easier to follow in the figure, switch to scores $(\log 3,0,\log 0.5)$. The first two win, with shares $3/(3+1)$ and $1/(3+1)$.
 
 The block adds $\hat y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. For the two-matrix experts above, storing the router and experts takes $Ed+2Edh$ weights. One token uses $Ed+2kdh$ of them, ignoring biases. In the diagram, check which two outputs contribute to $1.25$.
 
 \begin{visual}
+% figure-id: 24-1
 \begin{tikzpicture}
 \node[box] (x) at (0,0) {$x$};
 \node[hot] (g) at (2.5,0) {Score\\and select};
@@ -47,10 +50,10 @@ The block adds $\hat y$ back to the residual stream. Attention has already allow
 \draw[flow,very thick] (g.east) to[out=30,in=180] node[note,above,sloped] {$\log 3$} (a.west);
 \draw[flow,thick] (g.east) to[bend right=6] node[note,above] {$0$} (b.west);
 \draw[ink,dashed] (g.east) to[out=-35,in=180] node[note,below,sloped] {$\log 0.5$} (c.west);
-\draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,sloped] {$\times\,0.75$}(y.west);
+\draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,pos=0.6,yshift=8pt] {$\times\,0.75$}(y.west);
 \draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$\times\,0.25$}(y.west);
 \end{tikzpicture}
-\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Which score can you lower without changing the result?}
+\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}
 \end{visual}
 
 \subsection{What does one token cost?}
@@ -85,6 +88,8 @@ At a tie for the final slot the selected function can jump. A nudge across that 
 
 \subsection{The top-one trap}
 
+Call the softmax over all experts the \textbf{router probabilities}. The \textbf{gate weights} are the shares each selected expert actually receives, here renormalized over winners.
+
 Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. In Switch Transformers, \textcite{fedus2022switch} compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. Changing the score can now change the prediction.
 
 For the same scores the winner's probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
@@ -96,11 +101,12 @@ For the same scores the winner's probability is $3/4.5=2/3$. With output $2$ the
 A large batch can fill one queue while other experts wait. How many calls can each expert accept? For $T$ tokens, a simple static implementation allocates
 $C=\lceil cTk/E\rceil$ slots to each expert, where the \textbf{capacity factor} $c$ scales the average number of calls. For eight words, one call each, four experts and $c=1$, each expert gets $\lceil 8/4\rceil=2$ slots.
 
-Group tokens by destination, send them to the devices that hold their experts and gather the results in the original order. If all calls cross devices, sending and returning $Tk$ vectors of width $d$ moves $2Tkdb$ bytes at $b$ bytes per number. Eight calls at width 512 and two bytes per number move 16 KiB before overhead.
+Large systems often spread the experts over several chips to fit their weights or share the work. Each of a token's $k$ calls must reach the chip holding its expert. Group tokens by destination, send them to the devices that hold their experts and gather the results in the original order. If all calls cross devices, sending and returning $Tk$ vectors of width $d$ moves $2Tkdb$ bytes at $b$ bytes per number. Eight calls at width 512 and two bytes per number move 16 KiB before overhead.
 
 If too many assignments land on one device, the others may wait. A capped implementation can discard overflowing expert contributions while retaining the residual path. Alternatives allocate variable-sized buffers or reroute tokens. Trace the five calls to the busiest expert below and count the empty slots elsewhere.
 
 \begin{visual}
+% figure-id: 24-2
 \begin{tikzpicture}[x=1.15cm,y=.62cm]
 \foreach \i/\n in {1/5,2/1,3/1,4/1}{
 \node[anchor=east] at (0,-\i) {Expert \i};
@@ -123,13 +129,19 @@ Shazeer and colleagues gave less popular experts a chance to train by adding noi
 \]
 The logarithm here is the softplus function applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$.
 
-An expert's \textbf{importance} sums its mixture weights across the batch. Its expected \textbf{load} sums the probabilities that it wins a slot. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. The noisy gate penalized variation across experts in both quantities.
+\subsection{Importance, load and balance}
+An expert's \textbf{importance} sums its mixture weights across the batch. Its expected \textbf{load} sums the probabilities, one per token, that it lands in the top $k$ when only its own noise is redrawn. This count ignores capacity. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. The noisy gate penalized variation across experts in both quantities.
 
 A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier.
 
-Try the counts in the figure. If $f=P=(5,1,1,1)/8$, the cost is $4(25+1+1+1)/64=1.75$. Its gradient with respect to $P$ is $4f=(2.5,0.5,0.5,0.5)$. Keep those counts but set every $P_i$ to $1/4$. The cost falls to one even though the first queue still overflows. Check the counts themselves. Even equal counts say little about the usefulness or diversity of the learned functions.
+\checkit{For the figure's counts, suppose $f=P=(5,1,1,1)/8$ and $E=4$. What are the cost and its gradient with respect to $P$?}{The cost is $4(25+1+1+1)/64=1.75$. Holding $f$ fixed gives the gradient $4f=(2.5,0.5,0.5,0.5)$.}
 
-Mixtral 8x7B used two of eight experts per token per layer \parencite{jiang2024mixtral}. Its routing analysis cautions against naming an expert after a subject based on a handful of prompts. DeepSeek-V3 used always-active shared capacity and adjusted per-expert biases to favor less busy routes \parencite{deepseekai2024deepseekv3}. The biases affect selection while the mixture weights come from the original affinity scores. The report also describes a small sequence-level balancing loss. Inspect both batch averages and individual sequences when debugging a similar system.
+Keep those counts but set each $P_i$ to $1/4$. The cost falls to one even though the first queue still overflows. Check the counts themselves. Even equal counts say little about the usefulness or diversity of the learned functions.
+
+\subsection{What recent systems changed}
+Mixtral 8x7B used two of eight experts per token per layer \parencite{jiang2024mixtral}. Its routing analysis found no clear topic specialization across subsets of The Pile. Consecutive tokens often went to the same expert. Some examples suggested patterns in syntax, such as indentation in code.
+
+In each MoE layer, DeepSeek-V3 ran one shared expert and eight routed experts chosen from 256 for each token \parencite{deepseekai2024deepseekv3}. Training raised a selection bias for underused experts and lowered it for busy ones. The original scores, called affinity scores, still determined the mixture weights. The report also describes a small sequence-level balancing loss. Inspect both batch averages and individual sequences when debugging a similar system.
 
 \checkit{The illustrated batch has eight calls and eight slots. How many slots go unused?}{Each of the last three experts has one free slot. Those three slots help only if you can redirect the calls.}
 
@@ -137,13 +149,13 @@ Mixtral 8x7B used two of eight experts per token per layer \parencite{jiang2024m
 
 Can the router learn if you let only one expert vote? Run \texttt{python labs/24.py}. Three experts would return $2$, $-1$, and $4$. The router chooses the $k$ highest scores. The loss is half the squared difference between the weighted answer and the target of 1.
 
-Here the scores are $(\log 3,0,\log 0.5)$. Exponentiating gives $3,1,0.5$. Before selection the first expert has $3/4.5=2/3$ of the vote. Keep the top two and divide by their total of 4. Their shares become $3/4$ and $1/4$, so the answer is $1.25$.
+Here the scores are $(\log 3,0,\log 0.5)$. Exponentiating gives $3,1,0.5$. Before selection the first expert has a router probability of $3/4.5=2/3$. Keep the top two and divide by their total of 4. Their gate weights become $3/4$ and $1/4$, so the answer is $1.25$.
 
-The script nudges the first score up and down by $h$ and divides the difference in losses by $2h$. This \textbf{central difference} estimates the slope. With two experts the slope is $0.140625$. Giving one winner the entire vote makes it zero. If the winner keeps its original share of the vote among all three experts, the slope is $4/27$.
+The script nudges the first score up and down by a small step $\delta$ and divides the difference in losses by $2\delta$. This \textbf{central difference} estimates the slope. With two experts the slope is $0.140625$. Giving one winner the entire vote makes it zero. If the winner keeps its router probability, the slope is $4/27$.
 
 Watch the second score when the third trails it by $0.001$. A step of $0.0001$ gives a slope near $-0.141$. A step of $0.002$ changes who wins, so the estimate jumps below $-100$.
 
-Log the winners, their original probabilities, and their final shares separately. If the slope drops to zero when you reduce $k$, check those values first. Loss can fall because the experts improve even when the gate stops learning.
+Log the winners, their router probabilities, and their gate weights separately. If the slope drops to zero when you reduce $k$, check those values first. Loss can fall because the experts improve even when the gate stops learning.
 
 Now check the queues. Eight words make one call each. Five pick one expert. Each of the other three experts gets one call. The script multiplies the average load of two by a factor $c$ ranging from one to $2.5$. Capacities of 2, 3, and 5 leave 3, 2, and 0 calls unserved. Count how many extra slots it takes to clear the last overflow. On real hardware, time each device too.
 
@@ -152,19 +164,19 @@ Now check the queues. Eight words make one call each. Five pick one expert. Each
 Even a cheap call adds up if you make it dozens of times per picture. Why would an image generator choose to do that?
 
 \primaryreading
-\paper{https://openreview.net/forum?id=BkFEbNwIg}{Shazeer et al., 2017}{Outrageously large neural networks: The sparsely-gated mixture-of-experts layer}{Trace the noisy gate and the distinction between load and importance.}
+\paper{https://openreview.net/forum?id=B1ckMDqlg}{Shazeer et al., 2017}{Outrageously large neural networks: The sparsely-gated mixture-of-experts layer}{Trace the noisy gate and the distinction between load and importance.}
 \paper{https://www.jmlr.org/papers/v23/21-0998.html}{Fedus et al., 2022}{Switch Transformers: Scaling to trillion parameter models with simple and efficient sparsity}{Check where the top-one probability enters the output.}
 \paper{https://doi.org/10.48550/arXiv.2401.04088}{Jiang et al., 2024 preprint}{Mixtral of experts}{Compare routing patterns across domains and adjacent positions.}
 \paper{https://doi.org/10.48550/arXiv.2412.19437}{DeepSeek-AI et al., 2024 preprint}{DeepSeek-V3 technical report}{Separate the balancing bias from the actual gate weight.}
-\paper{https://doi.org/10.48550/arXiv.2006.16668}{Lepikhin et al., 2020 preprint}{GShard: Scaling giant models with conditional computation and automatic sharding}{Find the capacity limit. What happens to an assignment when the expert fills up?}
+\paper{https://openreview.net/forum?id=qrwe7XHTmYb}{Lepikhin et al., 2021}{GShard: Scaling giant models with conditional computation and automatic sharding}{Find the capacity limit. What happens to an assignment when the expert fills up?}
 
 \furtherreading
 \further{he2022fastermoe}{Models the cost of all-to-all dispatch under skewed routing and copies popular experts to more devices to shorten the slowest queue.}
 \further{singh2023hybrid}{Combines tensor, expert, and data parallelism in one training system and cuts the communication that expert dispatch adds.}
 \further{cai2025survey}{Sorts recent sparse language models by gating rule, expert design, and system support, so you can place Mixtral and DeepSeek-V3 among their neighbors.}
 \further[Section 5.3.3]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
-\further[Chapter 5]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
+\further[Sections 5.2--5.3]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
 
-\nocite{shazeer2017outrageous,fedus2022switch,jiang2024mixtral,deepseekai2024deepseekv3,lepikhin2020gshard}
+\nocite{shazeer2017outrageous,fedus2022switch,jiang2024mixtral,deepseekai2024deepseekv3,lepikhin2021gshard}
 \Needspace{7\baselineskip}
 \chapterrefs
