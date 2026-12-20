@@ -1,52 +1,85 @@
-"""Train an XOR classifier and test every gradient by finite differences."""
+# SPDX-License-Identifier: MIT
+"""Lab 06. Train an XOR classifier and test every gradient by finite differences.
+
+Try: Compare the probabilities with and without the hidden nonlinearity.
+"""
+
 import numpy as np
 
-X = np.array([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
-y = np.array([0., 1., 1., 0.])
+X = np.array([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]])
+y = np.array([0.0, 1.0, 1.0, 0.0])
 rng = np.random.default_rng(5)
 # Four hidden units. Rows of X are examples, rows of W are units.
-W = rng.normal(0, .6, (4, 2))
+W = rng.normal(0, 0.6, (4, 2))
 b = np.zeros(4)
-v = rng.normal(0, .6, 4)
+v = rng.normal(0, 0.6, 4)
 c = np.zeros(1)
 params = [W, b, v, c]
 
 
-def evaluate():
-    h = np.tanh(X @ W.T + b)
+def evaluate(linear=False):
+    z = X @ W.T + b
+    h = z if linear else np.tanh(z)
     s = h @ v + c
     p = 1 / (1 + np.exp(-s))
-    loss = np.mean(np.logaddexp(0., s) - y * s)
+    loss = np.mean(np.logaddexp(0.0, s) - y * s)
     ds = (p - y) / len(y)
-    dz = np.outer(ds, v) * (1 - h*h)
-    return loss, p, [dz.T @ X, dz.sum(axis=0), h.T @ ds,
-                     np.array([ds.sum()])]
+    dz = np.outer(ds, v) * (1 if linear else 1 - h * h)
+    return loss, p, [dz.T @ X, dz.sum(axis=0), h.T @ ds, np.array([ds.sum()])]
 
 
-def check():
-    eps, worst = 1e-5, 0.
-    for param, grad in zip(params, evaluate()[2]):
+def check(linear=False):
+    eps, worst = 1e-5, 0.0
+    for param, grad in zip(params, evaluate(linear)[2]):
         for i in np.ndindex(param.shape):
             old = param[i]
             param[i] = old + eps
-            plus = evaluate()[0]
+            plus = evaluate(linear)[0]
             param[i] = old - eps
-            minus = evaluate()[0]
+            minus = evaluate(linear)[0]
             param[i] = old
-            worst = max(worst, abs((plus - minus) / (2*eps) - grad[i]))
-    print("Worst gradient discrepancy", worst)
+            worst = max(worst, abs((plus - minus) / (2 * eps) - grad[i]))
+    print("Checking all gradients to absolute tolerance 1e-7")
     assert worst < 1e-7
 
 
 if __name__ == "__main__":
-    check()
-    for step in range(2000):
-        loss, p, grads = evaluate()
-        for param, grad in zip(params, grads):
-            param -= .2 * grad
-    loss, p, _ = evaluate()
-    print("Mean loss", loss, "probabilities", p.round(4))
-    assert loss < .02 and np.array_equal(p > .5, y)
+    initial = [param.copy() for param in params]
+
+    def train(linear=False):
+        check(linear)
+        for step in range(2000):
+            loss, p, grads = evaluate(linear)
+            for param, grad in zip(params, grads):
+                param -= 0.2 * grad
+        loss, p, _ = evaluate(linear)
+        print(f"Linear {linear}, mean loss {loss:.4f}")
+        for row, prob, target in zip(X, p, y):
+            print(f"({row[0]:.0f}, {row[1]:.0f}) -> {prob:.4f} (target {target:.0f})")
+        return loss, p
+
+    loss, p = train()
+    helpers = np.maximum(0.0, X @ np.array([[1, -1], [-1, 1]]))
+    learned = np.tanh(X @ W.T + b)
+    print("Hand-built helpers", helpers, "Learned helpers", learned.round(2), sep="\n")
+    assert np.array_equal(learned[:, :2] > 0.8, helpers)
+    assert np.array_equal(learned[:, 3] > 0, [True, False, False, False])
+    assert np.isclose(loss, 0.0063, atol=0.00005)
+    assert loss < 0.02 and np.array_equal(p > 0.5, y)
+
+    for param, old in zip(params, initial):
+        param[:] = old
+    loss, p = train(linear=True)
+    assert np.allclose(p, 0.5, atol=1e-5) and np.isclose(loss, np.log(2))
+    # Seed 4 gives a different starting point with the same spread.
+    rng = np.random.default_rng(4)
+    W[:] = rng.normal(0, 0.6, W.shape)
+    v[:] = rng.normal(0, 0.6, v.shape)
+    b.fill(0)
+    c.fill(0)
+    print("New initialization, seed 4")
+    loss, p = train()
+    assert np.isclose(loss, 0.351, atol=0.001) and not np.array_equal(p > 0.5, y)
 
 # MIT License
 #

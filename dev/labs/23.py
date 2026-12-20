@@ -1,4 +1,5 @@
-"""23. Can a rank-one correction restore the route for a lost bag?"""
+# SPDX-License-Identifier: MIT
+"""Lab 23. Can a rank-one correction restore the route for a lost bag?"""
 import numpy as np
 
 
@@ -37,6 +38,31 @@ dock = np.array([0., 0., 1.])
 gap = (corrected @ dock - target @ dock)[2]
 assert np.isclose(gap, .06)
 print(f"Remaining dock error: {gap:.2f}")
+
+# Keep only the largest singular direction, this time fitting all columns.
+delta = target - base
+u, s, vt = np.linalg.svd(delta)
+best = s[0] * np.outer(u[:, 0], vt[0])
+residual = np.linalg.norm(delta - best)
+assert np.allclose(best @ dock, delta @ dock) and np.allclose(best @ x, 0)
+assert np.isclose(residual, np.sqrt(2)*.01)
+print(f"Best rank-one residual {residual:.5f}")
+
+
+def storage(m, n, block=64, r=1):
+    weights = m*n
+    packed = (weights+1)//2
+    steps = 2*((weights+block-1)//block)
+    adapter = 2*r*(m+n)
+    total = packed + steps + adapter
+    print(f"{m} by {n} bytes: unpacked codes {weights}, packed {packed}, "
+          f"steps {steps}, adapter {adapter}, total {total}, dense {2*weights}")
+    return total, 2*weights
+
+
+assert storage(3, 3) == (19, 18)
+total, dense = storage(4096, 4096, r=8)
+assert round(total/dense, 3) == .270
 
 # MIT License
 #

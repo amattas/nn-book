@@ -1,24 +1,49 @@
-"""Independent guesses with a verifier that prefers rare persuasive errors."""
+# SPDX-License-Identifier: MIT
+"""Lab 31. Independent guesses with a verifier that prefers rare persuasive errors."""
 import numpy as np
 rng = np.random.default_rng(42)
-def curves(bad=.02, good=.35):
+def curves(bad, good):
     n = np.arange(1,65)
     return 1-(1-good)**n, (1-bad)**n - (1-bad-good)**n
 
-coverage, selected = curves()
-assert np.argmax(selected)+1 == 7
+GOOD = .35
+BAD = .02
+coverage, selected = curves(BAD, GOOD)
+best = selected.argmax()+1
+print("best budget", best)
+if BAD == .02 and GOOD == .35:
+    assert best == 7
+    assert np.all(np.diff(selected[:7]) > 0) and np.all(np.diff(selected[6:]) < 0)
+    assert np.allclose(selected[5:8], [.823319, .828736, .825947], atol=1e-6)
+print("tries  coverage  selected  simulation")
 for n in [1, 4, 7, 8, 16, 32, 64]:
-    counts = rng.multinomial(n, [.63,.35,.02], size=50000)
+    counts = rng.multinomial(n, [1-BAD-GOOD, GOOD, BAD], size=50000)
     won = (counts[:,2]==0) & (counts[:,1]>0)
-    print(n, "coverage, selected, simulation", coverage[n-1], selected[n-1], won.mean())
+    print(f"{n:5}  {coverage[n-1]:8.5f}  {selected[n-1]:8.5f}  {won.mean():10.5f}")
     assert abs(won.mean()-selected[n-1]) < .01
-assert np.allclose(curves(0)[0], curves(0)[1])
-theta = 1/(1+3)
+clean_coverage, clean_selected = curves(0., GOOD)
+assert np.allclose(clean_coverage, clean_selected)
+print("best budget without persuasive errors", clean_selected.argmax()+1)
+assert clean_selected.argmax()+1 == 64
+
+# Repeating one draw makes all candidates succeed or fail together.
+outcomes = rng.choice(3, size=50000, p=[1-BAD-GOOD, GOOD, BAD])
+for n in (1, 7, 64):
+    batch = np.broadcast_to(outcomes[:, None], (len(outcomes), n))
+    covered = (batch == 1).any(axis=1)
+    picked = covered & ~(batch == 2).any(axis=1)
+    assert np.array_equal(covered, picked) and abs(picked.mean()-GOOD) < .01
+    print(f"{n} identical attempts, success {picked.mean():.5f}")
+theta = 0.
+for _ in range(100):
+    theta -= .1*((theta-1) + 3*theta)
+assert np.isclose(theta, .25)
 assert np.isclose(theta-1 + 3*theta, 0)
 A = B = np.eye(1)
 z, goal, rho = np.array([2.]), np.array([5.]), .5
 u = np.linalg.solve(B.T@B + rho*np.eye(1), B.T@(goal-A@z))
-print("retained parameter and action", theta, u)
+print(f"retained parameter {theta:.4f}, action {u[0]:.4f}")
+assert np.allclose(B.T @ (A@z+B@u-goal) + rho*u, 0)
 assert np.isclose(u[0], 2.)
 
 # MIT License
