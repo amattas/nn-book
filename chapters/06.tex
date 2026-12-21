@@ -11,7 +11,7 @@ Give the first helper one point for a left yes and subtract one for a right yes.
 
 For two yeses we'd like the alarm more firmly quiet. Both helpers return zero, and multiplying zero by any weight still gives zero. Lowering either helper's points leaves its output at zero. Raising them could push toward an alarm. With these helpers, only subtracting more than half a point at the output can make the score lower.
 
-\historynote{geoffrey}{iris}{Geoffrey Hinton}{rumelhart1986learning}{With lead author David Rumelhart and Ronald Williams, Hinton trained a network on family relationships. Given a person and a relationship such as aunt, the network had to identify the matching relatives. One hidden unit picked up which generation a person belonged to. Nobody had supplied those labels.}
+\historynote{geoffrey}{iris}{Geoffrey Hinton}{rumelhart1986learning}{With lead author David Rumelhart\index{Rumelhart, David E.} and Ronald Williams\index{Williams, Ronald J.}, Hinton trained\index{Hinton, Geoffrey E.} a network on family relationships. Given a person and a relationship such as aunt, the network had to identify the matching relatives. One hidden unit picked up which generation a person belonged to. Nobody had supplied those labels.}
 
 \brush{A column of $d$ numbers is a vector in $\mathbb R^d$. Recall the outer product from Chapter~\ref{ch:5}. If the score rises by one per unit of helper output and that output rises by one per unit of weight, the chain rule gives $1\times1=1$. When paths meet, add their contributions. Appendix~\ref{ch:A} works through a backward pass.}
 
@@ -26,6 +26,8 @@ The alarm computes exclusive OR (XOR)\index{XOR!hidden units}. To implement the 
 Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. For bits, testing for a positive sum gives the same answer. Half a point leaves a margin.
 
 We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two \textbf{affine functions}\index{affine functions} (weighted sums plus offsets) and passes each through a \textbf{rectified linear unit} (ReLU)\index{ReLU}, the clipping rule above. The second adds the outputs and an offset of $-0.5$, the offset Chapter~\ref{ch:3} used with the product feature to flag narrow packages. A positive score sounds the alarm. We chose the weights by reasoning about the task.
+
+Without clipping, two steps can collapse into one, as in $2(3x+1)+1=6x+3$. If we omit the nonlinearity\index{activation functions!nonlinearity}, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer still leaves us with a single straight cut. Clipping lets the slope change from one input to another.
 
 \Needspace{16\baselineskip}
 In the two plots, follow the hollow points as the helpers change the coordinates.
@@ -54,18 +56,18 @@ In the two plots, follow the hollow points as the helpers change the coordinates
 \caption{Filled points are alarms. In hidden space we plot the helper outputs. Which two inputs share a hollow point?}
 \end{visual}
 
-Without clipping, two steps can collapse into one, as in $2(3x+1)+1=6x+3$. If we omit the nonlinearity\index{activation functions!nonlinearity}, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer will leave us in the same predicament. Nonlinear hidden features let different inputs experience different slopes. Here two yeses and two noes both land at the origin, so one cut separates them from both alarms.
+Two yeses and two noes both land at the origin, so one cut separates them from both alarms.
 \checkit{Where would the two alarms land in the second panel if we skipped clipping?}{At $(1,-1)$ and $(-1,1)$. Both quiet pairs (two yeses or two noes) still map to the origin, now halfway between the alarms. No straight line can separate them.}
 
 \Needspace{7\baselineskip}
 \section{The historical obstacle was assigning credit}
 \textbf{Credit assignment}\index{credit assignment} means deciding which weights in which layers contributed to a mistake. A programmer can write the two disagreement detectors in seconds. What features would distinguish thirty handwritten symbols? Giving every hidden unit its own desired output would require someone to design the representation in advance. Instead, trace how much each unit contributes to the final error.
 
-Control engineers faced a similar question. How much would a change early in a flight affect where the plane ended up? \textcite{kelley1960gradient}\index{Kelley, Henry} worked backward from the end of a flight path. At a 1961 symposium, Bryson\index{Bryson, Arthur} described how to trace the effects of decisions made in stages \parencite{bryson1962gradient}.
+Control engineers faced a similar question. How much would a change early in a flight affect where the plane ended up? \textcite{kelley1960gradient}\index{Kelley, Henry J.} worked backward from the end of a flight path. At a 1961 symposium, Bryson\index{Bryson, Arthur E.} described how to trace the effects of decisions made in stages \parencite{bryson1962gradient}.
 
-In his 1970 master's thesis, published in journal form in 1976, Seppo Linnainmaa\index{Linnainmaa, Seppo}\index{reverse-mode differentiation} traced how individual rounding errors affected a final result. He recorded the elementary operations in order and worked backward through them to find how sensitive one result is to many inputs. Paul Werbos\index{Werbos, Paul} proposed applying reverse derivatives to learning in his 1974 thesis. His paper for a 1981 conference, published in 1982, applied the idea to multilayer networks.
+Seppo \textcite{linnainmaa1976taylor}\index{Linnainmaa, Seppo}\index{reverse-mode differentiation} extended the analysis of rounding errors in his 1970 master's thesis. He recorded the operations in order and worked backward to find how much each error affected the final result. Paul Werbos\index{Werbos, Paul J.} proposed applying reverse derivatives to learning in his 1974 thesis. His paper for a 1981 conference applied the idea to multilayer networks \parencite{werbos1982applications}.
 
-\textcite{parker1985learning}\index{Parker, David} sent errors back from each unit to the units that fed it. \textcite{lecun1985procedure}\index{LeCun, Yann} sent back a different signal. He used the transposed weights to work out which states the preceding units should aim for.
+\textcite{parker1985learning}\index{Parker, David B.} sent errors back from each unit to the units that fed it. \textcite{lecun1985procedure}\index{LeCun, Yann} used the transposed weights to compute target states for the preceding units.
 
 Rumelhart\index{Rumelhart, David E.}, Hinton\index{Hinton, Geoffrey E.}, and Williams\index{Williams, Ronald J.} used smooth activation functions in their family network. Backpropagation can follow a single prediction without the two sampling phases of Chapter~\ref{ch:5}. We chose rectifiers here so we could draw the change of coordinates.
 
@@ -94,7 +96,7 @@ For one example $x\in\mathbb R^d$, take $m$ hidden units. Let $W\in\mathbb R^{m\
 \[
  z=Wx+b,\quad h=\phi(z),\quad s=v^\top h+c,\quad p=\sigma(s)=\frac{1}{1+e^{-s}}.
 \]
-Both $z$ and $h$ have $m$ entries. The activation function\index{activation functions} $\phi$ acts on each entry of $z$. The alarm uses the clip (ReLU). The lab uses $\tanh$, a smooth function that squeezes values into $(-1,1)$. For the alarm $d=m=2$, $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$ and $c=-0.5$. With the binary cross-entropy\index{cross-entropy!binary} of Chapter~\ref{ch:2}, the score derivative is again $r=p-y$, where $y\in\{0,1\}$ is the correct bit (Chapter~\ref{ch:2} called it $t$). Compute the loss as $\log(1+e^s)-ys$ with \texttt{logaddexp(0,s)} for the first term to avoid overflow. The rest of the backward pass is
+Both $z$ and $h$ have $m$ entries. The activation function\index{activation functions} $\phi$ acts on each entry of $z$. The alarm uses the clip (ReLU). The lab uses $\tanh$, a smooth function that squeezes values into $(-1,1)$. For the alarm $d=m=2$, $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$ and $c=-0.5$. With the binary cross-entropy\index{cross-entropy} of Chapter~\ref{ch:2}, the score derivative is again $r=p-y$, where $y\in\{0,1\}$ is the correct bit (Chapter~\ref{ch:2} called it $t$). Compute the loss as $\log(1+e^s)-ys$ with \texttt{logaddexp(0,s)} for the first term to avoid overflow. The rest of the backward pass is
 \begin{align*}
  \nabla_v\mathcal L&=rh, & \partial_c\mathcal L&=r,\\
  \nabla_h\mathcal L&=rv, & \delta=\nabla_z\mathcal L&=(rv)\odot\phi'(z),\\

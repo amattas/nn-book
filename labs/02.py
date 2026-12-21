@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 """Lab 02. Estimate homework time and check the gradient by hand.
 
-Try: Change the minutes added to later[-1]. Which weights change?
+Try: Change EXTRA to add a different number of minutes to assignment D.
+Which weights change? How much of the extra time reaches D's prediction?
 """
 
 import numpy as np
+
+EXTRA = 4
 
 # Features are known before each assignment. Minutes come from the log.
 X = np.array([[5, 1], [10, 1], [5, 3], [10, 3]], dtype=float)
@@ -49,12 +52,17 @@ if __name__ == "__main__":
     assert np.array_equal(opt, [27.0, 5.0, 10.5]), f"{opt=}"
     assert np.array_equal(half, [27.0, 2.5, 5.25]), f"{half=}"
     later = y.copy()
-    later[-1] += 4
-    assert np.array_equal(Z.T @ later / len(later), [28.0, 6.0, 11.5]), f"{Z.T @ later / len(later)=}"
+    later[-1] += EXTRA
+    later_fit = Z.T @ later / len(later)
+    # D's row is all ones, so each of the three weights gains EXTRA / 4.
+    assert np.allclose(later_fit - opt, EXTRA / 4), f"{later_fit=}"
+    last_change = (Z @ later_fit - Z @ opt)[-1]
+    assert np.isclose(last_change, 3 * EXTRA / 4), f"{last_change=}"
+    if EXTRA != 4:
+        print("New weights:", later_fit.tolist())
+        print("Change in predicted minutes for D:", last_change)
     losses = [loss(t) for t in (start, half, opt)]
     assert np.allclose(losses, [67.75, 17.03125, 0.125]), f"{losses=}"
-    last_change = (Z @ (Z.T @ later / 4) - Z @ opt)[-1]
-    assert np.isclose(last_change, 3), f"{last_change=}"
 
     # Giving the count column ten times its old scale changes the step.
     Z10 = Z * [1, 10, 1]

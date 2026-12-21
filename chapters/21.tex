@@ -15,13 +15,13 @@ Making a question and its answer from the data is called \textbf{self-supervised
 
 Matching a photo to its dimmed copy pushes the program to ignore brightness. That helps a bird watcher recognize a finch in shadow. It hurts if you need to measure feather brightness. If the program learns to tell birds apart across changes in light, you can reuse those clues to teach it species names from a few labeled photos.
 
-\brush{To compare two views of a bird, represent each by a unit vector. Score each candidate by its dot product with the starting view. Softmax turns scores into probabilities. The loss is the negative log of the true twin's probability, zero if it gets all the probability and larger as its share shrinks. Chapter~\ref{ch:2} covers the two-choice case. Appendix~\ref{ch:A} reviews derivatives.}
+\brush{To compare two views of a bird, represent each by a unit vector. Score each candidate by its dot product with the starting view. Softmax turns scores into probabilities. The loss is the negative log of the true twin's probability. If the twin gets all the probability, the loss is zero. If it gets half, the loss rises to $-\log 0.5\approx0.69$. Chapter~\ref{ch:2} covers the two-choice case. Appendix~\ref{ch:A} reviews derivatives.}
 
 \section{Who competes for a match?}
 \conceptanchor{21-1}
 The two copies of a photo should match. Which pictures should compete with the right answer? How much probability does the true twin get? Let's compute that share and the loss by hand.
 
-Start with two files, a finch and a gull. Draw two random edits\index{data augmentation} of each. Cropping, flipping and dimming ask the network to ignore position, left versus right and brightness. Random changes to brightness, contrast, saturation and hue, sometimes removing color entirely, are called color distortion.
+Start with two files, a finch and a gull. Use \textbf{data augmentation}\index{data augmentation} to make two randomly edited copies of each photo. Cropping, flipping and dimming ask the network to ignore position, left versus right and brightness. Random changes to brightness, contrast, saturation and hue, sometimes removing color entirely, are called color distortion.
 
 An \emph{encoder}\index{encoders!image features} maps each edited picture to a list of features, numbers it computes from the picture. A smaller network, the \textbf{projection head}\index{projection head}, turns the list into a point whose direction we can compare with others.
 
@@ -72,7 +72,7 @@ Call the starting view the query, the other edit of that file its partner and al
 
 Let $B$ count original files and $d$ count projected coordinates. With one finch and one gull, $B=2$. Put both finch views first, then both gull views. Stack the $2B$ projections as rows of an array of shape $2B\times d$. Divide each nonzero row by its length to get $Z$.
 
-The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. The positive number $\tau$, the \textbf{temperature}\index{temperature!contrastive loss}, sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
+The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. As in Chapter~\ref{ch:5}, the positive \textbf{temperature}\index{temperature!contrastive loss} $\tau$ sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
 
 For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent)\index{NT-Xent}, a form of InfoNCE\index{InfoNCE}. The contest works like the contrastive loss in Chapter~\ref{ch:17}. Here the other photos in the batch supply the distractors. For $k\ne i$,
 \[
@@ -126,7 +126,7 @@ The query derivative is about $(-0.426,0.426)$.
 
 Let $G$ be the $2B\times2B$ array of derivatives of the summed loss with respect to $S$, with zero diagonal. Row $i$ of $Z$ gets $G_iZ/\tau$ as a query and $(G^\top)_iZ/\tau$ as a candidate for other queries. The full derivative is $(G+G^\top)Z/\tau$. Divide by $2B$ for the mean loss.
 
-If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives\index{normalization!gradient of a unit vector} $dz=(du-z(z^\top du))/\|u\|$. Write this as $dz=J\,du$ with $J=(I-zz^\top)/\|u\|$. The chain rule multiplies the gradient by $J^\top=J$, removing the component along $z$ and dividing by the original length. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
+If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives\index{normalization!unit vector gradient} $dz=(du-z(z^\top du))/\|u\|$. Write this as $dz=J\,du$ with $J=(I-zz^\top)/\|u\|$. The chain rule multiplies the gradient by $J^\top=J$, removing the component along $z$ and dividing by the original length. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
 
 Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo)\index{Momentum Contrast}, \textcite{he2020momentum}\index{He, Kaiming} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights track a moving average of the trained encoder's weights. This slows the changes and helps keep new features comparable to the fixed ones in the queue. That averaging gives MoCo its name.
 
@@ -166,7 +166,7 @@ The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the r
 \caption{BYOL trains the upper path to predict the lower path's output. The dashed update follows the optimizer step. Each view takes a turn on each path, and the two losses are added.}
 \end{visual}
 
-Call the online weights $\theta$ and the corresponding target weights\index{BYOL!target network} $\xi$, arrays of the same shape. For unit prediction $a$ and target $b$ of length $d$, minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation.
+Call the online weights $\theta$ and the corresponding target weights\index{BYOL!target network} $\xi$, arrays of the same shape. The prediction $a$ and target $b$ are unit vectors with $d$ entries each. Minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation.
 
 After the online update, move the target a fraction $1-m$ toward it using $\xi\leftarrow m\xi+(1-m)\theta$. For an easy calculation, take $m=0.9$. An old target weight of 2 and a new online weight of 5 give $0.9(2)+0.1(5)=2.3$. BYOL started at $m=0.996$ and increased it toward one, so the target moved more slowly.
 

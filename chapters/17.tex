@@ -2,7 +2,7 @@
 
 Hold the first A for a second. Now say the second one quickly. A recording gives you a list of numbers, each measuring the microphone signal at one instant. Each number is a \textbf{sample}\index{audio!samples}. One second might contain 16,000 samples. Your transcript gives you two letters. It says nothing about where the first letter ends.
 
-A speech recognizer groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames}. It might make 50 decisions per second. A new frame then starts every 320 samples, or 20 milliseconds. Imagine we have just three frames. At each step our toy recognizer can write an A or leave a blank\index{connectionist temporal classification!blank symbol}. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add.
+A speech recognizer\index{speech recognition} groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames}. It might make 50 decisions per second. A new frame then starts every 320 samples, or 20 milliseconds. Imagine we have just three frames. At each step our toy recognizer can write an A or leave a blank\index{connectionist temporal classification!blank symbol}. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add.
 
 Make two passes over the symbols the recognizer writes. First, squeeze each run of identical symbols into one copy. Then erase the blanks. A long run of A's leaves one A. If you want two, where could you put a blank?
 
@@ -95,14 +95,16 @@ At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$. A path in the
 
 For a target of length $U$, put a blank before, between, and after the symbols. Call this list $z$, with positions $1$ through $2U+1$. For A the list $(\_,\mathrm{A},\_)$ gives the three columns above. For AB the list is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. A can go straight to B because squeezing runs leaves AB intact. For AA that same jump would lose a letter.
 
-This is a \textbf{dynamic program}\index{dynamic programming!speech recognition}. Each row reuses the sums stored in the previous row. Let $f_{t,s}$ hold the probability mass at position $s$ after frame $t$. Start the first row with $p_1(z_1)$ and, if the target has a letter, $p_1(z_2)$. Set all other first-row entries and out-of-range predecessors to zero. Let $J_s$ be 1 if $s>2$, $z_s$ is a letter, and $z_s\ne z_{s-2}$. Otherwise set it to zero. Then
+This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}. Each row reuses the sums stored in the previous row. Let $f_{t,s}$ hold the probability mass at position $s$ after frame $t$. Start the first row with $p_1(z_1)$ and, if the target has a letter, $p_1(z_2)$. Set all other first-row entries and out-of-range predecessors to zero. Let $J_s$ be 1 if $s>2$, $z_s$ is a letter, and $z_s\ne z_{s-2}$. Otherwise set it to zero. Then
 \[
  f_{t,s}=p_t(z_s)
  \left(f_{t-1,s}+f_{t-1,s-1}+J_sf_{t-1,s-2}\right).
 \]
 For AB, frame 1 gives A probability $0.5$, so $f_{1,2}=0.5$ while positions 3 and 4 are empty. If frame 2 gives B probability $0.6$, then $f_{2,4}=0.6(0+0+0.5)=0.30$, all from the jump. For AA, $J_4=0$ and the same cell stays empty.
 
-Sum the final letter and trailing blank in the last row. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage. If $r$ adjacent pairs of letters repeat, the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. With fewer frames the target probability is zero.
+Sum the final letter and trailing blank in the last row. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage.
+
+Count the places where a letter immediately follows the same letter. Call that count $r$. Each such place needs a blank, so the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. AAA needs $3+2=5$ frames, while ABAB needs just $4+0=4$. With fewer frames the target probability is zero.
 
 \checkit{The final row for A contains $0.216$, $0.304$, and $0.384$. Why exclude $0.216$?}{Those paths still have no letter. The other two entries give $0.304+0.384=0.688$, matching the six paths you counted earlier.}
 
@@ -160,7 +162,7 @@ How can a gradient change a discrete choice? The authors used a straight-through
 
 For each hidden position the context network must pick its codebook representation from a group of candidates that includes 100 distractors from other hidden positions in the same recording. The authors used two codebooks with 320 entries each.
 
-At width $d$, each hidden position has a $101\times d$ candidate array. Compare its context vector $c$ with each candidate $q_j$ of the same width. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$ to get a score $s_j$. If candidate 1 is correct, its loss is $-\log(e^{s_1}/\sum_j e^{s_j})$. For a smaller example with just two scores, $\log 3$ and zero, the correct candidate gets probability $3/4$ and loss $0.288$.
+At width $d$, each hidden position has a $101\times d$ candidate array. Compare its context vector $c$ with each candidate $q_j$ of the same width. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$ to get a score $s_j$. As in Chapter~\ref{ch:5}, raising $\tau$ makes the probabilities more even. If candidate 1 is correct, its loss is $-\log(e^{s_1}/\sum_j e^{s_j})$. For a smaller example with just two scores, $\log 3$ and zero, the correct candidate gets probability $3/4$ and loss $0.288$.
 
 Training rewards clues that distinguish the missing sound from its neighbors. This contest between one correct choice and distractors is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. The objective $\mathcal L_m+\alpha\mathcal L_d$ adds a diversity penalty\index{wav2vec 2.0!codebook diversity} to the matching loss. The weight $\alpha$ controls the incentive to use more codebook entries. Without it, the network may map many stretches to the same few entries. A distractor with the correct code becomes indistinguishable from the target.
 

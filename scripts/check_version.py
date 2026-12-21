@@ -20,6 +20,10 @@ if (
     or r"\newcommand{\bookversion}{" + cover + "}" not in Path("book.tex").read_text()
 ):
     raise SystemExit(f"Expected {expected} on the cover and in version.json")
+reader_path = "dev" if beta else line
+reader_url = f"https://amattas.github.io/nn-book/{reader_path}/"
+if r"\href{" + reader_url + "}" not in Path("guide.tex").read_text():
+    raise SystemExit(f"Link the guide to the web edition at {reader_url}")
 notices_ref = "main" if beta else tag
 if f"/blob/{notices_ref}/THIRD-PARTY-NOTICES.txt" not in Path("contributors.tex").read_text():
     raise SystemExit("Use the current release tag for the notices link (main during beta)")

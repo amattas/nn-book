@@ -3,7 +3,7 @@ Four drivers met the same crate on the same road at the same speed. Two swerved 
 
 A program trained to minimize its average squared miss settles on that mean. Going straight misses every driver by one for an average squared miss of one. Always going left misses two right turns by two units each. Squaring gives four for each miss and averaging over all four drivers gives two.
 
-A \textbf{mixture of experts}\index{mixture of experts} can keep the alternatives separate. One expert can learn the left turn and another the right turn. A small program called a \textbf{gate}\index{gates!expert selection} gives each expert a probability of handling this case. Start with one half each. Picking one expert then gives a left or right command, never their average.
+A \textbf{mixture of experts}\index{mixture of experts} can keep the alternatives separate. One expert can learn the left turn and another the right turn. A small program called a \textbf{gate}\index{gates!expert selection}\index{expert routing!gate probabilities} gives each expert a probability of handling this case. Start with one half each. Picking one expert then gives a left or right command, never their average.
 
 Early in training, suppose the predictions are $-0.8$ and $+0.2$. If the driver turned $-1$, the first expert missed by just $0.2$ and gets more credit. That record counts more when training this expert. At the wheel, the program keeps both predictions and their probabilities. A separate safety rule must choose a clear route. The drawing shows where averaging the drivers' original turns of $-1$ and $+1$ takes us.
 
@@ -34,9 +34,9 @@ Early in training, suppose the predictions are $-0.8$ and $+0.2$. If the driver 
 \caption{Each turning path stands for two drivers. Trace the mean command from the same starting point. It leads straight to the crate.}
 \end{visual}
 
-In 1991 Jacobs\index{Jacobs, Robert}, Jordan\index{Jordan, Michael}, Nowlan\index{Nowlan, Steven} and Hinton\index{Hinton, Geoffrey E.} trained several experts at once. On each example the closest expert usually received the most credit. One test taught the experts to tell vowel sounds apart. How should the gate learn which expert to trust?
+In 1991 Jacobs\index{Jacobs, Robert A.}, Jordan\index{Jordan, Michael I.}, Nowlan\index{Nowlan, Steven J.} and Hinton\index{Hinton, Geoffrey E.} trained several experts at once. On each example the closest expert usually received the most credit. One test taught the experts to tell vowel sounds apart. How should the gate learn which expert to trust?
 
-\brush{Conditional probability uses the information given. The scene $x$ gives us initial odds for each expert. Seeing the command $y$ can change those odds. The derivative of $\log u$ is $1/u$ for $u>0$. Chapter~\ref{ch:2} reviews Bayes' rule and the bell-shaped Gaussian density behind squared loss. Appendix~\ref{ch:A} collects softmax and log rules.}
+\brush{Given the scene $x$, the gate assigns each expert a conditional probability. Seeing the command $y$ can change those probabilities. The derivative of $\log u$ is $1/u$ for $u>0$. At the starting share $u=1/2$, the slope is $2$. Chapter~\ref{ch:2} reviews Bayes' rule and the bell-shaped Gaussian density behind squared loss. Appendix~\ref{ch:A} collects softmax and log rules.}
 
 \Needspace{7\baselineskip}
 \section{Assign probability before and after the answer}
@@ -132,7 +132,7 @@ Jacobs and colleagues used competition to encourage specialization\index{experts
 
 Instead of taking one small step on every weight, we can use the credits to refit whole lines. Hold the credits fixed while fitting, then let the new lines compete for each example again.
 
-Jordan and Jacobs (1994) arranged gates in a tree\index{mixture of experts!hierarchical}. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the \textbf{expectation--maximization} (EM)\index{expectation–maximization} algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then hold those credits fixed and maximize
+Jordan\index{Jordan, Michael I.} and Jacobs\index{Jacobs, Robert A.} (1994) arranged gates in a tree\index{mixture of experts!hierarchical}. Multiplying branch probabilities gives a leaf probability. A single layer illustrates the \textbf{expectation--maximization} (EM)\index{expectation–maximization} algorithm they developed for this family. For examples indexed by $i$, compute $r_{ik}$ with the old parameters, then hold those credits fixed and maximize
 \[
  Q=\sum_{i,k}r_{ik}\left(\log g_k(x_i)+\log p_k(y_i\mid x_i)\right).
 \]
@@ -152,7 +152,7 @@ If each expert also learns its variance, differentiating $Q$ gives
 \[
  \sigma_k^2=\frac{\sum_i r_{ik}(y_i-\mu_{ik})^2}{\sum_i r_{ik}}.
 \]
-Here $\mu_{ik}=w_k^\top x_i+c_k$ gives the prediction of expert $k$ for example $i$. An expert that fits one point exactly can drive its density without bound by shrinking its variance\index{Gaussian mixtures!variance collapse}, while other experts cover the remaining points. Fixing the variance or setting a positive lower limit prevents this collapse.
+Here $\mu_{ik}=w_k^\top x_i+c_k$ gives the prediction of expert $k$ for example $i$. An expert that fits one point exactly can drive its density without bound by shrinking its variance\index{Gaussian mixtures!variance collapse}\index{collapse!variance}, while other experts cover the remaining points. Fixing the variance or setting a positive lower limit prevents this collapse.
 
 \checkit{Suppose the first expert gets credits $0.8$ and $0.4$ on two examples. What share should the constant gate give it next? What goes wrong if it uses only the last credit?}{Their mean is $(0.8+0.4)/2=0.6$. The other expert gets $0.4$. Using just the last credit would reverse their shares.}
 
@@ -161,7 +161,7 @@ A dense gate and $K$ linear experts take $O(Kd)$ work per example. With $N\ge d+
 \checkit{Can we skip an expert with gate weight $0.001$ and get the same exact update?}{No. A tiny gate weight can still earn substantial credit if that expert fits the point much better than the others. We still evaluate it to compute its responsibility.}
 
 \section{A routing audit before you scale}
-\textbf{Routing}\index{routing} decides which expert runs on each input. Gate probabilities give soft shares. Hard counts\index{routing!hard and soft assignments} tell us how many inputs actually reach each expert. Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
+\textbf{Routing}\index{expert routing} decides which expert runs on each input. Gate probabilities give soft shares. Hard counts\index{expert routing!hard and soft assignments} tell us how many inputs actually reach each expert. Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
 \[
  G_A=\begin{bmatrix}.5&.5\\.5&.5\\.5&.5\\.5&.5\end{bmatrix},
  \qquad G_B=\begin{bmatrix}.99&.01\\.99&.01\\.01&.99\\.01&.99\end{bmatrix}.
@@ -205,18 +205,18 @@ With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, g
 
 At $x=2$ the experts predict about $2$ and $-2$. Their weighted average is about $1$, a value absent from the records for that input. Start both slopes at zero and both reach $0.5$ after the first fit. They stay together because each point gives both experts the same credit, $0.5$. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition. At $\sigma=3$ both slopes end at $0.5$ even from opposite starts.
 
-For each line the script adds the log of its gate share to the log of its density, dropping a constant common to both lines. It subtracts the larger score\index{numerical stability!normalizing probabilities} from both before exponentiating. With small $\sigma$ or large misses, skipping this step could round both weights to zero.
+For each line the script adds the log of its gate share to the log of its density, dropping a constant common to both lines. It subtracts the larger score\index{numerical stability} from both before exponentiating. With small $\sigma$ or large misses, skipping this step could round both weights to zero.
 
 Now fit $y=|x|$ with a gate that sees $x$. For each expert, the gate multiplies $x$ by one weight and adds no bias. At zero the scores always tie. The gate weights start at zero and the slopes at $-0.3$ and $0.3$. Take 100 gradient steps on the gate at learning rate $0.25$, each followed by a weighted fit of both slopes through zero. The slopes reach $-1$ and $1$. The falling line gets shares $0.9497$, $0.5$ and $0.0503$ at $x=-1,0,1$. The rising line gets most of the gate share to the right of zero. Another 100 steps push the falling line's shares at $-1$ and $1$ closer to one and zero.
 
-The last test picks the higher gate share for each input, giving ties to the first expert\index{routing!tie-breaking}. Four even splits send all four inputs to that expert. Two strong preferences each way send two to each expert. The lab checks these counts, $(4,0)$ and $(2,2)$, despite identical mean shares.
+The last test picks the higher gate share for each input, giving ties to the first expert\index{expert routing!tie-breaking}. Four even splits send all four inputs to that expert. Two strong preferences each way send two to each expert. The lab checks these counts, $(4,0)$ and $(2,2)$, despite identical mean shares.
 
 \checkit{If both experts give each point the same density, does the gate learn?}{No. The common density cancels in Bayes' rule, so $r=g$ and $g-r=0$. A constant gate scales all rows of each fit equally. Even unequal positive shares give the same least-squares solution in exact arithmetic. Small numerical differences can grow.}
 
 The gate divides trust between two experts. Could a gate also decide how much of an old value to keep when a new reading arrives?
 
 \primaryreading
-\paper{https://doi.org/10.1162/neco.1991.3.1.79}{Jacobs et al., 1991}{Adaptive mixtures of local experts}{Compare the objectives for cooperative averaging and competition.}
+\paper{https://doi.org/10.1162/neco.1991.3.1.79}{Jacobs, Jordan, Nowlan, and Hinton, 1991}{Adaptive mixtures of local experts}{Compare the objectives for cooperative averaging and competition.}
 \paper{https://doi.org/10.1162/neco.1994.6.2.181}{Jordan and Jacobs, 1994}{Hierarchical mixtures of experts and the EM algorithm}{Follow a path through the hierarchy and identify the weighted regression problems.}
 
 \furtherreading
@@ -226,7 +226,7 @@ The gate divides trust between two experts. Could a gate also decide how much of
 \further{jacobs1993learning}{Uses gated experts to control a robot arm carrying payloads of different masses, a control problem close to this chapter's steering example.}
 \further{yuksel2012twenty}{Surveys gate designs, EM and variational training, and classification and regression uses of mixtures of experts from 1991 to 2012.}
 \further[Chapter 11]{deisenroth2020mathematics}{Derives EM for a Gaussian mixture, including the update that sets each mixing weight to its mean responsibility (Theorem 11.3), as the constant gate does here.}
-\further{jacobs1991task}{Shows how competition can divide a task among networks that specialize in different inputs.}
+\further{jacobs1991task}{Shows how competition can teach one expert to identify an object and another to locate it. Each task tends to go to the network best suited to it.}
 
 \nocite{jacobs1991adaptive,jordan1994hierarchical}
 \Needspace{7\baselineskip}

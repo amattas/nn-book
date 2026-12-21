@@ -30,7 +30,9 @@ Suppose the program reports the wrong unit on the last line. Can it learn from t
 
 Hochreiter\index{Hochreiter, Sepp} and Schmidhuber's\index{Schmidhuber, Jürgen} 1997 \textbf{long short-term memory}\index{long short-term memory} (LSTM) architecture protected a path through time with a fixed self-connection\index{long short-term memory!gradient flow} of weight one. This feeds the stored value back into itself. Along that connection, both the value traveling forward and the gradient coming back keep their size. Gates controlled writing and reading.
 
-A problem arose in streams without clean boundaries between examples. Old values could persist after they had become useless. Gers\index{Gers, Felix}, Schmidhuber and Cummins\index{Cummins, Fred} (2000) introduced a learned \textbf{forget gate}\index{forget gate}. The equations below describe a widely used later formulation with that gate, trained with full backpropagation through time as in \textcite{graves2005framewise}\index{Graves, Alex}. Their gates also read the cell state directly through \textbf{peephole connections}\index{peephole connections}, which we omit here. The 1997 paper used a different training procedure.
+In a continuous stream, old values could persist long after they stopped helping. Gers\index{Gers, Felix A.}, Schmidhuber and Cummins\index{Cummins, Fred} presented a learned \textbf{forget gate}\index{forget gate} at ICANN in 1999. Their journal article \parencite{gers2000learning} shows how the cell learns when to clear its memory.
+
+The later cell below uses full backpropagation through time as in \textcite{graves2005framewise}\index{Graves, Alex}. We omit their \textbf{peephole connections}\index{peephole connections}, which let gates read the cell directly. The 1997 paper used a different training rule.
 
 An LSTM carries two vectors of length $m$. The saved number lives in one entry of the \textbf{cell state}\index{cell state} $c_t$. The hidden state\index{hidden state} $h_t$ is the exposed output, also used in forming the next controls. Concatenate input $x_t\in\mathbb R^d$ and the previous output to obtain $q_t=[x_t;h_{t-1}]$. A single matrix multiplication computes four sets of raw scores. Three are gate logits. The fourth sets a candidate value before $\tanh$ compresses it.
 \[
@@ -67,7 +69,8 @@ The two paths on the right of the diagram end at different numbers.
 \node[below,font=\small] at (11.5,.19) {$0.302$};
 \node[left,font=\small] at (-.6,1.8) {$m$};
 \node[right,font=\small] at (12.1,.6) {$m$};
-\node[below,font=\small] at (1.88,-.61) {$4m$};
+\node[below,font=\small] at (p.south) {$d+m$};
+\node[below left,font=\small] at (w.south) {$4m$};
 \draw[flow] (p)--(w);\draw[flow] (w)--(i);\draw[flow] (i)--(a);
 \draw[flow] (7.3,1.8)--(th);\draw[flow] (th)--(o);\draw[flow] (o)--(out);
 \draw[flow] (w.north) to[out=90,in=-90] (f.south);
@@ -76,7 +79,7 @@ The two paths on the right of the diagram end at different numbers.
 \caption{One coordinate of the saved Celsius number travels along the top path. Why does the cell keep $0.70$ while the output shows only $0.302$?}
 \end{visual}
 
-A sigmoid gate with finite inputs never reaches exactly zero or one. An ordinary reading can leak into the saved Celsius number. Start with $0.8$ in one coordinate. Keep a fraction $0.95$, set the input gate to $0.1$, propose $-0.6$, and set the output gate to $0.5$. The cell stores $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. Repeat this write and the cell approaches $0.1(-0.6)/(1-0.95)=-1.2$, outside $[-1,1]$. The output $h_t$ stays bounded. As the cell value moves far from zero in either direction, $\tanh$ flattens\index{saturation!hyperbolic tangent}. Even a large change in the stored value may barely move the output.
+A sigmoid gate with finite inputs never reaches exactly zero or one. An ordinary reading can leak into the saved Celsius number. Start with $0.8$ in one coordinate. Keep a fraction $0.95$, set the input gate to $0.1$, propose $-0.6$, and set the output gate to $0.5$. The cell stores $0.95(0.8)+0.1(-0.6)=0.70$ and exposes $0.5\tanh(0.70)\approx0.302$. Repeat this write and the cell approaches $0.1(-0.6)/(1-0.95)=-1.2$, outside $[-1,1]$. The output $h_t$ stays bounded. As the cell value moves far from zero in either direction, $\tanh$ flattens\index{saturation of the hyperbolic tangent}. Even a large change in the stored value may barely move the output.
 
 \checkit{Close just the output gate in the Celsius example. Which number changes?}{The exposed value drops from $0.302$ to zero. The cell still holds $0.70$ at this step.}
 

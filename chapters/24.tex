@@ -23,7 +23,9 @@ If the router always favors experts one and three, how will the others ever lear
 
 Each Transformer block (Chapter~\ref{ch:20}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
 
-A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Normalize those features as in Chapter~\ref{ch:13} and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row per expert. Chapter~\ref{ch:9} called this count $K$. The matrix produces $E$ scores $z=W_rx$.
+A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Normalize those features as in Chapter~\ref{ch:13} and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
+
+Chapter~\ref{ch:9} called the expert count $K$ and the gate scores $a$. It used $z$ for the hidden expert index and $k$ for an individual expert. Here $z=W_rx$ holds all $E$ scores and $k$ counts the winners.
 
 Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The hidden width $h$ counts the intermediate features. The activation $\phi$ acts on each one, for example by setting negative values to zero. The experts can have identical architectures and independently learned parameters.
 
@@ -102,11 +104,14 @@ For the same scores the winner's probability is $3/4.5=2/3$. With output $2$ the
 \section{The slowest queue sets the pace}
 
 A large batch can fill one queue while other experts wait. How many calls can each expert accept? For $T$ tokens, a simple static implementation allocates
-$C=\lceil cTk/E\rceil$ slots to each expert, where the \textbf{capacity factor}\index{capacity factor} $c$ scales the average number of calls. For eight words, one call each, four experts and $c=1$, each expert gets $\lceil 8/4\rceil=2$ slots.
+$C=\lceil cTk/E\rceil$ slots to each expert, where the \textbf{capacity factor}\index{capacity factor} $c$ scales the average number of calls. Switch Transformers use this rule for one winner per token ($k=1$) \parencite{fedus2022switch}. For eight words, one call each, four experts and $c=1$, each expert gets $\lceil 8/4\rceil=2$ slots.
 
 Large systems often spread the experts over several chips to fit their weights or share the work. Each of a token's $k$ calls must reach the chip holding its expert. Group tokens by destination\index{mixture of experts!communication cost}, send them to the devices that hold their experts and gather the results in the original order. If all calls cross devices, sending and returning $Tk$ vectors of width $d$ moves $2Tkdb$ bytes at $b$ bytes per number. Eight calls at width 512 and two bytes per number move 16 KiB before overhead.
 
-If too many assignments land on one device, the others may wait. A capped implementation can discard overflowing expert contributions while retaining the residual path. Alternatives allocate variable-sized buffers or reroute tokens. Trace the five calls to the busiest expert below and count the empty slots elsewhere.
+If too many assignments land on one device, the others may wait. GShard capped the number of tokens per expert. When both chosen experts were full, the token continued along the residual path \parencite{lepikhin2021gshard}. Other routers vary the buffer size or reroute tokens.
+
+\Needspace{12\baselineskip}
+Trace the five calls to the busiest expert below. How many slots stand empty elsewhere?
 
 \begin{visual}
 % figure-id: 24-2

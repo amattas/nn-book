@@ -1,7 +1,7 @@
 \lesson{From patches to multimodal dialogue}{2020--2025}{A search engine finds the photo of two dogs. Can the same saved information answer which dog is standing behind the chair?}
 Suppose one photo shows a black dog behind a chair and a white dog standing in the open beside it. In a second photo the dogs trade places. A search program saves three tags for each photo, \emph{black dog}, \emph{white dog}, and \emph{chair}. Both photos match a search for two dogs. Which dog is behind the chair? The tags say nothing about which dog the chair hides.
 
-Try cutting each photo into a grid of small squares called \textbf{patches}\index{image patches}. Keep a list of what each patch shows and where it came from. In photo A, the edges of the chair's legs and seat run across the black fur. The chair covers that dog, so the dog stands behind it. In photo B the edges run across the white fur instead.
+Cut each photo into square patches\index{image patches} as in Chapter~\ref{ch:18}. Keep a list of what each patch shows and where it came from. In photo A, the edges of the chair's legs and seat run across the black fur. The chair covers that dog, so the dog stands behind it. In photo B the edges run across the white fur instead.
 
 A \textbf{multimodal}\index{multimodal models} model combines different kinds of input, here words and pictures. It can learn to consult different patches for different questions. If the model keeps only the three tags, it can write a plausible caption for both photos without knowing which dog the chair hides. Compare the fur just above the chair in A and B.
 
@@ -55,9 +55,9 @@ The Vision Transformer (ViT)\index{Vision Transformer!patch projection}, first d
  N=\frac{HW}{P^2},\qquad h_i=Ap_i+b+e_i,\qquad
  A\in\mathbb R^{d\times P^2C}.
 \]
-The $N$ patches share the weights $A$ and bias $b$. The position vector\index{positional encoding!image patches} $e_i$ distinguishes locations. Both $b$ and $e_i$ have $d$ entries. Without position vectors, permuting patches simply permutes the corresponding outputs of full self-attention. Nothing in that operation tells you which two patches were neighbors.
+The $N$ patches share the weights $A$ and bias $b$. The position vector\index{positional encoding!image patches}\index{image patches!positional encoding} $e_i$ distinguishes locations. Both $b$ and $e_i$ have $d$ entries. Without position vectors, permuting patches simply permutes the corresponding outputs of full self-attention. Nothing in that operation tells you which two patches were neighbors.
 
-For a $224\times224$ RGB (red, green, blue) image with $P=16$, there are $224/16=14$ patches per side. Each of the 196 patches has $16\times16\times3=768$ entries. The classifier prepends a learned \textbf{class token}\index{class token} whose final features summarize the image. That gives 197 positions. With $d=768$ the projection happens to be square.
+For a $224\times224$ RGB (red, green, blue) image with $P=16$, there are $224/16=14$ patches per side. That gives $14^2=196$ patches, each with 768 entries as in Chapter~\ref{ch:18}. The classifier prepends a learned \textbf{class token}\index{class token} whose final features summarize the image. That gives 197 positions. With $d=768$ the projection happens to be square.
 
 \Needspace{16\baselineskip}
 When the grid size changes during fine-tuning, ViT interpolates its learned position vectors on the new grid. Look at how the six-patch grid below assigns positions.
@@ -134,7 +134,7 @@ Write $Q_r$ for row-wise softmax of $S$ and $Q_c$ for column-wise softmax. Diffe
  D=\nabla_S\mathcal L=\frac{Q_r+Q_c-2I_B}{2B},\qquad
  \nabla_U\mathcal L=DV/\tau,\qquad \nabla_V\mathcal L=D^\top U/\tau.
 \]
-Recall the normalization step\index{normalization!gradient of a unit vector} from Chapter~\ref{ch:21}. Here it acts on each image and caption separately. Let $a$ be one unnormalized row written as a column, $r$ its nonzero length and $u=a/r$. Differentiating $r^2=a^\top a$ gives $dr=u^\top da$. Then $du=(I-uu^\top)da/r$, so $d\mathcal L=g^\top du$ gives
+Recall the normalization step\index{normalization!unit vector gradient} from Chapter~\ref{ch:21}. Here it acts on each image and caption separately. Let $a$ be one unnormalized row written as a column, $r$ its nonzero length and $u=a/r$. Differentiating $r^2=a^\top a$ gives $dr=u^\top da$. Then $du=(I-uu^\top)da/r$, so $d\mathcal L=g^\top du$ gives
 \[
  \nabla_a\mathcal L=\frac{g-u(u^\top g)}{\|a\|},
  \qquad g=\nabla_u\mathcal L.
@@ -183,7 +183,7 @@ Flamingo \parencite{alayrac2022flamingo}\index{Flamingo} uses a \textbf{resample
 
 The resampler runs once per image. Its 64 queries attend to both the 196 visual features and the 64 latents, or $64(196+64)=16{,}640$ scores per head per resampler layer. Each later cross-attention layer can reuse the same 64 outputs.
 
-The original LLaVA\index{LLaVA} \parencite{liu2023visual} learned a linear projector from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $W_p\in\mathbb R^{d_\ell\times d_v}$, $H_v W_p^\top$ supplies a visual prefix\index{visual prefix} of $N$ positions of width $d_\ell$. The illustrative grid in Section 26.1 keeps every patch at the cost of 196 extra positions in the model's context. Flamingo's resampler gives each text query just 64 visual keys, but it may lose details such as the chair's edge.
+The original LLaVA\index{LLaVA} \parencite{liu2023visual} learned a linear projector from visual features into the language model's embedding space and used visual instruction data. If $H_v\in\mathbb R^{N\times d_v}$ and $W_p\in\mathbb R^{d_\ell\times d_v}$, $H_v W_p^\top$ supplies a visual prefix\index{visual prefix} of $N$ positions of width $d_\ell$. For the $224\times224$ example in Section 26.1, this prefix adds 196 positions to the context, one per patch. Flamingo's resampler gives each text query just 64 visual keys, but it may lose details such as the chair's edge.
 
 A teacher-forced loss can score only the answer tokens. Gradients still reach the projector because each answer attends to preceding visual positions. A projected patch is a continuous vector and need never be assigned an ID in the text vocabulary. A query about \emph{behind the chair} can give extra weight to patches or latents that capture the chair's edge crossing black fur.
 

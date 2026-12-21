@@ -45,7 +45,16 @@ if __name__ == "__main__":
         if name == "AND":
             print(f"AND corrections: {corrections}")
             assert corrections == 18, f"{corrections=}"
-            assert corrections <= 51, f"{corrections=}"
+            # Include the bias coordinate when measuring the radius and margin.
+            U = np.column_stack((X, np.ones(len(X))))
+            separator = np.array([2, 2, -3])
+            q = separator / np.linalg.norm(separator)
+            R = np.linalg.norm(U, axis=1).max()
+            gamma = np.min(both * (U @ q))
+            assert gamma > 0, f"{gamma=}"
+            bound = (R / gamma) ** 2
+            assert np.isclose(bound, 51), f"{bound=}"
+            assert corrections <= bound, f"{corrections=}, {bound=}"
             assert epoch == 9, f"{epoch=}"
             assert np.array_equal(theta, [3, 2, -4]), f"{theta=}"
         elif name == "XOR":

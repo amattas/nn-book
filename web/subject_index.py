@@ -5,10 +5,15 @@ from html import escape
 from itertools import groupby
 from pathlib import Path
 import re
+import unicodedata
 
 
 def alphabetize(term):
-    return term.casefold().replace(" ", "")
+    # Match latexmkrc's MakeIndex sort keys and the -l option.
+    return "".join(
+        c for c in unicodedata.normalize("NFD", term.casefold())
+        if c != " " and not unicodedata.category(c).startswith(("M", "Pd"))
+    )
 
 
 def identifier(term):
@@ -56,6 +61,9 @@ class SubjectIndex:
 
         letters, body = [], []
         names = sorted(self.entries.keys() | aliases.keys(), key=alphabetize)
+        printed = re.findall(r"\\indexitem\{([^{}]+)\}", Path("book.ind").read_text())
+        if names != printed:
+            raise ValueError("Index headings or order differ from MakeIndex. Rebuild book.tex.")
         for letter, group in groupby(names, lambda name: name[0].upper()):
             letters.append(f'<a href="#letter-{letter}">{letter}</a>')
             body.append(f'<h2 id="letter-{letter}">{letter}</h2><ul class="index-terms">')

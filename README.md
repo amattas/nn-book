@@ -10,7 +10,7 @@ The book and original artwork use [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The
 ## Reading paths
 Start with the opening example of each chapter. At Going deeper, follow the math, jump to the lab or continue to the next chapter. Chapter 2 has a one-page notation sheet. Chapter 18 compares text, image, audio and video tokens using the same one-second recording.
 
-Look up a name or term in the alphabetical Index. The Concept index links each topic to its opening example, method and lab.
+Look up a name or term in the alphabetical Index. The Concept index links each topic to the chapter opening, the section that explains the method, and the chapter's lab.
 
 ## Read and edit
 Build from the repository root with a recent TeX Live or MacTeX installation. Let latexmk run XeLaTeX, Biber and MakeIndex and resolve the links.
@@ -63,9 +63,11 @@ Open [the local reader](http://127.0.0.1:8000/). You can also open site/index.ht
 
 Pandoc converts LaTeX to reflowable HTML and MathML. XeLaTeX renders each TikZ drawing and Poppler exports it as SVG. Each drawing opens at full size. Use the drawing's permanent `figure-id` for its description in `web/alt.json`. Check captions and keyboard access on a phone-sized screen.
 
-The web build runs Pandoc citeproc on references.bib with the bundled [APA 7 style](https://github.com/citation-style-language/styles/blob/master/apa.csl). It compares the reference keys in each chapter against Biber, checks the DOI targets and tests internal links and fragment IDs. It also matches the readings against readings.csv. The offline file web/doi-records.json stores author surnames, title, year and venue from Crossref or DataCite by lowercase DOI. When adding a DOI, include its registry record in this file. A missing record fails the build. Catalog differences are printed for review because accents, name particles and proceedings titles vary across sources.
+The web build runs Pandoc citeproc on references.bib with the bundled [APA 7 style](web/apa.csl) from the [Citation Style Language project](https://github.com/citation-style-language/styles/blob/master/apa.csl). The style retains its authors' [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) license. IBM Plex Sans retains its [Open Font License](fonts/OFL.txt).
 
-To test the 65 interactive figures, install Playwright and its Chromium browser in a development environment, build the reader and run `node web/check-experiments.cjs`. Each entry in web/experiment-cases.json gives the expected result or a distinctive part of it at the initial settings. The test changes controls and resets each figure at phone and desktop widths. The style retains its authors' [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) license. IBM Plex Sans retains its [Open Font License](fonts/OFL.txt).
+The build compares the reference keys in each chapter against Biber, checks the DOI targets and tests internal links and fragment IDs. It also matches the readings against readings.csv. The offline file web/doi-records.json stores author surnames, title, year and venue from Crossref or DataCite by lowercase DOI. When adding a DOI, include its registry record in this file. A missing record fails the build. Catalog differences are printed for review because accents, name particles and proceedings titles vary across sources.
+
+To test the 65 interactive figures, install Playwright and its Chromium browser in a development environment, build the reader and run `node web/check-experiments.cjs`. Each entry in web/experiment-cases.json gives the expected result or a distinctive part of it at the initial settings. The test changes controls and resets each figure at phone and desktop widths.
 
 ## GitHub Actions and Pages
 

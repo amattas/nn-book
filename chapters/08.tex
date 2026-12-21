@@ -7,7 +7,7 @@ The previous bit is always one step back. To test a longer memory, mix a special
 
 Suppose a network saves a one and keeps half at each step. Three steps leave a half, then a quarter, then an eighth. Chapter~\ref{ch:6} trained the alarm by tracing how a small change would move the score. Nudge the saved one by 1 and after twenty halvings the final value moves by less than a millionth. What can a mistake that far away teach the early step?
 
-\brush{Keeping half means new $=0.5\times$ old. The slope is $0.5$, so a nudge of 1 becomes $0.5$, then $0.25$. With two state numbers the slopes form a $2\times2$ table of partial derivatives, the Jacobian $J$. Each row names a new number and each column an old one. Nudge the old state by $dh=(0.1,0)^\top$ and the new state moves by about $J\,dh$. Appendix~\ref{ch:A} works a Jacobian. See the notation sheet on page~\pageref{notation:sheet}.}
+\brush{Keeping half means new $=0.5\times$ old. The slope is $0.5$, so a nudge of 1 becomes $0.5$, then $0.25$. With two state numbers the slopes form a $2\times2$ table of partial derivatives, the Jacobian\index{Jacobian} $J$. Each row names a new number and each column an old one. Nudge the old state by $dh=(0.1,0)^\top$ and the new state moves by about $J\,dh$. Appendix~\ref{ch:A} works a Jacobian. See the notation sheet on page~\pageref{notation:sheet}.}
 
 \section{A loop with learned state}
 \conceptanchor{8-1}
@@ -15,7 +15,7 @@ Call the number of steps back to the needed bit the \textbf{delay}\index{delay}.
 
 The Hopfield network in Chapter~\ref{ch:5} repeats its votes on one corrupted input until a full pass changes nothing. Sequence processing gives each step a new observation and may demand an answer before the next one arrives.
 
-In a 1986 report, cognitive scientist Michael I. Jordan\index{Jordan, Michael} fed the network's outputs back into its inputs. Jeffrey Elman\index{Elman, Jeffrey} (1990) copied the previous hidden activation into context units\index{context units}. These extra inputs hold the numbers the hidden layer produced at the last step. Jordan's feedback traced past outputs. Elman's could also keep information that the network never had to output.
+In a 1986 report, cognitive scientist Michael I. Jordan\index{Jordan, Michael I.} fed the network's outputs back into its inputs. Jeffrey Elman\index{Elman, Jeffrey L.} (1990) copied the previous hidden activation into context units\index{context units}. These extra inputs hold the numbers the hidden layer produced at the last step. Jordan's feedback traced past outputs. Elman's could also keep information that the network never had to output.
 
 Elman tried a temporal XOR\index{XOR!temporal}, the alarm from Chapter~\ref{ch:6} with the two bits arriving one after the other. Try the triple 1, 0, 1. To predict the third bit, the network needs the first even after reading the second. Track the values copied into the context units.
 \begin{center}
@@ -36,7 +36,7 @@ Elman also trained the network to predict words in artificial sentences. When he
 \section{One function, called at every step}
 If the next input is zero, can we still tell that a one came before it? Try a loop with a single state number $h$ and a predicted probability $p$.
 
-Start with $h=0$. For each number $x$, set $h=\tanh(0.5x+0.8h)$, then predict $p=\sigma(h)$. Here $\tanh$ squeezes a number between $-1$ and 1, and $\sigma$ turns a score into a probability (Chapter~\ref{ch:2}). We chose these weights by hand. Training would have to find them. The first input, one, leaves $h\approx0.4621$. The next input, zero, leaves $h\approx0.3537$ and $p\approx0.5875$. Which multiplication carries information through the zero? Only the $0.8h$ term survives. Feed 0, 0 instead. The state stays at zero and $p=0.5$. Only the saved state distinguishes these histories at the second step.
+Start with $h=0$. For each number $x$, set $h=\tanh(0.5x+0.8h)$, then predict $p=\sigma(h)$. Here $\tanh$ squeezes a number between $-1$ and 1, and $\sigma$ turns a score into a probability (Chapter~\ref{ch:2}). We chose these weights by hand. Training would have to find them. The first input, one, leaves $h\approx0.4621$. The next input, zero, leaves $h\approx0.3537$ and $p\approx0.5875$. Which multiplication carries information through the zero? Feed 0, 0 instead. The state stays at zero and $p=0.5$. The $0.8h$ term carried the first one through the zero.
 
 Let $x_t\in\mathbb R^d$ be the observation at step $t$ and $h_t\in\mathbb R^m$ the state after consuming it. Take $h_0=0$. A common modern version of the simple recurrent neural network (RNN) uses a hyperbolic tangent and a scalar readout for binary prediction.
 \[
@@ -84,7 +84,7 @@ A convolutional network (CNN) applies a shared rule at multiple locations. This 
 
 \section{Backpropagation through time}
 \conceptanchor{8-3}
-Should an error at step $t$ count only how the shared weights acted at that step? Or should a later mistake change how an earlier clue was stored? Elman's context-copy procedure treated the old state as a given input. \textcite{rumelhart1986internal} showed how to unroll a recurrent network\index{recurrent networks!unrolling} into layers. \textbf{Backpropagation through time}\index{backpropagation through time} (BPTT), described systematically by Werbos\index{Werbos, Paul} in 1990, follows the graph through earlier steps. The dashed path in the unrolled loop shows how to credit a step that had no label of its own. A contemporary alternative, real-time recurrent learning\index{real-time recurrent learning} (Williams and Zipser, 1989), propagated state sensitivities forward as observations arrived.
+Should an error at step $t$ count only how the shared weights acted at that step? Or should a later mistake change how an earlier clue was stored? Elman's context-copy procedure treated the old state as a given input. \textcite{rumelhart1986internal}\index{Rumelhart, David E.} showed how to unroll a recurrent network\index{recurrent networks!unrolling} into layers. \textbf{Backpropagation through time}\index{backpropagation through time} (BPTT), described systematically by Werbos\index{Werbos, Paul J.} in 1990, follows the graph through earlier steps. The dashed path in the unrolled loop shows how to credit a step that had no label of its own. A contemporary alternative, real-time recurrent learning\index{real-time recurrent learning} (Williams and Zipser, 1989)\index{Williams, Ronald J.}, propagated state sensitivities forward as observations arrived.
 
 Let $T$ count the steps. A supervised step has a target bit $y_t$. For full BPTT let $\mathcal L=\sum_{t=1}^T\ell_t$ with binary cross-entropy at supervised steps. Set $r_t=\partial\ell_t/\partial s_t=p_t-y_t$ there and zero elsewhere. Denote $\nabla_{a_t}\mathcal L$ by $\delta_t$ and initialize $\delta_{T+1}=0$. Iterate backwards.
 \[
@@ -115,7 +115,7 @@ Then $\delta_2=(p_2-1)(1-h_2^2)\approx-0.3609$ and $\delta_1=0.8\delta_2(1-h_1^2
  \partial_W\mathcal L=\delta_2 h_1\approx-0.1668,\qquad
  \partial_U\mathcal L=\delta_1 x_1+\delta_2 x_2\approx-0.2270.
 \]
-The only useful input arrived at a step with no label\index{backpropagation through time!unlabeled steps}. Treating $h_1$ as fixed would give a zero derivative for $U$. The derivative for $W$ stays at $-0.1668$ because it uses only $\delta_2$ and the saved $h_1$. The clue still affects the prediction, but this loss can no longer teach the network how to store it.
+The only useful input arrived at a step with no label\index{backpropagation through time!unlabeled steps}. The derivative for $W$ uses only $\delta_2$ and the saved $h_1$. If we cut the backward path at $h_1$, that derivative would stay at $-0.1668$ but the derivative for $U$ would be zero. The clue would still affect the prediction, but the loss could no longer teach the network how to store it.
 
 \checkit{A student proposes increasing $U$ and leaving $W$ alone because $x_2=0$. Which signal reaches $W$?}{The previous state $h_1$ is still $0.4621$. Multiplying by $\delta_2$ gives $-0.1668$, so descent should increase $W$ too.}
 
@@ -123,7 +123,7 @@ The only useful input arrived at a step with no label\index{backpropagation thro
 \conceptanchor{8-4}
 Twenty halvings left less than a millionth of the opening signal, $0.5^{20}\approx9.5\times10^{-7}$. How much survives when the gain changes? In the scalar example the backward factor from $\delta_2$ to $\delta_1$ is \mbox{$0.8(1-0.4621^2)\approx0.63$}.
 
-One step maps the old state to the new one. Its slope table\index{Jacobian} is $J_t=\partial h_t/\partial h_{t-1}=\operatorname{diag}(1-h_t^2)W$. The diagonal matrix puts each entry's own $\tanh$ slope on the diagonal and zeros elsewhere. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse.
+One step maps the old state to the new one. Its slope table is $J_t=\partial h_t/\partial h_{t-1}=\operatorname{diag}(1-h_t^2)W$. The diagonal matrix puts each entry's own $\tanh$ slope on the diagonal and zeros elsewhere. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse.
 
 If each multiplication leaves at most $0.8$ of any vector's length, then after twenty steps at most $0.8^{20}\approx0.0115$ of its norm remains\index{vanishing gradients}. In a scalar path with gain\index{exploding gradients} $1.2$ per step, the same calculation gives roughly $38.3$. The curves show what happens if these illustrative gains hold for twenty steps. A large weight alone does not guarantee growth, since a saturated $\tanh$ has a tiny slope.
 
@@ -154,7 +154,7 @@ Bengio\index{Bengio, Yoshua}, Simard and Frasconi (1994) studied a tradeoff. Shr
 
 Let $\gamma$ be the largest singular value of $W$, its maximum stretch factor. Let $\alpha$ be the largest local slope $1-h_{\tau,j}^2$ over the steps $\tau$ and state entries $j$ in the span. Each step stretches a vector by at most $\alpha\gamma$. Over $k$ steps the bound is $(\alpha\gamma)^k$. For $\alpha=0.5$ and $\gamma=1.6$ we recover the shrinking curve. The eigenvalues of $W$ alone don't settle the question. Diagonal slopes can change at every step, so the product need not be a power of one fixed matrix.
 
-In later work \textcite{pascanu2013difficulty}\index{Pascanu, Razvan} recommended \textbf{gradient clipping}\index{gradient clipping} to cap an excessively large gradient norm. It cannot reconstruct a contribution that has already faded. \textbf{Truncated BPTT}\index{backpropagation through time!truncation} limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. The clue can survive in the state. A mistake beyond the cut can no longer teach the earlier step to store it.
+In later work \textcite{pascanu2013difficulty}\index{Pascanu, Razvan} recommended \textbf{gradient clipping}\index{gradient clipping}\index{clipping!gradients} to cap an excessively large gradient norm. It cannot reconstruct a contribution that has already faded. \textbf{Truncated BPTT}\index{backpropagation through time!truncation} limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. The clue can survive in the state. A mistake beyond the cut can no longer teach the earlier step to store it.
 
 \checkit{If you clip gradients at norm one, what happens to a gradient of norm $0.8^{20}$?}{It stays near $0.0115$. Clipping scales down gradients above the threshold and leaves smaller ones alone.}
 

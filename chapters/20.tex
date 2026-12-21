@@ -20,7 +20,7 @@ The scores alone say nothing about which word came first. We'll add positions la
 \section{Read the original circuit first}
 A translator can read the entire source sentence. Its own translation is still in progress. To see where it must stop reading, trace what each lookup can reach.
 
-The row for \emph{window} asks a question, its \textbf{query}\index{attention!queries, keys and values}\index{queries!attention}. Each word offers both a \textbf{key}, a label for matching, and a \textbf{value}, the content it can pass along. Even \emph{window} has a key vector, just as the word \emph{keys} does. The query scores each key vector. The mix uses the values. One \textbf{head}\index{attention heads} performs a complete lookup with its own learned matrices.
+The row for \emph{window} asks a question, its \textbf{query}\index{attention!queries, keys and values}\index{queries!attention}. Each word offers both a \textbf{key}\index{keys}, a label for matching, and a \textbf{value}\index{values}, the content it can pass along. Even \emph{window} has a key vector, just as the word \emph{keys} does. The query scores each key vector. The mix uses the values. One \textbf{head}\index{attention heads} performs a complete lookup with its own learned matrices.
 
 The original encoder turns a source sequence into one list of numbers per word that already reflects the rest of the source. Each of six blocks applies self-attention, followed by a feed-forward network shared across positions. Each of six decoder blocks inserts \textbf{cross-attention}\index{cross-attention} between self-attention and the feed-forward network. Decoder self-attention sees only earlier target words (the mask in Section 20.3). Cross-attention uses decoder queries to retrieve encoder information from the entire source. Each sublayer has a residual path (Chapter~\ref{ch:13}) and normalization. The base model used width 512, eight heads, and a feed-forward hidden width of 2,048.
 
@@ -84,6 +84,10 @@ A decoder can cheat if a later input contains the answer. Which connections woul
 
 Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A \textbf{causal mask}\index{causal mask} excludes future positions $j>i$. A special begin token starts the input. For a short example, the model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift\index{teacher forcing!shifted targets} solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
 
+When several sentences share a batch, add dummy tokens (padding) to bring shorter sequences to the same length. A padding mask\index{padding mask} hides those tokens just as a causal mask hides later ones. If you zero a forbidden weight after normalization, rescale the remaining weights to sum to one. In the two-key lookup, masking the second key gives the first key all the weight and returns 2. Just erasing the second contribution leaves $0.75\times 2=1.5$.
+
+\checkit{What if padding leaves no allowed keys for one query?}{There is no distribution to normalize. For a fully padded query, skip softmax and set the output to zero. Exclude padded targets from the loss.}
+
 \Needspace{19\baselineskip}
 Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A probability of $0.75$ for \emph{are} contributes $-\log 0.75\approx0.288$ nats, the units for natural logarithms (Chapter~\ref{ch:2}). Teacher forcing (Chapter~\ref{ch:16}) supplies the correct prefix. The mask lets one parallel pass compute every term. In Figure~\ref{fig:20-2}, which words can \emph{keys} consult in each grid?
 
@@ -111,13 +115,9 @@ Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A prob
 \caption{Allowed edges before softmax. Both grids start with the opening sentence, \emph{The keys to the} \ldots{} In the causal grid, \emph{keys} can read only \emph{begin}, \emph{the} and itself. The diagonal is safe when the target is shifted by one.}\label{fig:20-2}
 \end{visual}
 
-When several sentences share a batch, add dummy tokens (padding) to bring shorter sequences to the same length. A padding mask\index{padding mask} hides those tokens just as a causal mask hides later ones. If you zero a forbidden weight after normalization, rescale the remaining weights to sum to one. In the numerical example, forbidding key two should return 2. Merely erasing its contribution returns 1.5.
-
-\checkit{What if padding leaves no allowed keys for one query?}{There is no distribution to normalize. For a fully padded query, skip softmax and set the output to zero. Exclude padded targets from the loss.}
-
 \section{Where order and depth enter}
 \conceptanchor{20-4}
-How does a head tell which word came first? Try shuffling the words and watching what moves. Without positional features or an order-dependent mask, self-attention is equivariant to shuffling\index{permutation equivariance} positions. Shuffle the inputs and the outputs shuffle the same way, as in the graph layer in Chapter~\ref{ch:19}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$.
+How does a head tell which word came first? Try shuffling the words and watching what moves. Without positional features or an order-dependent mask, self-attention is equivariant to shuffling\index{equivariance!permutation} positions. Shuffle the inputs and the outputs shuffle the same way, as in the graph layer in Chapter~\ref{ch:19}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$.
 
 \Needspace{14\baselineskip}
 The original model added sine and cosine features\index{positional encoding!sinusoidal} to embeddings, using pairs
@@ -144,7 +144,7 @@ All four pairs differ, so two copies of the same word enter the first layer with
 Here $q_t$ is the query at position $t$ and $k_u$ the key at position $u$. For a pair with frequency $\theta$, $R_t$ rotates by $t\theta$. Undoing that rotation and applying $R_u$ leaves a turn of $(u-t)\theta$. The relative offset enters the score directly. This identity alone makes no promise about behavior beyond the lengths used in training.
 
 \subsection{What happens after the lookup?}
-Each head has its own projections. Concatenate\index{multi-head attention} $h$ outputs and mix them using $W_O\in\mathbb R^{d\times hd_v}$. At $d_k=d_v=d/h$, the three input projections and output projection contain $4d^2$ weights in total, ignoring biases. Heads can learn distinct matching rules, but no constraint makes their roles unique or interpretable.
+Each head has its own projections. Concatenate\index{attention heads!combining outputs} $h$ outputs and mix them using $W_O\in\mathbb R^{d\times hd_v}$. At $d_k=d_v=d/h$, the three input projections and output projection contain $4d^2$ weights in total, ignoring biases. Heads can learn distinct matching rules, but no constraint makes their roles unique or interpretable.
 
 For a feature vector $x\in\mathbb R^d$ at one position, the original feed-forward network\index{Transformer!feed-forward network} computes
 \[
@@ -152,7 +152,7 @@ For a feature vector $x\in\mathbb R^d$ at one position, the original feed-forwar
 \]
 Attention moves information between positions. This network transforms the resulting features independently at each position. At hidden width $4d$, its two matrices contain $8d^2$ weights, twice the count of the attention projections. This is the expensive sublayer often replaced by a routed set of experts (Chapters~\ref{ch:9} and~\ref{ch:24}).
 
-Layer normalization operates on the $d$ features at one position. For mean $\mu$ and variance $s^2$ across those features, it returns $\gamma\odot(x-\mu)/\sqrt{s^2+\epsilon}+\beta$. With unit scale and zero offset, $(1,3)$ becomes approximately $(-1,1)$.
+Apply layer normalization separately at each position. Compute the mean $\mu$ and variance $s^2$ across its $d$ features ($D$ in Chapter~\ref{ch:13}). The layer returns $\gamma\odot(x-\mu)/\sqrt{s^2+\epsilon}+\beta$.
 
 The original post-normalization form\index{layer normalization!placement} gives $\operatorname{LN}(x+F(x))$ for sublayer $F$ with dropout suppressed. A common later form gives $x+F(\operatorname{LN}(x))$. In the second form an identity path carries gradients directly through the addition. \textcite{xiong2020layer} studied how normalization placement affects gradients at initialization.
 

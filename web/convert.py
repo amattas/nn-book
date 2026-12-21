@@ -243,7 +243,7 @@ def convert(key, tex, next_page, bibliography, subject_index):
                 + r"\textbf{"
                 + author
                 + "} "
-                + mark(f'<a href="{escape(url)}">')
+                + mark(f'<a href="{escape(url)}"><span aria-hidden="true">↗</span>&nbsp;')
                 + paper
                 + mark("</a>")
                 + " --- "

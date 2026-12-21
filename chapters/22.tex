@@ -22,7 +22,7 @@ Return to the missing word. To compare two ways of guessing it, keep the target 
 \]
 For the prefix \emph{the bank lent}, suppose the probabilities of each successive word given its predecessors are $0.1$, $0.5$ and $0.2$. The prefix has probability $0.1(0.5)(0.2)=0.01$. Its loss is $-\log(0.01)\approx4.61$ nats.
 
-During training, the causal mask\index{attention!causal mask} from Chapter~\ref{ch:20} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
+During training, the causal mask\index{causal mask!next-token prediction} from Chapter~\ref{ch:20} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
 
 For \textbf{masked language modeling}\index{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
 \[
@@ -97,7 +97,7 @@ ELMo\index{ELMo} (Embeddings from Language Models) ran one network left to right
 
 \textbf{Common pitfall.} Hold out entire documents or source groups before creating examples. Overlapping windows from one document in training and evaluation can make a weak transfer method look excellent.
 
-GPT-2 could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
+GPT-2\index{GPT-2} could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
 
 Suppose your news desk needs four labels and each story has 768 features. A linear head trains $4(768)+4=3{,}076$ parameters including biases. Take an illustrative encoder with 100 million parameters and four prompt examples of 50 tokens each. Compare the cost per task with the extra tokens per request.
 
@@ -117,6 +117,7 @@ Prompt examples & None & 0 & 200 \\
 \checkit{If you leave all the weights fixed, can adapting to a task still cost extra work per request?}{Yes. The four examples in the prompt add $4\times50=200$ tokens for the model to process each time.}
 
 \section{How much model can the data support?}
+\conceptanchor{22-4}
 In a dense layer, training an extra weight costs work on every token. With a fixed budget, how many tokens would you give up for a larger model?
 
 \textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
@@ -169,7 +170,7 @@ Grow weights and tokens together as the budget rises. For deployment, a smaller 
 \checkit{Can you double the weights and the tokens by doubling the budget?}{No. Doubling both multiplies $6ND$ by four. Doubling the budget only doubles $ND$, so with equal exponents each grows by a factor of $\sqrt{2}\approx1.41$.}
 
 \labsection{Measure the value of one clue}
-The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe}\index{probe!missing words} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
+The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe}\index{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
 
 The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). The prefix probe starts with scores of 1 for \emph{bat} and 0 for \emph{bank}. That bias costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
 

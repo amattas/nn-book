@@ -7,13 +7,13 @@ Imagine saving just two counts, color words and nouns. For \emph{the red house b
 
 Instead, keep a note for each English word, the numbers the reader produces as it passes that word. They can include clues from nearby words. Give the writer access to all the notes. Before writing a word, it scores each note against what it needs next. A higher score gives that note more influence. This is \textbf{attention}\index{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
 
-For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. A score can be zero or negative. To give every note a positive vote\index{softmax!attention weights}, raise $e\approx2.72$ to each score. Divide each vote by the total. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
+For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. A score can be zero or negative. To give every note a positive vote, raise $e\approx2.72$ to each score. Divide each vote by the total. This rule is called \textbf{softmax}\index{softmax!attention weights}. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
 
 \readerpair{I could move the color word to the end every time.}{Try \emph{the red house by the river}. What would turn red?}
 
 \brush{Multiply the chance of the first French word by the chance of the second given the first, and so on through the end symbol. That special word tells the writer to stop. A chance of $0.5$ for \emph{la}, then $0.8$ for \emph{maison} given \emph{la}, gives $0.4$ for the pair. This chain rule for probabilities differs from the chain rule for slopes. See Chapter~\ref{ch:2} for conditional probabilities. Softmax turns scores into shares by exponentiating each score and dividing by the sum. For scores $0,3,0$, the votes $1,e^3,1$ give shares near $1/22,20/22,1/22$. See Appendix~\ref{ch:A}.}
 
-As in Chapter~\ref{ch:12}, an encoder\index{encoder-decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
+As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
 
 \textcite{cho2014learning}\index{Cho, Kyunghyun} used a summary in every decoder step and output to score English and French phrase pairs. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs (Chapter~\ref{ch:10}) and passed the summary to the decoder at the start.
 
@@ -77,9 +77,9 @@ At target step $t$, compare the previous decoder state with every source annotat
  \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
  &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
 \end{align*}
-For alignment width $a$, the number of hidden units in the scorer, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. The previous state $s_{t-1}$ acts as a \textbf{query}\index{attention!queries, keys and values}, a description of what the writer needs. Each note $h_j$ has two roles. Its projection $W_hh_j$ is compared with the projected query, the role of a \textbf{key}. The note itself contributes to the average, the role of a \textbf{value}. For \emph{rouge}, scores $(0,3,0)$ give the middle note weight $e^3/(2+e^3)\approx0.909$.
+For alignment width $a$, the number of hidden units in the scorer, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. The previous state $s_{t-1}$ acts as a \textbf{query}\index{queries!attention}\index{attention!queries, keys and values}, a description of what the writer needs. Each note $h_j$ has two roles. Its projection $W_hh_j$ is compared with the projected query, the role of a \textbf{key}\index{keys}. The note itself contributes to the average, the role of a \textbf{value}\index{values}. For \emph{rouge}, scores $(0,3,0)$ give the middle note weight $e^3/(2+e^3)\approx0.909$.
 
-One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment!machine translation}. It shows which English notes contributed to each French word. How much weight does \emph{maison} give to \emph{house}? Where does the rest go? Which English word gets the most weight for \emph{rouge}? Does the color come before or after the noun in each language?
+One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. How much weight does \emph{maison} give to \emph{house}? Where does the rest go? Which English word gets the most weight for \emph{rouge}? Does the color come before or after the noun in each language?
 
 \begin{visual}
 % figure-id: 16-2
@@ -103,13 +103,20 @@ One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorn
 \caption{Illustrative attention weights, with each row normalized across the source. The noun and adjective switch order. This rounded teaching example uses 90 percent for red, close to the 91 percent computed above.}
 \end{visual}
 
-This construction gives a short differentiable path from the current output to a distant source position. It also costs $ST$ score evaluations for a full translation, and the recurrent decoder remains sequential. \textcite{luong2015effective}\index{Luong, Thang} compared global and local alignment strategies and several scoring functions, including dot products. Global attention\index{global attention} scores every source word. Their local variants\index{local attention} score only a window centered at source position $t$ for step $t$ or at a position the model predicts. Try a longer sentence. For 40 source positions and 50 output steps, global attention computes 2,000 scores. You can compute $W_hh_j$ once per source position and reuse those 40 results across all 50 steps. You still have to combine each result with the changing query.
+Attention gives each output a short differentiable path to distant notes. The decoder still works in sequence. \textcite{luong2015effective}\index{Luong, Thang} compared global attention\index{global attention}, which scores every note, with local attention\index{local attention}, which scores a window centered at position $t$ for step $t$ or at a position the model predicts.
 
-The additive scorer\index{attention!computational cost} has $a(d_s+d_h+2)$ parameters. With $d_s=d_h=512$ and $a=256$, that gives $256\times1{,}026=262{,}656$. Projecting source notes costs $O(Sad_h)$ and projecting queries costs $O(Tad_s)$. The remaining nonlinearities and dot products take $O(STa)$ work. The 2,000 pairs require 512,000 hidden activations. Forming the contexts adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds here. Storing just the alignment weights takes $ST=2{,}000$ entries. A direct dot product between equal-width states skips the extra hidden layer.
+Try a longer sentence. With $S=40$ notes and $T=50$ steps, global attention computes $ST=2{,}000$ scores and stores as many alignment weights. The additive scorer\index{attention!computational cost} has $a(d_s+d_h+2)$ parameters, or $256\times1{,}026=262{,}656$ for $d_s=d_h=512$ and $a=256$.
+
+Compute $W_hh_j$ once per note and reuse it at every step for $O(Sad_h)$ work. Projecting the queries costs $O(Tad_s)$. Across all pairs, $\tanh$ and dot products cost $O(STa)$, with $2{,}000\times256=512{,}000$ hidden activations. Forming contexts adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds.
+
+For $d_s=d_h$, the dot product $e_{tj}=s_{t-1}^\top h_j$ skips the hidden layer and costs $O(STd_h)$ across all pairs. A query $(1,2)^\top$ for \emph{rouge} and a note $(1,1)^\top$ for \emph{red} give $1+2=3$.
+
+To match different widths, learn a $d_s\times d_h$ matrix $W$ and use $e_{tj}=s_{t-1}^\top W h_j$. Projecting the notes once costs $O(Sd_sd_h)$ and the dot products cost $O(STd_s)$. Luong and colleagues used the current decoder state $s_t$ as their query.
 
 \checkit{If every source score rises by two, does the writer pay more attention to the color?}{Every exponential gains the same factor $e^2$, which cancels when you divide by the sum. Only score differences matter.}
 
 \section{How a read learns to move}
+\conceptanchor{16-3}
 Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
 
 Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian\index{softmax!Jacobian} has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. For this word's training loss $\mathcal L$, an incoming derivative $\delta=\nabla_c\mathcal L$ gives
@@ -165,7 +172,7 @@ The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16
 On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
 
 \primaryreading
-\paper{https://doi.org/10.3115/v1/D14-1179}{Cho et al., 2014}{Learning phrase representations using RNN encoder–decoder for statistical machine translation}{Locate the phrase score in the larger translation system.}
+\paper{https://doi.org/10.3115/v1/D14-1179}{Cho, van Merriënboer, Gülçehre, et al., 2014}{Learning phrase representations using RNN encoder–decoder for statistical machine translation}{Locate the phrase score in the larger translation system.}
 \paper{https://proceedings.neurips.cc/paper_files/paper/2014/hash/5a18e133cbf9f257297f410bb7eca942-Abstract.html}{Sutskever et al., 2014}{Sequence to sequence learning with neural networks}{Read the source reversal experiment.}
 \paper{https://doi.org/10.48550/arXiv.1409.0473}{Bahdanau et al., 2014 preprint}{Neural machine translation by jointly learning to align and translate}{Trace one alignment and find how translation quality changes with sentence length.}
 \paper{https://doi.org/10.18653/v1/D15-1166}{Luong et al., 2015}{Effective approaches to attention-based neural machine translation}{Compare the score functions and local attention windows.}

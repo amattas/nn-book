@@ -1,2 +1,33 @@
-# Sort letter by letter and keep each page number separately clickable.
-$makeindex = 'makeindex -l -r -s subject-index.ist %O -o %D %S';
+use Unicode::Normalize qw(NFD);
+
+# Add sort keys only on the way into MakeIndex. The reader still gets
+# the original spellings and page numbers from the .idx file.
+$makeindex = 'internal book_index %S %D %O';
+sub index_sort_key {
+    my ($label) = @_;
+    my $key = NFD($label);
+    $key =~ s/[\p{M}\p{Pd}]//g;  # Ignore accents and dashes.
+    return $key eq $label ? $label : "$key\@$label";
+}
+
+sub book_index {
+    my ($source, $dest, @options) = @_;
+    (my $log = $source) =~ s/\.idx$/.ilg/;
+    open my $entries, '<:encoding(UTF-8)', $source or die "$source: $!";
+    open my $index, '|-', 'makeindex', '-l', '-r', '-s', 'subject-index.ist',
+        @options, '-i', '-t', $log, '-o', $dest or die "makeindex: $!";
+    binmode $index, ':encoding(UTF-8)';
+    while (<$entries>) {
+        # Apply the key separately to the heading and any subentry.
+        s/^\\indexentry\{\K([^{}|]+)/join('!', map { index_sort_key($_) } split '!', $1, -1)/e;
+        print $index $_;
+    }
+    close $index or return 1;
+
+    # MakeIndex can silently return success after dropping entries.
+    open my $report, '<', $log or die "$log: $!";
+    my $summary = join '', <$report>;
+    die "Check $log for index errors\n"
+        unless $summary =~ /, 0 rejected\)/ && $summary =~ /, 0 warnings\)/;
+    return 0;
+}
