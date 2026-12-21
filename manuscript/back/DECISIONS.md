@@ -13,3 +13,4 @@ The six-persona review (stored locally in `preview/local/persona-review/`) produ
 - **Portraits.** Add researcher portraits beyond the original four. The author approves the cast and likenesses before chapters use them.
 - **Git.** Work on `dev/persona-review-fixes`, commit locally after each batch passes the gates, and push only when the author asks.
 - **Figure IDs after the move.** `web/figures.py` requires each `figure-id` to start with its chapter file's number, so the moved chapters' figure IDs, labels and web keys were renumbered with the chapters. IDs remain permanent when a figure moves within its chapter.
+- **Author voice.** Chapters gain short first-person asides only where the author writes them. Agents propose spots and prompts; they never invent the author's views or anecdotes.
