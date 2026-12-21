@@ -155,7 +155,7 @@
       return gate + ' Credits ' + (left/(left+right)).toFixed(3) + ' and ' + (right/(left+right)).toFixed(3) + '.';
     });
   experiment('09-3', 'Does balanced traffic mean balanced execution?',
-    [['Assignment', ['Soft', 'Largest weight']]],
+    [['Assignment', ['Soft', 'Largest share']]],
     mode => mode === 'Soft' ? 'Both gates have mean shares 0.5 and 0.5.' :
       'Break ties by lowest index. A sends 4–0. B sends 2–2.');
 

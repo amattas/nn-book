@@ -22,6 +22,8 @@ if BAD == .02 and GOOD == .35:
     assert np.allclose(selected[5:8], [0.823319, 0.828736, 0.825947], atol=1e-06), f"{selected=}"
     assert round(coverage[6], 3) == .951, f"{coverage[6]=}"
     assert round(selected[-1], 3) == .274, f"{selected[-1]=}"
+    _, rarer = curves(.01, GOOD)
+    assert rarer.argmax() + 1 == 9 and round(rarer.max(), 3) == .896 and round(rarer[-1], 3) == .526, f"{rarer=}"
 print("tries  coverage  selected  simulation")
 types = rng.choice(3, size=(50000, 64), p=P)
 scores = np.array([0, 1, 2])[types]
@@ -68,8 +70,8 @@ for _ in range(100):
 assert np.isclose(theta, 0.25), f"{theta=}"
 assert np.isclose(theta - 1 + 3 * theta, 0), f"{theta=}"
 A = B = np.eye(1)
-z, goal, rho = np.array([2.]), np.array([5.]), .5
-u = np.linalg.solve(B.T@B + rho*np.eye(1), B.T@(goal-A@z))
+h, goal, rho = np.array([2.]), np.array([5.]), .5
+u = np.linalg.solve(B.T@B + rho*np.eye(1), B.T@(goal-A@h))
 print(f"retained parameter {theta:.4f}, action {u[0]:.4f}")
-assert np.allclose(B.T @ (A @ z + B @ u - goal) + rho * u, 0), f"{rho=}, {u=}"
+assert np.allclose(B.T @ (A @ h + B @ u - goal) + rho * u, 0), f"{rho=}, {u=}"
 assert np.isclose(u[0], 2.0), f"{u=}"

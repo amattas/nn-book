@@ -1,41 +1,46 @@
 \lesson{Pretraining, transfer and scale}{2018--2022}{What could a program learn about news stories before anyone gives it a list of categories?}
-A teacher wants to sort thousands of news stories for two classes, finance and environment. She has time to label only a few dozen. Can the program practice on the rest?
+You can hide a word in a sentence and still know the answer. In \emph{The \_\_\_ approved the loan}, you hid \emph{bank} yourself, so any guess can be checked. The text supplies its own answer key. Chapter~\ref{ch:22}'s encoder learned from unlabeled bird photos by matching two altered copies of one picture, then named species from a few labels. Matching altered copies does not carry over to text: two halves of a sentence say different things, and a word like \emph{bank} changes meaning with its neighbors. Hiding words does.
 
-For self-supervised learning in Chapter~\ref{ch:22}, you made two copies of a photo and asked the program to match them. Try hiding a word instead. You know the answer to \emph{The \_\_\_ approved the loan} because you took out \emph{bank}. The program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
+A teacher wants to sort thousands of news stories for her two classes, finance and environment. She has time to label only a few dozen. The rest of the stories are unlabeled, and she wants the program to practice on them by filling blanks.
 
-This practice before the final task is \textbf{pretraining}\index{pretraining}. In Chapter~\ref{ch:12} each layer practiced rebuilding its input. Here the whole model learns at once.
+The program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Millions of sentences give millions of such checks. Chapter~\ref{ch:12} also trained before the real task, but one layer at a time, each rebuilding its input. Here the whole network practices at once, and this kind of practice is what language-model pretraining\index{pretraining!language models} means.
 
-The teacher files a story about a bank paying to clean up a river under environment. A rule that sends every mention of \emph{bank} to finance misses it. Which words suggest environment?
+There are two ways to play. OpenAI's 2018 Transformer, a model later called GPT\index{GPT}, guessed the next word from the words on its left \parencite{radford2018improving}. After \emph{The} alone, the next word could be almost anything. BERT\index{BERT}, a Google model described in a 2018 preprint and published in 2019, guessed a hidden word from both sides \parencite{devlin2019bert}. With \emph{approved the loan} on the right, \emph{bank} is close to certain.
 
-After practice, the program can give \emph{bank} different numbers near \emph{loan} and near \emph{river}. A small classifier trained on the teacher's labels can often use differences like these. Reusing earlier training is called \textbf{transfer}\index{transfer learning}.
+Now follow one word through the game. Chapter~\ref{ch:11} gave \emph{bank} one row of numbers whatever its neighbors. A pretrained Transformer starts from that row but recomputes it from the surrounding words.
+\begin{enumerate}
+\item To fill \emph{We sat on the \_\_\_ of the river}, the program has to use \emph{river}. Only the riverside sense fits.
+\item Getting thousands of such blanks right pushes the numbers for \emph{bank} near \emph{river} away from the numbers for \emph{bank} near \emph{loan}. Words that fill the same blanks, such as \emph{river} and \emph{flood}, end up with similar numbers.
+\item The teacher's story about a bank paying to clean up a river arrives. A rule that sends every mention of \emph{bank} to finance gets it wrong. A small classifier trained on her labels reads the program's numbers instead, and this story's numbers already sit near other river stories.
+\end{enumerate}
+Reusing earlier training like this is called \textbf{transfer}\index{transfer learning}. The words that suggest environment are the ones that fill the same blanks as \emph{river}, even words such as \emph{flood} that she never labeled.
 
-Cut the sentence off after \emph{The}. How much less certain is your guess? In 2018 the first Generative Pre-trained Transformer (GPT)\index{GPT} played this cutoff game \parencite{radford2018improving}. Bidirectional Encoder Representations from Transformers (BERT)\index{BERT} used clues on both sides, as in the first puzzle \parencite{devlin2019bert}.
+Transfer has a weak spot. The program leans on whatever clue the text offers. A finance story about a loan for a riverside hotel carries a river clue, and a sorter that leans on that one word can file it under nature. The lab shows the same failure in miniature: a probe that trusts one clue gets every answer wrong when that clue flips.
 
-Your training budget limits the total computing you can spend. Would you buy more adjustable weights or more tokens of text to practice on?
+Practice also costs computing time. Every word of practice text passes through every adjustable weight, so on a fixed budget a model twice as large reads half as much text. Text is counted in tokens, words or pieces of words (Chapter~\ref{ch:19}). In 2022 a DeepMind team found that the large models of the day had read too little. Their 70-billion-weight Chinchilla\index{Chinchilla}, trained on more than four times as much text, beat their 280-billion-weight Gopher at a similar training cost \parencite{hoffmann2022training}.
 
-\brush{By the probability chain rule (Appendix~\ref{ch:A}), multiply the chance of \emph{the} by that of \emph{bank} given \emph{the}. With $0.1(0.5)=0.05$, the negative natural logs add to $2.303+0.693\approx-\log 0.05$. For a power law, $d(x^{-a})/dx=-ax^{-a-1}$. A loss term $N^{-1/2}$ falls from $0.1$ to $0.05$ as $N$ grows from 100 to 400. See Chapter~\ref{ch:11} and Appendix~\ref{ch:A} for softmax and its gradient.}
+\brush{The probability chain rule from Chapter~\ref{ch:11} multiplies the chance of \emph{the} by the chance of \emph{bank} given \emph{the}: $0.1(0.5)=0.05$. Negative natural logs turn the product into a sum, $2.303+0.693=2.996\approx-\log 0.05$. Softmax (Chapter~\ref{ch:17}) turns scores into shares, and Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax} gives its gradient. For scaling curves you need one derivative, $d(x^{-a})/dx=-ax^{-a-1}$. A loss term $N^{-1/2}$ falls from $0.1$ to $0.05$ as $N$ grows from 100 to 400.}
 
 \section{One text, two prediction problems}
 \conceptanchor{23-1}
-Return to the missing word. To compare two ways of guessing it, keep the target fixed and change which clues the model sees. A \textbf{causal language model}\index{language models!causal prediction} assigns a probability to an ordered sequence. Condition the first token on a start symbol. For a complete document, let $x_T$ be an end symbol. Here $x_{<t}$ means all tokens before position $t$. Write
+The opening's two games keep the target word fixed and change the clues. To score them on the same text, you need a loss for each. Start with the left-to-right game on the prefix \emph{the bank lent}. Suppose the model gives \emph{the} probability $0.1$ at the start, then \emph{bank} probability $0.5$ after \emph{the}, then \emph{lent} probability $0.2$ after \emph{the bank}. The prefix has probability $0.1(0.5)(0.2)=0.01$. Its loss is $-\log(0.01)\approx4.61$ nats. A nat is the unit you get from natural logs (Chapter~\ref{ch:2}).
+
+Chapter~\ref{ch:11} wrote this product as $P(w_t\mid w_{<t})$ for words. Here $x_t$ is the token at position $t$, $x_{<t}$ means all tokens before it, and $\theta$ collects every weight. A \textbf{causal language model}\index{language models!causal prediction} assigns
 \[
  p_\theta(x_{1:T})=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
  \qquad \mathcal L_{\mathrm{causal}}=-\sum_{t=1}^{T}\log p_\theta(x_t\mid x_{<t}).
 \]
-For the prefix \emph{the bank lent}, suppose the probabilities of each successive word given its predecessors are $0.1$, $0.5$ and $0.2$. The prefix has probability $0.1(0.5)(0.2)=0.01$. Its loss is $-\log(0.01)\approx4.61$ nats.
+The first token is conditioned on a start symbol, and for a complete document $x_T$ is an end symbol. During training, the causal mask\index{causal mask!next-token prediction} from Chapter~\ref{ch:21} hides future words. Every prefix is already in the training text, so one forward pass evaluates all $T$ terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every later prediction.
 
-During training, the causal mask\index{causal mask!next-token prediction} from Chapter~\ref{ch:21} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
-
-For \textbf{masked language modeling}\index{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
+For \textbf{masked language modeling}\index{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position, and the loss scores only the chosen ones:
 \[
  \mathcal L_{\mathrm{mask}}=-\sum_{t\in M}\log p_\theta(x_t\mid\tilde x).
 \]
-The BERT paper appeared as a preprint in 2018 and a conference paper in 2019. Original BERT\index{BERT!masking rules} selected about 15 percent of WordPiece positions (Chapter~\ref{ch:19}). Roughly $0.15T$ positions supply targets instead of $T$, although the encoder processes the whole sequence. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. The last two cases give the model practice without the special mask symbol, which ordinary text lacks. Targets always referred to the original tokens.
+Original BERT\index{BERT!masking rules} selected about 15 percent of WordPiece positions (Chapter~\ref{ch:19}). Of those, 80 percent were replaced by a mask symbol, 10 percent by a random token and 10 percent were left alone. The last two cases give the model practice without the mask symbol, which ordinary text lacks. Targets always referred to the original tokens. The encoder still processes all $T$ positions, but only about $0.15T$ of them send back a training signal, so each pass over the text yields fewer corrections than causal training gets.
 
-BERT also used a next-sentence prediction task\index{next-sentence prediction}. Did a second sentence really follow the first in the source text? The masked objective alone does not give the left-to-right factorization above.
+BERT also practiced guessing whether a second sentence really followed the first, a task called next-sentence prediction\index{next-sentence prediction}. \textcite{liu2019roberta}\index{Liu, Yinhan}\index{RoBERTa} retrained BERT without it and found that removing it matched or slightly improved results on later tasks.
 
-\Needspace{12\baselineskip}
-The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}. Which row can use the next verb to decide between them?
+To measure exactly what one clue is worth, shrink the vocabulary to two sentences, \emph{the bat flew} and \emph{the bank lent}. After \emph{the}, the hidden noun is \emph{bat} or \emph{bank}. In the figure, look at which row can use the verb.
 
 \begin{visual}
 % figure-id: 23-1
@@ -58,97 +63,120 @@ The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}
 \caption{The target is the same word. The conditioning information changes. The causal predictor cannot see the unboxed word \emph{lent}.}
 \end{visual}
 
-Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}. For causal prediction, exponentiate the mean negative log probability per token. If two successive tokens get probabilities $1/2$ and $1/8$, their joint probability is $1/16$. The perplexity is $\sqrt{16}=4$. Averaging the reciprocals gives 5 and misses the effect of taking logs. A masked predictor allowed to see the following word may face a much easier task.
+The two losses cannot be compared directly. Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}: exponentiate the mean negative log probability per token. If two successive tokens get probabilities $1/2$ and $1/8$, their joint probability is $1/16$ and the perplexity is $\sqrt{16}=4$. That is the geometric mean of the reciprocals 2 and 8. Their ordinary average, 5, is not perplexity. The masked objective defines no probability for a whole sequence, because each guess sees words that the left-to-right product would not have revealed yet. A masked model therefore cannot generate text one token after another, and its score on hidden words, which can see the following word, is not a perplexity you can set beside a causal model's.
 
-\textbf{Common pitfall.} Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For tokenizers that can rebuild the same original text exactly, sum the negative log probabilities. Divide by the original byte count and by $\log 2$ to get bits per byte\index{bits per byte}. For 250 tokens covering 1,000 bytes with a total loss of 500 nats, that's $500/(1000\log 2)\approx0.72$ bits per byte.
+Two causal models can still be incomparable if their tokenizers package different amounts of text per prediction. For tokenizers that rebuild the original text exactly, sum the negative log probabilities, then divide by the original byte count and by $\log 2$ to get bits per byte\index{bits per byte}. One model splits 1,000 bytes into 250 tokens with a total loss of 500 nats, or 2 nats per token and a perplexity of $e^2\approx7.4$. Another splits the same bytes into 400 tokens with the same total loss, 1.25 nats per token and a perplexity of about 3.5. Both reach $500/(1000\log 2)\approx0.72$ bits per byte. The token count drops out.
 
-\checkit{Your test repeats \emph{the bat flew} and \emph{the bank lent} equally often. A model that should see only \emph{the} predicts every noun correctly. How could you test whether it sees the verb?}{Swap \emph{flew} and \emph{lent} in the test data and compare the scores for the nouns. A change gives away the leak. With only \emph{the} as input, a fixed guess gets half right.}
+\checkit{Your test repeats \emph{the bat flew} and \emph{the bank lent} equally often. A model that should see only \emph{the} predicts every noun correctly. How could you test whether it sees the verb?}{Swap \emph{flew} and \emph{lent} in the test data and compare the scores for the nouns. With only \emph{the} as input, the scores cannot change, and a fixed guess gets half right. If the scores change, the verb has leaked into the input.}
 
 \section{From a hidden state to a gradient}
-Suppose the program gives \emph{bank} too little probability. Which weights get the correction? The model adjusts both the scores it assigns to the words and the way it combines clues to produce those scores.
+When the program gives \emph{bank} too little probability, two things can change: the scores it assigns to words and the way it combines clues to produce those scores. Both causal and masked training send the same correction back from each scored position. By the end of this section you can compute that correction for one position and predict how a step moves the score.
 
-Write the hidden state as a column $h\in\mathbb R^d$. Compute the logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}\index{tied weights!input and output embeddings}. This saves parameters and gives a token's row two sources of gradient.
+Write the hidden state at one position as a column $h\in\mathbb R^d$. The output layer computes logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}\index{tied weights!input and output embeddings} \parencite{press2017using,inan2017tying}\index{Press, Ofir}\index{Wolf, Lior}\index{Inan, Hakan}. It saves $Vd$ parameters, and a token's row then gets gradient from two places: from the output side whenever that token is a candidate answer, and from the input side whenever it appears in the context.
 
-To isolate the output contribution, hold $h$ fixed. Let $e_y$ be the one-hot vector for the true class $y$. For $p=\operatorname{softmax}(z)$,
+Write $\ell$ for one position's loss, a single term of $\mathcal L$. Let $e_y$ be the one-hot vector for the true token $y$ and $p=\operatorname{softmax}(z)$. Treat $h$ as an input while differentiating with respect to $W$ and $b$:
 \[
  \ell=-z_y+\log\sum_j e^{z_j},\qquad
- \nabla_z\ell=p-e_y,\qquad
- \nabla_W\ell=(p-e_y)h^\top,\quad \nabla_h\ell=W^\top(p-e_y).
+ \nabla_z\ell=\nabla_b\ell=p-e_y,
 \]
-Causal and masked training both send back $p-e_y$ at each scored position, as in Chapter~\ref{ch:11}. They differ in which positions they score and which input produces $h$.
-
-Suppose the candidates, \emph{bat} and \emph{bank}, receive logits $(0,\log 3)$ and the answer is \emph{bank}. The loss is $-\log(3/4)\approx0.288$ nats. For $h=(1,2)^\top$ the gradient is
 \[
- \nabla_W\ell=\begin{pmatrix}0.25&0.50\\-0.25&-0.50\end{pmatrix}.
+ \nabla_W\ell=(p-e_y)h^\top,\qquad \nabla_h\ell=W^\top(p-e_y).
 \]
-A descent step changes both rows of $W$. The \emph{bank} row moves toward $h$ and the \emph{bat} row moves away, in proportion to the probability of \emph{bat}. Backpropagation through $\nabla_h\ell$ also trains the network that assembled the context.
+The $W$ gradient is one chain-rule line per entry. Score $z_k=\sum_j W_{kj}h_j+b_k$ depends on $W_{kj}$ with slope $h_j$, so $\partial\ell/\partial W_{kj}=(p_k-\mathbf 1[k=y])\,h_j$. This is the same $p-e_y$ as in Chapter~\ref{ch:11}. The two objectives differ only in which positions they score and which input produces $h$.
+
+Take the two candidates, \emph{bat} and \emph{bank}, with logits $(0,\log 3)$ and the answer \emph{bank}. Then $p=(0.25,0.75)$ and the loss is $-\log(3/4)\approx0.288$ nats. For $h=(1,2)^\top$ the gradient is
+\[
+ \nabla_W\ell=\begin{pmatrix}0.25&0.50\\-0.25&-0.50\end{pmatrix}
+ \begin{matrix}\leftarrow\textit{bat}\\ \leftarrow\textit{bank}\end{matrix}
+\]
+A descent step moves the \emph{bank} row toward $h$ and the \emph{bat} row away from it, in proportion to the probability \emph{bat} received. Backpropagation through $\nabla_h\ell$ also trains the network that assembled the context.
 
 \checkit{Your code updates only $W$ with a step size of $0.1$. The score for \emph{bank} falls by $0.125$. Which sign would you check first?}{Check that the code subtracts the gradient. The \emph{bank} row should gain $(0.025,0.05)$ and the \emph{bat} row should lose the same amount. With $h$ and the bias fixed, the score for \emph{bank} should rise by $0.025+2(0.05)=0.125$.}
 
 \Needspace{7\baselineskip}
-\section{Three ways to reuse the work}
-The model has practiced predicting missing words. To sort news stories, do you need to change its weights?
+\section{Three ways to reuse the work}\label{sec:23-reuse}
+The model has practiced filling blanks, and the teacher has a few dozen labeled stories. Should she keep its weights fixed, change them, or skip training and show it examples? Each choice spends memory and computing time differently, and this section counts the cost of each before picking one for her.
 
-In Chapter~\ref{ch:22} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction}\index{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}\index{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
+\subsection{Read the frozen features}
+In Chapter~\ref{ch:22} you froze the bird encoder and trained a linear probe on a few labeled birds. Text works the same way. First discard the pretraining output matrix $W$, which scored vocabulary words. For \textbf{feature extraction}\index{feature extraction}, run the story through the frozen encoder to get a $T\times d$ array of token states. Reduce it to one length-$d$ vector, either by averaging the rows or by taking the state at a special first token that BERT calls \texttt{[CLS]}\index{CLS token}. Then train only a fresh linear layer, the \textbf{output head}\index{output head}, which maps that vector to one logit per class. BERT's base model has $d=768$ \parencite{devlin2019bert}, so the teacher's two-class head has $2(768)+2=1{,}538$ parameters. A good score tells you the frozen features separate finance from environment stories. It does not tell you which features the model used when it filled blanks. ELMo\index{ELMo} \parencite{peters2018deep} is a 2018 example of this route. It ran one LSTM left to right and another right to left, and each task learned its own weighted blend of the layers' numbers for each word.
 
-ELMo\index{ELMo} (Embeddings from Language Models) ran one network left to right and another right to left. Each task could choose a weighted blend of the numbers each layer produced for a word \parencite{peters2018deep}.
+\subsection{Change the encoder}
+Unlike feature extraction, \textbf{fine-tuning}\index{fine-tuning} also updates some or all of the encoder's weights. It can reshape the features for the task, but every updated weight needs memory during training. With the Adam optimizer (Chapter~\ref{ch:13}) in mixed precision, a common recipe keeps a 2-byte copy of each weight, a 2-byte gradient, a 4-byte master copy and two 4-byte moment averages. That is 16 bytes per weight, or 1.6 GB for 100 million weights before counting activations. Fine-tuning recipes use small learning rates with a short warmup, because large early steps can erase what pretraining built. Losing earlier skills this way is the problem Chapter~\ref{ch:31} calls catastrophic forgetting\index{catastrophic forgetting!fine-tuning}. With few labels, fine-tuning can also memorize the training stories.
 
-\textbf{Fine-tuning}\index{fine-tuning} also updates some or all of the underlying parameters. It can reshape representations for a task but may overfit small data or degrade existing behavior.
+Fine-tuning a pretrained language model is older than BERT. \textcite{dai2015semi}\index{Dai, Andrew M.}\index{Le, Quoc V.} pretrained recurrent networks on unlabeled sequences before training them on labeled ones. Universal Language Model Fine-tuning (ULMFiT)\index{ULMFiT} from \textcite{howard2018universal}\index{Howard, Jeremy}\index{Ruder, Sebastian} used three stages. They trained an LSTM language model on Wikipedia text, continued that training on the target task's own unlabeled text, and finally trained a classifier on top. In the last stage they let only the classifier change at first and then released earlier layers one at a time, working back toward the input.
 
-\textcite{dai2015semi}\index{Dai, Andrew M.}\index{Le, Quoc V.} pretrained recurrent networks on unlabeled sequences. In Universal Language Model Fine-tuning (ULMFiT)\index{ULMFiT}, \textcite{howard2018universal}\index{Howard, Jeremy}\index{Ruder, Sebastian} adapted a model first to a subject area and then to a classification task. They let only the classifier change at first, then released earlier layers one at a time, working back toward the input.
+Whichever route you take, hold out entire documents or source groups before cutting text into examples. Overlapping windows from one article in both training and test sets let a weak method look excellent.
 
-\textbf{Common pitfall.} Hold out entire documents or source groups before creating examples. Overlapping windows from one document in training and evaluation can make a weak transfer method look excellent.
+\subsection{Show examples in the prompt}
+GPT-2\index{GPT-2} could attempt a task from a text prompt with no examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language}\index{Brown, Tom B.} popularized a third route: put a few solved examples in the prompt and let a large causal model continue the pattern. The teacher's prompt might read:
+\begin{quote}\small
+Story: The bank raised its loan rates. Topic: finance\\
+Story: Volunteers pulled tires from the river. Topic: environment\\
+Story: A bank paid to clean up the river. Topic:
+\end{quote}
+This is called \textbf{in-context learning}\index{in-context learning}. Nothing is trained. The examples change the hidden states at every later position, so the next-token probabilities after \emph{Topic:} change while the weights stay fixed. It needs a model that continues text left to right. A BERT-style encoder has no way to continue the pattern. The examples matter less than you might expect. \textcite{min2022rethinking}\index{Min, Sewon} replaced the labels in the demonstrations with random ones and found that accuracy on many classification tasks barely fell. The format of the prompt and the kind of input text did much of the work.
 
-GPT-2\index{GPT-2} could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language}\index{Brown, Tom B.} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
-
-Suppose your news desk needs four labels and each story has 768 features. A linear head trains $4(768)+4=3{,}076$ parameters including biases. Take an illustrative encoder with 100 million parameters and four prompt examples of 50 tokens each. Compare the cost per task with the extra tokens per request.
+\subsection{What each route costs}
+Take an illustrative 100-million-weight encoder for the first two routes and a large causal model with $N$ weights for prompting. Two examples of about 50 tokens each, plus instructions, add roughly 200 tokens to every request. A forward pass costs about $2N$ operations per token, one multiply and one add per weight.
 
 \begin{center}
 \small
-\begin{tabular}{@{}llll@{}}
+\begin{tabular}{@{}lp{0.2\linewidth}p{0.24\linewidth}p{0.18\linewidth}@{}}
 \toprule
-Method & Weights updated & Parameters stored & Extra tokens \\
+Method & Weights updated & Extra trained parameters stored per task & Extra tokens per request \\
 \midrule
-Feature extraction & Head & 3,076 & 0 \\
-Full fine-tuning & Encoder and head & 100,003,076 & 0 \\
+Feature extraction & Head & 1,538 & 0 \\
+Full fine-tuning & Encoder and head & 100,001,538 & 0 \\
 Prompt examples & None & 0 & 200 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\section{How much model can the data support?}
+Ten tasks on one shared encoder cost ten heads, 15,380 numbers in all. Ten fine-tuned copies hold about a billion numbers, 2 GB at 2 bytes each. Prompting stores nothing, but each request pays for the extra tokens: $200\times2\times10^8=4\times10^{10}$ operations at 100 million weights, and $200\times2\times(1.75\times10^{11})=7\times10^{13}$ at GPT-3's 175 billion. For the teacher, with a few dozen labels and one laptop, feature extraction is the place to start. She can fine-tune later if she gathers more labels and held-out stories show a gain. What the program learned before she named her categories is which words fill the same blanks, and that is what her small head reads.
+
+\checkit{The teacher fine-tunes the whole 100-million-weight encoder on her 40 labeled stories. It labels all 40 correctly but only 60 percent of 200 held-out stories. A frozen-feature head reaches 85 percent on the same held-out stories. (These numbers are illustrative.) What happened, and what would you try?}{The encoder memorized 40 stories with 100 million adjustable weights. Its training accuracy says nothing about new stories. Keep the frozen features, or fine-tune gently in ULMFiT's style: a small learning rate, few steps, and layers released one at a time from the head back, with the held-out score deciding when to stop.}
+
+\section{How much model can the data support?}\label{sec:23-scale}
 \conceptanchor{23-4}
-In a dense layer, training an extra weight costs work on every token. With a fixed budget, how many tokens would you give up for a larger model?
+The opening's Chinchilla result says a smaller model that reads more text can win at the same cost. In a dense layer, where every input connects to every output, each extra weight adds work on every token. A fixed budget therefore trades weights against tokens. Here you derive the best split for a simple loss fit and see why the measured ratio differs from the toy's.
 
-\textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
+\textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$, and the token count as $C^{0.27}$. Gopher followed that advice: 280 billion weights trained on 300 billion tokens, about one token per weight \parencite{hoffmann2022training}.
 
-\textcite{hoffmann2022training}\index{Hoffmann, Jordan} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Kaplan and colleagues used many models with fewer than 100 million parameters. They also used one learning-rate schedule for all runs. Hoffmann's team found that a short run with a schedule matched to its length reached a lower loss than a long run stopped after the same number of tokens.
+\textcite{hoffmann2022training}\index{Hoffmann, Jordan} found instead that both counts grew approximately as $C^{0.5}$. They pointed to two differences. Kaplan and colleagues fitted many models with fewer than 100 million parameters. They also used one learning-rate schedule, the plan for shrinking the step size during training, for all runs. Hoffmann's team found that a short run with a schedule matched to its length reached a lower loss than a long run stopped after the same number of tokens. Later replications put more of the gap elsewhere. \textcite{porian2024resolving}\index{Porian, Tomer} traced most of it to how the last layer's computation was counted, the warmup length and optimizer settings that were not retuned at each scale. \textcite{pearce2024reconciling}\index{Pearce, Tim} pointed to Kaplan's count of non-embedding parameters at small scale. Chinchilla, with 70 billion weights and roughly 1.4 trillion tokens, trained on about 20 tokens per weight. That ratio describes the best runs Hoffmann and colleagues found near their budgets. A different data set, architecture or cost target calls for a new fit.
 
-Their 70-billion-parameter Chinchilla model\index{Chinchilla}, trained on roughly 1.4 trillion tokens, outperformed the 280-billion-parameter Gopher on many tasks at a similar training cost. That works out to about 20 tokens per parameter.
-
-\textbf{Common pitfall.} That ratio reflects the best runs Hoffmann and colleagues found at each budget. Refit it for your data, architecture and cost target.
-
-A simplified fit for dense training\index{scaling laws!training budget} predicts loss $L$ from parameter count $N$ and tokens processed $D$. With positive fitted constants and an estimate for the number of training operations $C$, we have
+\subsection{Derive the best split}
+A simplified fit for dense training\index{scaling laws!training budget} predicts the loss from the parameter count $N$ and the tokens processed $D$, with positive fitted constants $E,A,B,\alpha,\beta$:
 \[
- L=E+A N^{-\alpha}+B D^{-\beta},\qquad C\approx6ND.
+ \mathcal L(N,D)=E+A N^{-\alpha}+B D^{-\beta},\qquad C\approx6ND.
 \]
-Here $L$ is the loss written $\mathcal L$ elsewhere in this book. We follow Hoffmann and colleagues in calling its limiting value $E$ as $N$ and $D$ grow. The terms $AN^{-\alpha}$ and $BD^{-\beta}$ are the extra losses from too few weights and too few tokens.
+Hoffmann and colleagues call the limiting loss $E$, the value approached as $N$ and $D$ grow. The terms $AN^{-\alpha}$ and $BD^{-\beta}$ are the extra losses from too few weights and too few tokens. The factor six counts two operations per weight per token in the forward pass (one multiply, one add) and four in the backward pass, which computes one gradient for the layer's inputs and another for its weights. Attention at long contexts, embeddings and sparse routing complicate the estimate.
 
-The factor six estimates two operations per weight per token (one multiply and one add) for a forward matrix multiply and roughly twice that for backward propagation. Attention at long contexts, embeddings and sparse routing complicate the approximation. Set $K=C/6$, substitute $D=K/N$ and differentiate with respect to $\log N$ using $d/d\log N=N\,d/dN$.
+Fix the budget and set $K=C/6$, so $D=K/N$. Substituting gives a loss in $N$ alone:
 \[
- \frac{dL}{d\log N}=-\alpha A N^{-\alpha}+\beta B(N/K)^\beta,
- \qquad
- N_*=\left(\frac{\alpha A}{\beta B}K^\beta\right)^{1/(\alpha+\beta)} .
+ \mathcal L(N)=E+A N^{-\alpha}+B K^{-\beta}N^{\beta}.
 \]
-At fixed $C$, setting the derivative to zero gives model size $N_*$ and token count $D_*=K/N_*$. The second derivative with respect to $\log N$ is $\alpha^2 A N^{-\alpha}+\beta^2 B(N/K)^\beta$. Both terms are positive, so this stationary point is the unique minimum of the fit. At the minimum the marginal gain from more weights balances the cost of fewer training tokens.
+Differentiate with respect to $\log N$, using $d/d\log N=N\,d/dN$, and set the result to zero:
+\[
+ \frac{d\mathcal L}{d\log N}=-\alpha A N^{-\alpha}+\beta B K^{-\beta}N^{\beta}=0
+ \quad\Longrightarrow\quad
+ N^{\alpha+\beta}=\frac{\alpha A}{\beta B}K^{\beta},
+\]
+\[
+ N_*=\left(\frac{\alpha A}{\beta B}K^\beta\right)^{1/(\alpha+\beta)},\qquad D_*=\frac{K}{N_*}.
+\]
+The second derivative with respect to $\log N$ is $\alpha^2 A N^{-\alpha}+\beta^2 BK^{-\beta}N^\beta$. Both terms are positive, so this stationary point is the unique minimum of the fit. There the gain from one more weight balances the loss from the tokens it displaces. The exponents of the answer are
+\[
+ N_*\propto C^{\beta/(\alpha+\beta)},\qquad D_*\propto C^{\alpha/(\alpha+\beta)}.
+\]
+This book's toy takes $\alpha=\beta$ as a teaching simplification, which gives $1/2$ for both. Hoffmann's third method fitted $\alpha\approx0.34$ and $\beta\approx0.28$, which also lands near one half: the paper reports 0.46 for $N_*$ and 0.54 for $D_*$.
 
-With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quadrupling compute doubles both, whatever the coefficients. But how many tokens should each weight get? With $\alpha=\beta$, the derivative vanishes when $A N_*^{-\alpha}=B D_*^{-\alpha}$, so $D_*/N_*=(B/A)^{1/\alpha}$. A larger data coefficient $B$ favors more tokens per weight. For $A=B$, the toy fit gives just one, since $N_*=D_*=\sqrt K$ in the chosen units. Compare the loss at the best size and at four times that size.
+With $\alpha=\beta$, the derivative vanishes when $A N_*^{-\alpha}=B D_*^{-\alpha}$, so $D_*/N_*=(B/A)^{1/\alpha}$. A larger data coefficient $B$ favors more tokens per weight. With $\alpha=0.5$, a ratio of 20 would need $B/A=\sqrt{20}\approx4.5$. The toy sets $A=B$ and gets one token per weight. With unequal exponents the ratio also drifts as the budget grows.
 
 \begin{visual}
 % figure-id: 23-2
 \begin{tikzpicture}[x=1.5cm,y=1.1cm]
-\draw[flow] (-3,0)--(3.35,0) node[right] {$\log_2(N/N_*)$};
-\draw[flow] (-3,0)--(-3,3.5) node[above right]{Loss above $E$ (illustrative units)};
+\draw[flow] (-3,0)--(3.35,0) node[right] {$N/N_*$};
+\draw[flow] (-3,0)--(-3,3.5) node[above right]{Loss above $E$ (units of $10^{-4.5}$)};
 \draw[signal,domain=-3:3,samples=61] plot (\x,{2^(-.5*\x)+2^(.5*\x)});
 \foreach \y in {2,2.5}{\draw[ink] (-3,\y)--(-3.08,\y) node[left] {$\y$};}
 \draw[rust,dashed] (0,0)--(0,2) (2,0)--(2,2.5);
@@ -156,29 +184,36 @@ With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quad
 \node[above left] at (2,2.5) {$2.5$};
 \draw[pointmark] (0,2) circle (2pt);
 \node[above] at (0,2.08) {Balanced ($2$)};
-\foreach \i in {-2,-1,0,1,2}{\node[below] at (\i,0) {$\i$};}
+\foreach \i/\lab in {-2/{1/4},-1/{1/2},0/1,1/2,2/4}{\node[below] at (\i,0) {$\lab$};}
 \node[align=center] at (-1.15,1.06) {Too few\\weights};
 \node[align=center] at (1.15,1.06) {Too few\\tokens};
 \end{tikzpicture}
-\caption{At fixed cost, the lab's scaled loss above $E$ is $2^{-0.5x}+2^{0.5x}$ for $x=\log_2(N/N_*)$. How much does it rise if you use four times the optimal number of weights?}
+\caption{At fixed cost, the lab's loss above $E$, divided by $10^{-4.5}$, is $\sqrt{N_*/N}+\sqrt{N/N_*}$. The horizontal axis doubles at each tick. Four times the best size reaches 2.5. By symmetry, so does a quarter of it.}
 \end{visual}
 
-Take the lab's $A=B=1$, $\alpha=\beta=0.5$ and $C=6\times10^{18}$. At $N=D=10^9$, excess loss is $2\times10^{-4.5}\approx6.32\times10^{-5}$. With $N=4\times10^9$ and $D=2.5\times10^8$, it rises to $7.91\times10^{-5}$, up 25 percent (2 to 2.5 on the graph).
+Take the lab's $A=B=1$, $\alpha=\beta=0.5$ and $C=6\times10^{18}$, so $K=10^{18}$ and $N_*=D_*=10^9$. The excess loss there is $2\times10^{-4.5}\approx6.32\times10^{-5}$. With $N=4\times10^9$ and $D=2.5\times10^8$ it rises to $7.91\times10^{-5}$, up 25 percent, which is the climb from 2 to 2.5 in the figure. The lab asserts both values.
 
-Grow weights and tokens together as the budget rises. For deployment, a smaller model trained longer can be attractive if inference dominates total cost. A loss fit also cannot certify factual accuracy or reliable behavior on a specific workload. Those claims require separate evaluations.
+Grow weights and tokens together as the budget rises. Two later results change the advice in practice. When unique text runs out, \textcite{muennighoff2023scaling}\index{Muennighoff, Niklas} found that repeating the data for up to about four passes changed the loss little compared with fresh text. When a model will answer many requests, inference costs dominate, and a smaller model trained past the compute-optimal point can be cheaper overall \parencite{sardana2024beyond}\index{Sardana, Nikhil}. Meta's LLaMA models followed this route, training a 7-billion-weight model on a trillion tokens, about 150 per weight \parencite{touvron2023llama}\index{LLaMA}. A loss fit also cannot certify factual accuracy or reliable behavior on a specific workload. Those claims need separate evaluations.
 
 \labsection{Measure the value of one clue}
-The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/23.py}. A \textbf{probe}\index{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
+The lab has three parts: what one clue is worth, what pretraining hands to the teacher's task, and how a fixed budget splits. Run \texttt{python labs/23.py}. It trains no Transformer. Each part shrinks one claim of the chapter to a few numbers you can check by hand.
 
-The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). The prefix probe starts with scores of 1 for \emph{bat} and 0 for \emph{bank}. That bias costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
+The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. A probe\index{probe}, like Chapter~\ref{ch:22}'s linear probe, is a small classifier that tests how much a given clue reveals. Each probe turns weighted sums of its clues into probabilities for the two nouns. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. The loss averages the negative log probability of the correct noun, in nats.
 
-The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. The verb settles the answer.
+The prefix probe starts with a weight that favors \emph{bat}, which costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right, and no amount of training beats that limit. The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. The verb settles the answer.
 
-Now flip the verb feature's sign\index{masked language modeling!swapped verbs} and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Would 200 more steps on the original sentences help on the swapped ones? The probe trusts the verb even more. Its loss falls to 0.00251 nats on the original sentences and rises to 5.988 on the swapped ones.
+Now flip the verb feature's sign\index{masked language modeling!swapped verbs} and keep the trained weights fixed. The second probe misses every word, and its loss rises to about 5.294 nats. Predict what 200 more steps on the original sentences would do to the swapped ones before you read on.
 
-The last test asks how to spend a fixed training budget\index{scaling laws!worked allocation}. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section 22.4 shows why this toy fit gives one token per weight. Chinchilla's roughly 20 came from comparing runs at different budgets.
+\medskip
+Longer training makes it worse. The loss on the original sentences falls to 0.00251 nats and the loss on the swapped ones rises to 5.988. The probe relies on a single cue, and more training on the same data sharpens that reliance, so a change in the cue costs more. Nothing has leaked; the probe is brittle under a shift it never saw. This is why a transfer result needs held-out or shifted test data, as Section~\ref{sec:23-reuse} warned.
 
-How can you fit the trained model on a laptop and still adapt it to a new job?
+The second part plays the opening's game with nine context words. In the unlabeled sentences, each finance word (\emph{loan}, \emph{interest}, \emph{deposit}, \emph{mortgage}) appears beside the hidden verbs \emph{lent} and \emph{charged}, and each environment word (\emph{river}, \emph{flood}, \emph{fish}, \emph{cleanup}) beside \emph{flooded} and \emph{eroded}. The word \emph{bank} appears with all four. Each word gets two learned numbers, and a softmax over the four verbs guesses the hidden one. After 300 steps the pretraining loss falls from $\log 4\approx1.386$ to 0.833 nats. Nobody named a topic, yet every finance word's first number is above 1.5, every environment word's is below $-1.5$, and \emph{bank} sits at 0.01, between them.
+
+The teacher then labels just two stories, \emph{bank loan} as finance and \emph{bank river} as environment. The test stories pair \emph{bank} with the six topic words she never labeled. A head trained from scratch on word counts has 20 parameters but learns nothing about unseen words, so it scores 50 percent with loss $\log 2$. A head on the frozen pretrained numbers has 6 parameters and scores 100 percent with loss 0.0075 nats. This answers the chapter's question in miniature. Before anyone named the categories, the program learned which words fill the same blanks, and two labels were enough to name the two groups.
+
+The last part asks how to spend a fixed training budget\index{scaling laws!worked allocation}. With six operations per weight per token, the script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section~\ref{sec:23-scale} shows why: the toy gives one token per weight because $A=B$. Chinchilla's roughly 20 reflects coefficients fitted to real runs near its compute budget. The script also asserts the 25 percent rise at four times the best size.
+
+The teacher's head is small, but the encoder under it still has 100 million weights, and each fine-tuned copy stores all of them again. How can you fit the trained model on a laptop and still adapt it to a new job?
 
 \primaryreading
 \paper{https://doi.org/10.18653/v1/N18-1202}{Peters et al., 2018}{Deep contextualized word representations}{Find the task-specific mixture of recurrent layers.}

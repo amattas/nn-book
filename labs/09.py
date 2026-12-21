@@ -103,7 +103,9 @@ if __name__ == "__main__":
     swapped, gate = fit(-0.3)
     assert np.allclose(swapped, W[::-1]), f"{swapped=}"
     assert np.allclose(gate, weights[::-1]), f"{gate=}"
-    broad_slopes = fit(0.3, sigma=3)[0][:, 0]
+    broad, broad_gate = fit(0.3, sigma=3)
+    broad_slopes = broad[:, 0]
+    assert np.allclose(broad_gate, [0.5335, 0.4665], atol=5e-5), f"{broad_gate=}"
     assert np.allclose(broad_slopes, [0.5, 0.5]), f"{broad_slopes=}"
     merged, merged_gate = fit(0.0)
     assert np.allclose(merged_gate, 0.5), f"{merged_gate=}"

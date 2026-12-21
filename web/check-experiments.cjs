@@ -1,6 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { readFileSync, writeFileSync } = require("node:fs");
 const cases = require("./experiment-cases.json");
 const fullAlt = require("./alt.json");
 const clues = {
@@ -23,6 +23,10 @@ async function checkCrop(page, image, id, state) {
     el.style.top = (Math.round(y) - y) + "px";
   });
   const screenshot = await image.screenshot();
+  // UPDATE_FIXTURES=22-1-hidden,22-1-revealed refreshes fixtures after an intended figure change.
+  if ((process.env.UPDATE_FIXTURES || "").split(",").includes(name)) {
+    writeFileSync(__dirname + "/experiment-fixtures/" + name + ".png", screenshot);
+  }
   await image.evaluate(el => {
     for (const prop of ["position", "left", "top"]) el.style.removeProperty(prop);
   });

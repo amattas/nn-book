@@ -102,6 +102,19 @@ def picture(name, alt):
     )
 
 
+def label_pages():
+    """Map each section and figure label to the reader page that defines it."""
+    if not hasattr(label_pages, "cache"):
+        sources = {path.stem: path for path in Path("chapters").glob("*.tex")}
+        sources["reference"] = Path("manuscript/back/reference.tex")
+        label_pages.cache = {
+            label: page
+            for page, path in sources.items()
+            for label in re.findall(r"\\label\{((?:fig|sec):[\w-]+)\}", path.read_text(encoding="utf-8"))
+        }
+    return label_pages.cache
+
+
 def convert(key, tex, next_page, bibliography, subject_index):
     # Protect HTML fragments across the Pandoc pass. User-facing text, including
     # captions and callouts, still goes through its normal math and citation parser.
@@ -308,9 +321,7 @@ def convert(key, tex, next_page, bibliography, subject_index):
             Path("build/book.aux").read_text(),
         ))
         def target(label):
-            # Labels carry their chapter: sec:13-x, fig:13-x, sec:A-x.
-            owner = re.match(r"(?:fig|sec):(\d+|A)-", label)
-            page = None if not owner else ("reference" if owner[1] == "A" else owner[1].zfill(2))
+            page = label_pages().get(label)
             return f"#{label}" if page in (None, key) else f"{page}.html#{label}"
         tex = re.sub(local_ref, lambda m: mark(
             f'<a href="{target(m[1])}">{numbers[m[1]]}</a>'
