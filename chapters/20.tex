@@ -26,10 +26,8 @@ The original encoder turns a source sequence into one list of numbers per word t
 
 Decoder-only language models\index{Transformer!decoder-only models} keep the masked self-attention and feed-forward stack. A source document can be placed in the same stream as the answer. Encoder-only models\index{Transformer!encoder-only models} retain bidirectional self-attention. Each word can read words on both sides. None of those choices by itself tells you how the model was trained.
 
-\checkit{When writing the first translated word, may a decoder read the last source word?}{Yes. The whole source sentence is available in advance. Only later words of the translation are hidden, and those aren't in the encoder memory. Masking source words could discard information the translation needs.}
-
 \Needspace{22\baselineskip}
-In the original translator, follow the keys and values ($K,V$) from the $m$ source positions. The $n$ target positions supply the queries ($Q$). Encoder self-attention sees both sides of a word, decoder self-attention is masked, and cross-attention reads the encoder.
+Could the last source word influence the very first word of the translation? Trace the keys and values ($K,V$) from the $m$ source positions to cross-attention. All $n$ target positions can query them, including the first.
 
 \begin{visual}
 % figure-id: 20-1
@@ -76,17 +74,19 @@ At $d_k=64$, a score gap of 8 gives weights near $(0.9997,0.0003)$. Dividing by 
 \subsection{A two-key lookup by hand}
 The first key vector belongs to the word \emph{keys} and the second to \emph{window}. Take $d_k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and scalar values 2 and 6. The scaled scores are $(\log 3,0)$, so the weights are $(3/4,1/4)$. In Chapter~\ref{ch:16}, the scores were $0,\log 3$ and the values 1 and 5. Here we reversed the scores and used 2 and 6, so the head returns $0.75\times2+0.25\times6=3$. We chose the vectors to give the opening votes. Trained keys rarely look this tidy. A stronger match to the first key would push that result toward $2$.
 
-\checkit{What if you enter scores 3 and 1 to get a three-to-one vote?}{The ratio becomes $e^{3-1}\approx7.39$. Use a score difference of $\log 3$ to get the intended vote.}
+Try using the votes 3 and 1 as scores. Softmax would give a ratio of $e^{3-1}\approx7.39$. A three-to-one vote needs a score difference of $\log 3$.
 
 \section{The mask is part of the model}
 \conceptanchor{20-3}
 A decoder can cheat if a later input contains the answer. Which connections would let that answer through? Think of self-attention as message passing on a complete graph. The mask determines which edges remain, just as an adjacency matrix does.
 
-Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A \textbf{causal mask}\index{causal mask} excludes future positions $j>i$. A special begin token starts the input. For a short example, the model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. The causal mask and target shift\index{teacher forcing!shifted targets} solve different problems. Removing the mask exposes later inputs. Removing the shift rewards copying the current token through the residual path.
+Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A \textbf{causal mask}\index{causal mask} excludes future positions $j>i$. A special begin token starts the input. For a short example, the model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. This target shift\index{teacher forcing!shifted targets} pairs each position with the word that follows it. Without the mask, the next input would give away that answer.
 
 When several sentences share a batch, add dummy tokens (padding) to bring shorter sequences to the same length. A padding mask\index{padding mask} hides those tokens just as a causal mask hides later ones. If you zero a forbidden weight after normalization, rescale the remaining weights to sum to one. In the two-key lookup, masking the second key gives the first key all the weight and returns 2. Just erasing the second contribution leaves $0.75\times 2=1.5$.
 
-\checkit{What if padding leaves no allowed keys for one query?}{There is no distribution to normalize. For a fully padded query, skip softmax and set the output to zero. Exclude padded targets from the loss.}
+A padded query may have no allowed keys at all. Skip softmax for that row because there is no weight left to normalize. Set its output to zero and exclude the padded target from the loss.
+
+\checkit{You train with a causal mask. The input is \emph{begin, the, keys}, and your targets are also \emph{begin, the, keys}. Why might a low loss be misleading?}{The diagonal lets each position read its own answer. The residual path can copy it too. Shift the targets one place ahead to \emph{the, keys, are}.}
 
 \Needspace{19\baselineskip}
 Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A probability of $0.75$ for \emph{are} contributes $-\log 0.75\approx0.288$ nats, the units for natural logarithms (Chapter~\ref{ch:2}). Teacher forcing (Chapter~\ref{ch:16}) supplies the correct prefix. The mask lets one parallel pass compute every term. In Figure~\ref{fig:20-2}, which words can \emph{keys} consult in each grid?
@@ -161,8 +161,6 @@ Imagine reading a program with four calls to the same function. Each call takes 
 
 Suppose the block has a million weights. Four separate copies with independent weights would have four million. Four passes through one shared block still use a million weights, though you pay for all four passes. \textcite{geiping2025scaling}\index{Geiping, Jonas} trained a language model with 3.5 billion parameters around a shared block. At test time they varied how many passes the block made before the model emitted a token. This \textbf{recurrent depth}\index{recurrent depth} lets the model spend extra computation on a difficult prediction. The token count alone tells you little about how much work went into that answer.
 
-\checkit{If four calls use the same weights, can you cache the first answer and reuse it three times?}{Each call receives a new input. Sharing parameters saves storage, but the other three evaluations still matter.}
-
 \section{Differentiate a retrieval decision}
 The two-key lookup returned 3. If the target were 4, should the head change where it looks, what it retrieves, or both? Trace both paths back through the head.
 
@@ -185,7 +183,7 @@ For an entire head let $G=\nabla_Y\mathcal L$. Apply the row formula\index{self-
 \]
 To check the transpose in the weight update, vary one entry of $W_Q$. Since $Q_{ij}=\sum_r X_{ir}(W_Q)_{jr}$, the derivative with respect to $(W_Q)_{jr}$ sums $(G_Q)_{ij}X_{ir}$ over positions $i$. Each position contributes to the same weight. In self-attention $G_X$ has three terms because $X$ feeds all three projections. In cross-attention $K$ and $V$ come from the source. Add the residual gradient separately.
 
-\checkit{Your two score derivatives are $0.75$ and $0.75$. Can that be right?}{Adding the same amount to both scores cannot change the loss. The derivatives must sum to zero. Check the sign of the second term.}
+\checkit{A causal mask leaves just one key for the first query. Which parts of the head can learn from that row's loss?}{The key gets weight one regardless of its score. The row gives zero gradient to the query and key projections, but it can still train the value and output projections. Later rows can train the shared query and key projections.}
 
 \section{Training and serving have different costs}
 \conceptanchor{20-6}
@@ -227,7 +225,7 @@ Suppose a small model drafts three tokens. The causal mask lets the larger model
 
 For two choices A and B, take $q=(0.8,0.2)$ and $p=(0.5,0.5)$. A passes with probability $0.5/0.8=0.625$ when proposed. That leaves $0.8\times0.625=0.5$ of all draws on A. B keeps its $0.2$ and gets all $0.3$ of the rejected draws. In general, accepted tokens supply $\min(p_i,q_i)$ and the replacement fills each shortfall exactly. The result follows $p$. Whether this saves time depends on how many drafts survive each check.
 
-\checkit{What if you resample from $p$ after rejecting A?}{Half the rejected mass of $0.3$ would return to A. Its final probability would be $0.65$ instead of $0.5$. Sample only from the shortfall.}
+\checkit{You replace a rejected draft by sampling directly from the larger model. What fraction of the final tokens would be A?}{The accepted drafts already give A its full $0.5$. Half the rejected $0.3$ would go back to A, raising its probability to $0.65$. Sending all replacements to B fills the gap without changing A's share.}
 
 \labsection{Catch a look-ahead bug}
 Change only the last word of a sentence. Should any earlier prediction change if each word can look only backward? Run \texttt{python labs/20.py}. Five lists of four numbers each stand in for five words. Two heads make separate lookups. Each compares what a word seeks (its query) with the clues each word offers (its key), then mixes the retrieved information (the values). An output projection combines both results. A residual connection adds the original input back in. This isolates the attention sublayer.
@@ -237,8 +235,6 @@ The first test measures how the squared loss against a fixed random target chang
 Next, add 10 to every coordinate at the last position. The causal mask hides later words from earlier ones. Earlier outputs must stay fixed. Without the mask the largest earlier change is about 2.45.
 
 In the score grid, each row is a query and each column a key. The shares in each row should sum to one. The lab deliberately normalizes down columns\index{causal mask!column normalization bug} instead. Even with the mask, an earlier output changes by about $0.10$. The column total for an earlier key now includes contributions from future queries. The unmasked model passes its gradient checks even though the earlier outputs leak information from the future. Correct derivatives alone cannot rule out a leak.
-
-\checkit{A head has only one allowed key for its first query. Can that output teach the query to select a different key?}{The only allowed key gets the entire vote. Its softmax weight stays at one. The score derivative is zero. The value and output projections still receive gradients, and later queries may train the shared query projection.}
 
 No one had to label \emph{is} or \emph{are}. Hide the next word and the text grades the guess. How could a photo collection grade a program's guesses without labels?
 

@@ -39,8 +39,6 @@ Video & A patch across frames & Row, column and time span & Skipping frames can 
 
 Each token becomes one row of numbers, one position in the list the network reads. The ID 42 picks out the row of numbers for \texttt{lab}, its embedding from Chapter~\ref{ch:11}. A patch skips the dictionary. The program can multiply its pixel values by learned weights to produce a row of the same length.
 
-\checkit{Can a larger dictionary recover the capital letter in \texttt{Lab9} after lowercasing?}{No. Lowercasing happens before lookup, so the dictionary only ever sees \texttt{lab9}. No dictionary can restore what was already discarded.}
-
 \brush{With 100 entries of width four, represent ID 42 by a $1\times100$ row of zeros with a single one at address 42. Multiplying by the $100\times4$ table copies out row 42. The $100\times1$ transpose sends a $1\times4$ gradient back to that row alone. Softmax converts scores to probabilities (Appendix~\ref{ch:A}). An expectation averages outcomes using those probabilities as weights.}
 
 \textcite{schuster2012japanese}\index{Schuster, Mike}\index{Nakajima, Kaisuke} used wordpieces in speech recognition, choosing dictionary entries to increase the probability of the training text. The BPE rule counts occurrences instead. A frequent fragment can cut through a meaningful root. Merging \texttt{er} can split \texttt{erase} into \texttt{er} and \texttt{ase}, even though \texttt{er} has no meaning of its own in this word.
@@ -56,10 +54,8 @@ For a dictionary (also called a vocabulary) with $V$ entries of width $d$, let $
 \[
  X=OE,\qquad \nabla_E\mathcal L=O^\top\nabla_X\mathcal L.
 \]
-The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{word embeddings!token IDs}. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive gradient rows $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address. If you swap IDs, swap the associated rows of the embedding table and any output projection over that vocabulary.
-
-\Needspace{7\baselineskip}
-\checkit{You move \texttt{lab} from ID 42 to ID 6. Can you reuse the trained table unchanged?}{Row 6 still contains the embedding for 9. Move the table rows along with the IDs or keep the old numbering.}
+The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{word embeddings!token IDs}. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive gradient rows $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address.
+\checkit{You swap the IDs for \texttt{lab} and \texttt{9} in the tokenizer. Your program can still spell \texttt{lab9}, but the model now reads it as \texttt{9lab}. What did you miss?}{The tokenizer sends \texttt{[6, 42]}. The old table still has \texttt{9} in row 6 and \texttt{lab} in row 42. Swap those rows too. If the model predicts tokens, swap the corresponding entries in its output layer.}
 
 \section{Three ways to pick the pieces}
 \conceptanchor{18-3}
@@ -128,12 +124,10 @@ Every complete path has one final edge. Grouping paths by that edge explains the
 \caption{Nodes are character boundaries. The best path has weight $0.2$ and the sum of both paths is $0.36$.}
 \end{visual}
 
-\checkit{For \texttt{ab}, a program reports total weight $0.2$. What did it compute?}{It found only the best path. The split contributes another $0.4\times0.4=0.16$, so the sum should be $0.36$.}
-
 \section{Differentiating the ambiguity}
 Both paths spell \texttt{ab}. When the model sees that string, how much credit should each piece get? Ordinary BPE merges are discrete. With the unigram model, we can differentiate the sum over paths.
 
-Set $p=\operatorname{softmax}(z)$ over the three pieces \texttt{a}, \texttt{b} and \texttt{ab} and use the fixed-string objective $\mathcal L=-\log F(2)$, omitting any end symbol. Conditioning on the string gives path probabilities $5/9$ for the single piece and $4/9$ for the split. The expected number of pieces is $13/9$.
+Set $p=\operatorname{softmax}(z)$ over the three pieces \texttt{a}, \texttt{b} and \texttt{ab} and use the fixed-string objective $\mathcal L=-\log F(2)$, omitting any end symbol. Conditioning on the string gives path probabilities $5/9$ for the single piece and $4/9$ for the split. The split uses two pieces, so the expected number is $1(5/9)+2(4/9)=13/9$.
 
 Use a backward table\index{unigram segmentation!expected counts} $G$ to hold the total weight of all ways to finish the string from each boundary. Set $G(N)=1$ and sum $p_uG(j)$ over pieces $u$ that take you from $i$ to $j$. As with the backward pass for speech, multiply the prefix weight, the step weight, and the suffix weight. Let $c_u$ count occurrences of piece $u$ on a path. Divide by the total to get
 \[
@@ -148,9 +142,7 @@ To see where the gradient comes from, differentiate the log\index{unigram segmen
  \frac{\partial\mathcal L}{\partial z_{\mathrm{ab}}}
  =0.2(13/9)-5/9=-4/15.
 \]
-Gradient descent increases the logit for \texttt{ab}. For \texttt{a} the derivative is $0.4(13/9)-4/9=2/15$. Production unigram training can estimate expected counts using forward and backward passes, reestimate probabilities and prune the vocabulary. This toy derivative holds the vocabulary fixed.
-
-\checkit{Does the split path count as one piece when you average lengths?}{It uses two. The expected number of pieces is $1(5/9)+2(4/9)=13/9$. Counting both paths as one would change the gradient.}
+Gradient descent increases the logit for \texttt{ab}. For \texttt{a} the derivative is $0.4(13/9)-4/9=2/15$. Check your treatment of the split by summing all three derivatives. Since \texttt{b} has the same derivative as \texttt{a}, you get $-4/15+2/15+2/15=0$. If you accidentally used one for the expected number of pieces, the derivatives would sum to $1-13/9=-4/9$. Production unigram training can estimate expected counts using forward and backward passes, reestimate probabilities and prune the vocabulary. This toy derivative holds the vocabulary fixed.
 
 \section{Count the positions in one second}\label{sec:tokenbudget}
 Return to the lab door. We counted pieces of text. Every position costs work. A layer comparing all pairs pays for the square of the position count. How much room will one second of sound and video take in the same list? Use these invented settings. Keep eight video frames from that second, each 64 pixels high and 64 wide, with three color channels. Record one second of mono sound at 16,000 samples per second. Ignore separators and any extra tokens a model adds. Compare the square above the door in the still picture with the same square across two frames.
@@ -209,7 +201,7 @@ Use two text positions, 50 audio positions, and 64 video positions. The still pi
 
 The projection costs more parameters. Including one bias per output, patches need $768d+d$ and tubelets need $1536d+d$. At $d=128$ those counts are 98,432 and 196,736.
 
-\checkit{Does halving the number of video positions halve the whole sequence?}{The 52 text and audio positions stay. You go from $128+52=180$ to $64+52=116$.}
+\checkit{You switch from patches to tubelets but also halve the audio step to 160 samples. How much shorter is the sequence?}{You save $128-64=64$ video positions and add $99-50=49$ audio positions. The new sequence has $2+99+64=165$ positions, just 15 fewer than the original 180.}
 
 \labsection{Inspect the input contract}
 Both merge orders led to \texttt{lab}. Will they agree on a new word? Run \texttt{python labs/18.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}. Would both orders shorten \texttt{lo}?
@@ -226,7 +218,6 @@ Count 50 audio windows and two text IDs for \texttt{lab9}. The video adds 128 pa
 
 Run the same two merges on \texttt{lowly cafe} without the accent. You get eight pieces instead of nine because neither rule covers the two bytes of é. Each extra vocabulary entry adds $d$ embedding parameters for a row of width $d$ and may enlarge the output projection. Shorter sequences can reduce the number of pairwise comparisons quadratically. A tokenizer whose training data rarely included a writing system may pay this cost on many of its letters. Measure bytes per token separately for each language your users write.
 
-\checkit{Two encoders use 200 and 300 tokens for the same document. If every position scores every position, how many scores does each encoder need?}{The counts are 40,000 and 90,000. The second has $300^2/200^2=2.25$ times as many scores. This ratio describes the score matrix alone. Projections and embedding lookups scale differently.}
 Reordering the pieces in \texttt{lab9} changes the computer's name. When can you safely reorder the entries in a file?
 
 \primaryreading

@@ -41,7 +41,7 @@ Bengio and colleagues also let the joined input feed the output scores directly,
  p_j&=\frac{\exp(s_j)}{\sum_{\ell=1}^{V}\exp(s_\ell)} .
  \end{aligned}
 \]
-For \emph{the cat}, suppose the two rows are $(1,0)$ and $(0,2)$. The four entries of $x$ feed one hidden unit with $W=(1,0,0,-1)$ and zero bias. The unit sees $1-2=-1$ and returns $\tanh(-1)\approx-0.762$.
+For \emph{the cat}, suppose the two rows are $(1,0)$ and $(0,2)$. The four entries of $x$ feed one hidden unit with $W=(1,0,0,-1)$ and zero bias. The unit sees $1-2=-1$ and returns $\tanh(-1)\approx-0.762$. Swap the words and $x=(0,2,1,0)^\top$, so the unit returns zero. Adding the two rows would erase that difference.
 
 The same table serves all positions. Different blocks of $W$ let the predictor distinguish \emph{dog bites} from \emph{bites dog}. The computation after lookup costs roughly $mnd+Vm$ multiply-adds.
 
@@ -74,8 +74,6 @@ With $V=50{,}000$ words and $m=512$ hidden units, which matrix needs $25.6$ mill
 \caption{Multiplying by two one-hot inputs simply selects two rows. If the history were \emph{the the}, which row would receive both gradients?}
 \end{visual}
 
-\checkit{Does swapping \emph{the} and \emph{cat} leave that hidden unit unchanged?}{No. Swapping the words gives $x=(0,2,1,0)^\top$, so the unit returns zero. The first two weights read the older word and the last two read the newer one. Adding the two rows before applying the predictor would erase this order information.}
-
 \section{One prediction updates several vectors}
 \conceptanchor{11-2}
 
@@ -100,13 +98,13 @@ For the two words \emph{the cat} and $W=(1,0,0,-1)$, let $g$ be the slope at the
 
 Why is the second slope for \emph{the} zero? In the older position, the unit ignores the row's second entry. Change $(1,0)$ to $(1,5)$ and the unit still sees $1-2=-1$. The row moved five units without changing the prediction.
 
+\checkit{Use the same weights for \emph{the the}. If the slope $g$ is nonzero, do the two contributions to the same row cancel?}{The two positions send $(g,0)$ and $(0,-g)$ to the same row. They change different entries, so the row gradient is $(g,-g)$. Code that keeps only the last contribution loses the whole update to the first entry.}
+
 \subsection{Measure predictive performance}
 
 Do the updates improve predictions on unseen text? Set aside some text before training. Average the held-out loss over $N$ target tokens and exponentiate to get \textbf{perplexity}\index{perplexity}, $\exp(\sum_t\mathcal L_t/N)$. A uniform predictor over $V$ tokens has perplexity $V$. A predictor assigning the true token probability $1/4$ every time scores four, as uncertain on average as a fair four-sided die.
 
 The tokenizer (Chapter~\ref{ch:4}) splits text into the units the model predicts. Changing it changes both the outcomes and $N$. Different splits of one sentence can produce different token counts (Chapter~\ref{ch:18}). Compare reversible encodings of the same $B$ bytes with the same boundary rules. If $p_t$ is the chance assigned to the observed token at step $t$, the cost in bits per byte\index{bits per byte} is $-\sum_t\log_2 p_t/B$. Two tokens with probability $1/4$ each cost four bits. If they encode eight bytes, the cost is half a bit per byte.
-
-\checkit{A word occurs twice in a window. The two lookups send back slopes $-1$ and $0.4$ for the same entry. How far does it move at learning rate $0.1$?}{Add the slopes first. The entry rises by $0.06$. Keeping only the last slope would lower it by $0.04$.}
 
 \section{Word2vec changes the question}
 
@@ -164,8 +162,6 @@ If \emph{walk} becomes \emph{walked}, what does \emph{jump} become? Try these in
 
 The geometry depends on the evidence. Opposites like \emph{hot} and \emph{cold} can both precede \emph{coffee}. One row for \emph{bank} cannot distinguish a river bank from a money bank. Chapter~\ref{ch:22} starts with a lookup table but computes different numbers for each occurrence from the words around it.
 
-\checkit{A pair occurs just as often in real and noise data. Does an ideal score of zero mean the words never occur together?}{No. Equal positive counts give $\log 1=0$. The pair gives you no clue about which source supplied it.}
-
 \labsection{Place four words on a map}
 
 Will similar words land near each other? Try a new table of word pairs that includes \emph{dog sleeps}. Each row counts how often a word was followed by eats, sleeps, stops, or parks. Counts for cat are $(9,7,1,1)$ and for dog $(7,9,1,1)$. Bus has $(1,1,9,7)$ and car $(1,1,7,9)$. Should cat end up closer to dog or bus? Predict what will happen when the lab swaps the counts for dog and bus.
@@ -180,7 +176,7 @@ Two coordinates could separate all four words. Here they mainly capture the over
 
 Here both dog and cat already occur with sleeps. The fit measures similarity. It cannot tell us how well the model predicts an unseen pair. After the swap, cat points toward bus. The model learned from the counts alone. It had no independent information about animals.
 
-\checkit{Rotate every word arrow $v$ and every context arrow $u$ by the same rotation $R$. Does the negative-sampling loss change?}{No. Lengths and angles stay the same, so every pair keeps its score. In matrix form that score becomes $u^\top R^\top Rv=u^\top v$. More generally, replace $v$ by $Av$ and $u$ by $A^{-\top}u$ for any invertible $A$. The factors cancel in each score. Such a stretch can change the cosines between word vectors without changing the loss.}
+\checkit{In the lab's two-dimensional map, rotate every word and context arrow a quarter turn in the same direction. What changes in the pair scores and loss?}{Both stay the same. The turn preserves lengths and angles. For a rotation $R$, the score becomes $u^\top R^\top Rv=u^\top v$. More generally, replace each word vector $v$ by $Av$ and each context vector $u$ by $A^{-\top}u$ for any invertible $A$. The factors cancel in each score. Such a stretch can change the cosines between words while preserving the loss.}
 
 The loss alone cannot fix those cosines. In this run, gradient descent from small random values keeps the two tables at similar scales. The reported cosines describe that particular fit.
 

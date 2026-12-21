@@ -55,7 +55,7 @@ Suppose our recognizer gives a blank probability $0.6$ and A probability $0.4$ a
 
 The eight paths cover every outcome, so their probabilities sum to one. All six remaining paths\index{connectionist temporal classification!transcript probability} spell A. Together they get $1-0.216-0.096=0.688$. A program that picks the best symbol at every step misses the most likely transcript.
 
-During recognition we don't know the answer, so one practical search keeps several promising prefixes\index{prefix search}, the strings written so far. It pools paths that spell the same prefix. It has to remember which paths ended in a blank. That last choice controls what another A will do.
+During recognition we don't know the answer, so one practical search keeps several promising prefixes\index{prefix search}, the strings written so far. It pools paths that spell the same prefix. How much of each path can it safely forget?
 
 During training we \emph{do} know the answer. Let $x$ be the recording and $y$ its transcript. An encoder produces $T$ rows of $d$ features. Multiplying this $T\times d$ array by a $d\times K$ weight matrix and adding a bias gives one score per frame and symbol, including the blank. A softmax across each row gives the probabilities $p_t(k)$. Our toy output has shape $3\times2$.
 
@@ -66,7 +66,7 @@ Write $\mathcal B$ for the two passes in the figure. CTC assumes that once we kn
 \]
 Even our two choices per step give $2^{100}$ paths in 100 frames. We can add their contributions without storing the paths.
 
-\checkit{Can you merge two paths as soon as both spell A?}{No. A,A and A,blank both spell A. Append another A and the first path still spells A while the second spells AA. Keep separate totals for paths ending in A and in a blank.}
+\checkit{Two paths, A followed by A and A followed by a blank, both spell A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{The first path still spells A. The second spells AA. Keep separate totals for paths ending in A and paths ending in a blank.}
 
 \section{One row at a time}
 \conceptanchor{17-2}
@@ -97,7 +97,7 @@ You can sum the paths for A without listing them. Keep just enough information t
 
 At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$. A path in the last column can't come back. Another A there would spell AA.
 
-For a target of length $U$, put a blank before, between, and after the symbols. Call this list $z$, with positions $1$ through $2U+1$. For A the list $(\_,\mathrm{A},\_)$ gives the three columns above. For AB the list is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. A can go straight to B because squeezing runs leaves AB intact. For AA that same jump would lose a letter.
+For a target of length $U$, put a blank before, between, and after the symbols. Call this list $z$, with positions $1$ through $2U+1$. For A the list $(\_,\mathrm{A},\_)$ gives the three columns in the diagram. For AB the list is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. A can go straight to B because squeezing runs leaves AB intact. For AA that same jump would lose a letter.
 
 This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}. Each row reuses the sums stored in the previous row. Let $f_{t,s}$ hold the probability mass at position $s$ after frame $t$. Start the first row with $p_1(z_1)$ and, if the target has a letter, $p_1(z_2)$. Set all other first-row entries and out-of-range predecessors to zero. Let $J_s$ be 1 if $s>2$, $z_s$ is a letter, and $z_s\ne z_{s-2}$. Otherwise set it to zero. Then
 \[
@@ -106,11 +106,9 @@ This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recog
 \]
 For AB, frame 1 gives A probability $0.5$, so $f_{1,2}=0.5$ while positions 3 and 4 are empty. If frame 2 gives B probability $0.6$, then $f_{2,4}=0.6(0+0+0.5)=0.30$, all from the jump. For AA, $J_4=0$ and the same cell stays empty.
 
-Sum the final letter and trailing blank in the last row. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage.
+Sum the final letter and trailing blank in the last row. For A, leave out the $0.216$ in the first column. Those paths still haven't written a letter. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage.
 
 Count the places where a letter immediately follows the same letter. Call that count $r$. Each such place needs a blank, so the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. AAA needs $3+2=5$ frames, while ABAB needs just $4+0=4$. With fewer frames the target probability is zero.
-
-\checkit{The final row for A contains $0.216$, $0.304$, and $0.384$. Why exclude $0.216$?}{Those paths still have no letter. The other two entries give $0.304+0.384=0.688$, matching the six paths you counted earlier.}
 
 \subsection{Can rounding erase a path?}
 \textbf{Common pitfall.} Even a legal path can appear impossible after rounding. For example, $0.4^{1000}\approx10^{-398}$ lies below the smallest positive double. Store log probabilities\index{log-sum-exp}. For two finite entries $a,b$, take $m=\max(a,b)$ and compute $m+\log(e^{a-m}+e^{b-m})$. Subtracting the larger value keeps one exponential at one. Combining $\log 0.304$ and $\log 0.384$ gives $\log 0.688\approx-0.374$. Keep an impossible cell at $-\infty$ when no path reaches it.
@@ -152,8 +150,9 @@ For A, the backward row at frame 2 is $(0.4,1,0.6)$. Before A, you must draw A n
 
 For any symbol $k$, sum these products over positions bearing $k$ and divide by the transcript probability to get $P(\pi_t=k\mid x,y)$. Keeping the forward table for this pass costs $O(T(U+1))$ space. At a given frame, a symbol's score gets an upward push when its share of the probability among matching paths exceeds the model's probability for that symbol.
 
-\checkit{Why do the two derivatives in each row sum to zero?}{Adding the same amount to both scores leaves the softmax probabilities unchanged. The loss has zero slope along that shared shift.}
+\checkit{Change the target from A to AA. What happens to the middle A derivative?}{The only valid path is A, blank, A. Given that target, the chance of A in the middle is zero. The derivative changes from $-0.1814$ to $0.4-0=0.4$, so descent now lowers the middle A score.}
 
+\Needspace{8\baselineskip}
 \section{How much can you learn without careful transcripts?}
 
 \subsection{Hide part of the recording}
@@ -168,11 +167,9 @@ For each hidden position the context network must pick its codebook representati
 
 At width $d$, each hidden position has a $101\times d$ candidate array. Compare its context vector $c$ with each candidate $q_j$ of the same width. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$ to get a score $s_j$. As in Chapter~\ref{ch:5}, raising $\tau$ makes the probabilities more even. If candidate 1 is correct, its loss is $-\log(e^{s_1}/\sum_j e^{s_j})$. For a smaller example with just two scores, $\log 3$ and zero, the correct candidate gets probability $3/4$ and loss $0.288$.
 
-Training rewards clues that distinguish the missing sound from its neighbors. This contest between one correct choice and distractors is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. The objective $\mathcal L_m+\alpha\mathcal L_d$ adds a diversity penalty\index{wav2vec 2.0!codebook diversity} to the matching loss. The weight $\alpha$ controls the incentive to use more codebook entries. Without it, the network may map many stretches to the same few entries. A distractor with the correct code becomes indistinguishable from the target.
+Training rewards clues that distinguish the missing sound from its neighbors. This contest between one correct choice and distractors is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. The objective $\mathcal L_m+\alpha\mathcal L_d$ adds a diversity penalty\index{wav2vec 2.0!codebook diversity} to the matching loss. The weight $\alpha$ controls the incentive to use more codebook entries. Without it, the network may map many stretches to the same few entries. A distractor with the correct code becomes indistinguishable from the target. If all 101 candidates share a code, their scores tie and the loss stays at $\log101\approx4.6$ regardless of the context. Check how often the model uses each code.
 
 After pretraining, the authors attached a character classifier and used CTC to fine-tune the network on transcribed speech. With about 53,000 hours of unlabeled sound, ten minutes of labeled speech, and a separate language model scoring candidate transcripts during beam search, they reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the easier clean and harder other test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. These rates count substitutions, deletions, and insertions per hundred reference words.
-
-\checkit{All candidates share one code. Can a better context vector identify the right one?}{All 101 scores tie. The probability stays at $1/101$ and the loss at $\log101\approx4.6$. Check how often the quantizing branch picks each code.}
 
 \subsection{What changes when the audio comes with text?}
 Whisper\index{Whisper}, released in 2022, used about 680,000 hours of audio paired with text from the web. Its encoder reads a 30-second log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels by time and frequency band. Special symbols tell the decoder whether to transcribe, translate, or include timestamps. The text can be an imperfect match for the recording. This is \textbf{weak supervision}\index{weak supervision}.
@@ -190,7 +187,7 @@ The script tracks the probability of reaching each position in the transcript wi
 
 A second table works backward to find the chance of finishing the transcript. The script uses both tables to predict how the loss changes with each score. It checks those predictions for A, AB and AA by nudging each score up and down. Look for the middle A derivative $-0.1814$. The minus sign tells you that raising this score a little lowers the loss for A by about $0.18$ times the increase.
 
-\checkit{How many frames does CTC need to spell BOOK with one symbol per letter?}{Five. B can lead straight to O, but you need a blank between the O's. K can follow immediately. A dictionary with an entry for OO would let you write the same word in three steps.}
+\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Find a path that works if you give OO its own dictionary entry.}{Separate O's need a blank between them. That makes five frames for B, O, blank, O, K. With the new entry, B, OO, K, blank fits in four.}
 
 Who decides whether a pair like OO deserves its own dictionary entry?
 

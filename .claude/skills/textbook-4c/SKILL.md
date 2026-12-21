@@ -57,22 +57,24 @@ each operation, why it is needed and the result. A trace, annotated code or
 brief case study can carry the example. Match lab numbers to the script and
 distinguish illustrative values from measurements.
 
-Include one brief pitfall callout box. Identify a likely mistake or edge case,
-its observable consequence and how to catch it. A worked `\checkit` can expose
-the mistake and serve as the final check when it also meets the requirements
-below. Use a supported callout style. If no box fits, use a short paragraph
-headed `\textbf{Common pitfall.}` and flag the formatting gap. Keep character
-dialogue occasional. Avoid inventing LaTeX commands.
+Show a likely mistake or edge case, its observable consequence and how to catch
+it. Work it into the example, figure or lab where the reader can see it happen.
+A worked `\checkit` can also serve this purpose. Keep character dialogue
+occasional. Avoid inventing LaTeX commands.
 
 ## 4. Check
 
-Resolve the opening obstacle in one crisp sentence. Finish with 1–2 quick
-recall questions or a brief hands-on task before the transition. Ask the reader
-to predict a changed result, diagnose an error or explain a tradeoff. Give
-them a way to verify the answer, such as a worked solution, a visible value
-or a lab assertion. Use `\checkit{question}{worked answer}` for worked checks.
-Keep at least one per chapter. Let the next section pick up the resulting
-question without repeating the payoff.
+Give the reader a chance to predict a changed result, diagnose an error or
+choose between alternatives. Let them verify their reasoning against a worked
+result, a figure or a lab assertion. A question in the prose or caption can
+do this. Resolve the opening obstacle before moving on.
+
+Use `\checkit{question}{worked answer}` when the reader benefits from pausing
+to try a problem. Keep at least one per chapter. Put it beside the example
+it uses. Give enough information to start and show why the answer follows.
+Cut questions that repeat a result just given, ask for a label or duplicate
+another exercise. Check the sequence for runs of questions that interrupt
+the explanation.
 
 ## Delivery and review
 

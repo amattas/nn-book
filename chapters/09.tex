@@ -94,7 +94,7 @@ After seeing $y$, Bayes' rule\index{Bayes' rule} supplies a training signal call
 \]
 Think of the gate as a forecast of who should handle this case. Responsibilities are the revised probabilities after inspecting the outcome. If the gate splits evenly but the observed command has nine times the density under the left expert, its responsibility is $9/(9+1)=0.9$. Using responsibilities to choose a route at prediction time would leak the answer.
 
-\checkit{Keep the nine-to-one density ratio. Give the left expert a quarter of the gate weight. Would it be a mistake to give it just a quarter of the credit too?}{Yes. The contributions are proportional to $9/4$ and $3/4$. The left expert gets $9/12=0.75$ of the credit.}
+\checkit{Keep the nine-to-one density ratio, but give the left expert just a quarter of the gate weight. Which expert gets more credit for this turn?}{The left expert wins. Multiply the densities by the gate weights to get contributions in the ratio $9(1/4)$ to $1(3/4)$. The left expert gets $9/(9+3)=0.75$ of the credit.}
 
 \section{Where specialization comes from}
 
@@ -126,7 +126,7 @@ What if we train on the weighted output $\bar\mu=\sum_k g_k\mu_k$ with loss $\tf
 
 Jacobs and colleagues used competition to encourage specialization\index{experts!specialization}. Modern sparse expert blocks in Transformers (Chapters~\ref{ch:20} and~\ref{ch:24}) commonly combine hidden vectors as a gate-weighted sum like $\bar\mu$ above before evaluating a downstream objective. They need no Gaussian model of the target. The historical connection is learned routing. The exact loss and the cost of evaluating every expert have changed.
 
-\checkit{Return to means $-1$ and $1$ with equal gate weights and target $1$. Does the second expert still get zero gradient under squared loss on the average?}{The average is zero, so both means get $0.5(0-1)=-0.5$. Even the expert that predicted the target moves.}
+\checkit{With equal gate weights, the experts predict $-1$ and $1$ for a target of $1$. Your code reports a gradient of $-0.5$ for both means. Which loss did it use?}{It scored the average prediction. The average is zero, so each gradient is $0.5(0-1)=-0.5$. Under the competitive loss the second expert would get zero because its own prediction was exact.}
 
 \section{From gradients to alternating fits}
 
@@ -154,11 +154,7 @@ If each expert also learns its variance, differentiating $Q$ gives
 \]
 Here $\mu_{ik}=w_k^\top x_i+c_k$ gives the prediction of expert $k$ for example $i$. An expert that fits one point exactly can drive its density without bound by shrinking its variance\index{Gaussian mixtures!variance collapse}\index{collapse!variance}, while other experts cover the remaining points. Fixing the variance or setting a positive lower limit prevents this collapse.
 
-\checkit{Suppose the first expert gets credits $0.8$ and $0.4$ on two examples. What share should the constant gate give it next? What goes wrong if it uses only the last credit?}{Their mean is $(0.8+0.4)/2=0.6$. The other expert gets $0.4$. Using just the last credit would reverse their shares.}
-
-A dense gate and $K$ linear experts take $O(Kd)$ work per example. With $N\ge d+1$ examples, the $K$ dense least-squares fits cost $O(NKd^2)$ per iteration.
-
-\checkit{Can we skip an expert with gate weight $0.001$ and get the same exact update?}{No. A tiny gate weight can still earn substantial credit if that expert fits the point much better than the others. We still evaluate it to compute its responsibility.}
+Even an expert with a tiny gate weight can earn substantial credit if it fits a point well. Computing exact responsibilities requires evaluating every expert. A dense gate and $K$ linear experts take $O(Kd)$ work per example. With $N\ge d+1$ examples, the $K$ dense least-squares fits cost $O(NKd^2)$ per iteration.
 
 \section{A routing audit before you scale}
 \textbf{Routing}\index{expert routing} decides which expert runs on each input. Gate probabilities give soft shares. Hard counts\index{expert routing!hard and soft assignments} tell us how many inputs actually reach each expert. Two deployments can show the same average expert traffic and behave very differently. For four inputs and two experts, compare the following matrices of gate probabilities. Each row belongs to one input.
@@ -193,7 +189,7 @@ Which gate in the bars below would you trust to pick an expert for input 3?
 \caption{Each bar gives expert 1 the left share and expert 2 the rest. Cover the percentages and pick an expert for each input. Both gates split the batch weight evenly. How many inputs have no clear winner under each gate?}
 \end{visual}
 
-\checkit{What happens if deployment takes only the largest weight and breaks ties by lowest index?}{Gate A sends all four inputs to the first expert. Gate B still sends two to each. Always report hard counts separately from soft probabilities. Chapter~\ref{ch:24} revisits this distinction when experts have finite capacity.}
+\checkit{Each expert can take two inputs. Send each input to the expert with the larger share and break ties in favor of expert 1. Which gate overloads an expert?}{Gate A sends all four inputs to expert 1, two more than it can handle. Gate B sends two to each. Chapter~\ref{ch:24} returns to these capacity limits.}
 
 \labsection{Two lines in one set of observations}
 
@@ -203,15 +199,13 @@ Run \texttt{python labs/09.py}. The gate learns one pair of probabilities for al
 
 With initial slopes $0.3$ and $-0.3$ it recovers slopes close to $1$ and $-1$, gate shares near $0.75$ and $0.25$, and a likelihood that never decreases\index{expectation–maximization!likelihood}. The likelihood measures how well the model explains the observations. At $x=0$ the lines agree and the gate alone allocates credit.
 
-At $x=2$ the experts predict about $2$ and $-2$. Their weighted average is about $1$, a value absent from the records for that input. Start both slopes at zero and both reach $0.5$ after the first fit. They stay together because each point gives both experts the same credit, $0.5$. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition. At $\sigma=3$ both slopes end at $0.5$ even from opposite starts.
+At $x=2$ the experts predict about $2$ and $-2$. Their weighted average is about $1$, a value absent from the records for that input. Start both slopes at zero and both reach $0.5$ after the first fit. They stay together because each point gives both experts the same credit, $0.5$. Even unequal positive gate shares would keep the two lines together. When the fits agree everywhere, each line gets its assigned share of credit on every point. Scaling all the points in a fit equally leaves its solution unchanged in exact arithmetic. Swapping the initial signs merely exchanges the expert names. Raising $\sigma$ softens the competition. At $\sigma=3$ both slopes end at $0.5$ even from opposite starts.
 
 For each line the script adds the log of its gate share to the log of its density, dropping a constant common to both lines. It subtracts the larger score\index{numerical stability} from both before exponentiating. With small $\sigma$ or large misses, skipping this step could round both weights to zero.
 
 Now fit $y=|x|$ with a gate that sees $x$. For each expert, the gate multiplies $x$ by one weight and adds no bias. At zero the scores always tie. The gate weights start at zero and the slopes at $-0.3$ and $0.3$. Take 100 gradient steps on the gate at learning rate $0.25$, each followed by a weighted fit of both slopes through zero. The slopes reach $-1$ and $1$. The falling line gets shares $0.9497$, $0.5$ and $0.0503$ at $x=-1,0,1$. The rising line gets most of the gate share to the right of zero. Another 100 steps push the falling line's shares at $-1$ and $1$ closer to one and zero.
 
 The last test picks the higher gate share for each input, giving ties to the first expert\index{expert routing!tie-breaking}. Four even splits send all four inputs to that expert. Two strong preferences each way send two to each expert. The lab checks these counts, $(4,0)$ and $(2,2)$, despite identical mean shares.
-
-\checkit{If both experts give each point the same density, does the gate learn?}{No. The common density cancels in Bayes' rule, so $r=g$ and $g-r=0$. A constant gate scales all rows of each fit equally. Even unequal positive shares give the same least-squares solution in exact arithmetic. Small numerical differences can grow.}
 
 The gate divides trust between two experts. Could a gate also decide how much of an old value to keep when a new reading arrives?
 

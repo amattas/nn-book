@@ -57,7 +57,7 @@ With 64 inputs of power one and weight variance $1/64$, the weighted sum has pow
 
 A unit can switch off for good\index{ReLU!dead units}. Take $x=(2,-1)^\top$, $w=(1,1)^\top$, $\hat y=\operatorname{ReLU}(w^\top x)$ and loss $(\hat y-3)^2/2$. The score is one and the upstream derivative is $-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the weighted sum falls to $-1$, so the rectifier returns zero. The loss rises from $2$ to $4.5$, but the gradient is $(0,0)$, so descent cannot move the weights back on this example. A unit on the negative side for every example can stay dead. At the kink, use the zero-slope convention of Chapter~\ref{ch:6}.
 
-\checkit{What if every preactivation is negative on a batch? Does variance $2/n$ rescue that batch?}{No. Every rectifier returns zero. The power calculation averages over random weights. Print \texttt{(z > 0).mean()} per layer to see the active fraction.}
+For a batch with one column per unit, print \texttt{(z > 0).mean(axis=0)}. Look for a unit whose active fraction stays at zero across batches.
 
 \section{Dropout, batch normalization and Adam, one at a time}
 \conceptanchor{13-2}
@@ -92,7 +92,7 @@ Check the gradient\index{batch normalization!gradients} on $1,3,5$. The mean is 
 
 The derivatives sum to zero, as they must because adding a constant to every input leaves the normalized batch unchanged. At evaluation, running averages\index{batch normalization!evaluation} of each feature's training mean and variance replace the batch statistics. An example gets the same prediction alone or in any batch. Poorly estimated statistics or a shift in population can hurt deployment.
 
-\checkit{A layer scales a score $x$ by $\gamma>0$, adds an offset $\beta$, then clips negative values to zero. Can we move the scale into the next linear layer? What if $\beta$ is nonzero?}{Yes, if you adjust the offset too. Since $\max(0,\gamma x+\beta)=\gamma\max(0,x+\beta/\gamma)$, move the factor into the next layer and keep $\beta/\gamma$ before the rectifier. For $\gamma=2$ and $\beta=4$, both forms switch on at $x=-2$. The argument fails for negative scales, which reverse the active side.}
+\checkit{A layer computes $\max(0,2x+4)$. You move the factor of two to the next layer and get $2\max(0,x+4)$. Find an input that exposes the bug. How would you fix it?}{At $x=-3$ the original gives zero and the new version gives two. Divide the offset by two as well. For $\gamma>0$, $\max(0,\gamma x+\beta)=\gamma\max(0,x+\beta/\gamma)$. A negative scale reverses which side switches on.}
 
 \textbf{Layer normalization}\index{layer normalization}\index{normalization!layer} \parencite{ba2016layer} takes the mean $\mu$ and variance $s^2$ across the $D$ features of one example. For feature $j$, compute $\hat x_j=(x_j-\mu)/\sqrt{s^2+\epsilon}$, then return $\gamma_j\hat x_j+\beta_j$. A single example $(1,3)$ gives approximately $(-1,1)$ before scaling and shifting, regardless of its neighbors. The same rule works at evaluation time without running averages. It suits one-at-a-time processing. The Transformer in Chapter~\ref{ch:20} uses it in every block.
 
@@ -121,7 +121,7 @@ With the gradient $(-4,2)$ from Section 13.1, ordinary descent moves the first w
 \end{align*}
 The suggested settings are $\beta_1=0.9$, $\beta_2=0.999$, and $\epsilon=10^{-8}$. These constants belong to Adam, separate from the offset and stabilizer in normalization. All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero\index{Adam!bias correction}. On the first step, $m_1=0.1g_1$ and $v_1=0.001g_1^2$. For $g_1=(-4,2)$, skipping the correction would move each weight by $0.1\eta/\sqrt{0.001}\approx3.16\eta$. With the correction, the change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$. Adam still needs a suitable learning rate and cannot revive an identically zero gradient from a cold start.
 
-\checkit{A model has a million weights. How many extra numbers does Adam store for its two averages?}{Each average has the same shape as the weights. That adds two million numbers before counting gradients or saved activations.}
+Each of $m_t$ and $v_t$ stores one number per weight. For a million weights, budget two million extra numbers for Adam.
 
 \section{Give the signal a short path}
 \conceptanchor{13-3}
@@ -161,7 +161,7 @@ Suppose each block subtracts a fraction $h$ of its input. Start at $x=1$. One st
 
 An Euler step\index{Euler method} adds the current rate of change times the step size $h$. Here $x$ becomes $x-hx$ because $dx/dt=-x$. \textcite{e2017proposal}\index{E, Weinan} and \textcite{haber2018stable}\index{Haber, Eldad}\index{Ruthotto, Lars} interpreted residual blocks as steps of a dynamical system. A \textbf{neural ordinary differential equation}\index{neural ordinary differential equations} learns the rate $dx/dt=f_\theta(x,t)$ and lets a numerical solver advance the state \parencite{chen2018neural}. The familiar residual update $x\gets x+h f_\theta(x,t)$ is one choice of step. The solver is the program that takes these steps. Each Euler step costs one network call. An adaptive solver can reject a step and try a smaller one if the estimated error exceeds your tolerance.
 
-\checkit{Does doubling the number of blocks leave the simulated time unchanged?}{Only if you halve the step size. Ten steps of $0.1$ cover one unit of time. Twenty of the same size cover two. Twenty steps of $0.05$ cover one unit but cost twice as many network calls as ten steps of $0.1$.}
+To compare ten Euler steps with twenty, keep the simulated time fixed. Ten steps of $0.1$ cover one unit. Twenty of that size would cover two. Use $0.05$ for the longer run and budget twice as many network calls.
 
 \labsection{Track a signal through twenty layers}
 If every correction returns zero, what happens to the starting score? Run \texttt{python labs/13.py} to compare runs with and without shortcuts. The script feeds 32 random examples through twenty layers, each with $n=64$ scores. A rectifier replaces negative weighted sums with zero. With shortcuts, each layer adds those rectified values to its input.
@@ -174,7 +174,7 @@ Each layer multiplies the previous power by a random factor. At gain two, seeds 
 
 With shortcuts on, one test sets every correction to zero\index{residual blocks!zero corrections}. Each layer passes its input through unchanged. Both ratios are one. At gain one with the shortcut enabled, the forward ratio exceeds a million. Each correction clips negative numbers to zero. Corrections pile up in one direction and forward power roughly doubles per block, well above the factor of $1.5$ for independent corrections with mean zero and half the input power. The backward ratio reaches about $10^5$, a factor of $1.8$ per block.
 
-\checkit{Without shortcuts, gain two gives a forward ratio of about $1.35$. What would gain four give with the same seed?}{Multiplying every weight by $\sqrt2$ keeps every mask. Each layer doubles the power again, giving about $1.35\times2^{20}$, roughly 1.4 million.}
+\checkit{Without shortcuts, gain two gives a forward power ratio of about $1.35$. Predict the ratio at gain four with the same seed. Would your argument work with shortcuts?}{Multiplying each weight by $\sqrt2$ keeps every mask. The ratio between runs doubles at each layer. You get $1.35\times2^{20}$, roughly 1.4 million. A shortcut adds an input that skipped the rescaling, so the factor no longer applies.}
 
 These tools let you train deep encoders and decoders end to end. Even a well-trained decoder can fail on a code far from any it saw during training.
 

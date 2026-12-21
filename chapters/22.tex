@@ -58,11 +58,11 @@ The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}
 \caption{The target is the same word. The conditioning information changes. The causal predictor cannot see the unboxed word \emph{lent}.}
 \end{visual}
 
-Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}. For causal prediction, exponentiate the mean negative log probability per token. A model uniformly choosing among four possibilities has perplexity four. A masked predictor allowed to see the following word may face a much easier task.
+Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}. For causal prediction, exponentiate the mean negative log probability per token. If two successive tokens get probabilities $1/2$ and $1/8$, their joint probability is $1/16$. The perplexity is $\sqrt{16}=4$. Averaging the reciprocals gives 5 and misses the effect of taking logs. A masked predictor allowed to see the following word may face a much easier task.
 
 \textbf{Common pitfall.} Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For tokenizers that can rebuild the same original text exactly, sum the negative log probabilities. Divide by the original byte count and by $\log 2$ to get bits per byte\index{bits per byte}. For 250 tokens covering 1,000 bytes with a total loss of 500 nats, that's $500/(1000\log 2)\approx0.72$ bits per byte.
 
-\checkit{A model predicts every missing noun correctly with the next verb visible. Can it do the same while writing the lab sentences?}{No. Both \emph{the bat flew} and \emph{the bank lent} start with \emph{the}. With equal frequencies, even the best prefix-only guess misses half the time.}
+\checkit{Your test repeats \emph{the bat flew} and \emph{the bank lent} equally often. A model that should see only \emph{the} predicts every noun correctly. How could you test whether it sees the verb?}{Swap \emph{flew} and \emph{lent} in the test data and compare the scores for the nouns. A change gives away the leak. With only \emph{the} as input, a fixed guess gets half right.}
 
 \section{From a hidden state to a gradient}
 Suppose the program gives \emph{bank} too little probability. Which weights get the correction? The model adjusts both the scores it assigns to the words and the way it combines clues to produce those scores.
@@ -83,7 +83,7 @@ Suppose the candidates, \emph{bat} and \emph{bank}, receive logits $(0,\log 3)$ 
 \]
 A descent step changes both rows of $W$. The \emph{bank} row moves toward $h$ and the \emph{bat} row moves away, in proportion to the probability of \emph{bat}. Backpropagation through $\nabla_h\ell$ also trains the network that assembled the context.
 
-\checkit{You subtract one tenth of the gradient from $W$. How do the score for \emph{bank} and the row for \emph{bat} change?}{The second row has negative entries in the gradient. Subtracting them increases that row of $W$ by $(0.025,0.05)$. With the hidden state and bias fixed, the score rises by $0.025+2(0.05)=0.125$. The \emph{bat} row changes by $(-0.025,-0.05)$.}
+\checkit{Your code updates only $W$ with a step size of $0.1$. The score for \emph{bank} falls by $0.125$. Which sign would you check first?}{Check that the code subtracts the gradient. The \emph{bank} row should gain $(0.025,0.05)$ and the \emph{bat} row should lose the same amount. With $h$ and the bias fixed, the score for \emph{bank} should rise by $0.025+2(0.05)=0.125$.}
 
 \Needspace{7\baselineskip}
 \section{Three ways to reuse the work}
@@ -115,8 +115,6 @@ Prompt examples & None & 0 & 200 \\
 \bottomrule
 \end{tabular}
 \end{center}
-
-\checkit{If you leave all the weights fixed, can adapting to a task still cost extra work per request?}{Yes. The four examples in the prompt add $4\times50=200$ tokens for the model to process each time.}
 
 \section{How much model can the data support?}
 \conceptanchor{22-4}
@@ -169,8 +167,6 @@ Take the lab's $A=B=1$, $\alpha=\beta=0.5$ and $C=6\times10^{18}$. At $N=D=10^9$
 
 Grow weights and tokens together as the budget rises. For deployment, a smaller model trained longer can be attractive if inference dominates total cost. A loss fit also cannot certify factual accuracy or reliable behavior on a specific workload. Those claims require separate evaluations.
 
-\checkit{Can you double the weights and the tokens by doubling the budget?}{No. Doubling both multiplies $6ND$ by four. Doubling the budget only doubles $ND$, so with equal exponents each grows by a factor of $\sqrt{2}\approx1.41$.}
-
 \labsection{Measure the value of one clue}
 The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe}\index{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
 
@@ -178,11 +174,9 @@ The loss averages the negative log probability of the correct word. Natural logs
 
 The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. The verb settles the answer.
 
-Now flip the verb feature's sign\index{masked language modeling!swapped verbs} and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Train for 200 more steps on the original sentences. The probe trusts the verb even more. Its loss falls to 0.00251 nats on those sentences and rises to 5.988 on the swapped ones.
+Now flip the verb feature's sign\index{masked language modeling!swapped verbs} and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Would 200 more steps on the original sentences help on the swapped ones? The probe trusts the verb even more. Its loss falls to 0.00251 nats on the original sentences and rises to 5.988 on the swapped ones.
 
 The last test asks how to spend a fixed training budget\index{scaling laws!worked allocation}. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section 22.4 shows why this toy fit gives one token per weight. Chinchilla's roughly 20 came from comparing runs at different budgets.
-
-\checkit{A model predicting one token at a time from earlier tokens assigns probabilities $1/2$ and $1/8$ to the two observed tokens. What is its perplexity?}{Their joint probability is $1/16$. The inverse geometric mean is $\sqrt{16}=4$. Averaging the inverse probabilities instead would give 5 and would disagree with the log-loss definition.}
 
 How can you fit the trained model on a laptop and still adapt it to a new job?
 

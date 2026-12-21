@@ -95,11 +95,9 @@ Flipped & 0 & 0 & 2 & $\times$\\
 \bottomrule
 \end{tabular}
 \end{center}
-The head crop gives its partner 2 and each rival zero. The partner gets $e^2/(e^2+2)\approx0.787$ and the loss is about $0.240$.
+The head crop gives its partner 2 and each rival zero. The partner gets $e^2/(e^2+2)\approx0.787$ and the loss is about $0.240$. If your program reports $0.440$ for the partner's probability, check the diagonal. The head crop scores 2 against itself, so including it gives $e^2/(2e^2+2)\approx0.440$.
 
 \textcite{becker1992self}\index{Becker, Suzanna} trained modules to agree about neighboring image regions. \textbf{Contrastive learning}\index{contrastive learning} pulls matching examples together and pushes different ones apart, as in the distance function of \textcite{hadsell2006dimensionality}\index{Hadsell, R.}. In contrastive predictive coding\index{contrastive predictive coding}, \textcite{oord2018representation}\index{van den Oord, Aaron} used InfoNCE to pick one match out of several candidates. \textcite{wu2018unsupervised}\index{Wu, Zhirong} treated each photo as its own class and stored earlier features in a memory bank.
-
-\checkit{What goes wrong if you leave the query in its own candidate list?}{The head crop scores 2 against itself. It ties its partner, whose probability falls to $e^2/(2e^2+2)\approx0.440$.}
 
 \section{What moves when the guess is wrong?}
 Return to the uncropped copies in the opening. All four still have timestamps. Swap the stamps on the two dimmed copies and use the bright finch as the query. A stamp reader gives the dimmed finch zero, the dimmed gull 2 and the bright gull zero. The partner gets just $1/(e^2+2)\approx0.107$ and the loss jumps to $2.240$. Raising the partner's score helps. Raising a rival's score hurts. How much does each change matter?
@@ -122,7 +120,7 @@ Flipped view & $0.107$\\
 \bottomrule
 \end{tabular}
 \end{center}
-The query derivative is about $(-0.426,0.426)$.
+The score derivatives sum to zero before rounding. The query derivative is about $(-0.426,0.426)$.
 
 Let $G$ be the $2B\times2B$ array of derivatives of the summed loss with respect to $S$, with zero diagonal. Row $i$ of $Z$ gets $G_iZ/\tau$ as a query and $(G^\top)_iZ/\tau$ as a candidate for other queries. The full derivative is $(G+G^\top)Z/\tau$. Divide by $2B$ for the mean loss.
 
@@ -131,8 +129,6 @@ If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by
 Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo)\index{Momentum Contrast}, \textcite{he2020momentum}\index{He, Kaiming} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights track a moving average of the trained encoder's weights. This slows the changes and helps keep new features comparable to the fixed ones in the queue. That averaging gives MoCo its name.
 
 \textbf{Common pitfall.} A second photo of the same bird counts as a rival. The loss pushes it away from the query, penalizing features that identify the species. Check how often rivals share a species.
-
-\checkit{The three score derivatives add to $-0.213+0.107+0.107=0.001$. Is the gradient wrong?}{Check the values before rounding. They sum to zero because adding a constant to every score leaves the probabilities unchanged.}
 
 \section{Can the target come from yesterday's network?}
 If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \textbf{collapse}\index{collapse!constant representations}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query.
@@ -177,7 +173,7 @@ Grill and colleagues saw collapse when they removed the predictor from BYOL. \te
 
 For teacher probabilities $q$ and student probabilities $p$ from different views, the loss is $-\sum_i q_i\log p_i$. If $q=(0.9,0.1)$ and $p=(0.5,0.5)$, the loss is $\log 2$ even though the teacher favors one slot nine to one. If the student copies the teacher, $p=(0.9,0.1)$, the loss falls to $0.325$, the teacher's own entropy. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
 
-\checkit{The teacher and student agree on every view. Have they learned to distinguish birds?}{Not necessarily. Try two different birds. If both networks return the same probabilities for every input, they agree even on mismatched pairs.}
+\checkit{The teacher gives every finch and gull the probabilities $(0.9,0.1)$. The student matches them exactly. Swap the student crops between species. What happens to the loss, and what does that tell you?}{It stays at $0.325$. Even a mismatched pair gives the same answer. The outputs have collapsed, so matching the teacher gives the student no reason to tell a finch from a gull.}
 
 \Needspace{7\baselineskip}
 \section{What if the missing pixels are the answer?}
@@ -194,11 +190,9 @@ Decoder (full grid) & 196 & $196^2=38{,}416$\\
 \bottomrule
 \end{tabular}
 \end{center}
-These counts measure work in one part of a layer. The decoder itself is much smaller than the encoder.
+Hiding three quarters of the patches cuts the encoder's pair count by a factor of sixteen. Its per-patch layers do a quarter of their original work, and the smaller decoder still sees all 196 positions. He and colleagues measured a $2.8\times$ speedup in one training comparison.
 
 Freeze the encoder and fit a linear classifier to a few labeled birds. Then let the whole network adapt to the same examples. Test both on birds from a different camera. If accuracy falls sharply, look for a shortcut such as that timestamp before spending more on training. If the classifier still recognizes the species, the encoder learned useful features from the unlabeled photos. A few labels were enough to connect those features to names.
-
-\checkit{Does hiding three quarters of the patches make the whole model sixteen times faster?}{No. Only the encoder's pair count falls sixteenfold. Its per-patch layers dominate at this length and do a quarter of the work. The decoder still handles all 196 positions. He and colleagues measured a $2.8\times$ speedup in one training comparison.}
 
 \labsection{A matcher that never looks at the bird}
 Which matcher will the stamp swap fool? Run \texttt{python labs/21.py}. All four views keep their timestamps. For each finch view the other finch is its partner and both gulls are rivals.
@@ -209,7 +203,7 @@ Nudging the first finch view's features checks its loss slopes $(-0.426,0.426)$ 
 
 Now nudge the scores $S_{12}$ and $S_{21}$ together (rows 0 and 1 in the script). The total loss has slope $2(0.787-1)\approx-0.426$. Replace the partner with a gull-like crop and the first view's loss rises to $\log3\approx1.10$.
 
-\checkit{With eight files and two views per file, how many rivals does one query have?}{Remove the query and its partner from 16 views. That leaves 14 rivals. A constant encoder gives the partner probability $1/15$.}
+\checkit{A third matcher still finds every partner after you swap the timestamps. The finch always sits on a fence, and the gull stands on sand. How could you test whether the matcher relies on the scenery?}{Swap the backgrounds in the second copies. If the original finch now matches the gull on the fence, changing the scenery was enough to fool the matcher.}
 
 Can the encoder learn a new job from a few labels?
 

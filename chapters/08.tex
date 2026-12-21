@@ -35,7 +35,7 @@ Step & Bit & Context on arrival\\
 \end{center}
 Elman also trained the network to predict words in artificial sentences. When he grouped similar hidden states, nouns and verbs fell into separate groups even though nobody had labeled them.
 
-\checkit{Return to the program that prints the previous bit. Two streams start with $0,1$ and $0,0$. Both print zero at step two. Can that output alone tell you what each prints next?}{No. The next outputs are one and zero. The state has to retain the second bit even though the current answer only reveals the first.}
+\checkit{Run the previous-bit program on $0,1,0$ and $0,0,0$. Both runs print zero at step two and read zero at step three. Can the program get step three right using just those two zeros?}{It must print one on the first run and zero on the second. The state needs the second bit, which the last printout never showed.}
 
 \section{One function, called at every step}
 If the next input is zero, can we still tell that a one came before it? Try a loop with a single state number $h$ and a predicted probability $p$.
@@ -49,7 +49,7 @@ Let $x_t\in\mathbb R^d$ be the observation at step $t$ and $h_t\in\mathbb R^m$ t
 \]
 The input projection $U$ has shape $m\times d$. The recurrent matrix\index{recurrent networks!weight matrices} $W$ is $m\times m$, and $v,b$ each have $m$ entries. The parameter count $md+m^2+2m+1$ is independent of the stream length. With one input and four state entries we get $4+16+8+1=29$ parameters. Dropping both biases removes five, leaving 24.
 
-Each extra step still requires another multiplication by $W$, which takes $m^2$ multiplications for a dense matrix.
+Each extra step still requires another multiplication by $W$, which takes $m^2$ multiplications for a dense matrix. Here that's sixteen, plus four for the input and four for the readout when we score the step.
 
 When you make predictions as the bits arrive, you can discard the previous state once you compute the next one.
 
@@ -83,8 +83,6 @@ Each arrow marked $W$ in the unrolled loop carries information from an earlier s
 \end{visual}
 
 A convolutional network (CNN) applies a shared rule at multiple locations. This RNN applies a shared rule at multiple times\index{weight sharing!across time}. The parallelism differs. Two adjacent CNN windows in one layer can be processed independently once the input is available. In this RNN, computing $h_{t+1}$ needs the result $h_t$. Batching independent sequences helps throughput but leaves this dependency intact.
-
-\checkit{With four state entries, how many new weights does one more step require?}{It adds no weights. Reusing the same four-by-four $W$ costs 16 multiplications, plus four for $U$ and four for the readout if the step is scored.}
 
 \section{Backpropagation through time}
 \conceptanchor{8-3}
@@ -121,7 +119,7 @@ Then $\delta_2=(p_2-1)(1-h_2^2)\approx-0.3609$ and $\delta_1=0.8\delta_2(1-h_1^2
 \]
 The only useful input arrived at a step with no label\index{backpropagation through time!unlabeled steps}. The derivative for $W$ uses only $\delta_2$ and the saved $h_1$. If we cut the backward path at $h_1$, that derivative would stay at $-0.1668$ but the derivative for $U$ would be zero. The clue would still affect the prediction, but the loss could no longer teach the network how to store it.
 
-\checkit{A student proposes increasing $U$ and leaving $W$ alone because $x_2=0$. Which signal reaches $W$?}{The previous state $h_1$ is still $0.4621$. Multiplying by $\delta_2$ gives $-0.1668$, so descent should increase $W$ too.}
+\checkit{Reverse the input to $(0,1)$ and ask for the previous bit at step two. Which weight now gets a zero gradient, $U$ or $W$?}{The first bit and both biases are zero, so $h_1=0$. The gradient for $W$ is $\delta_2 h_1=0$. The second bit is one, so $U$ gets $\delta_2$ directly. That signal would survive a cut between the steps.}
 
 \section{Why long distances hurt}
 \conceptanchor{8-4}
@@ -158,9 +156,7 @@ At step 10 the lower curve still sits at $0.8^{10}\approx0.107$. It drops below 
 
 Let $\gamma$ be the largest singular value of $W$, its maximum stretch factor. Let $\alpha$ be the largest local slope $1-h_{\tau,j}^2$ over the steps $\tau$ and state entries $j$ in the span. Each step stretches a vector by at most $\alpha\gamma$. Over $k$ steps the bound is $(\alpha\gamma)^k$. For $\alpha=0.5$ and $\gamma=1.6$ we recover the shrinking curve. The eigenvalues of $W$ alone don't settle the question. Diagonal slopes can change at every step, so the product need not be a power of one fixed matrix.
 
-In later work \textcite{pascanu2013difficulty}\index{Pascanu, Razvan} recommended \textbf{gradient clipping}\index{gradient clipping}\index{clipping!gradients} to cap an excessively large gradient norm. It cannot reconstruct a contribution that has already faded. \textbf{Truncated BPTT}\index{backpropagation through time!truncation} limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. The clue can survive in the state. A mistake beyond the cut can no longer teach the earlier step to store it.
-
-\checkit{If you clip gradients at norm one, what happens to a gradient of norm $0.8^{20}$?}{It stays near $0.0115$. Clipping scales down gradients above the threshold and leaves smaller ones alone.}
+In later work \textcite{pascanu2013difficulty}\index{Pascanu, Razvan} recommended \textbf{gradient clipping}\index{gradient clipping}\index{clipping!gradients} to cap an excessively large gradient norm. A cap of one leaves $0.8^{20}\approx0.0115$ untouched. Clipping cannot recover a signal that has already faded. \textbf{Truncated BPTT}\index{backpropagation through time!truncation} limits memory by cutting the backward path at chunk boundaries while optionally carrying forward the state. The clue can survive in the state. A mistake beyond the cut can no longer teach the earlier step to store it.
 
 \labsection{Remove the memory}
 For the package counter, 0, 1 means a new arrival and 1, 1 means the same package is still there. If the program clears its memory before each bit, how often can it guess the previous bit on a balanced set?
@@ -174,8 +170,6 @@ What if the streams get longer? The same trained network gets all 24,500 predict
 Now ask for the sign from two steps ago. For each of 15 random starts, the lab trains two networks from identical weights for 600 updates. Both keep the state. One sends corrections back through time and gets all 256 predictions right every time. The other cuts the backward path\index{backpropagation through time!truncation} at each step. Its average accuracy falls between $75\%$ and $90\%$. On at least one start it falls below $75\%$. Rounding can change the exact counts. Try \texttt{print(compare(7, delay=2))} to see both results for one start.
 
 Cutting the path, or truncation, stops the correction from reaching the step that saw the bit. The shrinking factors in the figure leave a path intact but weaken it as the delay grows. Chapter~\ref{ch:10} returns to that weakening.
-
-\checkit{Return to the hand calculation in \emph{Credit for a silent step} (Section 8.3). At each step the same weight $U$ multiplies the current bit. For inputs $(1,0)$, only the second prediction counts. It gives a probability of $0.5875$ for one. If you block corrections across steps but keep the state, can this error still teach the input weight $U$?}{The probability remains $0.5875$. The cut blocks the gradient through the first use of $U$. The second use contributes zero because the second input $x_2=0$. The first bit still affects the prediction, but this error can no longer change how $U$ stores it.}
 
 Memory helped because the previous bit settled the question. Sometimes even a full record leaves two good answers. What happens if a program averages them?
 

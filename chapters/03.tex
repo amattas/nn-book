@@ -23,7 +23,7 @@ In \textbf{threshold logic}\index{threshold logic}, a cutoff turns a sum into a 
 \[
   \widehat y=\mathbf{1}[x_1+x_2-1.5\geq 0].
 \]
-A positive example should raise the flag. A negative one should leave it down. The cutoff sits halfway between the largest negative example and the smallest positive one. Lower it to $0.5$ and the same hardware detects anything that blocks either beam. Each cutoff gives a different program. A number that training can change, such as the cutoff, is a \textbf{parameter}\index{parameters}.
+A positive example should raise the flag. A negative one should leave it down. The cutoff sits halfway between the largest negative example and the smallest positive one. At a cutoff of one, a narrow package would tie and raise the flag. Lower the cutoff to $0.5$ and the same hardware detects anything that blocks either beam. Each cutoff gives a different program. A number that training can change, such as the cutoff, is a \textbf{parameter}\index{parameters}.
 
 In 1943 Warren McCulloch\index{McCulloch, Warren S.} and Walter Pitts\index{Pitts, Walter} asked how networks of idealized, all-or-none nerve cells could implement logical propositions, statements that are either true or false. A cell fires a pulse or stays quiet. Their treatment included discrete time delays and inhibitory inputs that could veto firing. Our adjustable weighted sum is a modern simplification. By combining simple elements, they could analyze exactly what the circuit would compute.
 
@@ -53,8 +53,6 @@ Follow each reading through its weight to the test.
 \end{tikzpicture}
 \caption{Which arrows carry the weights?}
 \end{visual}
-
-\checkit{Would a cutoff of one still reject a narrow package?}{One blocked beam earns one point. After subtracting the cutoff, the score is $s=1-1=0$. The test uses $\geq$, so a tie raises the flag. A cutoff of 1.5 avoids the tie.}
 
 \section{Where should the weights come from?}
 \conceptanchor{3-2}
@@ -90,9 +88,7 @@ Both Block\index{Block, H. D.} and Novikoff\index{Novikoff, A.} published conver
  \|\theta+tu\|^2=\|\theta\|^2+2t\theta^\top u+\|u\|^2
  \leq\|\theta\|^2+R^2.
 \]
-The middle term is nonpositive precisely because we only correct mistakes and ties. After $M$ corrections, the projection onto $q$ cannot exceed the vector's length. Hence $M\gamma\leq\|\theta\|\leq R\sqrt M$, giving $M\leq (R/\gamma)^2$. For the wide-package test, $R=\sqrt3$. Double the weights and offset of $x_1+x_2-1.5$ to get $(2,2,-3)^\top$. Divide by its length $\sqrt{17}$ to get $q$. The three rows nearest the line each have signed score $1/\sqrt{17}$. That allows up to 51 corrections. The bound limits corrections during training. It cannot predict errors on unseen packages.
-
-\checkit{Suppose the separating margin halves while $R$ stays fixed. Does the bound double?}{The margin appears squared in the denominator. The bound rises from 51 to 204 corrections. Lab 3's wide-package run takes 18 corrections, well below even the original bound of 51.}
+The middle term is nonpositive precisely because we only correct mistakes and ties. After $M$ corrections, the projection onto $q$ cannot exceed the vector's length. Hence $M\gamma\leq\|\theta\|\leq R\sqrt M$, giving $M\leq (R/\gamma)^2$. For the wide-package test, $R=\sqrt3$. Double the weights and offset of $x_1+x_2-1.5$ to get $(2,2,-3)^\top$. Divide by its length $\sqrt{17}$ to get $q$. The three rows nearest the line each have signed score $1/\sqrt{17}$. That allows up to 51 corrections. Halving the margin at the same $R$ would quadruple the bound to 204. The bound limits corrections during training. It cannot predict errors on unseen packages.
 
 \section{The feature that changes the problem}
 The wide-package rule is \textbf{AND}\index{AND gate}. It outputs one only when both inputs are one. Now flag a package only if it blocks exactly one beam. This is \textbf{exclusive OR}, or \textbf{XOR}\index{XOR}. The bound above assumes a separating line. Can you draw one for the narrow packages?
@@ -121,7 +117,7 @@ Positive examples $(1,0)$ and $(0,1)$ require $w_1+b>0$ and $w_2+b>0$ for strict
 
 Supply one extra feature\index{XOR!product feature} $x_1x_2$ and the score $x_1+x_2-2x_1x_2-0.5$ works. The product is itself an AND gate for binary inputs. A \textbf{hidden unit} computes a feature for another unit to use. Here we designed it by hand.
 
-\checkit{Delete the product term. Which answer flips?}{With both beams blocked the score jumps from $-0.5$ to $1.5$, so the program flags a wide package. The other three products were zero.}
+\checkit{A loose wire leaves the product input stuck at zero. Which package gets flagged by mistake?}{The wide one. With both beams blocked, the score jumps from $-0.5$ to $1.5$ and the guide rail catches it. The product was already zero for the other three cases.}
 
 \section{A derivative before the decision}
 \conceptanchor{3-4}
@@ -158,9 +154,7 @@ The two paths start at different points. Follow the score and the decision separ
 
 Suppose each beam reports how much of it a package covers on a scale from 0 to 2. The perceptron checks only the sign. The delta rule also measures how far the score lies from the target.
 
-Take $u=(2,1,1)^\top$ (beam 1, beam 2, constant for the bias), $\theta=(0.1,0,0)^\top$, and $t=1$. The score is $0.2$, already positive. The gradient is $(-1.6,-0.8,-0.8)^\top$. At $\eta=0.1$ the new parameters are $(0.26,0.08,0.08)^\top$, the score is $0.68$, and the loss falls from $0.32$ to $0.0512$.
-
-\checkit{Would the perceptron make that correction?}{It already gets the sign right, so it leaves the weights alone. The delta rule still sees a gap between score and target. Closing it can spoil a correct decision on another row.}
+Take $u=(2,1,1)^\top$ (beam 1, beam 2, constant for the bias), $\theta=(0.1,0,0)^\top$, and $t=1$. The score is $0.2$, already positive, so the perceptron leaves the weights alone. The delta rule still sees a shortfall of $0.8$. The gradient is $(-1.6,-0.8,-0.8)^\top$. At $\eta=0.1$ the new parameters are $(0.26,0.08,0.08)^\top$, the score is $0.68$, and the loss falls from $0.32$ to $0.0512$.
 
 \labsection{Change one column}
 Which task will go a whole pass without a mistake first, spotting wide packages or spotting narrow ones?
@@ -175,7 +169,7 @@ The second experiment allows partial beam readings on a scale from 0 to 2. It us
 
 Each weight gains the step size\index{delta rule!step size} $\eta$ times the shortfall $(t-s)$ times its input. At $\eta=0.1$ the weights become $(0.26,0.08,0.08)^\top$ and the new score is $s'=0.68$.
 
-\checkit{For $u=(2,1,1)^\top$ and initial score $0.2$, which positive step sizes $\eta$ strictly decrease the loss?}{Substitution gives $s'-t=(1-\eta\|u\|^2)(s-t)$. Since $\|u\|^2=6$, the squared loss shrinks exactly when $|1-6\eta|<1$, or $0<\eta<1/3$. The lab's $0.1$ lies inside this interval and $0.4$ outside. The exact fit at $1/6$ applies to this row alone.}
+\checkit{One step size lowered the loss and the other raised it. For $u=(2,1,1)^\top$, which values of $\eta$ give a lower loss than you started with?}{The update adds $\eta(t-s)(2^2+1^2+1^2)$ to the score. The new miss is $s'-t=(1-6\eta)(s-t)$. It shrinks in size when $|1-6\eta|<1$, or $0<\eta<1/3$. That explains why $0.1$ worked and $0.4$ failed. A step of $1/6$ fits this row exactly.}
 
 We chose each input by hand, one number per beam. If the input is a document, should one number stand for a word, a phrase or something else?
 

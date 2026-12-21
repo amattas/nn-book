@@ -54,9 +54,9 @@ B (flash first) & $(1,1)$ & 0 & $(2,0)$\\
 
 Could a network learn to tell A from B using only the counts? You'd be asking it to say yes to $(1,1)$ for A and no to the same $(1,1)$ for B.
 
-With both times the network can tell the recordings apart. A simple network multiplies each time by a number called a \textbf{weight}\index{weights} and uses the sum to make its guess. During \textbf{training}\index{training}, it checks its guesses against the answers and adjusts the weights.
+With both times you can answer a new question, too. How long did you wait between events? A click in slot 0 followed by a flash in slot 1 gives the same order bit as A, but the wait is only one slot.
 
-\checkit{Keep the click in slot 0 and delay the flash from slot 1 to slot 2. Why can't training teach the network to spot the delay from the order bit?}{The bit is 1 both times. The network gets exactly the same input. Subtract the click time from the flash time instead.}
+A simple network multiplies each time by a number called a \textbf{weight}\index{weights} and uses the sum to make its guess. During \textbf{training}\index{training}, it checks its guesses against the answers and adjusts the weights. Give it only the order bit and it has no way to tell those two waits apart.
 
 \clearpage
 \section{Where do text and memory meet?}
@@ -67,6 +67,8 @@ A flash followed each of the first two clicks. The counts alone can't tell you t
 Try giving \emph{click} the number 1 and \emph{flash} the number 2. Keep those numbers in order and you get $1,2,1,2,1$. You can still see the pattern. The program has a way to represent words and a memory of their order.
 
 A \textbf{Transformer}\index{Transformer} uses a list of numbers for each piece of text, or \textbf{token}\index{tokens}, along with its position. Here each word is one token. To predict what follows the last \emph{click}, the network can look back at earlier words and weigh how much each matters. This is \textbf{self-attention}\index{self-attention}.
+
+\checkit{One program always guesses \emph{flash} after \emph{click}. Another repeats the last two words in order. Both predict \emph{flash} here. Change the notes so they disagree.}{Try \emph{click, beep, click, beep, click}. The first program still guesses \emph{flash}. The second starts repeating \emph{beep, click}, so it guesses \emph{beep}.}
 
 On the map, squares mark text and diamonds mark memory. Both paths meet the main line of circles at the Transformer in June 2017.
 
@@ -85,8 +87,6 @@ The microphone picked up a click & 10\% & 90\%\\
 \end{center}
 
 Expert B gets 90\% of the vote for the sound. In a sparse system, the gate picks just a few experts to run. If it picks only the one with the larger share here, it sends \emph{click} to B for the sound and to A for the instruction.
-
-\checkit{Back in the notes, suppose the program always guesses flash after a click. Would getting the missing word right prove it learned the repeating pair?}{The simple rule also predicts flash. Try a new pair, \emph{click, beep, click, beep, click}. The rule still predicts flash.}
 
 The map also shows how networks produce text, sound or pictures (generation), learn from rewards (feedback) and repeat a group of layers called a \textbf{block} (loops).
 Follow a branch on the maps or return to the recording in \hyperref[sec:one-decision]{One subtraction answers the question} (p.~\pageref{sec:one-decision}).
@@ -199,12 +199,11 @@ Before 2013, dates mark journal issues except for Recurrent networks (first publ
 \input{manuscript/timelines/objectives}
 \input{manuscript/timelines/branches}
 \input{manuscript/timelines/efficiency}
-\checkit{Find CLIP (February 2021) and Human feedback (March 2022) on the map headed \emph{Who supplies the target?} Which needed people to rank answers from best to worst?}{Human feedback used rankings. CLIP matched captions to images.}
 
 \section{One subtraction answers the question}\label{sec:one-decision}
 Return to the three time slots. Put the click in slot 0 and the flash in slot 2. Subtract the click time from the flash time. You get $2$. Reverse the recording and you get $-2$. The sign alone answers the question. Can one small function do the subtraction and test the sign?
 
-Yes. Multiply the click time by $-1$ and the flash time by $1$. Add the results and test whether the sum is at least zero. With only the counters, no function could recover the order.
+Multiply the click time by $-1$ and the flash time by $1$. Add the results and test whether the sum is positive. We'll use different slots for the two events, so the sum can't be zero.
 
 \brush{A \textbf{vector}\index{vector} is an ordered list of numbers. Store click and flash times in a column $x=(0,2)^\top$. With weights $w=(-1,1)^\top$, the \textbf{dot product} $w^\top x$ multiplies matching entries and adds them, giving $(-1)(0)+(1)(2)=2$. The $\top$ turns the column $w$ into a row so the entries line up. Chapter~\ref{ch:2} builds up the loss, slopes and chain rule. Appendix~\ref{ch:A} collects them.}
 
@@ -244,7 +243,7 @@ Suppose the program saves a value $z=\phi(x)$ for recording $x$. Let $Y$ be the 
 \]
 Choose a recording $X$ at random, with equal chances for all six. $P$ gives the share of recordings that meet a condition. The sum $\sum_z$ adds one term per saved value. For each group, $\max_y$ takes the larger answer count divided by the total number of recordings. The lab's \texttt{ceiling} returns the sum of those counts. Divide by six to get the best fraction correct.
 
-\checkit{Suppose both orders occur equally often. Can a random guess based on the counters beat one half on average?}{Both orders share one group. Either answer gets half right, so mixing the two guesses still gives one half.}
+Check the bound against the six points in the figure. The counters put all six in one group, with three points on each side of the line. Either guess gets $3/6$ right. If you save both times, each point has its own group. Now the six terms of $1/6$ add up to one.
 
 \section{The long detour through representation}
 Your friend's notes listed just the two events. Suppose your friend also wrote the word \emph{before}. Would counting that extra word let you find the recordings where the click came first?
@@ -253,7 +252,7 @@ Researchers in \textbf{information retrieval}\index{information retrieval}, the 
 
 An \textbf{embedding}\index{embeddings} gives each word a list of numbers. Training can make those lists similar for related words. A sequence model can use the order in which those lists arrive. A \textbf{tokenizer}\index{tokenization} cuts text into pieces called tokens. Each token gets its own list of numbers. The subword algorithms of the 2010s drew on earlier work in compression and speech. For example, a tokenizer might split \emph{houseboat} into \emph{house} and \emph{boat}.
 
-\checkit{Reverse the pieces of \emph{houseboat}. What error would a count of each piece miss?}{You get \emph{boathouse}. The pieces and counts match, but they name a different thing. Compare the sequences.}
+What happens if you swap the pieces? A \emph{houseboat} is a boat you can live on. A \emph{boathouse} is a building where you keep a boat. Counting the pieces loses the distinction.
 
 \section{Teaching hidden layers}
 Suppose a network keeps the order and still gives the wrong answer. Which internal calculation should change? Trace the mistake back through two multiplications to see what each weight contributed.
@@ -269,11 +268,11 @@ A \textbf{hidden layer}\index{hidden layers} computes values that another layer 
 \]
 At $x=2,w=1,a=3,y=5$, the first stage returns 2 and the second returns 6. The slope of the loss with respect to the first weight is $(6-5)(3)(2)=6$. The other derivative is $\partial\mathcal L/\partial a=(v-y)u=2$. Together these slopes form the \textbf{gradient}\index{gradients} $(6,2)^\top$. Hold $a$ fixed and subtract the first slope times a \textbf{learning rate}\index{learning rate} of $0.01$ from $w$. The new weight is $1-0.01(6)=0.94$. The loss falls from $0.5$ to $0.2048$.
 
+\checkit{Set $a=0$ and keep $w=1$, $x=2$ and $y=5$. If you could change just one weight to reduce the loss, which would you choose?}{Change $a$. As long as $a=0$, every value of $w$ gives the same prediction, zero. The slope for $w$ is zero, but the slope for $a$ is $(0-5)(2)=-10$. Raising $a$ to $0.1$ brings the prediction up to $0.2$.}
+
 The two multiplications still reduce to one, $v=(aw)x$. Only the product $aw$ can be inferred from the predictions. Set negative values to zero between stages. The prediction's slope with respect to $x$ becomes $aw$ when $wx>0$ and zero when $wx<0$. Chapter~\ref{ch:6} shows how two units with this clipping rule can detect exactly one input being on (exclusive-or). No single straight-line test can do that.
 
 \textbf{Convolution} shared weights across locations, allowing a detector learned at one pixel to work elsewhere. \textbf{Recurrent networks} shared an update across time. An \textbf{associative memory} could settle into a familiar pattern from an incomplete cue. The 1980s and 1990s also produced a fourth idea. A learned gate could choose which predictor should handle each case.
-
-\checkit{Keep $w=1$, $x=2$ and $y=5$. Set $a=0$. Why does the slope for $w$ vanish even though the answer is wrong?}{Multiplying by zero gives a prediction of zero for every $w$. The derivative for $a$ is $(0-5)(2)=-10$. A gradient step moves $a$ away from zero, so the next step can adjust $w$ too.}
 
 \section{Why the branches rejoined}
 Which values should a translator keep? Gated recurrent networks learned to preserve selected information. In an \textbf{encoder--decoder} system, one network could summarize a whole sentence for another to translate. Imagine needing the first word again halfway through a translation.
@@ -288,7 +287,7 @@ Once networks represented both image patches and text pieces as sequences of vec
 
 Sparse mixtures (Chapter~\ref{ch:24}) brought back the 1991 idea of dispatching inputs to specialists \parencite{jacobs1991adaptive}, this time partly to control computing cost. Chapter~\ref{ch:29} follows this convergence into a hybrid system described in a 2026 technical report. When should that system spend more time on an answer? Chapter~\ref{ch:30} compares search strategies and Chapter~\ref{ch:31} proposes experiments to test when extra computation helps.
 
-\checkit{Suppose attention sees the click and the flash with no times, positions or other clues to their order. Can it tell which came first?}{Reverse the recording. Attention still has the same pair of events to compare, so it can't distinguish the two orders.}
+Try reversing our recording. A caption such as \emph{a click and a flash} still fits. To answer \emph{which came first?}, the network also needs a clue to the order. How much of the recording do you have to keep?
 
 \labsection{What survived the encoding?}
 You want to search recordings for a click followed by a flash. Later someone asks how far apart the two events were. If you kept only the answer to the first question, could you tell whether the events were two steps apart?
@@ -297,15 +296,15 @@ Run \texttt{python labs/01.py}. The script builds all six recordings by picking 
 
 The counters put all six recordings together. Three start with a click, so the best you can do is three right out of six. Remove one flash-first recording. Always guessing click first now gets three out of five. The fraction rose because the mix of answers changed.
 
-\checkit{Saving just the click time gets five of six right. Which click time leaves the answer a coin toss?}{Slot 1. The flash could be in either 0 or 2. A click in 0 always comes first and one in 2 always comes last.}
+\checkit{Save only the click time. For which of the three slots would you still have to guess the order? How many of the six recordings can you get right?}{A click in slot 0 always comes first. A click in slot 2 always comes last. That settles four recordings. In slot 1 the flash could be on either side. Either guess gets one of those two right, for five out of six.}
 
 A bit that records whether the flash came in slot 2 also gets five right. The click comes first in both recordings with a flash in slot 2. The flash comes first in three of the other four.
 
 The order bit gets all six orders right. Only $(0,2)$ and $(2,0)$ are two steps apart, so always answering no to the gap question gets four of six right, with or without the order bit. With both times you can answer both questions perfectly. The script tests the order with weights $-1$ and $1$ chosen by hand.
 
-Change \texttt{range(3)} to \texttt{range(4)}. Predict how many of the twelve each encoding gets right before you run it. The assertions still expect six recordings.
-\checkit{Suppose you care only about the two-step gap. What's the least you could save and still get all six answers right?}{One bit that says whether the times differ by two. The counters and the order bit both lose that information.}
-The gap was two slots. One program guessed one slot and another guessed zero. Should the second mistake cost twice as much, or more?
+Change \texttt{GAP = 2} to \texttt{GAP = 1} and run the lab again. Which recordings now count as a yes? All six answers to the gap question flip, yet the best scores stay the same. Each group can switch its guess and keep exactly as many right.
+
+Suppose the actual gap was two slots. One program guessed one slot and another guessed zero. Should the second mistake cost twice as much, or more?
 
 \primaryreading
 \paper{https://doi.org/10.1037/h0042519}{Rosenblatt, 1958}{The perceptron: A probabilistic model for information storage and organization in the brain}{Compare the original perceptual system with the modern single-unit exercise.}

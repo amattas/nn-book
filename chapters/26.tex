@@ -108,7 +108,7 @@ In the full block each MLP uses two linear maps with a nonlinear activation betw
 
 Other mixers use linear maps (ResMLP)\index{ResMLP}, multiplicative gates (gMLP)\index{gMLP} or a fixed Fourier transform (FNet)\index{FNet} \parencite{touvron2023resmlp,liu2021pay,leethorp2022fnet}. ResMLP can combine every patch with every other patch. In gMLP a mix across positions controls a gate. FNet rewrites the list as amounts of waves of different frequencies, so each frequency draws on the whole list.
 
-\checkit{Can the two-patch Mixer accept a third patch if each patch still has two features?}{The first map expects a column of length two. Three patches change its input shape. Attention can reuse its query and key projections at a new length.}
+\checkit{You add a third patch and keep two features per patch. Which part of the two-patch Mixer can reuse its weights?}{The feature map still receives rows of length two. The patch map now receives columns of length three, so its old weights no longer fit. Attention can reuse its query and key projections at the new length.}
 
 \section{Make matching pairs easy to find}
 
@@ -145,9 +145,7 @@ Only the part of $g$ perpendicular to $u$ changes $a$. Changing length alone can
 
 With $U=V=I_2$ and $\tau=1$, the first row of $D$ is approximately $(-0.1345,0.1345)$. For the first unit image vector, normalization removes the first component of that row's gradient. A small descent step moves the vector away from the competing caption along the negative second axis. The right match already has cosine one. Further improvement comes from separating the wrong match.
 
-Training treats an equally good paraphrase as competition when it appears off the diagonal. You can look for duplicates or use a loss that accepts several matches.
-
-\checkit{What if two captions are identical? Can either win more than half the row probability?}{A deterministic text encoder gives both the same vector. The scores tie for every image, so each gets at most half.}
+Training treats an equally good paraphrase as competition when it appears off the diagonal. Give both dog photos the caption \emph{two dogs and a chair}. A deterministic text encoder gives both copies the same vector. Even a perfect image encoder can't break the tie. Look for duplicates or use a loss that accepts several matches.
 
 \section{Give words access to the evidence}
 
@@ -191,9 +189,7 @@ A teacher-forced loss can score only the answer tokens. Gradients still reach th
 
 A still image can show which dog the chair hides. To ask which event a sound accompanies, we need a clock. A spectrogram records how much energy falls in each frequency band during each short window, and video brings frames sampled on another grid. Qwen2.5-Omni marks each audio and video token with a time position, much as ViT marks each patch with its location. Time-aligned Multimodal RoPE (TMRoPE)\index{TMRoPE} adapts the rotary positions of Chapter~\ref{ch:20}. It uses one time step per 40 milliseconds so simultaneous sounds and frames share a time coordinate. The streams interleave in two-second chunks \parencite{xu2025qwen25omni}.
 
-Suppose a red light flashes at one second and a blue one at two. A bell rings at one second. The caption reads \emph{a red flash, a blue flash and a bell}. Keep that caption and frames fixed and delay the sound by one second. The caption stays true.
-
-\checkit{Which light flashed when the delayed bell rang?}{One second spans $1{,}000/40=25$ time steps. The delay moves the bell 25 steps from the red flash to the blue one.}
+Suppose a red light flashes at one second and a blue one at two. A bell rings at one second. The caption reads \emph{a red flash, a blue flash and a bell}. Delay the sound by one second. Which light now flashes with the bell? The delay moves the bell $1{,}000/40=25$ time steps, from red to blue. A model could give the same accurate caption for both clips and miss the change.
 
 \labsection{Learn a shared coordinate system}
 
@@ -206,8 +202,6 @@ No. The copies tie, and image 0 gives each one about $0.496$ probability. Image 
 The last two printed lines, \emph{Across patches} and \emph{Across features}, show how an MLP-Mixer first mixes information across patches, then across features within each patch. Start with rows $(2,0)$ and $(0,4)$. Add half of each row to the other using the original values. Then add the first feature to the second in each updated row. Predict whether reversing the operations changes the output. Check the final assertion.
 
 For these linear maps the order makes no difference because one multiplies on the left and one on the right. A nonlinear activation can change that result.
-
-\checkit{Both captions say only \emph{two dogs and a chair}. Can a better image encoder give one of those captions a higher match score than the other for the same photo?}{No. The caption vectors are identical, so the scores tie. To distinguish photos A and B, describe which dog stands behind the chair.}
 
 Suppose two captions mention both dogs, but only one gets their positions right. Can the model learn from a reader picking the better caption, even if the reader never points out the mistake?
 

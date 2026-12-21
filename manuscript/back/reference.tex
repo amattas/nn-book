@@ -26,7 +26,7 @@ $W^\top g$ & \texttt{(3,)} for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
 \bottomrule
 \end{tabular}
 \end{center}
-NumPy uses broadcasting\index{broadcasting} to add the same bias to every row. On a flat array \texttt{x.T} does nothing. Use \texttt{x[:, None]} when you actually need a two-dimensional column. The operator $\odot$ means elementwise multiplication\index{elementwise multiplication}, written \texttt{*} in NumPy.
+NumPy uses broadcasting\index{broadcasting} to add the same bias to every row. Try \texttt{x @ x.T} with the flat array \texttt{x = np.array([2, 1, -1])}. You get $6$, the sum of the squares. Transposing a flat array leaves its shape unchanged. For all nine products, \texttt{np.outer(x, x)} gives a matrix whose first row is $(4,2,-2)$. Use \texttt{x[:, None]} when you need a two-dimensional column. The operator $\odot$ means elementwise multiplication\index{elementwise multiplication}, written \texttt{*} in NumPy.
 
 \subsection{Length, angle and lost dimensions}
 The \textbf{Euclidean norm}\index{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle\index{cosine similarity}. The rows of $W$ have dot product $-1$ and lengths $\sqrt5$ and $\sqrt{10}$. Their cosine is $-1/\sqrt{50}\approx-0.14$, so they're nearly perpendicular. A zero vector has no direction.
@@ -40,7 +40,6 @@ A square matrix can preserve a direction while changing length. For example,
 \]
 The nonzero vector $(1,1)^\top$ is an \textbf{eigenvector}\index{eigenvectors}. Its multiplier, 3, is the \textbf{eigenvalue}\index{eigenvalues}.
 
-\checkit{You need all nine pairwise products of the readings. Why does \texttt{x @ x.T} return just 6?}{A flat array stays flat when you transpose it. The dot product adds the three squares. Use \texttt{np.outer(x,x)} and check that the first row is $(4,2,-2)$.}
 \section{How does each input affect the loss?}
 The two scores $z=Wx+b$ are $5$ and $-5$. Suppose the targets are $y=(4,-3)^\top$. The errors are $g=z-y=(1,-2)^\top$. Our loss is $\mathcal L=\tfrac12\|g\|^2=(1+4)/2=2.5$. Which score should we raise to reduce it?
 
@@ -92,7 +91,7 @@ For any scalar parameter $\theta$\index{gradient checking}, compare your derivat
 \]
 Try $\epsilon=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. Freeze random masks and use the same batch on both sides. Tiny steps lose precision through cancellation. Large steps blur curvature. Avoid a ReLU kink or a change in the top-$k$ set unless the discontinuity itself is the subject of the test.
 
-\checkit{A gradient check returns $-2$ for $W_{21}$. Which factor might be missing?}{The second error is $-2$. The weight multiplies the first reading, $2$, so the derivative is $-2\cdot2=-4$. Check that the code multiplies by the saved input.}
+\checkit{The finite difference for $W_{21}$ is $-4$, but your backward pass returns $-2$. What would you expect if you changed the first reading from $2$ to $-1$?}{The second score becomes $1-3=-2$ and the error becomes $-2-(-3)=1$. The gradient is $g_2 x_1=1(-1)=-1$. If your code returns $+1$, check whether it skipped the multiplication by $x_1$.}
 \section{Probability, logits and stable code}
 How do you turn scores into probabilities without overflowing a floating-point number? Start with votes you can count. Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$.
 
@@ -122,6 +121,8 @@ grad = np.exp(logp)
 grad[1] -= 1
 assert np.isclose(grad.sum(), 0)
 \end{verbatim}
+\checkit{Add 1000 to every entry of \texttt{scores}. Predict what will happen to the loss, then run the code with \texttt{print(loss)} at the end.}{The largest score is now 1002. Subtracting it gives $(0,-1,-2)$ again, so the loss stays at $-\log(0.2447)\approx1.41$. If you see an overflow warning, check whether you exponentiated the original scores.}
+
 For multiple examples use \texttt{axis=-1, keepdims=True} in both reductions. A mean loss\index{batch size} over $B$ examples divides the gradient by $B$. Accidentally summing instead can make the correct learning rate appear to change with batch size.
 
 \subsection{How often do two events occur together?}
@@ -152,7 +153,6 @@ $\frac12\|Wx-y\|^2$ & $W^\top(Wx-y)$ & Gradient in $x$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\checkit{Replace $(2,1,0)$ with $(1002,1001,1000)$. How much does the loss for the second class change? What does the stable code compute?}{It stays the same in exact arithmetic. Direct exponentiation can overflow. Subtract 1002 to get $(0,-1,-2)$ again. The loss is still $-\log(0.2447)\approx1.41$.}
 
 \section{When a training run looks wrong}
 Choose the symptom you can reproduce\index{debugging}. Start with the value in the second column and compare it with the expected result.
@@ -194,4 +194,4 @@ Train using only lengths, filenames or acquisition times\index{data leakage}. If
 \subsection{Is the comparison fair?}
 Use the same held-out inputs for both systems. Record latency, peak memory, generated tokens and the accuracy of the answers each system finally selects (Chapter~\ref{ch:31}). Vary seeds when the effect is small. For paired binary outcomes\index{paired comparisons}, count the cases where only one system is correct. A large shared set of easy examples can hide where two systems actually differ.
 
-\checkit{Both models solve 90 of 100 examples. How many examples could have different correctness outcomes?}{From zero to twenty in steps of two. If they miss the same ten, no outcomes differ. If their errors are disjoint, each solves ten examples missed by the other. Save the individual predictions so you can tell which happened.}
+\checkit{Two models each solve 90 of the same 100 problems. You have a way to verify their answers. How many extra problems could you solve by trying the second model whenever the first fails?}{Compare the lists of mistakes. If both miss the same ten, you gain nothing. If they share three mistakes, the second model solves seven more. If the lists have no overlap, you solve all 100.}

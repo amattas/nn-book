@@ -118,6 +118,7 @@ async function checkClue(page, id) {
 
     for (const width of [1366, 360]) {
       const found = new Set();
+      let worked = 0;
       await page.setViewportSize({ width, height: 850 });
       for (const k of [
         "index",
@@ -131,6 +132,21 @@ async function checkClue(page, id) {
         "errata",
       ]) {
         await go(k);
+        const checks = await page.locator("main .check").all();
+        if (/^\d\d$/.test(k)) assert.ok(checks.length, k + " lacks a worked problem");
+        for (const check of checks) {
+          const summary = check.locator("details > summary");
+          const answer = check.locator("details > p").first();
+          assert.ok(await check.locator(".prompt > p").first().isVisible(), k);
+          assert.equal(await summary.innerText(), "Solution", k);
+          assert.equal(await answer.isVisible(), false, k);
+          await summary.press("Enter");
+          assert.ok(await answer.isVisible(), k);
+          assert.ok(await check.evaluate(el => el.scrollWidth <= el.clientWidth), k);
+          await summary.press("Enter");
+          assert.equal(await answer.isVisible(), false, k);
+          worked++;
+        }
         const size = await page.evaluate(
           () => document.documentElement.scrollWidth,
         );
@@ -234,7 +250,7 @@ async function checkClue(page, id) {
         }
       }
       assert.deepEqual([...found].sort(), Object.keys(cases).sort());
-      console.log(found.size, "exercises tested at", width);
+      console.log(found.size, "interactive figures and", worked, "worked problems tested at", width);
       await go("subject-index");
       await page.locator('.alphabet a[href="#letter-B"]').press("Enter");
       await page.locator("#term-BPTT a").press("Enter");

@@ -92,7 +92,7 @@ In the original \textbf{minimax} game\index{minimax game}, the players try to mo
 \]
 The discriminator ascends both terms. The generator descends only the second, since its parameters have no influence on the first. An implementation using a minimizing optimizer for both players must negate the discriminator objective.
 
-\checkit{During the generator step you freeze the discriminator weights and also detach the generated images. Whose weights change?}{Neither player. You froze the discriminator and cut the path to the generator. Freeze the discriminator weights while keeping its input derivatives.}
+\checkit{You detach the generated images before both updates. The discriminator learns, but the generator's weights never change. Which step needs fixing?}{Detach the images only for the discriminator update. On the generator step, freeze the discriminator weights and let the gradient pass through the image to the generator.}
 
 \section{What an ideal discriminator measures}
 If the discriminator guesses at chance, has the generator learned the distribution? First work out what the best possible discriminator would say about a single observation.
@@ -117,7 +117,7 @@ The Kullback--Leibler divergence $D_{\mathrm{KL}}(P\|M)$ from Chapter~\ref{ch:2}
 \]
 Swapping $P$ and $Q$ gives the generated term. The \textbf{Jensen--Shannon divergence}\index{Jensen–Shannon divergence} is the average of the two KL terms, so $V(D^*,G)=-\log 4+2\,\mathrm{JS}(P,Q)$. The minimum occurs when the distributions agree, at which point the optimal discriminator gives one half on their \emph{support}, the values with positive probability. For densities it gives one half almost everywhere that $p+q>0$. A weak discriminator can also return one half everywhere. Its accuracy alone cannot certify success.
 
-\checkit{An ideal discriminator separates two disjoint distributions perfectly. Is the game value lower than for matching distributions?}{No, it's higher. When they match, both divergences vanish and the value is $-\log 4\approx-1.386$. On separate supports, each divergence is $\log 2$, so the value rises to zero. Moving the supports closer leaves that value unchanged while they remain disjoint. The generator gets no direction from it.}
+Check the two extremes. When the distributions match, both divergences vanish and the game value is $-\log 4\approx-1.386$. On disjoint supports, $M$ gives half the mass of $P$ wherever $P$ is positive and half the mass of $Q$ wherever $Q$ is positive. Each divergence is $\log 2$, so the game value stays at zero however close the supports get without touching.
 
 \section{When an excellent classifier teaches badly}
 A discriminator that spots every fake can give the generator little guidance. To see why, compare how much two losses change when you nudge the score of a single fake.
@@ -137,7 +137,7 @@ For $n_\theta$ generator parameters, the generator Jacobian has shape $d\times n
 \]
 where the Jacobian is taken with respect to parameters. If the logit is $2x-3$ and $G_\theta(z)=z+\theta$ returns $x=1.5$, then $D=0.5$. With $\partial x/\partial\theta=1$, input gradient $2$ and $D-1=-0.5$, the derivative is $1\cdot 2\cdot(-0.5)=-1$. A descent step of size $0.1$ raises $\theta$ by $0.1$.
 
-\checkit{If the discriminator score stays constant as the image changes, can a larger loss derivative help?}{The input gradient is zero. Multiplying it by a larger factor still gives the generator zero.}
+Try a constant logit in the same calculation. The input gradient drops to zero. Even the steeper loss then gives the generator no signal.
 
 \section{How can you tell a good generator from a lucky one?}
 To catch the repeated face in the opening, compare many samples with held-out examples. In mode collapse the generator misses varieties of output. In Chapter~\ref{ch:14}, posterior collapse meant the decoder ignored the code. Check the nearest training images too. A convincing picture might be a copy.
@@ -177,7 +177,7 @@ For our two points, the gap $f(1)-f(\theta)$ can be at most $|1-\theta|$. Take $
 
 The original Wasserstein GAN clipped each critic weight to a small range, a crude way to bound the slope. \textcite{gulrajani2017improved}\index{Gulrajani, Ishaan} instead penalized the critic when its gradient length\index{Wasserstein GAN!gradient penalty} differed from one at points between real and generated examples.
 
-\checkit{You show a critic two images one unit apart and its scores differ by three. Does it meet the distance constraint?}{The score difference can be at most one. A single violating pair rules out this critic.}
+\checkit{The critic $f(x)=3x$ gives a larger gap than $f(x)=x$ when $\theta<1$. Why can't you use it?}{Compare $f(0)$ and $f(1)$. The score changes by three over a distance of one. Without the slope limit you could make the gap arbitrarily large by rescaling the scores.}
 
 \labsection{Learn a shift by playing a game}
 It's hard to say when a generator has learned every kind of face in a folder. With just two numbers we can check for an exact match. How far must you shift both $-1$ and $1$ to land on $1$ and $3$?
@@ -185,6 +185,8 @@ It's hard to say when a generator has learned every kind of face in a folder. Wi
 Run \texttt{python labs/15.py}. The real observations are $1$ and $3$ with equal probability. The noise values $-1$ and $1$ are equally likely too. The generator adds the same shift $\theta$ to either noise value $z$, so $G_\theta(z)=z+\theta$. The discriminator scores each number $x$ with a straight line $wx+b$ before converting that score to a probability.
 
 The program averages over both possibilities for each source. Each round\index{generative adversarial networks!alternating updates} the discriminator takes one step toward telling the fakes from 1 and 3. It scores each fake again, giving it a probability $D$ of being real. By default, the generator takes one step to reduce the mean of the non-saturating loss $-\log D$ from Section 15.3.
+
+Why let the discriminator go first? At $w=b=\theta=0$ every number gets probability one half. With $w=0$, shifting the fakes leaves their scores unchanged. The slope of the discriminator objective in $w$ is half the difference of the means, $(2-0)/2=1$. Its first step raises $w$, giving the generator a reason to shift right.
 
 At learning rate $0.1$ the shift reaches about $2.00003$ after 1,200 iterations and both discriminator parameters approach zero. The real and generated numbers all score close to $0.5$. At rate $2$ the printed values explode. Even on a fixed quadratic loss a large step can overshoot. Here each player also changes the slope facing the other.
 
@@ -194,9 +196,7 @@ Compare the shifts after 50 steps. The saturating loss leaves the shift at $-6.0
 
 The final run keeps the non-saturating loss and changes the real observations to 0 and 4. Their mean is still two. At a matched mean, a linear discriminator starting at zero has no gradient. This run gives it $x^2$ as another input, exposing the spread. Their mean square is eight, while the shifted pair 1 and 3 gives five. Shifting the generated pair leaves its numbers two units apart. No shift matches both the mean and the mean square. The game keeps oscillating\index{generative adversarial networks!oscillation}. Over the final 500 steps the shift swings between about 2.7 and 3.4. Its average is close to three, a full unit above the shift that matches the mean.
 
-\checkit{What scale $s$ in $G(z)=sz+2$ would match both endpoints?}{The real points are four apart and the noise points two apart. With $s=2$, the inputs $-1$ and $1$ give $0$ and $4$. With $s=-2$, they give $4$ and $0$. Both scales work because the two inputs are equally likely.}
-
-\checkit{At initialization $w=b=\theta=0$, why update the discriminator first?}{Every sample receives probability one half, and changing the input has no effect on the raw score because its slope is $w=0$. The generator therefore receives zero gradient. The gradient for the discriminator slope is half the difference of means, $(2-0)/2=1$. The first update gives the generator a direction.}
+\checkit{Give the generator a scale as well as a shift. Find two choices of $s$ in $G(z)=sz+2$ that match the final run's real distribution.}{With $s=2$, the inputs $-1$ and $1$ give $0$ and $4$. With $s=-2$, they give $4$ and $0$. Both scales work because the two inputs are equally likely.}
 
 A generator can draw a convincing face without matching any particular picture. What if the output has to match a particular input, as a translation must match its source sentence?
 

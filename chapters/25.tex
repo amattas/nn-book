@@ -122,7 +122,9 @@ To get a formula for every input, switch to Gaussian data and multipliers $\sqrt
 \]
 Its zero is $w\approx0.20548$. At that weight the mean loss is still $\tfrac12(1-0.6^2/2.92)\approx0.438$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. On real images the best mapping is highly nonlinear.
 
-\checkit{The noisy value is 2. Should you subtract the predicted draw directly to recover the signal?}{No. The predictor returns about $2(0.20548)=0.411$. The noise term includes a factor of $0.6$. Undo both multipliers to get the clean estimate $(2-0.6\cdot0.411)/0.8\approx2.19$.}
+\checkit{The noisy reading is 2 and the predicted noise is positive. Could the clean estimate be greater than 2?}{Yes. The predictor returns about $2(0.20548)=0.411$. Subtracting the noise contribution leaves $2-0.6(0.411)\approx1.75$. The signal also shrank. Divide by $0.8$ to get about $2.19$.}
+
+The time $t$ tells the predictor which multipliers to use. Suppose the clean readings also have standard deviation 1. The noisy readings then stay standard Gaussian at every step, but the best multiplier for predicting the noise is $\sqrt{1-\bar\alpha_t}$. You can't infer it from the distribution of readings.
 
 \section{From regression to generation}
 
@@ -144,6 +146,8 @@ To see the averaging weights, let $p_0$ be the clean density. Assume the noise v
 \]
 The fraction inside is the density of clean inputs given the noisy observation. Averaging the conditional score therefore replaces the unknown noise by its conditional mean. For the preceding Gaussian the score is $-x_t/2.92$, which points toward zero. At $x_t=2$, $-0.411/0.6\approx-0.685$, matching $-2/2.92$.
 
+Climb all the way to the peak of this density and every starting point leads to zero. That would erase the variation we want to reproduce. Langevin dynamics and the DDPM sampler both add fresh noise along the way.
+
 \subsection{How does the sampler run the loop backward?}
 
 Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from $0.0001$ to $0.02$. Their product of retained fractions gives $\bar\alpha_T\approx0.0000404$. The full reverse loop costs 1,000 denoiser calls. With so little original signal left, initialize $x_T$ from standard Gaussian noise. Subtract the estimated noise contribution, undo the shrinking by dividing by $\sqrt{\alpha_t}$, then add a little fresh noise. A DDPM reverse step\index{diffusion!reverse process} with a common fixed posterior variance uses
@@ -161,8 +165,6 @@ With $\alpha_1=\bar\alpha_1=0.64$, you get $x_0=(1-0.36(0.5)/0.6)/0.8=0.875$. A 
 The denoiser needs both the outline of a house and details such as the door handle. A \textbf{\mbox{U-Net}}\index{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections\index{skip connections!in U-Net} copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
 
 In \textbf{latent diffusion}\index{diffusion!latent space} \parencite{rombach2022highresolution}, an autoencoder (Chapters~\ref{ch:12} and~\ref{ch:14}) first compresses the image. Denoising this compact code, the latent, costs less than denoising every pixel, and a decoder reconstructs pixels afterward. With cross-attention\index{attention!image conditioning} from Chapter~\ref{ch:20}, a region near the door can query the caption. The words supply keys and values, so changing \emph{red door} to \emph{blue door} can change the predicted noise there. An efficient denoiser cannot recover distinctions the encoder and decoder systematically discard.
-
-\checkit{The scalar example has score $-x_t/2.92$. What happens if you climb its density to the peak?}{All paths approach zero. The resulting pictures lose the variation you were trying to reproduce. Langevin dynamics and the DDPM update use fresh noise along the way to preserve variation.}
 
 \section{Learn a velocity instead}
 \conceptanchor{25-3}
@@ -218,7 +220,7 @@ For the lab's independent zero-mean Gaussians with variances one and four, the v
 \]
 At $t=0$ the coefficient is $-1$, pulling samples inward. At $t=0.5$ it is $1.5/1.25=1.2$, pushing them outward. Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. The final standard deviation doubles.
 
-\checkit{What goes wrong if you take one giant Euler step?}{The initial velocity is $-x(0)$, so a step of length one sends every sample to zero. Even a perfect velocity estimate can give the wrong result if the solver takes too large a step.}
+\checkit{Your velocity formula is exact. You take one Euler step from $t=0$ to $t=1$. What spread do you get instead of the expected 2?}{Zero. The initial velocity is $-x(0)$, so every sample lands at $x(0)-x(0)=0$. The solver never checks the velocity again and misses the turn outward.}
 
 \labsection{Separate network error from solver error}
 
@@ -237,8 +239,6 @@ With one call, Euler sends every number to zero. With four calls, four Euler ste
 Finally, the script deliberately multiplies each velocity by $1.01$. Why does that matter even with tiny steps? When velocity is proportional to the current value, the slope is the rate of change of the log scale. Doubling the scale adds $\log 2$ to its logarithm. Multiplying every slope by $1.01$ makes the increase $1.01\log 2$, giving a final scale of $2^{1.01}\approx2.014$.
 
 After 16,384 Euler steps the exact field gives a scale near $2.000$, but the faster field still gives $2.014$. Smaller steps reduce solver error. They cannot fix a wrong velocity.
-
-\checkit{Could the noise predictor ignore the time $t$ if the noisy readings follow the same distribution at every step?}{In general, no. Now give the clean readings standard deviation 1 as well. The noisy readings stay standard Gaussian, yet the best multiplier for predicting the draw is $\sqrt{1-\bar\alpha_t}$, where $\bar\alpha_t$ is the fraction of signal power retained. The reading alone cannot tell you which multiplier to use.}
 
 If you can use a caption to guide a drawing, can you use it to find the right picture in a collection?
 

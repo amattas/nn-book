@@ -108,7 +108,7 @@ Every chapter uses the commands defined in `manuscript/style/design.tex`. Do not
 3. Body sections: the architecture, why it mattered, and the math (derivations, shapes, costs). Section titles are specific to the content, often questions.
 4. Figures, normally two per chapter and never none, each a TikZ diagram inside the `visual` environment with a `\caption`. A section can meet its 4C visual target with a table or a new use of an existing diagram. Use the shared styles `box`, `hot`, `flow` and the colors in Style palette and accessibility. No external image files.
 5. `\labsection{...}`: describes `labs/NN.py`, what it asserts, and the numbers to expect.
-6. `\checkit{question}{worked answer}`: at least one per chapter.
+6. Include at least one `\checkit{question}{worked answer}` per chapter. Save these blocks for problems worth pausing over. A prediction in the prose, a figure the reader can test a guess against, or a lab assertion can also supply a section's Check.
 7. `\primaryreading`: the quintessential papers, each as `\paper{URL}{Attribution, year}{Title}{Reading prompt}`.
 8. `\furtherreading`: one `\further[Chapter N]{bibkey}{what the reader gets}` per entry; see below. The optional argument is for shelf-book chapter pointers.
 9. `\nocite{...}` listing the keys of the Primary reading papers, then `\chapterrefs`, which prints the chapter's numbered References section in APA style.

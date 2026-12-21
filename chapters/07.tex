@@ -11,7 +11,7 @@ With a separate weight for each pixel, learning to spot a line in the middle tel
 \conceptanchor{7-1}
 The highest score tells us the stroke is there. To find it, keep a score for every window.
 
-Implement the counter with nine weights. Call this grid of weights a \textbf{filter}\index{filters} (or kernel). Put ones in the middle column and zeros elsewhere. Multiply each weight by the pixel under it and add the nine products. You get the same count as before. To try another detector, change the weights and leave the loop alone.
+Implement the counter with nine weights. Call this grid of weights a \textbf{filter}\index{filters} (or kernel). Put ones in the middle column and zeros elsewhere. Multiply each weight by the pixel under it and add the nine products. You get the same count as before. Move the three ones to the middle row and the same loop detects horizontal strokes.
 
 Think of a function that accepts a small array and returns one number, a feature such as the upright stroke count. Call that same function on every overlapping window. The resulting grid of scores is a \textbf{feature map}\index{feature maps}. A convolutional neural network assumes that the unit's local neighborhood (its \textbf{receptive field}\index{receptive fields}) supplies enough information for this feature. The detector can reuse its nine weights elsewhere (\textbf{weight sharing}\index{weight sharing}). Different functions give different channels.
 
@@ -31,8 +31,6 @@ Watch the middle column of the outlined window as it slides one row at a time do
 \end{visual}
 
 The neocognitron\index{neocognitron}\index{Fukushima, Kunihiko} \parencite{fukushima1980neocognitron} alternated stages of selective S-cells and more position-tolerant C-cells. S-cells detected local patterns like our counters. C-cells pooled nearby responses, so a small shift could leave their response almost unchanged. The network organized its detectors without a correct digit label for each example. Backpropagation (Chapter~\ref{ch:6}) let LeCun\index{LeCun, Yann} and colleagues train a hierarchy of shared detectors on labeled ZIP code digits \parencite{lecun1989backpropagation}. Waibel\index{Waibel, Alex} and colleagues slid one set of weights along a speech recording. They described this time-delay network\index{time-delay networks} in a 1987 technical report and published it in 1989 \parencite{waibel1989phoneme}.
-
-\checkit{Will sliding the upright detector sideways make it detect a horizontal stroke with a score of three?}{It still counts only one black pixel at best. Move the three ones to the middle row of the filter. The loop and the number of weights stay the same.}
 
 \section{Slide one filter by hand}
 To see how a negative weight can cancel a positive one, switch to a two-by-two filter. Take a single-channel image $X$ with rows $(1,3,3)$, $(0,2,2)$ and $(1,1,1)$. Each row of the filter $K$ is $(-1,1)$. It subtracts each left pixel from its right neighbor, detecting a rise like the left edge of a black bar.
@@ -65,8 +63,6 @@ We'll multiply overlapping values and sum. Textbook convolution\index{convolutio
 \caption{Slide the frame one column right. Darker cells hold larger pixel values. The filter $K$ subtracts the left pixel from the right in each row, then adds the differences. The larger values give zero because their columns match.}
 \end{visual}
 
-\checkit{Which window gives the lower-left 2 in the output?}{The lower-left window has rows $(0,2)$ and $(1,1)$, so $(2-0)+(1-1)=2$.}
-
 For $C$ channels, height $H$ and width $W$, the input $X$ has shape $C\times H\times W$. A bank of $F$ square filters of width $k$ has shape $F\times C\times k\times k$. Write $Z_{fij}$ for the output of filter $f$ at row $i$, column $j$. The indices $u$ and $v$ step through the rows and columns of the window. Count channels from one and positions from zero.
 
 Move one pixel at a time (stride one)\index{convolution!stride} with no padding\index{convolution!padding} (extra rows and columns of zeros around the image). Including a bias $b_f$ gives
@@ -89,9 +85,7 @@ For a $32\times32$ color image\index{convolution!parameter count}, sixteen $3\ti
 \subsection{What exactly survives a shift?}
 Translating the input translates a stride-one feature map by the same amount on an infinite grid. This property is \textbf{equivariance}\index{equivariance!translation}. Translating and then taking the same maximum over all sites leaves a score unchanged when no responses are lost. That property is \textbf{invariance}\index{invariance!translation}. A classifier often wants invariance. A system drawing a box around a pedestrian needs equivariance.
 
-Move the upright bar two columns right, away from the edges. Its score of three moves two columns right in the map but remains three after taking the maximum. Local \textbf{max pooling}\index{max pooling} keeps the largest activation in each window. A small movement inside one window may have no effect. Striding discards samples, and padding introduces artificial boundaries. For a production model, measure sensitivity to a one-pixel translation before promising shift invariance.
-
-\checkit{A peak moves one pixel from one pooling window into the next. Must both maxima stay the same?}{No. The first window can lose its highest score just as the second gains it.}
+Move the upright bar two columns right, away from the edges. Its score of three moves two columns right in the map but remains three after taking the maximum. Local \textbf{max pooling}\index{max pooling} keeps the largest activation in each window. A small movement inside one window may have no effect. If the peak crosses a boundary, one window can lose its highest score as the next one gains it. Striding discards samples, and padding introduces artificial boundaries. For a production model, measure sensitivity to a one-pixel translation before promising shift invariance.
 
 \section{The backward pass adds votes}
 A shared filter\index{convolution!filter gradient} scores many windows with one set of weights. Which windows get a vote in the update? Return to the two-by-two filter in the figure and track what each window contributes.
@@ -154,11 +148,9 @@ ImageNet\index{ImageNet} is a collection of labeled photographs. The 2012 challe
 
 \textcite{krizhevsky2012imagenet}\index{Krizhevsky, Alex} brought five convolutional layers and three fully connected layers to ImageNet classification. Their network, later called AlexNet\index{AlexNet}, ran on graphics processing units (GPUs)\index{GPUs}. It used rectifiers and trained on extra examples made by cropping, mirroring and recoloring images. The first two dense layers used dropout\index{dropout}, which randomly silences units during training (Chapter~\ref{ch:13}).
 
-One network had a top-five error of $18.2\%$ on the 2012 validation set. On the test set, averaging the predictions of five networks gave $16.4\%$ error. The team pretrained two more networks on a larger ImageNet release from Fall 2011. The authors describe a sixth convolutional layer above the last pooling layer in their pretrained design. The full ensemble averaged all seven predictions and had $15.3\%$ test error, compared with $26.2\%$ for the runner-up.
+One network had a top-five error of $18.2\%$ on the 2012 validation set. On the test set, averaging the predictions of five networks gave $16.4\%$ error. The team pretrained two more networks on a larger ImageNet release from Fall 2011. The authors describe a sixth convolutional layer above the last pooling layer in their pretrained design. The full ensemble averaged all seven predictions and had $15.3\%$ test error, compared with $26.2\%$ for the runner-up. The gap was 10.9 percentage points, a relative reduction of $10.9/26.2\approx42\%$.
 
 \historynote{fei}{jade}{Fei-Fei Li}{russakovsky2015imagenet}{Li led the team\index{Li, Fei-Fei} that built ImageNet and helped launch its challenge. Jia Deng\index{Deng, Jia} led the paper introducing the database \parencite{deng2009imagenet}. Olga Russakovsky\index{Russakovsky, Olga} led the 2015 challenge report.}
-
-\checkit{Was the relative reduction in top-five error 10.9 percent?}{The gap is 10.9 percentage points. Relative to the runner-up, the reduction is $10.9/26.2\approx42\%$.}
 
 \labsection{Teach a filter in one location}
 A filter is a $3\times3$ grid of weights. In a $9\times9$ image it fits at $7\times7=49$ sites. Move the bar one square from the left edge. It still fits in the image, but its best window might have to start outside the picture. Will the filter still find it?
@@ -182,9 +174,9 @@ After 200 updates the filters classify all 48 held-out images correctly, a verti
 
 The filters get 41 of 48 right on the outer ring. All seven errors occur along the left edge. Each missed bar stands upright in column 1 (the second column). Its vertical filter rewards pixels in the rightmost column of a window. To line that column up with column 1, the window would have to start at column $-1$. The program calls the upright bar at $(1,1)$ horizontal with about $80\%$ confidence.
 
-Window size also controls what a filter can compare. Take the smallest window\index{convolution!pointwise}. Suppose each pixel has 64 measurements, or channels. Set the filter width $k=1$. Each filter mixes the 64 channel values at one pixel and adds a bias.
+Window size also controls what a filter can compare. Take the smallest window\index{convolution!pointwise}. Suppose each pixel has 64 measurements, or channels. Set the filter width $k=1$. Each filter mixes the 64 channel values at one pixel and adds a bias. For 32 output channels that's $32(64+1)=2{,}080$ parameters.
 
-\checkit{How many parameters does a $1\times1$ convolution mapping 64 channels to 32 require, with one bias per output channel? What can it learn?}{$32(64+1)=2{,}080$. It learns the same weighted sum plus bias at every site. It cannot directly compare adjacent sites, although its input channels may already encode neighborhoods.}
+\checkit{Replace the lab's filters with $1\times1$ filters on the original black-and-white images. Keep only the best score per filter. Can you tell an upright bar from a horizontal one?}{Both images contain black and white pixels. Each filter sees the same two possible inputs, so its best score is identical for both bars. A later $1\times1$ filter could use orientation if an earlier layer had already measured it.}
 
 A filter sees only its window. In a stream of readings, how could it use a clue that has already left the window?
 

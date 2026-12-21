@@ -33,6 +33,8 @@ The probability chain rule\index{probability chain rule} from Chapter~\ref{ch:11
 \[
  -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
 \]
+Count the end symbol too. If each French word has probability $1/2$ given the prefix and the chance of stopping after \emph{rouge} is $1/4$, the three words alone get $1/8$. The complete translation gets $1/32$.
+
 Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}\index{teacher forcing}. Each step then has a known right answer. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. For this sentence, teacher forcing always supplied \emph{la} at step two, even when the writer predicted \emph{le} at step one. The writer never practiced continuing this translation from \emph{le}.
 
 Greedy decoding chooses\index{greedy decoding} the most probable next token. Beam search\index{beam search} keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. After \emph{la}, suppose the two highest probabilities are $0.5$ for \emph{maison} and $0.3$ for \emph{rouge}. Greedy decoding picks \emph{maison}. A beam of width two keeps both prefixes for the next step. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
@@ -61,9 +63,7 @@ Greedy decoding chooses\index{greedy decoding} the most probable next token. Bea
 
 Sutskever and colleagues reversed the order\index{machine translation!source reversal} of source words in their experiments. This shortened some dependencies between corresponding early source and target words. They reported no loss of quality on sentences under 35 words and only a small drop on the longest ones. In smaller models, \textcite{cho2014properties} found quality fell with length. Even after reversal, every detail still passed through one fixed-width list. \textcite{bahdanau2014neural}\index{Bahdanau, Dzmitry} compared the fixed summary with attention. The gap favored attention most on longer sentences.
 
-\checkit{Suppose the summary adds all the word vectors. Can it tell \emph{the red house by the blue river} from \emph{the blue house by the red river}?}{Both contain the same words, so the sums match. Adding loses word order and the pairing of colors with nouns.}
-
-\checkit{If the decoder gives each of the three French words probability $1/2$ and stopping probability $1/4$ at the end, is the translation probability $1/8$?}{That counts only the prefix. The probability of stopping there is part of the answer, so multiply again to get $1/32$.}
+Try replacing the recurrent summary with a sum of word embeddings. Swap \emph{red} and \emph{blue} in \emph{the red house by the blue river}. The sum stays the same, though the house has changed color.
 
 \section{A distinct read for each write}
 \conceptanchor{16-2}
@@ -79,7 +79,9 @@ At target step $t$, compare the previous decoder state with every source annotat
 \end{align*}
 For alignment width $a$, the number of hidden units in the scorer, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. The previous state $s_{t-1}$ acts as a \textbf{query}\index{queries!attention}\index{attention!queries, keys and values}, a description of what the writer needs. Each note $h_j$ has two roles. Its projection $W_hh_j$ is compared with the projected query, the role of a \textbf{key}\index{keys}. The note itself contributes to the average, the role of a \textbf{value}\index{values}. For \emph{rouge}, scores $(0,3,0)$ give the middle note weight $e^3/(2+e^3)\approx0.909$.
 
-One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. How much weight does \emph{maison} give to \emph{house}? Where does the rest go? Which English word gets the most weight for \emph{rouge}? Does the color come before or after the noun in each language?
+Why put $\tanh$ inside the scorer? Without it the writer's state adds the same number to every score. Softmax cancels that common shift. With $\tanh$, a change in the writer's state can affect the score of \emph{red} differently from that of \emph{house}.
+
+One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. Which English word gets the most weight for \emph{maison}? How far back does the writer reach for \emph{rouge}?
 
 \begin{visual}
 % figure-id: 16-2
@@ -114,8 +116,6 @@ For $d_s=d_h$, the dot product $e_{tj}=s_{t-1}^\top h_j$ skips the hidden layer 
 To match different widths, learn a $d_s\times d_h$ matrix $W$ and use $e_{tj}=s_{t-1}^\top W h_j$. Projecting the notes once costs $O(Sd_sd_h)$ and the dot products cost $O(STd_s)$.
 
 Luong and colleagues reversed the order of the read and the state update. Their decoder computes $s_t$ before it has the context $c_t$. It uses $s_t$ as the query to get $c_t$, then combines the two to predict the word $y_t$.
-
-\checkit{If every source score rises by two, does the writer pay more attention to the color?}{Every exponential gains the same factor $e^2$, which cancels when you divide by the sum. Only score differences matter.}
 
 \section{How a read learns to move}
 \conceptanchor{16-3}
@@ -156,7 +156,7 @@ How do these slopes reach the shared weights\index{additive attention!weight gra
 \]
 For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Translation errors can train the scorer even when nobody labels the word pairs.
 
-\checkit{What if both notes contain the number 5 and you want an output of 4?}{Any weighted average stays at 5. Both score derivatives vanish despite the error. To improve this read, change the values themselves.}
+\checkit{Both notes now contain 5, and you want a context of 4. Should you change the scores or the notes?}{Change the notes. Every mix gives $c=5$, so $h_k-c=0$ for both notes. Each score derivative vanishes even though the loss is positive.}
 
 \labsection{Learn a reverse read}
 To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/16.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
@@ -169,9 +169,9 @@ Short sentences in a batch may end in \textbf{padding}, filler tokens that make 
 
 The second fit swaps only the middle positions, as in the French translation. Let $(1,2,3,4)$ stand for \emph{the}, \emph{red}, \emph{house} and the end symbol. Predict the result. The script gives $(1.02,2.99,2.01,3.98)$. Why can't one fixed table learn both orders? Its first row must favor the last word for reversal and the first for this swap. The table fixes the length too. A shared scorer could use the actual notes to choose which word to read at each step.
 
-The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3 and verifies that adding two to every score leaves the shares unchanged.
+The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3. Look for \texttt{read(scores + 2)} to test your next prediction.
 
-\checkit{Try scoring note $h_j$ by $u^\top s_{t-1}+w^\top h_j$, where $s_{t-1}$ is the writer's state and $u,w$ are fixed weights. Can the writer favor different notes for \emph{maison} and \emph{rouge}?}{No. The state term adds the same amount to every score and cancels in softmax. In additive attention the scorer multiplies the state and the note by separate weight matrices, adds the results and applies $\tanh$ before scoring. That bend lets the same change in state affect two notes differently.}
+\checkit{The first row favors the last position for reversal. You add two to every score in that row for the swap task. Can that make the first position win?}{Adding two multiplies each vote by $e^2$, which cancels when you divide by the total. The last position still wins. To change the order, the scorer has to change the gap between positions.}
 
 On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
 

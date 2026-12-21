@@ -53,8 +53,6 @@ A compact recurrent layer\index{memory!matrix storage} can keep one $d_v\times d
 \caption{Ask for the original setting. The documents contain both instructions. The solid arrow reaches the latest setting, 5. The dashed arrow reaches the earlier setting, 2. The single speed variable has overwritten the only copy of 2.}
 \end{visual}
 
-\checkit{Does a high probability for the current speed prove the system can quote the first instruction?}{No. Erase the first line. The correction still supplies 5, but the original wording is gone.}
-
 \section{A dynamical system you can unroll}
 \conceptanchor{28-2}
 If nobody changes the setting, can a small state still lose it? Follow the first reading through three updates.
@@ -107,11 +105,9 @@ Time step $\Delta$ & Fraction kept & New contribution \\
 \bottomrule
 \end{tabular}
 \end{center}
-A small time step can ignore filler. A large one lets the correction overwrite old information. The same lag can now carry different weights, so a single fixed convolution kernel no longer suffices. For a structured recurrence with scalar decay, \textcite{dao2024transformers}\index{Dao, Tri} show that applying a masked, attention-like matrix\index{state-space model!attention equivalence} to the inputs gives the same outputs as the recurrence.
+A small time step can preserve most of the setting through irrelevant messages. If each message keeps 99 percent of the old state and adds nothing, ten messages leave $2(0.99)^{10}\approx1.81$ of the original 2. A large step lets a correction overwrite old information. The same lag can now carry different weights, so a single fixed convolution kernel no longer suffices. For a structured recurrence with scalar decay, \textcite{dao2024transformers}\index{Dao, Tri} show that applying a masked, attention-like matrix\index{state-space model!attention equivalence} to the inputs gives the same outputs as the recurrence.
 
 Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto Ah+u$. Apply $(A_1,u_1)$ then $(A_2,u_2)$ to obtain $(A_2 A_1,A_2 u_1+u_2)$. A \textbf{parallel prefix scan}\index{parallel prefix scan} groups such compositions in a tree. For $n$ inputs, it takes $O(\log n)$ rounds in parallel. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $m\times m$ matrices by ordinary multiplication costs $O(m^3)$ operations. With diagonal $A$ each coordinate decays independently. Composing the matrix parts takes only $m$ products.
-
-\checkit{If each irrelevant step keeps 99 percent of the old state and adds nothing, how much of speed 2 remains after ten steps?}{$0.99^{10}\approx0.904$, so the state still holds about $1.81$.}
 
 \Needspace{7\baselineskip}
 \section{An old learning rule inside the forward pass}
@@ -159,7 +155,7 @@ In Gated DeltaNet\index{Gated DeltaNet}, \textcite{yang2025gated}\index{Yang, So
 \]
 The model normalizes keys and computes $\alpha$ and $\beta$ from each token. Take fixed values $\alpha=0.9$ and $\beta=1$ for the fan example. Shrinking the memory takes fan 1's reading to $1.8$ and fan 2's to $0.9(1.2)=1.08$. The error is $5-1.08=3.92$, so fan 1 ends at $1.8+3.92(0.6)=4.152$. Even an orthogonal read decays when $\alpha<1$. Chapter~\ref{ch:29} meets a model with one attention layer after every three such layers. Its attention layers still keep a cache.
 
-\checkit{Start again at $[2,0]$ without shrinking. Give fan 2 the key $(0.8,0.6)^\top$ and write 5 at full strength. What does fan 1 read?}{Fan 2 starts at $2(0.8)=1.6$, so the error is $3.4$. Fan 1 now reads $2+3.4(0.8)=4.72$. The greater overlap makes the second write disturb the first fan more.}
+\checkit{Start again at $[2,0]$ without shrinking. Swap the entries of fan 2's key to get $(0.8,0.6)^\top$. Will writing 5 at full strength disturb fan 1 more or less?}{More. The error shrinks to $5-2(0.8)=3.4$, but more of the correction reaches fan 1. It now reads $2+3.4(0.8)=4.72$, up from $4.28$ with the original key.}
 
 \section{What if the model changes its own weights?}
 \conceptanchor{28-4}
@@ -171,9 +167,9 @@ In one form of \textbf{test-time training}\index{test-time training}, a network 
 
 Rotate a blurry test image by $90^\circ$. You rotated it yourself, so you know the angle even if you can't identify the object. That gives you a training target. Use the rotation loss\index{test-time training!rotation prediction} to update the shared extractor. Leave both output layers fixed. Each update costs a forward and a backward pass. Then classify the original image. A round fan seen head-on makes a poor test. If its blades look identical after a quarter turn, the update can reward an irrelevant clue such as a border.
 
-The adjusted weights are now memory. Decide how long the change should last. Restoring the original weights\index{test-time training!resetting weights} after each image isolates mistakes. Keeping the update lets a run of blurry frames influence the next prediction. Evaluate both policies on the same sequence, including the first clear frame after the blur ends. If you keep updates, swapping two frames can change a prediction. Which policy would you choose during a long blur, and why?
+The adjusted weights are now memory. Decide how long the change should last. Restoring the original weights\index{test-time training!resetting weights} after each image isolates mistakes. Keeping the update lets a run of blurry frames influence the next prediction. Evaluate both policies on the same sequence, including the first clear frame after the blur ends.
 
-\checkit{You meant to reset the weights after each image. How could you spot a missed reset?}{Reverse the order of two images. With deterministic inference and a reset after each image, both predictions should stay unchanged. Otherwise check for an update leaking across images.}
+\checkit{You meant to reset the weights after each image. How could you use one blurry frame and one clear frame to catch a missed reset?}{Run the frames in both orders, starting each run with the original weights. With a reset after each frame and no randomness, the clear frame should get the same scores both times. If they differ, check what carried over from the blurry frame.}
 
 To recover both fan instructions, keep a log or the cached positions. A compact state can track the current setting at fixed cost but lose the original. Hybrids keep some of each. The lab tests the state updates and skips image training.
 
@@ -186,7 +182,7 @@ Repeat from $[2,0]$ with the key $(-0.6,0.8)^\top$. Look for \texttt{cosine -0.6
 
 The lab also feeds four numbers into a filter that halves its state each step. Change the first number by one unit. Three halvings later the output changes by $1/8=0.125$.
 
-\checkit{Start again at $[2,0]$. Can you write 5 at the longer key $(2,0)^\top$ with the full write strength $\beta=1$?}{You read 4, add $1(2,0)$, and now read 8. The read moves by four times the error. The error changes sign and triples in magnitude. For a nonzero key, use a unit-length key or divide the write strength by the squared length, here 4.}
+\checkit{Start at $[2,0]$ and try to write 5 using the longer key $(2,0)^\top$. The read starts at 4. How much of the usual correction should you add to hit 5 exactly?}{A quarter. Adding the full correction $1(2,0)$ makes the next read 8. Add $(0.5,0)$ instead and you read $2(2.5)=5$. The key enters twice, once in the write and once in the read. For a nonzero key, divide the correction by its squared length, here 4.}
 
 What if the operator names neither fan and points instead? Can you still tell which one to update if the microphone and camera disagree about the time?
 

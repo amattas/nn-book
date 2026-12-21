@@ -30,7 +30,7 @@ The router (Chapter~\ref{ch:24}) picks two experts. Each doubles the gap between
 \caption{The dashed line marks the flash. Which click falls to its right?}
 \end{visual}
 
-\checkit{The microphone clock is a second ahead. Could a third expert recover the order without knowing about the clock error?}{No. With the click at 1.2 the reads become 1.1 and 0.9. Twice the gap is $2(0.9-1.1)=-0.4$. Both experts now put the flash first. A third expert using those times inherits the clock error.}
+With the click at 1.2 the reads become 1.1 and 0.9. Twice the gap is $2(0.9-1.1)=-0.4$. Both experts now put the flash first. Adding a third expert with the same faulty times gives it no way to tell that the clock was wrong.
 
 The same error pairs \emph{that} with fan 2. The next system tags sound and pictures with recording times. To compare those times, you need to know how the clocks line up.
 
@@ -75,7 +75,7 @@ Qwen3-Omni had already\index{Qwen3-Omni} stopped passing the Thinker's high-leve
 
 Both components combine attention, the gated memory updates from Chapter~\ref{ch:28}, and expert routing. A gated update fades old memory and corrects the entry at the current address.
 
-\checkit{A router often picks one expert for speech. How could you test for specialization?}{Switch that expert off and compare errors on speech and text. A drop in speech performance alone suggests specialization. Speech tokens may be rarer or appear later, so match tokens on language, frequency, position and expert load.}
+\checkit{The router often picks one expert for speech. How could you test whether that expert helps more with spoken questions than written ones?}{Ask the same questions aloud and in writing. Score the answers with the expert on and off. A larger drop for spoken questions suggests specialization. Check whether token frequency, position or expert load could explain the difference.}
 
 \subsection{Which earlier tokens should a layer read?}
 Imagine looking up a name near the start of a long transcript. A running state may have lost the spelling. Full attention can check every token, but most of the transcript has nothing to do with the name.
@@ -90,9 +90,7 @@ Native sparse attention\index{attention!sparse blocks} \parencite{yuan2025native
 
 For an invented example, keep the 2,048-token budget but change the block size. Split 10,000 tokens into blocks of 64. The last of 157 blocks holds just 16 tokens. Suppose the indexer scores each block and keeps the best 32. Attention then reads at most 2,048 tokens.
 
-In Qwen4-35B-A3B the router chooses eight of 256 experts per token. One shared expert runs on every token \parencite{qwenteam2026qwen4}. Where should the model look, and which weights should process what it finds?
-
-\checkit{A layer selects one block of earlier tokens. Has it also selected an expert?}{No. Choosing where to read narrows the evidence. A separate router chooses the functions that process it.}
+The indexer chooses where to read. A separate router chooses which functions process the result. In Qwen4-35B-A3B the router chooses eight of 256 experts per token. One shared expert runs on every token \parencite{qwenteam2026qwen4}.
 
 \section{How many scores does a longer recording cost?}
 Suppose you can afford fewer visual samples. How much work would you save, and what might you miss?
@@ -105,11 +103,11 @@ Imagine each audio entry covers 160 milliseconds. Our click at 0.2 s falls betwe
 
 One full square attention head\index{attention!computational cost} has $T^2=10{,}800^2=116{,}640{,}000$ score locations. Sampling one frame per second instead yields $5{,}680$ positions and $5{,}680^2=32{,}262{,}400$ locations. Halving the frame rate cuts the score count by about $72\%$ because the count grows with $T^2$.
 
-With the Qwen4 budget of 2,048 tokens per query from selected blocks, the longer example would need at most $10{,}800(2{,}048)=22{,}118{,}400$ selected pairs per head. Scoring the blocks takes extra work. To predict latency from pair counts, you would also need to account for causal masks, fused kernels, cached states, and hybrid layers. A brief flash may disappear\index{video frame sampling} between sampled frames.
+With the Qwen4 budget of 2,048 tokens per query from selected blocks, the longer example would need at most $10{,}800(2{,}048)=22{,}118{,}400$ selected pairs per head. Scoring the blocks takes extra work. To predict latency from pair counts, you would also need to account for causal masks, fused kernels, cached states, and hybrid layers.
+
+Which events survive the sampling\index{video frame sampling}? A camera that takes snapshots at 0 and 1 seconds misses a flash lasting from 0.8 to 0.9 seconds. Even perfectly synchronized clocks can't supply the missing image.
 
 A $6.25$ Hz representation advances about every $160$ ms. This spacing alone gives no hard guarantee about temporal resolution. A vector could encode where a transient, a short burst of sound like the click, fell \emph{inside} its window. Conversely, even a high frame rate cannot repair an unknown clock offset. To evaluate temporal reasoning, vary event separation and deliberately shift one stream by known amounts.
-
-\checkit{A camera samples at 0 and 1 seconds. Will it see a flash that lasts from 0.8 to 0.9 seconds?}{Both samples miss it. Even a perfectly synchronized microphone cannot supply the missing image.}
 
 \section{One answer position by hand}
 Return to the toy network. The two weighted averages turned the times $0.2$ and $0.8$ seconds into reads of $0.35$ and $0.65$, closer together. Can we recover the original gap?
@@ -154,8 +152,6 @@ The model gives the click about an 89 percent chance of coming first. We chose t
 \caption{Attention combines evidence from two times. The router uses the two highest scores to mix the experts' answers. How much does the third slope contribute?}
 \end{visual}
 
-\checkit{What if both queries split their votes equally?}{They both read $(0.2+0.8)/2=0.5$. Their difference is zero even though the clocks agree and the events are distinct.}
-
 \section{Which parameters receive blame?}
 The first expert favored the correct answer more strongly. Should we raise or lower its router score? Look at what happens when the two experts share the vote differently.
 
@@ -168,7 +164,7 @@ A descent step subtracts a negative number. The first expert gains weight becaus
 
 At a routing boundary a tiny change can swap experts, invalidating this smooth derivative. In this example the skipped slope receives zero task gradient. A skipped expert might still help. Noise and load balancing in Chapter~\ref{ch:24} give rarely selected experts a chance to train.
 
-\checkit{If the two active experts had equal slopes, would an error still teach the router which one to favor?}{Equal slopes give the same output for the same gap. Their difference is zero. Moving weight between identical answers leaves the prediction unchanged, so the router learns nothing from this answer.}
+\checkit{Suppose you train the experts again. At $d=0.6$, changing the first expert's share from $75\%$ to $50\%$ now leaves the logit unchanged. What does that tell you about the two active experts?}{They give the same answer. For a nonzero gap, that means their slopes are equal. Moving weight between them has no effect, so even a wrong prediction gives the router zero gradient here.}
 
 \labsection{Break the alignment}
 Which change will fool the experts, shifting both clocks or just one? Run \texttt{python labs/29.py}. The lab uses the toy model from Section 29.4. The click and flash each give their own time three votes and the other one vote. Double the difference between those weighted reads. The experts multiply it by slopes $4,2,-1$. The router keeps the two highest scores in $(\log 3,0,-2)$. The script reports the model's chance that the click came first, then swaps the times and finally sets both to zero.
@@ -176,7 +172,9 @@ Which change will fool the experts, shifting both clocks or just one? Run \textt
 The answer probability should move from about $0.891$ to $0.109$ to $0.5$. The script also adds the same offset to both clocks. Only the difference matters, so the answer stays put. Move just the click\index{clock offset} to 1.2 seconds and the probability drops to $0.198$. The microphone error has reversed the prediction. The script tests delays on either side of a tie and checks that softmax handles large scores without overflow. It nudges the router score up and down to check the slope of the loss, the penalty for a wrong answer.
 
 Watch the first expert lose its slot\index{expert routing!selection boundary}. The other two experts score 0 and $-2$. The first starts at $\log 3\approx1.10$. It loses its place when its score falls below $-2$. Dropping the first score from $-1.9$ to $-2.1$ changes the answer probability from about $0.795$ to $0.728$. At $-3$ a small nudge gives zero slope. The expert stays out of the mixture.
-\checkit{How far ahead would the microphone clock have to read to make the example ambiguous?}{A positive $0.6$ second offset makes the times equal. The model returns $0.5$. Clock drift means one clock slowly gains or loses time against the other. The system could report a tie when the gap is smaller than its likely timing error.}
+
+The microphone only needs to run $0.6$ seconds ahead to make the recorded times equal. The model then returns $0.5$. If one clock slowly gains or loses time against the other, the offset changes during the recording. With this clock drift, consider reporting a tie whenever the gap is smaller than the likely timing error.
+
 If the clocks agree but the first answer looks wrong, what could the program do with another second to think?
 
 \primaryreading

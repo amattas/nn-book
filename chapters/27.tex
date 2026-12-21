@@ -40,7 +40,7 @@ The 2013 Atari system already used \textbf{replay}\index{experience replay}, sam
 
 With $r=1$, $\mathrm{done}=0$ and best next value $4$, take $\gamma=0.9$. The target is $4.6$. A prediction of $3$ gives derivative $-1.6$ with respect to the chosen output. Only row $a$ of the linear head receives a direct gradient, $-1.6h^\top$. Shared features can still alter other actions.
 
-\checkit{If the game ends on this move, should you add the next state's estimated value?}{No. With $\mathrm{done}=1$ the multiplier $1-\mathrm{done}$ vanishes. The target drops to 1, so the update lowers the prediction.}
+Now let the game end on that move. Which way does the update go? With $\mathrm{done}=1$, the future value drops out. The target falls to 1, so the update lowers the prediction of 3.
 
 \section{Differentiate the policy directly}
 \conceptanchor{27-2}
@@ -168,7 +168,9 @@ At a tie the derivative is $-\beta/2$. A large positive margin gives a small upd
 
 Consider the two functions again. If $\pi(A)=\sigma(z)$, then $\log\pi(A)-\log\pi(B)=z$, so $\Delta=z-z_{\mathrm{ref}}$. Suppose every recorded pair favors A. The derivative stays negative for every finite margin. More training keeps pushing the probability toward one. The lab's result after 40 steps depends on where we stop.
 
-\checkit{Does that limiting probability match the reward objective with rewards 1 and 0, equal reference probabilities and $\beta=1$?}{No. The optimum above gives odds $e$ to one, or probability $e/(e+1)\approx0.731$. Consistently preferring A pushes its probability toward one. The reward objective leaves B about $0.27$.}
+Compare that limit with the reward objective above. Give A and B rewards 1 and 0, equal reference probabilities and $\beta=1$. The optimum gives A odds of $e$ to one, or probability $e/(e+1)\approx0.731$. The KL penalty leaves B about $0.27$.
+
+\checkit{Allow other answers besides A and B. After training, A's probability falls from $0.4$ to $0.3$ and B's from $0.2$ to $0.1$. Has the DPO loss for preferring A over B gone up or down? Keep the reference fixed.}{Down. The ratio of A's probability to B's rises from $0.4/0.2=2$ to $0.3/0.1=3$. The model favors A more strongly over B even as it produces A less often. The other answers gain the missing probability.}
 
 \section{When the answer can be checked}
 
@@ -177,6 +179,8 @@ Suppose the checker can run every answer. What can you learn by comparing soluti
 To isolate the comparison, take a group of $G$ responses with rewards $r_1,\ldots,r_G$, mean $\bar r$ and positive standard deviation $s$. Use $\hat A_i=(r_i-\bar r)/s$ as each response's advantage.
 
 Imagine four versions of the function. Two pass both tests. For scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving normalized advantages $(1,-1,-1,1)$. Dividing by $G-1$ instead of $G$ when computing variance gives $s\approx0.577$ and advantages $\pm0.866$. The signs and ranking stay the same.
+
+If all four versions pass a weak test, $s=0$. Skip the comparison or set all four advantages to zero without dividing.
 
 The cost depends on who supplies the score. Here each method keeps a policy and a frozen reference. Scoring a response with a reward model takes a forward pass over all $T$ tokens before its head reduces $d$ features to one score. The critic outputs $T$ values. InstructGPT\index{InstructGPT} trained a separate critic, though some systems share policy layers.
 
@@ -197,8 +201,6 @@ GRPO with tests & None & A group per prompt \\
 DPO can reuse the recorded pairs, but those pairs may miss errors the updated policy starts making.
 
 A checker, also called a \textbf{verifier}, can reward a program that passes a narrow test suite while failing the specification. Hold out independent tests, examine failures and measure actual success separately from training reward. The lab lets you reverse the checker and measure the damage.
-
-\checkit{All four proposed functions pass the same weak test. Which one gets the largest relative advantage?}{None. The rewards tie. Their spread is zero. Skip the comparison or set all four advantages to zero without dividing.}
 
 \section{Can you improve a program you cannot differentiate?}
 \conceptanchor{27-5}
@@ -236,7 +238,7 @@ Which weight changes? For our two choices the log odds $z$ determine the whole p
 
 Real models share weights across prompts. Fitting one set of winners can hurt other answers. Reinforced self-training\index{reinforced self-training} alternates gathering model outputs with improving the policy on scored examples \parencite{gulcehre2023reinforced}. Our two-draw calculation assumes an exact fit and a perfect checker. The training loop guarantees neither.
 
-\checkit{Two edits together pass all four tests. Either edit alone drops the score from three to two. Can a hill climber that tries one edit at a time find the best program?}{It stops at three. Both neighbors score worse. This is a local maximum. Let the program propose both edits together and it can reach four in one step.}
+\checkit{Your program passes three of four tests. Each of two possible edits drops the score to two. Together they pass all four. Which change to the search would help, running it longer or letting it try pairs of edits?}{Let it try pairs. A search that accepts only improvements stops at three because both single edits score worse. This is a local maximum. Trying the pair lets the search reach four in one step.}
 
 \labsection{Optimize a broken checker}
 
@@ -261,13 +263,9 @@ Trying options the policy rarely chooses is called \textbf{exploration}\index{ex
 
 \subsection{Which odds change?}
 
-Put two tickets for each function in a bag. The lab tries changing one ticket in either direction.
+Put two tickets for each function back in the bag. The lab tries changing one ticket in either direction. What if both functions earn one point? Every bag scores one, so the search keeps two A tickets. The expected gradient is zero too. With $p$ the chance of drawing A and $b$ the baseline, A contributes $p(1-p)(1-b)$ and B contributes its negative.
 
 Now draw twice with replacement and keep A if it appears at least once. This raises the chance of returning A from $0.5$ to $0.75$. Fit the single-draw odds to those winners, then repeat. Look for $0.9375$ after the second fit.
-
-\checkit{What gradient do you get when both functions earn one point? What happens to the bag?}{Zero. Raising A's probability $p$ lowers B's by the same amount. For any baseline $b$, A contributes $p(1-p)(1-b)$ and B contributes its negative. Every ticket count scores one, so no swap helps. Two tickets still say A.}
-
-\checkit{With more than two possible answers, if the correct answer's probability falls from $0.4$ to $0.3$ while the rejected answer falls from $0.2$ to $0.1$, can the DPO loss improve with a fixed reference?}{Yes. The odds between these answers rise from two to three. Other answers absorb probability mass. Pairwise improvement alone does not establish higher absolute accuracy.}
 
 Suppose the program fails the swapped test because it can no longer see an earlier instruction, \emph{the inputs may come in either order}. Zero reward tells us it failed. How could we tell whether it forgot? What should a model keep from an earlier instruction and a correction to it?
 

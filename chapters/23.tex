@@ -56,8 +56,6 @@ Here each weight can move by $0.125$. The counts sum to two, so each desk can mo
 
 A byte holds eight bits. With one 16-bit step per 64 weights\index{quantization!storage cost}, the packed values and step cost $64\cdot4+16=272$ bits instead of $64\cdot16=1024$. Packing saves $128-34=94$ bytes per group. The laptop still needs memory for intermediate results, and unpacking the codes takes time.
 
-\checkit{Can 128 four-bit weights with a step per group of 64 fit in 64 bytes?}{The codes fill all 64 bytes. Two 16-bit steps bring the total to 68 bytes.}
-
 \section{Can the laptop do less work?}
 \conceptanchor{23-2}
 Four-bit codes still leave one multiplication per weight. Can you skip some altogether? \textbf{Pruning}\index{pruning} removes connections. A simple rule drops weights whose absolute values fall below a threshold.
@@ -79,9 +77,7 @@ The train desk loses the message to the bus desk.
 
 In \emph{Optimal Brain Damage}\index{Optimal Brain Damage}, \textcite{lecun1989optimal}\index{LeCun, Yann} estimated how much removing a weight would hurt. \textcite{han2015learning}\index{Han, Song} trained a network, pruned connections and trained the survivors again.
 
-A dense array stores even the zeros. Multiplying it by a vector still costs one multiplication per weight. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. With a 16-bit index and a 16-bit value per survivor, you have to remove more than half the entries to save space over dense 16-bit weights, even before counting row boundaries. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:20}) can leave smaller dense operations that ordinary hardware already runs well.
-
-\checkit{A sparse row keeps 32 of 64 entries. Did it save space?}{At 32 bits per survivor it still takes 1,024 bits. The original row also took 1,024 bits.}
+A dense array stores even the zeros. Multiplying it by a vector still costs one multiplication per weight. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. Keep 32 of 64 weights and give each survivor a 16-bit index and a 16-bit value. The pairs take $32\times32=1{,}024$ bits, as much as the original row, even before counting row boundaries. You have to remove more than half the entries to save space. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:20}) can leave smaller dense operations that ordinary hardware already runs well.
 
 \section{What could a smaller sorter learn from a larger one?}
 \conceptanchor{23-3}
@@ -117,9 +113,7 @@ Here $\mathbf{1}[i=j]$ equals one when the desks match and zero otherwise. The l
 
 For large $\tau$, center each set of logits by subtracting its mean. Softmax ignores the shift. With $N$ desks, expanding $e^{z_j/\tau}\approx1+z_j/\tau$ gives $p_j\approx(1+z_j/\tau)/N$ because the centered scores sum to zero. For fixed centered scores the gradient is approximately $(z_j-u_j)/(N\tau^2)$ at high temperature.
 
-The gradient shrinks like $1/\tau^2$, so \textcite{hinton2015distilling}\index{Hinton, Geoffrey E.} multiply the soft-target loss by $\tau^2$ to compensate. You can mix it with the true-label loss at temperature one. Check the results against actual destinations. The teacher can pass on a routing mistake.
-
-\checkit{At $\tau=4$, what multiplier keeps the soft loss on the same approximate gradient scale? Would you double it if you doubled $\tau$?}{Use $4^2=16$. Doubling the temperature takes the multiplier to $8^2=64$, four times as large.}
+The gradient shrinks like $1/\tau^2$, so \textcite{hinton2015distilling}\index{Hinton, Geoffrey E.} multiply the soft-target loss by $\tau^2$ to compensate. Doubling $\tau$ from 4 to 8 takes the multiplier from 16 to 64. You can mix this loss with the true-label loss at temperature one. Check the results against actual destinations. The teacher can pass on a routing mistake.
 
 \section{One correction shared across messages}
 \conceptanchor{23-4}
@@ -168,12 +162,10 @@ Let $h=Ax$ and let $g$ be the column of loss derivatives with respect to $y$. Ch
 \]
 Start $B$ at zero\index{low-rank adaptation!initialization} and keep the row $A$ above. For the single word, use half the sum of squared differences from the original scores. Then $g=\widehat W x-Wx=(.01,-.01,0)^\top$. Since $h=1$, subtracting the gradient with step size one gives exactly the column $B$ we wanted. Since $B$ starts at zero, $B^\top g=0$ and $A$ stays fixed on this step.
 
-\checkit{What happens if you start both factors at zero?}{Neither factor moves. The gradient for $B$ contains $h=Ax=0$ and the one for $A$ contains $B^\top g=0$.}
+\checkit{You set both $A$ and $B$ to zero so the adapter starts with no effect. The train and bus scores still tie after a hundred updates. Why?}{Both gradients vanish. The one for $B$ contains $h=Ax=0$ and the one for $A$ contains $B^\top g=0$. Restore the row $A=(1,0,0)$ and leave $B$ at zero. The adapter still starts with no effect, but now $B$ can learn.}
 
 \subsection{What can one direction repair?}
-Change the ferry weight for \emph{dock} from $1$ to $0.94$. It still rounds to $1$. Fixing \emph{dock} now requires moving the ferry score alone, a direction independent of the train and bus correction. Even with examples of every word, one direction cannot restore both columns exactly.
-
-\checkit{What happens to the ferry error if you double the correction for \emph{coach}?}{The third entry of that correction is zero. Every multiple leaves the ferry score unchanged.}
+Change the ferry weight for \emph{dock} from $1$ to $0.94$. It still rounds to $1$. The third entry of the \emph{coach} correction is zero, so every multiple leaves the ferry score unchanged. Fixing \emph{dock} requires a second direction. Even with examples of every word, one direction cannot restore both columns exactly.
 
 \section{Training with a four-bit base}
 An adapter saves training space, but what if the frozen matrix itself won't fit? \textbf{QLoRA}\index{QLoRA} compresses that matrix too. How much memory does each part of training still need?
@@ -196,8 +188,6 @@ For \emph{coach}, rounding ties the train and bus scores\index{quantization!ties
 Now the ferry weight for \emph{dock} changes to $0.94$ and still rounds to $1$. The same correction to $B$ leaves an error of $0.06$ on \emph{dock}. The script checks that the repair needs two independent directions (rank two). A singular value decomposition\index{low-rank adaptation!rank-one repair} (Chapter~\ref{ch:4}) finds the best fit using just one direction across all three columns. It fixes \emph{dock} and leaves the two \emph{coach} errors, with combined length $\sqrt{2}(0.01)\approx0.01414$.
 
 Would packing the codes save memory? Nine four-bit weights take five bytes, the rounding step takes two and six adapter entries take twelve. That is 19 bytes against 18 for the original 16-bit matrix. At $4096\times4096$ and rank eight, the packed weights, steps and adapter take about $27\%$ of the original space, before extra format metadata.
-
-\checkit{Would a rank-two adapter save trainable weights on this three-by-three layer?}{It needs two rows in $A$ and two columns in $B$, or $2(3+3)=12$ weights. Updating the original nine directly would cost less. The savings depend on the layer dimensions as well as the rank.}
 
 The sorter still uses the whole frozen layer for each message. Could a model keep many more weights on hand and choose just a few groups for each token?
 

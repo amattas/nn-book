@@ -20,7 +20,7 @@ In the order cache, disk, event, tape, the query \emph{disk} is $(0,1,0,0)^\top$
 
 \textcite{luhn1957statistical}\index{Luhn, H. P.} investigated using statistical evidence from text to automate indexing and search. Indexing chooses the terms under which a report can later be found. In the 1960s Gerard Salton's\index{Salton, Gerard} SMART system\index{SMART system}, an experimental search program, compared lists of numbers for queries and reports. Using this \textbf{vector space model}\index{vector space model}, \textcite{salton1975vector} asked which index terms spread the documents apart among these points. Later neural systems kept the same steps. Encode the query and each candidate report as lists of numbers, compare the lists and rank the results. We follow this branch through 1990 before returning to 1980s memory networks that repair damaged patterns.
 
-\checkit{The query stores counts in the order disk, cache. The index uses cache, disk. Which word does the query $(1,0)$ find?}{It scores cache. Both lists have the right length, so check the word at each address.}
+\checkit{You search for \emph{disk}. The program gives a point to \emph{event cache} and none to \emph{event disk disk}. The query is $(1,0,0,0)^\top$. What went wrong?}{The index puts \emph{cache} first and \emph{disk} second. The query used the first slot. Match the index's word order and \emph{disk} becomes $(0,1,0,0)^\top$.}
 
 \section{From strings to a sparse matrix}
 Which step throws away word order? Follow the first report through the search program. Split each report at spaces. This \textbf{tokenizer}\index{tokenization} produces an ordered list of strings. Each distinct string is a term. Here every term is a word. A vocabulary\index{vocabulary} assigns each distinct string a stable integer ID. The \textbf{vectorizer}\index{vectorization} counts occurrences at those IDs. A term ID of 300 is no more similar to 301 than to 17. The ID is an address.
@@ -67,7 +67,7 @@ In a large collection of documents, or \textbf{corpus}\index{corpus}, most entri
 
 Our four reports don't show how changing word order changes meaning. The strings \emph{server blocks client} and \emph{client blocks server} have identical counts. No program that sees only the counts can tell which sentence they came from. Would counting adjacent word pairs help? Only the first string contains the pair \emph{server blocks}. The price is a larger vocabulary.
 
-\checkit{Later chapters learn a table $E$ with one row per word. Can the sum of the selected rows reveal word order?}{No. In $E^\top\sum_t e_{i_t}=\sum_t E^\top e_{i_t}$, each term copies one row into a column vector. Addition is commutative, so \emph{server blocks client} and \emph{client blocks server} give the same sum.}
+Even if a program learns a table $E$ with one row per word, adding the rows still loses word order. Each $E^\top e_{i_t}$ picks the row for word $i_t$. The sum $E^\top\sum_t e_{i_t}=\sum_t E^\top e_{i_t}$ stays the same when the client and server switch places.
 
 \section{Separate repetition from specificity}
 \conceptanchor{4-3}
@@ -95,7 +95,7 @@ In a million reports, a word found once gets a ratio of a million and one found 
 
 Compute the vocabulary and weights from the indexed collection, save both, and apply the same transformation to queries. A library may add one to the logarithm, smooth its ratio, or compress repeated counts. \textcite{salton1988termweighting}\index{Buckley, Christopher} compare weighting choices. Check your weight for \emph{event}. Our formula gives $\log(4/4)=0$. Adding one would let the word back into every score.
 
-\checkit{Add an extra report that says only \emph{event}. Does the weight for disk change?}{Yes. Disk still appears in two reports, but its weight rises from $\log(4/2)$ to $\log(5/2)$. Recompute the document weights before using the new scale for queries.}
+\checkit{Add an extra report that says only \emph{event}. Does the weight for \emph{disk} change?}{Yes. Disk still appears in two reports, but its weight rises from $\log(4/2)$ to $\log(5/2)$. Recompute the document weights before using the new scale for queries.}
 
 \section{The direction of a query}
 Copy a report twice into one file and every count doubles. Should it rank higher? Dividing by length removes the head start of a long report. Compare the directions of the weighted query $q$ and report $x$. The cosine of the angle between two arrows is 1 if they point the same way and 0 at right angles. For nonzero vectors the \textbf{cosine score}\index{cosine similarity} is
@@ -121,8 +121,6 @@ For the query \emph{disk}, $D_1$ points along the query after removing \emph{eve
 \caption{The coordinates are weighted counts divided by $\log 2$. Which report is closest in angle to the query?}
 \end{visual}
 
-\checkit{A new report repeats $D_1$ three times. What cosine score does it get for \emph{disk} with the same weights?}{It still scores one. Tripling every count makes the vector longer but keeps its direction.}
-
 \subsection{Differentiate the ranking signal}
 Classical retrieval can compute these scores without calculus. Later chapters let a neural network (an encoder) compute $x$ for each report. Training it requires the gradient\index{cosine similarity!gradient} from Chapter~\ref{ch:2}. Hold $q$ fixed. Differentiating $(x^\top x)^{1/2}$ gives $x/\|x\|$. The chain rule gives $-x/\|x\|^3$ for the gradient of $\|x\|^{-1}$. Applying the product rule to $(\hat q^\top x)\|x\|^{-1}$ then gives
 \[
@@ -130,9 +128,7 @@ Classical retrieval can compute these scores without calculus. Later chapters le
  -\frac{(\hat q^\top x)x}{\|x\|^3}
  =\frac{\hat q-c\hat x}{\|x\|}.
 \]
-The second term simplifies because $c=\hat q^\top x/\|x\|$ and $\hat x=x/\|x\|$. Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top$. The gradient is $(1,-1)^\top/(2\sqrt2)$. To first order, a small increase in \emph{disk} raises the score by as much as an equal increase in \emph{cache} lowers it. Check $x^\top\nabla_x c=0$. In the diagram, the gradient at $D_2$ is perpendicular to the report vector. Scaling every count by the same positive number cannot change the angle.
-
-\checkit{Double both counts in $(1,1)$. Does the cosine gradient stay the same?}{No. The score stays fixed, but the gradient halves. The direction vectors stay the same while the length in the denominator doubles.}
+The second term simplifies because $c=\hat q^\top x/\|x\|$ and $\hat x=x/\|x\|$. Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top$. The gradient is $(1,-1)^\top/(2\sqrt2)$. To first order, a small increase in \emph{disk} raises the score by as much as an equal increase in \emph{cache} lowers it. Check $x^\top\nabla_x c=0$. In the diagram, the gradient at $D_2$ is perpendicular to the report vector. Doubling both counts leaves the angle alone but halves the gradient because $\|x\|$ doubles.
 
 \section{Inventing coordinates from a corpus}
 A query for \emph{disk} still misses a report that says only \emph{drive}. Could a report containing both words help? What do we lose if we keep just the strongest shared pattern?
@@ -188,15 +184,10 @@ Return to the original four reports. Will repeating \emph{disk} change the winne
 
 Run \texttt{python labs/04.py}. Open the file and find the assertion comparing \texttt{retrieve("disk disk")} with the scores for \emph{disk}. Doubling the counts leaves the direction unchanged. The script checks that both queries give the same scores. It also checks that \emph{event} and an unknown word, \emph{ssd}, both leave nothing to search for. A report containing only \emph{event} scores zero.
 
-\checkit{Could reversing the query \emph{disk cache} change the ranking?}{Both word counters still hold one. The program has already discarded word order by the time it computes scores. The assertion with \texttt{retrieve("cache disk")} checks that the scores match.}
-
 The program checks the slope of the direction score (the cosine) by nudging each count up and down. It then tries to represent three reports with a single number each. In the table \texttt{B}, one report says \emph{disk}, one says both words and one says \emph{drive}. The one-direction fit, called a rank-one reconstruction\index{rank-one reconstruction}, makes the first and last reports identical. Two libraries may return arrows pointing opposite ways along the same axis. This sign flip\index{singular value decomposition!sign ambiguity} leaves the reconstruction unchanged, so compare the reconstructed matrices.
 
 \subsection{Remove the shared report}
-The script zeros the middle column of $B$.
-\checkit{Which axis should win now?}{Neither. $BB^\top=I$, so both singular values equal one. Any unit direction gives an equally good rank-one fit with squared error one.}
-
-Whichever axis your library returns, the averaging axis is still one of many equally good choices. The link between the words came entirely from the shared report.
+The script zeros the middle column of $B$. Do you still expect the program to average the counts of \emph{disk} and \emph{drive}? Now each word occurs once, in a separate report. The two rows give $BB^\top=I$, so both singular values equal one. Averaging still works, but keeping just the disk count does equally well. Every unit direction gives a squared error of one. The link between the words came entirely from the shared report.
 
 A search engine can hand back a list of candidates. What if a damaged record has to supply its own missing pieces?
 

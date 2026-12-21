@@ -241,8 +241,10 @@ def convert(key, tex, next_page, bibliography, subject_index):
             )
         if name == "checkit":
             return wrap(
-                '<div class="check" role="group" aria-label="Try it"><strong>Try it</strong>', a[0], "</div>"
-            ) + wrap("<details><summary>Solution</summary>", a[1], "</details>")
+                '<div class="check" role="group" aria-label="Try it"><div class="prompt"><strong>Try it</strong>',
+                a[0],
+                "</div>",
+            ) + wrap("<details><summary>Solution</summary>", a[1], "</details></div>")
         if name == "paper":
             url, author, paper, prompt = a
             return (

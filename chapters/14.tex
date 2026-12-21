@@ -52,7 +52,7 @@ The same decoder can reconstruct a digit or draw a new one. What changes is wher
 
 The decoder has weights $\theta$ and the encoder has weights $\phi$. Write the observation as $x\in\mathbb R^D$ and the code, or \emph{latent}\index{latent variables} variable, as $z\in\mathbb R^k$. It is latent because we never observe it directly. To make a new digit, sample $z\sim p(z)=\mathcal N(0,I_k)$, then draw $x$ from $p_\theta(x\mid z)$. A neural decoder produces the parameters of this conditional distribution. For binary pixels it might output $D$ Bernoulli probabilities. For continuous measurements it could predict a mean vector and use a fixed observation variance.
 
-Inference runs in the opposite direction. For a given $x$, an encoder outputs two $k$-vectors $\mu_\phi(x)$ and $\ell_\phi(x)=\log\sigma_\phi^2(x)$. Exponentiating any real log variance\index{log variance} gives a positive variance. For $\ell=-2$, the variance is $e^{-2}\approx0.135$ and the spread is $e^{-1}\approx0.37$. Define
+Inference runs in the opposite direction. For a given $x$, an encoder outputs two $k$-vectors $\mu_\phi(x)$ and $\ell_\phi(x)=\log\sigma_\phi^2(x)$. Exponentiating any real log variance\index{log variance} gives a positive variance. For $\ell=-2$, the variance is $e^{-2}\approx0.135$ and the spread is $e^{-1}\approx0.37$. At $\ell=0$ the variance is $e^0=1$, so there's still noise in the code. Define
 \[
  q_\phi(z\mid x)=\mathcal N\!\left(\mu_\phi(x),
  \operatorname{diag}(\exp\ell_\phi(x))\right).
@@ -80,8 +80,6 @@ In the diagram, both paths meet at the decoder.
 \end{tikzpicture}
 \caption{During training the encoder supplies the center and log variance. A fresh standard Gaussian draw $\epsilon$ moves the code away from the center. During generation a fresh prior sample enters the trained decoder directly. Which arrow into the decoder needs no input drawing?}
 \end{visual}
-
-\checkit{An encoder reports log variance zero. Does that force the decoder to see exactly the mean?}{Exponentiating zero gives variance one. A zero noise draw would land at the mean, but most draws land elsewhere.}
 
 \section{Where the objective comes from}
 \conceptanchor{14-2}
@@ -112,11 +110,9 @@ The rightmost distribution is the true posterior under the current decoder. A fl
 
 Section~\ref{sec:14-exact} adds independent standard normal noise to a standard normal code $z$. The variances add, so the observation follows $x\sim\mathcal N(0,2)$. At $x=2$ the log evidence is $\log p(2)=-\tfrac12\log(4\pi)-1\approx-2.266$ and the posterior is $\mathcal N(1,0.5)$.
 
-A trial encoder $\mathcal N(1,1)$ gets the mean right but doubles the variance. For two Gaussians with the same mean, the divergence from encoder to posterior is $(r-1-\log r)/2$, where $r$ is the encoder variance divided by the posterior variance. Here $r=1/0.5=2$, so the gap is $(2-1-\log 2)/2\approx0.153$ and the bound is $-2.419$. Matching both moments closes the gap.
+A trial encoder $\mathcal N(1,1)$ gets the mean right but doubles the variance. For two Gaussians with the same mean, the divergence from encoder to posterior is $(r-1-\log r)/2$, where $r$ is the encoder variance divided by the posterior variance. Here $r=1/0.5=2$, so the gap is $(2-1-\log 2)/2\approx0.153$ and the bound is $-2.419$. Matching both moments closes the gap. The divergence to the prior still costs something because $\mathcal N(1,0.5)$ differs from $\mathcal N(0,1)$.
 
 To minimize a loss, negate the bound, $\mathcal L(x)=-\operatorname{ELBO}(x)$. With unit-variance Gaussian observations, the first cost is expected squared reconstruction error divided by two, up to an additive constant. For Bernoulli pixels use binary cross-entropy. Averaging reconstruction error over pixels while summing the divergence over coordinates changes their relative importance. The weighting can decide whether the decoder uses the code at all.
-
-\checkit{If the encoder matches the true posterior, does the lower bound still miss some log likelihood?}{No. The divergence from $q$ to the true posterior is zero, so the bound equals $\log p_\theta(x)$. The divergence from $q$ to the prior can still be positive. It contributes to the bound itself.}
 
 \section{Backpropagating through a draw}
 \conceptanchor{14-3}
@@ -143,7 +139,7 @@ Let $g\in\mathbb R^k$ be the gradient of the sampled reconstruction cost with re
 \]
 Shrink the drawing to one number. Let the decoder predict $x=z$ with observation variance one. With $x=2$, $\mu=1$, $\ell=0$, and $\epsilon=-0.5$, the sample is $z=0.5$. The reconstruction cost is $1.125$, the divergence is $0.5$, and $g=z-x=-1.5$. Thus the mean derivative is $-0.5$ and the log-variance derivative is $0.375$. A descent step moves the mean upward and shrinks the variance for this draw. A different draw can disagree.
 
-\checkit{Why keep the same noise draw when you nudge the mean up and down to check a derivative?}{A fresh draw changes the reconstruction even when the mean stays fixed. Dividing that random change by a tiny step can swamp the slope.}
+\checkit{Repeat the calculation with $\epsilon=+0.5$. Does the mean still move up?}{Now $z=1.5$ and $g=-0.5$. The mean derivative becomes $-0.5+1=0.5$, so the step moves the mean down. To check a derivative by nudging the mean, reuse the same noise draw on both sides. Changing the noise alone can reverse the slope.}
 
 \section{A model you can solve exactly}\label{sec:14-exact}
 One draw tells you which way to step, but where should training end? Keep the one-number decoder and solve for the distribution of its code given the observation.
@@ -158,7 +154,7 @@ What if you double the penalty for leaving the prior? Give the divergence weight
 \[
  \tfrac12\big[(x-\mu)^2+v+\beta(\mu^2+v-\log v)\big].
 \]
-Setting the derivatives to zero gives $(1+\beta)\mu=x$ and $1+\beta-\beta/v=0$. At $\beta=1$ the optimum recovers the exact posterior\index{posterior distribution!Gaussian example} $\mathcal N(x/2,1/2)$, so the bound equals the log evidence. At $\beta=2$ the mean moves to $x/3$ and the variance rises to $2/3$. Both changes pull the code toward the prior.
+Setting the derivatives to zero gives $(1+\beta)\mu=x$ and $1+\beta-\beta/v=0$. At $\beta=1$ the optimum recovers the exact posterior\index{posterior distribution!Gaussian example} $\mathcal N(x/2,1/2)$, so the bound equals the log evidence. At $\beta=2$ the mean moves to $x/3$ and the variance rises to $2/3$. Both changes pull the code toward the prior. As the penalty grows, do the codes for a single observation cluster more tightly or spread out?
 \begin{center}
 \begin{tabular}{rrr}
 \toprule
@@ -172,8 +168,6 @@ Weight $\beta$ & Mean $\mu$ at $x=2$ & Variance $v$\\
 \end{tabular}
 \end{center}
 As $\beta$ grows, both $2$ and $-2$ get codes approaching the prior with mean zero and variance one. In the limit, the decoder cannot tell them apart.
-
-\checkit{At $x=2$, does a stronger pull toward the prior give the encoder a narrower distribution?}{At $\beta=2$ the mean falls from 1 to $2/3$, but the variance rises from $1/2$ to $2/3$. The prior itself has variance one.}
 
 \section{When the code goes unused or the cloud is too simple}
 
@@ -209,9 +203,7 @@ The stretch doubles each slice's height, so its density must halve to preserve p
 \[
  \log q'(z'\mid x)=\log q(z\mid x)-\log|\det J_f(z)|.
 \]
-Our triangular Jacobian\index{normalizing flows!Jacobian correction} has diagonal entries 1 and 2, so the correction subtracts $\log 2\approx0.693$. Keep that correction at every step. The training objective needs the density of the code you actually feed to the decoder.
-
-\checkit{If a stretch doubles area but you keep the old density, what happens to total probability?}{It doubles. The correction of $-\log 2$ in log density divides density by two and restores total probability one.}
+Our triangular Jacobian\index{normalizing flows!Jacobian correction} has diagonal entries 1 and 2, so the correction subtracts $\log 2\approx0.693$. Skip that correction and the same density covers twice the area, giving total probability two. The training objective needs the density of the code you actually feed to the decoder.
 
 \labsection{Where should the encoder put the center?}
 To see how much the prior pulls a code toward zero, let one number stand for a drawing. The prior has a center of zero and a variance of one. Variance measures spread by averaging squared distances from the center. If you observe 2 and trust it as much as the prior, where should the encoder put the new center?
@@ -222,9 +214,9 @@ The fitted slope $a$ and the variance both reach $0.5$. An observation of 2 give
 
 The program uses two equally weighted noise values $-1$ and $1$. Their mean is zero and their mean square is one, just as for standard normal noise. That makes the average exact for this quadratic reconstruction loss. With a nonlinear decoder, the same two values would generally bias the result.
 
-For a longer test, set \texttt{rng = np.random.default\_rng(0)}. Replace the two draws with a column of Gaussian samples using \texttt{noise = rng.standard\_normal((5000, 1))}. Keep the array fixed when you check the gradients. For these centered observations the slope stays at $1/(1+s)$, where $s$ is the observation variance. If the sample mean square of the noise is $m$, the fitted variance becomes $s/(s+m)$, or $1/(1+m)$ in the first run. The script checks this value so you can vary the sample size.
+\checkit{In the second run the observation variance rises to four. You still observe 2. Which way does the center move? To find the new code variance, add the two precisions (reciprocals of variances) and take the reciprocal.}{The prior contributes precision $1$ and the observation $1/4$. The variance is $1/(1+1/4)=0.8$. The observation carries just $(1/4)/(1+1/4)=0.2$ of the weight, so the center moves toward zero, to $0.2\times2=0.4$. Look for slope $0.2$ and code variance $0.8$.}
 
-\checkit{Go back to the two noise values $-1$ and $1$. If observation variance increases to four, what should happen to the fitted encoder?}{Weight each source by its precision, the reciprocal of its variance. Combine the prior precision $1$ and measurement precision $1/4$. Posterior variance becomes $1/(1+1/4)=0.8$, and the mean becomes $0.8x/4=0.2x$. A noisier observation deserves less weight. The second run divides the reconstruction term and its gradients by four. Look for slope $0.2$ and variance $0.8$, or log variance $-0.223$.}
+For a longer test, set \texttt{rng = np.random.default\_rng(0)}. Replace the two draws with a column of Gaussian samples using \texttt{noise = rng.standard\_normal((5000, 1))}. Keep the array fixed when you check the gradients. For these centered observations the slope stays at $1/(1+s)$, where $s$ is the observation variance. If the sample mean square of the noise is $m$, the fitted variance becomes $s/(s+m)$, or $1/(1+m)$ in the first run. The script checks this value so you can vary the sample size.
 
 Remember the gray pixel. For a fresh drawing you have no input drawing to compare against. Could you train a second network to judge whether the picture looks real?
 

@@ -86,8 +86,6 @@ Score sensitivity & 1 & 1 & 0 & 1 & 1\\
 \end{center}
 Both helper outputs enter the sum with weight one. Clipping blocks the signal at the second helper's negative total. A helper stuck there passes no credit back to its inputs.
 
-\checkit{If you halve the step size before an update, do you also halve the derivatives?}{No. The derivatives at the original weights stay the same. The optimizer takes a shorter step.}
-
 \section{Differentiate a binary classifier}
 \conceptanchor{6-3}
 The alarm scores $0.5$ for one yes followed by one no. That gets the decision right. How should we reward a more confident correct answer? Measure the probability assigned to the right bit.
@@ -128,8 +126,6 @@ The two downward arrows show where to collect the derivatives for the optimizer.
 
 For a scalar objective this reverse traversal shares intermediate work across all \mbox{parameters}. Once we know $\delta_i$, every weight entering unit $i$ can use it. Perturbing each parameter separately would require a fresh evaluation per perturbation. Reverse mode\index{backpropagation!memory and computation} stores the forward values, which costs memory. Computing all gradients typically takes a small multiple of the forward arithmetic. In the lab's network with two inputs and four hidden units, $W$ contains eight weights, $b$ and $v$ contribute four each, and $c$ adds one. A centered difference check of all 17 parameters takes 34 forward evaluations. One backward pass after a single forward evaluation gives the analytic gradients.
 
-\checkit{Raise the active helper's left weight on input $(1,0)$. Which output weight gradient changes?}{Only the first. Its hidden value and the score change. The second gradient stays zero because its helper still returns zero.}
-
 \subsection{More layers and more examples}
 A lower layer plays the role of $x$ for the layer above. For layer $\ell$, let $h^{(\ell-1)}$ be its input, with $h^{(0)}=x$. If layer $\ell$ has $m_\ell$ units, its weight matrix $W^{(\ell)}$ has shape $m_\ell\times m_{\ell-1}$. The bias, totals and outputs each have $m_\ell$ entries. The forward pass computes
 \[
@@ -161,7 +157,7 @@ Reuse the two XOR detectors, so $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1
 \]
 For the output, $\nabla_v\mathcal L\approx(-0.3775,0)^\top$ and $\partial_c\mathcal L\approx-0.3775$. The gradient reaching the input is $W^\top\delta\approx(-0.3775,0.3775)^\top$. A full step would also change $b$, $v$ and $c$. Updating just $W$ by subtracting $0.1\nabla_W\mathcal L$ raises $W_{11}$ to about $1.0378$. The score rises. The other three weights saw either an inactive detector or a zero input. At zero the clip has a sharp corner (a kink) with no single slope. Training code chooses one, usually zero.
 
-\checkit{For two yeses, can the loss still be positive when the hidden weight gradient is zero?}{Both differences are zero. With the zero-slope convention, $\delta=0$ and $\nabla_W\mathcal L=0$. Yet $s=-0.5$ gives a false-alarm probability near $0.378$, so the loss is positive. The output bias can still change.}
+Try two yeses with that convention. Both differences vanish, so $\delta=0$ and $\nabla_W\mathcal L=0$. Yet $s=-0.5$ gives a false-alarm probability near $0.378$. The loss is positive and the output bias can still change.
 
 \labsection{Make the features learn themselves}
 For one yes and one no, which helper should turn on? Compare the hand-built pair with the four functions the program learns.
@@ -178,7 +174,7 @@ After 2,000 steps the mean loss is about $0.0063$. All four decisions are correc
 
 The second run replaces $\tanh$ by the identity\index{XOR!linear layers}, which returns its input unchanged. Without the nonlinearity, the layers collapse into one weighted sum, which can't separate XOR. The gradient check still passes. Training settles at $p=1/2$ on every row with loss $\log 2\approx0.6931$. Even with $\tanh$, the starting weights matter. With seed 4 the loss falls slowly. At step 2,000 it's $0.3509$ and two probabilities sit just across $1/2$ on the wrong side. By step 2,200 all four decisions are correct. By step 10,000 the loss reaches $0.0017$.
 
-\checkit{Why does initializing all hidden weights and biases and all output weights to zero stall the original lab at $p=1/2$ when $c=0$?}{Every helper returns zero, so the output weight gradient $rh$ vanishes. Here $r$ is the predicted probability minus the label and $h$ holds the helper outputs. The output weights are zero, so no error reaches the hidden layer. The balanced labels make the mean output bias gradient zero as well.}
+\checkit{Start the lab's $\tanh$ network with all 17 parameters at zero. Which parameter moves on the first update?}{None. Every helper returns zero, so changing its output weight has no effect. The zero output weights also block the error on its way back to the helpers. That leaves the output bias $c$. Before averaging, each alarm gives it a slope of $1/2-1=-1/2$ and each quiet case gives $1/2-0=1/2$. The four slopes cancel.}
 
 Our helpers read two bits. A helper that reads a whole $28\times28$ digit needs 784 weights, one per pixel. Count how many places it would have to learn to recognize the same stroke.
 
