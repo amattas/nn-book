@@ -9,7 +9,7 @@ output = source.parents[1] / "manuscript/style/characters.tex"
 APPROVED = (
     "frank", "karen", "geoffrey", "fei", "mina", "leo",
     "john", "jeffrey", "sepp", "yoshua", "kaiming", "diederik", "ian",
-    "jascha", "dzmitry", "ashish", "paul", "albert", "david",
+    "jascha", "dzmitry", "keyulu", "mathilde", "ashish", "paul", "albert", "david",
 )
 cast = [entry["id"] for entry in json.loads((source / "palette.json").read_text(encoding="utf-8"))["cast"]]
 missing = [name for name in APPROVED if name not in cast]
