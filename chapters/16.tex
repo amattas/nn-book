@@ -1,192 +1,264 @@
-\lesson{Sequence translation and attention}{2014--2015}{How can a translation program read \emph{the red house} and write \emph{la maison rouge} when the words come out in a different order?}
-Word for word, \emph{the} becomes \emph{la}, \emph{red} becomes \emph{rouge} and \emph{house} becomes \emph{maison}. French usually puts color words after their nouns. A loop that translates each word in turn gives you \emph{la rouge maison}. To get the order you want, read the first English word, then the third, then the second.
+\lesson{Diffusion and flow matching}{2015--2022}{How can a program that learns to remove static draw a picture starting from static alone?}
+Ask a drawing app for a house with a red door. Thousands of drawings would fit. How could you give the app a practice problem with an answer you can check?
 
-Earlier translation programs\index{machine translation} could already reorder words. A reader network like the recurrent network in Chapter~\ref{ch:8} read the English, and a writer produced the French. The reader handed the writer a single state\index{machine translation!fixed summary}, a list of numbers summarizing the English sentence. The list had the same length whether the reader saw three words or thirty. What if it lost the word \emph{red}?
+Start with a picture of a house. Each pixel has a number for brightness. Take one at 90, halve its brightness and add 12 units of static. The program sees 57. You know the answer to \emph{How much static did I add?} because your code chose 12. The program also knows the noise level. Here the brightness was halved.
 
-Imagine saving just two counts, color words and nouns. For \emph{the red house by the blue river}, you get $(2,2)$. Which color goes with which noun?
+Could the program know for sure? A pixel that started at 100 with 7 units of static would also give 57. If you guess 12, subtract 12 from 57 and double the result. You recover 90, but you miss the second pixel by ten.
 
-Instead, keep a note for each English word, the numbers the reader produces as it passes that word. They can include clues from nearby words. Give the writer access to all the notes. Before writing a word, it scores each note against what it needs next. A higher score gives that note more influence. This is \textbf{attention}\index{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
+Nearby pixels may help. A bright patch of sky suggests a different answer than a dark roof. During training, the program sees whole pictures and learns to estimate the added static, or \textbf{noise}\index{diffusion!adding noise}, at different strengths. A caption such as \emph{red door} can steer each guess.
 
-For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. A score can be zero or negative. To give every note a positive vote, raise $e\approx2.72$ to each score. Divide each vote by the total. This rule is called \textbf{softmax}\index{softmax!attention weights}. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
+Suppose 90 and 100 are the two equally likely explanations for 57. Square each miss. Guessing 12 costs 0 or 25. Guessing 9.5 costs 6.25 either way. The average cost falls from 12.5 to 6.25, its minimum. Subtracting 9.5 and doubling gives 95, missing both originals. Averaging whole pictures this way can blur the result.
 
-\readerpair{I could move the color word to the end every time.}{Try \emph{the red house by the river}. What would turn red?}
+Chapter~\ref{ch:15}'s generator learned from a rival network. Here your own code supplies an answer for every pixel. To draw, start with random static. Use the estimate to take a small step toward a less noisy picture, then ask again. For a simplified step, move a fifth of the way from 57 to 95. That gives $57+(95-57)/5=64.6$. Ask again at a weaker noise level.
 
-\brush{Multiply the chance of the first French word by the chance of the second given the first, and so on through the end symbol. That special word tells the writer to stop. A chance of $0.5$ for \emph{la}, then $0.8$ for \emph{maison} given \emph{la}, gives $0.4$ for the pair. This chain rule for probabilities differs from the chain rule for slopes. See Chapter~\ref{ch:2} for conditional probabilities. Softmax turns scores into shares by exponentiating each score and dividing by the sum. For scores $0,3,0$, the votes $1,e^3,1$ give shares near $1/22,20/22,1/22$. See Appendix~\ref{ch:A}.}
+A different starting pattern can lead to a different drawing. This drawing loop is a \textbf{sampler}\index{sampler (image generation)}. Some samplers add a little fresh noise along the way. Smaller steps keep each estimate local but cost more network calls.
 
-As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent}\index{Kalchbrenner, Nal}\index{Blunsom, Phil} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
+\Needspace{15\baselineskip}
+You could also teach the program which way to change each pixel and how fast. This rate of change is its \textbf{velocity}\index{velocity (flow matching)}. Learning velocities along paths from static to pictures is called \textbf{flow matching}\index{flow matching}. If the pixel goes from 40 to 90 at constant velocity, it gains 50 units per trip. Ten equal steps give $40,45,\ldots,90$. Nearly straight paths can take fewer, longer steps.
 
-\textcite{cho2014learning}\index{Cho, Kyunghyun} used a summary in every decoder step and output to score English and French phrase pairs. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs (Chapter~\ref{ch:10}) and passed the summary to the decoder at the start.
-
-\section{One vector for a sentence}
-\conceptanchor{16-1}
-How long must one summary preserve the color? Count the steps between reading \emph{red} and writing \emph{rouge}. The English list has $S=3$ words. The French list has $T=4$ entries once we add an end symbol after \emph{rouge}. After \emph{red}, the encoder still has to read \emph{house}. The decoder needs three steps to reach \emph{rouge}.
-
-Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings (Chapter~\ref{ch:11}) and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$. The encoder turns \emph{the} into $h_1$, combines it with \emph{red} to get $h_2$ and reads \emph{house} to get $h_3$. That last state starts the decoder.
-\begin{align*}
- h_j &= f(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
- s_t &= g(s_{t-1},E_y[y_{t-1}]),&
- p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+b_y)_{y_t}.
-\end{align*}
-The encoder starts at $h_0=0$. The decoder takes a special start symbol $y_0$ as its first input. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
-
-The probability chain rule\index{probability chain rule} from Chapter~\ref{ch:11} gives a training objective with one loss per output token,
-\[
- -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
-\]
-Count the end symbol too. If each French word has probability $1/2$ given the prefix and the chance of stopping after \emph{rouge} is $1/4$, the three words alone get $1/8$. The complete translation gets $1/32$.
-
-Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}\index{teacher forcing}. Each step then has a known right answer. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. For this sentence, teacher forcing always supplied \emph{la} at step two, even when the writer predicted \emph{le} at step one. The writer never practiced continuing this translation from \emph{le}.
-
-Greedy decoding chooses\index{greedy decoding} the most probable next token. Beam search\index{beam search} keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. After \emph{la}, suppose the two highest probabilities are $0.5$ for \emph{maison} and $0.3$ for \emph{rouge}. Greedy decoding picks \emph{maison}. A beam of width two keeps both prefixes for the next step. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
+The sketches show a house at four noise levels. When does the door disappear?
 
 \begin{visual}
-% figure-id: 16-1
+% figure-id: 25-1
 \begin{tikzpicture}
-\foreach \i/\word in {1/the,2/red,3/house}{
-\node[statebox] (h\i) at (2.15*\i,0) {$h_{\i}$};
-\draw[flow] (2.15*\i,-1.05) node[below] {\word} -- (h\i.south);
-}
-\foreach \i/\word in {1/la,2/maison,3/rouge}{
-\node[statebox] (s\i) at (7+2.15*\i,0) {$s_{\i}$};
-\node[anchor=base] at (7+2.15*\i,.72) {\word};
-}
-\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3);
-\draw[flow] (h3)--node[below] {via $s_0$}(s1);
-\draw[flow] (s1)--(s2); \draw[flow] (s2)--(s3);
-\foreach \i/\prev in {1/start,2/la,3/maison}{
-\draw[flow] (7+2.15*\i,-1.05) node[below] {\prev} -- (s\i.south);}
-
-\draw[dashed,rust] (h3.north)--++(0,.6) node[above] {fixed summary};
+\begingroup
+\pgfmathsetseed{1409}
+\foreach \i/\s/\title in {0/1/Clean,1/.8/Light noise,2/.42/Heavy noise,3/0/Noise alone}{
+\begin{scope}[shift={(3.68*\i,0)}]
+\node[paneltitle] at (1.4,3.22) {\title};
+\begin{scope}[x=.2cm,y=.2cm]
+\foreach \y in {0,...,13}{
+ \foreach \x in {0,...,13}{
+  \pgfmathtruncatemacro{\house}{(\y<6 && \y>0 && \x>2 && \x<11) || (\y>=6 && abs(\x-6.5)<12-\y)}
+  \pgfmathtruncatemacro{\door}{\x>=6 && \x<=7 && \y<=4}
+  \pgfmathtruncatemacro{\tone}{max(0,min(100,50+\s*(40-80*\house*(1-\door))+(1-\s)*120*(rnd-.5)))}
+  \fill[navy!\tone!sun] (\x,\y) rectangle ++(1.015,1.015);}}
+\end{scope}
+\draw[sampleframe] (0,0) rectangle (2.8,2.8);
+\end{scope}}
+\endgroup
 \end{tikzpicture}
-\caption{English words enter the encoder from below. Decoder states read the previous word from below and predict the word above. A fourth step reads \emph{rouge} and predicts the end symbol. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
+\caption{To draw a house from the static at right, the sampler has to invent missing details such as the doorway.}
 \end{visual}
 
-Sutskever and colleagues reversed the order\index{machine translation!source reversal} of source words in their experiments. This shortened some dependencies between corresponding early source and target words. They reported no loss of quality on sentences under 35 words and only a small drop on the longest ones. In smaller models, \textcite{cho2014properties} found quality fell with length. Even after reversal, every detail still passed through one fixed-width list. \textcite{bahdanau2014neural}\index{Bahdanau, Dzmitry} compared the fixed summary with attention. The gap favored attention most on longer sentences.
+For each practice picture, draw a noise level and save the random numbers you add. Pass the noisy picture and the noise level to the network, called a \textbf{denoiser}\index{denoiser}. Compare its answer with the saved numbers, one pixel at a time. A large error counts more if you square each difference before adding them up.
 
-Try replacing the recurrent summary with a sum of word embeddings. Swap \emph{red} and \emph{blue} in \emph{the red house by the blue river}. The sum stays the same, though the house has changed color.
+\textbf{Diffusion}\index{diffusion} names the gradual spread of noise that obscures the picture. \textcite{sohldickstein2015deep}\index{Sohl-Dickstein, Jascha} formulated gradual corruption and a learned reverse process. \textcite{ho2020denoising}\index{Ho, Jonathan} used this noise-prediction task to train denoising diffusion probabilistic models (DDPMs)\index{DDPM}. Generating an image takes many steps. Must training also run the whole loop?
 
-\section{A distinct read for each write}
-\conceptanchor{16-2}
-How could the writer recover a detail missing from the final summary? Bahdanau and colleagues kept a note for every word. The writer could choose a different mix of these \textbf{source annotations}\index{attention!source annotations} for each French word.
+\brush{An Euler step adds velocity times step size, as in Chapter~\ref{ch:13}. At 57 with velocity 5, a step of 0.2 gives 58. The average 9.5 is the conditional expectation of added noise given 57. A draw from $\mathcal N(0,I_d)$ gives $d$ independent bell-curve numbers with mean 0 and variance 1 (Chapter~\ref{ch:2}, Appendix~\ref{ch:A}). For independent variables the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$. With unit variances and weights $0.5$ and $\sqrt{0.75}$, that's $0.25+0.75=1$.}
 
-Their bidirectional encoder\index{bidirectional encoders} ran one recurrent network in each direction and joined their states at each position, so $h_j$ could contain clues from both sides of word $j$. The width $d_h$ is twice one direction's width. The reader knows the whole English sentence and can look both ways. The writer can use only the French words already written.
+\section{Why does training need only one noise level per example?}
+\conceptanchor{25-1}
 
-At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network (one hidden layer, no loop). A common additive form\index{additive attention} is
-\begin{align*}
- e_{tj}&=v^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
- \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
- &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
-\end{align*}
-For alignment width $a$, the number of hidden units in the scorer, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. The previous state $s_{t-1}$ acts as a \textbf{query}\index{queries!attention}\index{attention!queries, keys and values}, a description of what the writer needs. Each note $h_j$ has two roles. Its projection $W_hh_j$ is compared with the projected query, the role of a \textbf{key}\index{keys}. The note itself contributes to the average, the role of a \textbf{value}\index{values}. For \emph{rouge}, scores $(0,3,0)$ give the middle note weight $e^3/(2+e^3)\approx0.909$.
+Training can skip the loop. The many small noise draws in a gradual corruption combine into one. Write a clean image as $x_0\in\mathbb R^d$. A forward step retains a fraction $\alpha_t=1-\beta_t$ of the preceding signal power, with $0<\beta_t<1$,
+\[
+ x_t=\sqrt{\alpha_t}\,x_{t-1}+\sqrt{\beta_t}\,\epsilon_t,
+ \qquad \epsilon_t\sim\mathcal N(0,I_d).
+\]
+Use independent Gaussian noise at every step. Substitute the first step into the second. The two noise terms have total variance
+$\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. For $\alpha_1=0.9$ and $\alpha_2=0.8$, the two terms give $0.08+0.2=0.28$, leaving $0.72$ of the original signal power. Induction gives the shortcut\index{diffusion!forward process}
+\[
+ \bar\alpha_t=\prod_{j=1}^{t}\alpha_j,\qquad
+ x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
+ \qquad \epsilon\sim\mathcal N(0,I_d).
+\]
+In the opening we halved a brightness of 90, so $\sqrt{\bar\alpha_t}=0.5$. The noise multiplier is then $\sqrt{0.75}$. The 12 units we added include that multiplier. On this scale $\epsilon=12/\sqrt{0.75}\approx13.9$, extraordinarily large for a standard Gaussian. Divide brightnesses by 100 first. Now $0.45+0.12=0.57$, and $\epsilon\approx0.139$ is an ordinary draw.
 
-Why put $\tanh$ inside the scorer? Without it the writer's state adds the same number to every score. Softmax cancels that common shift. With $\tanh$, a change in the writer's state can affect the score of \emph{red} differently from that of \emph{house}.
+The shortcut gives the right distribution at time $t$. An independent draw needn't match the particular picture reached from $t-1$. This training loss never compares neighboring times, so one time per example suffices.
 
-One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. Which English word gets the most weight for \emph{maison}? How far back does the writer reach for \emph{rouge}?
+\subsection{What does the network learn to match?}
+
+Draw $t$, draw $\epsilon$, construct $x_t$ and minimize
+\[
+ \mathcal L=\tfrac12\|\epsilon_\theta(x_t,t)-\epsilon\|_2^2 .
+\]
+The denoiser takes a $d$-entry picture and a time index from 1 to $T$, the number of noising steps. It returns $d$ predicted noise values.
+
+Where does the squared error come from? In the variational bound, each intermediate reverse step compares two Gaussian distributions using the KL divergence of Chapter~\ref{ch:14}. With fixed reverse variance $\sigma_t^2>0$, the part depending on the predicted mean is the squared distance between the means divided by $2\sigma_t^2$.
+
+The true posterior\index{diffusion!posterior mean} $q(x_{t-1}\mid x_t,x_0)$ describes the previous image given the current one and the clean original. Its Gaussian mean combines $x_t$ and $x_0$. Substituting for $x_0$ from the shortcut gives
+\[
+ \mu_t=\frac1{\sqrt{\alpha_t}}\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right).
+\]
+Replacing $\epsilon$ by $\epsilon_\theta$ shifts the mean by $\frac{\beta_t}{\sqrt{\alpha_t(1-\bar\alpha_t)}}(\epsilon-\epsilon_\theta)$. Squaring and dividing gives
+\[
+ \frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}
+ \|\epsilon_\theta(x_t,t)-\epsilon\|^2.
+\]
+Ho and colleagues dropped this time-dependent weight and sampled steps uniformly. The simplified loss above gives each step the same multiplier. They reported better samples with this weighting.
+
+The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\epsilon)$, where the Jacobian $J_\theta$ is $d\times p$ for $p$ weights, so the product has one entry per weight. Backpropagation (reverse-mode differentiation, Chapter~\ref{ch:6}) computes that product without constructing the full matrix. Follow the two uses of the noise draw in the diagram.
 
 \begin{visual}
-% figure-id: 16-2
+% figure-id: 25-2
 \begin{tikzpicture}
-\foreach \j/\w in {1/the,2/red,3/house}{
-\node at (2*\j,0) {\w};
-}
-\foreach \i/\w in {1/la,2/maison,3/rouge}{
-\node[anchor=east] at (.85,-.85*\i) {\w};
-}
-\foreach \i/\j/\p in {1/1/80,1/2/10,1/3/10,2/1/10,2/2/15,2/3/75,3/1/5,3/2/90,3/3/5}{
-\fill[sky!\p!white!90!sky] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
-\ifnum\p>50
-\draw[fill=sky!\p,draw=navy] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
-\node[navy,font=\sffamily\small\bfseries] at (2*\j,-.85*\i) {\p\%};
-\else \node[ink] at (2*\j,-.85*\i) {\p\%};\fi
-}
-\node[hot,align=center] (a) at (10.5,-2.55) {read for \emph{rouge}\\$0.05 h_1+0.90 h_2+0.05 h_3$};
-\draw[flow] (7,-2.55)--(a);
+\node[box] (x) at (0,0) {image $x_0$};
+\node[hot] (m) at (3.1,0) {mix at $t$};
+\node[hot] (n) at (6.2,0) {denoiser};
+\node[hot] (l) at (9.6,0) {squared loss};
+\node[samplebox] (e) at (3.1,1.6) {sample $\epsilon$};
+\node[samplebox] (t) at (6.2,-1.35) {time $t$};
+\draw[flow] (x)--(m);
+\draw[flow] (e)--(m);
+\draw[flow] (m)--node[above] {$x_t$}(n);
+\draw[flow] (n)--node[above] {$\epsilon_\theta$}(l);
+\draw[flow,very thick] (e.east) to[out=0,in=90] node[above,pos=.4] {known target}(l.north);
+\draw[flow] (t)--(n);
+\draw[flow,thick] (t.west) to[out=180,in=-90] (m.south);
 \end{tikzpicture}
-\caption{Illustrative attention weights, with each row normalized across the source. The noun and adjective switch order. This rounded teaching example uses 90 percent for red, close to the 91 percent computed above.}
+\caption{Training uses a known noise draw twice. During generation the denoiser supplies the estimate and there is no target branch.}
 \end{visual}
 
-Attention gives each output a short differentiable path to distant notes. The decoder still works in sequence. \textcite{luong2015effective}\index{Luong, Thang} compared global attention\index{global attention}, which scores every note, with local attention\index{local attention}, which scores a window centered at position $t$ for step $t$ or at a position the model predicts.
+\subsection{What can a perfect denoiser predict?}
 
-Try a longer sentence. With $S=40$ notes and $T=50$ steps, global attention computes $ST=2{,}000$ scores and stores as many alignment weights. The additive scorer\index{attention!computational cost} has $a(d_s+d_h+2)$ parameters, or $256\times1{,}026=262{,}656$ for $d_s=d_h=512$ and $a=256$.
+For a fixed noisy input, write the conditional mean of the target as $m$. For any network output $a$, expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output\index{conditional expectation} is $m$. A perfect predictor generally still has nonzero loss.
 
-Compute $W_hh_j$ once per note and reuse it at every step for $O(Sad_h)$ work. Projecting the queries costs $O(Tad_s)$. Across all pairs, $\tanh$ and dot products cost $O(STa)$, with $2{,}000\times256=512{,}000$ hidden activations. Forming contexts adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds.
+Our best guess given 57 was 9.5 units of added noise. On the 0--1 scale that's $0.095$. Dividing by $\sqrt{0.75}$ gives $m\approx0.110$, the average of the two possible draws $0.139$ and $0.081$.
 
-For $d_s=d_h$, the dot product $e_{tj}=s_{t-1}^\top h_j$ skips the hidden layer and costs $O(STd_h)$ across all pairs. A query $(1,2)^\top$ for \emph{rouge} and a note $(1,1)^\top$ for \emph{red} give $1+2=3$.
-
-To match different widths, learn a $d_s\times d_h$ matrix $W$ and use $e_{tj}=s_{t-1}^\top W h_j$. Projecting the notes once costs $O(Sd_sd_h)$ and the dot products cost $O(STd_s)$.
-
-Luong and colleagues reversed the order of the read and the state update. Their decoder computes $s_t$ before it has the context $c_t$. It uses $s_t$ as the query to get $c_t$, then combines the two to predict the word $y_t$.
-
-\section{How a read learns to move}
-\conceptanchor{16-3}
-Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
-
-Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian\index{softmax!Jacobian} has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. For this word's training loss $\mathcal L$, an incoming derivative $\delta=\nabla_c\mathcal L$ gives
+To get a formula for every input, switch to Gaussian data and multipliers $\sqrt{\bar\alpha_t}=0.8$ and $\sqrt{1-\bar\alpha_t}=0.6$. Take a scalar $x_0\sim\mathcal N(0,4)$ and $x_t=0.8x_0+0.6\epsilon$. Then $\operatorname{Var}(x_t)=2.92$ and $\mathbb E[x_t\epsilon]=0.6$. For a denoiser $wx_t$, the expected derivative is
 \[
-\begin{aligned}
- \frac{\partial\mathcal L}{\partial e_k}
- &=\delta^\top\sum_j h_j\alpha_j(\mathbf 1[j=k]-\alpha_k)\\
- &=\alpha_k\delta^\top h_k-\alpha_k\delta^\top\sum_j\alpha_j h_j\\
- &=\alpha_k\delta^\top h_k-\alpha_k\delta^\top c
- =\alpha_k\delta^\top(h_k-c).
-\end{aligned}
+ \frac{d}{dw}\mathbb E[\tfrac12(wx_t-\epsilon)^2]
+ =2.92w-0.6.
 \]
-Increasing a score\index{attention!score gradients} shifts the context toward that annotation. This helps when the shift points downhill for the loss, $\delta^\top(h_k-c)<0$. Each annotation also receives a direct gradient $\alpha_k\delta$ from its role as a value, plus contributions through the scoring network.
+Its zero is $w\approx0.20548$. At that weight the mean loss is still $\tfrac12(1-0.6^2/2.92)\approx0.438$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. On real images the best mapping is highly nonlinear.
 
-Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $\delta=-1$. Which word's score will descent raise?
-\begin{center}
-\begin{tabular}{lrrr}
-\toprule
-Word & Note & Weight & Score derivative\\
-\midrule
-the & 1 & $1/4$ & $0.75$\\
-red & 5 & $3/4$ & $-0.75$\\
-\bottomrule
-\end{tabular}
-\end{center}
+\checkit{The noisy reading is 2 and the predicted noise is positive. Could the clean estimate be greater than 2?}{Yes. The predictor returns about $2(0.20548)=0.411$. Subtracting the noise contribution leaves $2-0.6(0.411)\approx1.75$. The signal also shrank. Divide by $0.8$ to get about $2.19$.}
 
-Descent raises the score for \emph{red} and lowers the score for \emph{the}. The derivatives sum to zero because a common score shift leaves softmax unchanged. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
+The time $t$ tells the predictor which multipliers to use. Suppose the clean readings also have standard deviation 1. The noisy readings then stay standard Gaussian at every step, but the best multiplier for predicting the noise is $\sqrt{1-\bar\alpha_t}$. You can't infer it from the distribution of readings.
 
-How do these slopes reach the shared weights\index{additive attention!weight gradients}? Write $s$ for the previous decoder state, $u_k=\tanh(W_s s+W_h h_k+b_a)$ for the scorer's hidden vector and $g_k=\partial\mathcal L/\partial e_k$ for the score slope. Backpropagating through $e_k=v^\top u_k$ and $\tanh$ gives $a$ slopes on the hidden inputs, $r_k=g_k v\odot(1-u_k^2)$. Sum the contributions from all notes for this read.
+\section{From regression to generation}
+
+How can an estimate of the noise tell us where to move? The \textbf{score function}\index{score function} is the gradient of the log density. It gives a direction toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. \textcite{song2019generative}\index{Song, Yang}\index{Ermon, Stefano} estimated scores at several noise levels and used them to guide random steps called Langevin dynamics\index{Langevin dynamics}.
+
+For fixed $x_0$, differentiating the Gaussian log density gives
 \[
- \begin{aligned}
- \nabla_v\mathcal L&=\sum_k g_k u_k, & \nabla_{b_a}\mathcal L&=\sum_k r_k,\\
- \nabla_{W_h}\mathcal L&=\sum_k r_k h_k^\top, & \nabla_{W_s}\mathcal L&=\Big(\sum_k r_k\Big)s^\top .
- \end{aligned}
+ \nabla_{x_t}\log p(x_t\mid x_0)=-\frac{x_t-\sqrt{\bar\alpha_t}x_0}{1-\bar\alpha_t}.
+\] Averaging this conditional score over plausible clean examples yields the score of the noisy marginal, the density after averaging over clean inputs,
+\[
+ \nabla_{x_t}\log p_t(x_t)
+ =-\frac{\mathbb E[\epsilon\mid x_t]}{\sqrt{1-\bar\alpha_t}} .
 \]
-For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Translation errors can train the scorer even when nobody labels the word pairs.
+To see the averaging weights, let $p_0$ be the clean density. Assume the noise variance is positive and differentiation can pass under the integral. Then
+\[
+ \frac{\nabla_{x_t}p_t(x_t)}{p_t(x_t)}
+ =\int\frac{p_0(x_0)p(x_t\mid x_0)}{p_t(x_t)}
+       \nabla_{x_t}\log p(x_t\mid x_0)\,dx_0 .
+\]
+The fraction inside is the density of clean inputs given the noisy observation. Averaging the conditional score therefore replaces the unknown noise by its conditional mean. For the preceding Gaussian the score is $-x_t/2.92$, which points toward zero. At $x_t=2$, $-0.411/0.6\approx-0.685$, matching $-2/2.92$.
 
-\checkit{Both notes now contain 5, and you want a context of 4. Should you change the scores or the notes?}{Change the notes. Every mix gives $c=5$, so $h_k-c=0$ for both notes. Each score derivative vanishes even though the loss is positive.}
+Climb all the way to the peak of this density and every starting point leads to zero. That would erase the variation we want to reproduce. Langevin dynamics and the DDPM sampler both add fresh noise along the way.
 
-\labsection{Learn a reverse read}
-To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/16.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
+\subsection{How does the sampler run the loop backward?}
 
-Softmax turns each row into shares $\alpha$ that sum to one. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a 1 at its position and zeros elsewhere. A read averages the labels with weights $\alpha$, giving back the shares themselves. The cross-entropy loss is the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
+Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from $0.0001$ to $0.02$. Their product of retained fractions gives $\bar\alpha_T\approx0.0000404$. The full reverse loop costs 1,000 denoiser calls. With so little original signal left, initialize $x_T$ from standard Gaussian noise. Subtract the estimated noise contribution, undo the shrinking by dividing by $\sqrt{\alpha_t}$, then add a little fresh noise. A DDPM reverse step\index{diffusion!reverse process} with a common fixed posterior variance uses
+\[
+ x_{t-1}=\frac{1}{\sqrt{\alpha_t}}
+ \left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\right)
+ +\sqrt{\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t}\,z_t ,
+\]
+where $z_t\sim\mathcal N(0,I_d)$ is fresh noise drawn at each step and $\bar\alpha_0=1$. Loop from $t=T$ down to one. The last step adds no noise.
 
-Replace the one-hot labels with $5,-2,9,3$. The same shares give about $3.01,8.95,-1.94,4.99$. The first output is close to 3, the last input.
+Try an illustrative schedule with $t=1$, $\beta_1=0.36$, $x_1=1$ and predicted noise $0.5$. What clean value results?
 
-Short sentences in a batch may end in \textbf{padding}, filler tokens that make the lengths match. To ignore a position, set its score to minus infinity before softmax. This \textbf{masking}\index{attention!masking} gives it zero weight. Mask the last position and the other three positions each get $1/3$ in the first row. Mask the whole row and the script rejects it. There is nothing left to read.
+With $\alpha_1=\bar\alpha_1=0.64$, you get $x_0=(1-0.36(0.5)/0.6)/0.8=0.875$. A network trained to predict the clean image or a velocity needs a converted formula.
 
-The second fit swaps only the middle positions, as in the French translation. Let $(1,2,3,4)$ stand for \emph{the}, \emph{red}, \emph{house} and the end symbol. Predict the result. The script gives $(1.02,2.99,2.01,3.98)$. Why can't one fixed table learn both orders? Its first row must favor the last word for reversal and the first for this swap. The table fixes the length too. A shared scorer could use the actual notes to choose which word to read at each step.
+The denoiser needs both the outline of a house and details such as the door handle. A \textbf{\mbox{U-Net}}\index{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections\index{skip connections!in U-Net} copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
 
-The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3. Look for \texttt{read(scores + 2)} to test your next prediction.
+In \textbf{latent diffusion}\index{diffusion!latent space} \parencite{rombach2022highresolution}, an autoencoder (Chapters~\ref{ch:12} and~\ref{ch:14}) first compresses the image. Denoising this compact code, the latent, costs less than denoising every pixel, and a decoder reconstructs pixels afterward. With cross-attention\index{attention!image conditioning} from Chapter~\ref{ch:20}, a region near the door can query the caption. The words supply keys and values, so changing \emph{red door} to \emph{blue door} can change the predicted noise there. An efficient denoiser cannot recover distinctions the encoder and decoder systematically discard.
 
-\checkit{The first row favors the last position for reversal. You add two to every score in that row for the swap task. Can that make the first position win?}{Adding two multiplies each vote by $e^2$, which cancels when you divide by the total. The last position still wins. To change the order, the scorer has to change the gap between positions.}
+\section{Learn a velocity instead}
+\conceptanchor{25-3}
 
-On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
+Can you generate a picture without drawing fresh noise on every step? For a continuous diffusion, \textcite{song2021scorebased}\index{Song, Yang} showed that a deterministic probability-flow equation\index{probability-flow equation} can reproduce the same distribution at each time. Its velocity uses the score, so you can reuse a noise predictor.
+
+For a continuous version of the earlier process, let $t$ run from data to noise at noise rate $\beta(t)$ per unit time. The retained fraction and the probability-flow ordinary differential equation (ODE) are
+\[
+ \bar\alpha(t)=\exp\left(-\int_0^t\beta(s)\,ds\right),\qquad
+ \dot x=-\tfrac12\beta(t)\bigl(x+\nabla_x\log p_t(x)\bigr).
+\]
+Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree.
+
+\textcite{song2021denoising}\index{Song, Jiaming} first posted their DDIM sampler\index{DDIM} about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
+
+Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow\index{rectified flow} \parencite{liu2023flow}. \textcite{albergo2023building}\index{Albergo, Michael S.}\index{Vanden-Eijnden, Eric} studied a broader family of paths called stochastic interpolants\index{stochastic interpolants}. All three flow papers first appeared as preprints in late 2022.
+
+Here reset the clock so $t=0$ is noise and $t=1$ is data. Below, $Z$ plays the role of $\epsilon$ and $X$ the role of $x_0$. For one simple independent pairing of noise $Z$ and data $X$, take
+\[
+ X_t=(1-t)Z+tX,\qquad \dot X_t=X-Z,\qquad
+ \mathcal L_{\mathrm{flow}}=\tfrac12\|v_\theta(X_t,t)-(X-Z)\|^2.
+\]
+Where two training paths cross, the network sees only position and time. What velocity minimizes squared error? As in the denoising calculation, subtract the conditional mean $u_t(x)=\mathbb E[X-Z\mid X_t=x]$ from the target and prediction. The cross term averages to zero, so
+\[
+ \mathbb E\|v_\theta-(X-Z)\|^2
+ =\mathbb E\|v_\theta-u_t\|^2+\mathbb E\|X-Z-u_t\|^2.
+\]
+Only the first term on the right depends on the network. The best prediction is the average velocity at the crossing. Straight training paths need not produce straight sampling trajectories. To sample, start from a new $Z$ and integrate $\dot x=v_\theta(x,t)$. Compare the crossing dashed lines with the bends in the solid curves below.
+
+\begin{visual}
+% figure-id: 25-3
+\begin{tikzpicture}[x=9cm,y=.68cm]
+\draw[flow] (0,-2.65)--(1.08,-2.65) node[right] {$t$};
+\node[rotate=90] at (-.14,0) {value $x$};
+\foreach \x/\s in {0/0,.5/0.5,1/1}{
+\draw[ink!25] (\x,-2.5)--(\x,2.4);
+\node[below] at (\x,-2.65) {$\s$};}
+\draw[rust,dashed,very thick] (0,1)--(1,-2);
+\draw[rust,dashed,very thick] (0,-1)--(1,2);
+\foreach \a in {-1,-.5,.5,1}{
+\draw[signal,domain=0:1,samples=51,variable=\t] plot ({\t},{\a*sqrt((1-\t)^2+4*\t^2)});}
+\foreach \y in {-2,-1,1,2}{\draw[ink] (-.015,\y)--(0,\y) node[left=4pt] {$\y$};}
+\foreach \x/\y in {0/1,0/-1,1/2,1/-2}{\draw[navy,fill=coral] (\x,\y) circle (2.5pt);}
+\node[above] at (0,2.4) {noise};
+\node[above] at (1,2.4) {data};
+\end{tikzpicture}
+\caption{Two possible independent training pairs give crossing straight paths (dashed). Four trajectories of the population Gaussian velocity field (solid) contract slightly and then expand. At what time do the dashed paths cross?}
+\end{visual}
+
+For the lab's independent zero-mean Gaussians with variances one and four, the velocity coefficient\index{flow matching!Gaussian paths} is the covariance of $X-Z$ with $X_t$ divided by the variance of $X_t$. That gives
+\[
+ v(x,t)=\frac{4t-(1-t)}{(1-t)^2+4t^2}x .
+\]
+At $t=0$ the coefficient is $-1$, pulling samples inward. At $t=0.5$ it is $1.5/1.25=1.2$, pushing them outward. Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. The final standard deviation doubles.
+
+\checkit{Your velocity formula is exact. You take one Euler step from $t=0$ to $t=1$. What spread do you get instead of the expected 2?}{Zero. The initial velocity is $-x(0)$, so every sample lands at $x(0)-x(0)=0$. The solver never checks the velocity again and misses the turn outward.}
+
+\labsection{Separate network error from solver error}
+
+If the drawing loop misses its target, will more steps help? Run \texttt{python labs/25.py}. The lab uses one number per picture so you can work out the target spread by hand. The script draws 50,000 pairs of independent Gaussian numbers, both centered at zero. The clean readings have standard deviation 2 and the noise has standard deviation 1.
+
+Mix $0.8$ times the clean reading with $0.6$ times the noise. The program learns to predict the noise draw by multiplying the mixture by one number. Compare the fitted multiplier with the value $0.20548$ you would get with unlimited data.
+
+Next, join each noise draw to its clean reading by a straight path. At time $t$, take $1-t$ times the noise plus $t$ times the reading. You start at noise ($t=0$) and end at data ($t=1$). The velocity along each path is the reading minus the noise. The script fits one slope per time to predict velocity from the current value. Halfway through, the slope is about $1.20$.
+
+Now set the fits aside. The exact mean velocity at each time is proportional to the current value, so one multiplier tracks the whole cloud. Its scale (standard deviation) starts at 1, dips to about $0.89$ at $t=0.2$ and ends at 2.
+
+A solver follows velocity step by step. Compare two ways to compute a step. The Euler method\index{Euler method} uses the velocity at the start. The \textbf{midpoint method}\index{midpoint method} spends a second call to estimate the velocity halfway along.
+
+With one call, Euler sends every number to zero. With four calls, four Euler steps give a scale of $1.36$ and two midpoint steps give $1.978$. Predict the 16-call Euler scale before checking the output ($1.823$). At 256 calls, Euler reaches only $1.988$.
+
+Finally, the script deliberately multiplies each velocity by $1.01$. Why does that matter even with tiny steps? When velocity is proportional to the current value, the slope is the rate of change of the log scale. Doubling the scale adds $\log 2$ to its logarithm. Multiplying every slope by $1.01$ makes the increase $1.01\log 2$, giving a final scale of $2^{1.01}\approx2.014$.
+
+After 16,384 Euler steps the exact field gives a scale near $2.000$, but the faster field still gives $2.014$. Smaller steps reduce solver error. They cannot fix a wrong velocity.
+
+If you can use a caption to guide a drawing, can you use it to find the right picture in a collection?
 
 \primaryreading
-\paper{https://doi.org/10.3115/v1/D14-1179}{Cho, van Merriënboer, Gülçehre, et al., 2014}{Learning phrase representations using RNN encoder–decoder for statistical machine translation}{Locate the phrase score in the larger translation system.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2014/hash/5a18e133cbf9f257297f410bb7eca942-Abstract.html}{Sutskever et al., 2014}{Sequence to sequence learning with neural networks}{Read the source reversal experiment.}
-\paper{https://doi.org/10.48550/arXiv.1409.0473}{Bahdanau et al., 2014 preprint}{Neural machine translation by jointly learning to align and translate}{Trace one alignment and find how translation quality changes with sentence length.}
-\paper{https://doi.org/10.18653/v1/D15-1166}{Luong et al., 2015}{Effective approaches to attention-based neural machine translation}{Compare the score functions and local attention windows.}
+\paper{https://proceedings.mlr.press/v37/sohl-dickstein15.html}{Sohl-Dickstein et al., 2015}{Deep unsupervised learning using nonequilibrium thermodynamics}{Follow the construction of a tractable forward process.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2019/hash/3001ef257407d5a371a96dcd947c7d93-Abstract.html}{Y. Song and Ermon, 2019}{Generative modeling by estimating gradients of the data distribution}{Find how one network learns to estimate scores at several noise levels.}
+\paper{https://proceedings.neurips.cc/paper/2020/hash/4c5bcfec8584af0d967f1ab10179ca4b-Abstract.html}{Ho et al., 2020}{Denoising diffusion probabilistic models}{Start here. Implement the two algorithms for training and sampling side by side.}
+\paper{https://openreview.net/forum?id=PxTIG12RRHS}{Y. Song et al., 2021}{Score-based generative modeling through stochastic differential equations}{Study how a probability flow ODE can share marginals with stochastic dynamics.}
+\paper{https://doi.org/10.1109/CVPR52688.2022.01042}{Rombach et al., 2022}{High-resolution image synthesis with latent diffusion models}{Identify which transformations happen in pixel space.}
+\paper{https://openreview.net/forum?id=XVjTT1nw5z}{Liu et al., 2023}{Flow straight and fast: Learning to generate and transfer data with rectified flow}{Trace a straight path between samples. What changes when the authors fit a second flow?}
+\paper{https://openreview.net/forum?id=PqvMRDCJT9t}{Lipman et al., 2023}{Flow matching for generative modeling}{Compare conditional path targets with the marginal vector field.}
 
 \furtherreading
-\further{galassi2021attention}{Sorts attention layers by compatibility function, distribution function and input encoding, so this chapter's additive and dot-product scores appear as two cases of one model.}
-\further{chaudhari2021attentive}{Classifies attention models by how many sequences, positions, representations and abstraction levels they attend over, and follows the idea from translation into vision, speech and recommendation.}
-\further{koehn2017six}{Measures where attention-based translation still failed in 2017: long sentences, rare words, attention weights that drift from word alignments, and beam search that gets worse as the beam widens.}
-\further{sennrich2016neural}{Splits rare words into byte-pair subword units, which lets a translator like Bahdanau's copy or transliterate names it never saw whole in training.}
-\further[Sections 24.3--24.4]{russell2021artificial}{Presents sequence-to-sequence models, attention and beam-search decoding in textbook notation, then the transformer that replaced the recurrent parts.}
+\further{vincent2011connection}{Proves that training a denoising autoencoder on Gaussian-corrupted inputs matches the score of the smoothed data density, which is why the noise-prediction loss in this chapter learns a score.}
+\further{efron2011tweedies}{Derives Tweedie's formula, which writes the posterior mean of a clean value as the noisy observation plus the noise variance times the score, the same identity used here to turn predicted noise into a score.}
+\further{anderson1982reversetime}{Shows that a diffusion process run backward in time is again a diffusion whose drift contains the score of the marginal density, the result that score-based samplers are built on.}
+\further{yang2024diffusion}{Sorts the diffusion work that followed DDPM by what it improves (sampling speed, likelihood, data with special structure) and lists applications in vision, audio and science.}
+\further[Section 6.5]{deisenroth2020mathematics}{Covers Gaussian marginals, conditionals and sums of independent variables, which is all the probability that the forward-process shortcut and the scalar denoiser example need.}
+\further{song2021denoising}{Builds sampling paths that use fewer denoising steps with the same trained network.}
+\further{ho2022classifier}{Mixes predictions made with and without a prompt to control how closely samples follow it.}
 
-\nocite{cho2014learning,sutskever2014sequence,bahdanau2014neural,luong2015effective}
+\nocite{sohldickstein2015deep,song2019generative,ho2020denoising,song2021scorebased,rombach2022highresolution,liu2023flow,lipman2023flow}
 \chapterrefs

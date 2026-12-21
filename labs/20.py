@@ -1,112 +1,77 @@
 # SPDX-License-Identifier: MIT
-"""Lab 20. Two causal heads, explicit backward pass and a prefix-invariance test.
+"""Lab 19. Shared graph convolution, finite differences and a relabeling test.
 
-Try: Change PERTURBATION, the amount added to each entry of the last token.
-Do earlier outputs stay fixed with row normalization? What changes with columns?
+Try: Mark another node by changing marked[0]. How many nodes receive the signal in two rounds?
 """
 
 import numpy as np
 
-rng = np.random.default_rng(42)
-n, d, heads = 5, 4, 2
-k = d // heads
-x = rng.normal(size=(n, d))
-wq, wk, wv, wo = rng.normal(size=(4, d, d)) / np.sqrt(d)
-target = rng.normal(size=(n, d))
-PERTURBATION = 10
+def loss(w, m):
+    return 0.5 * (m[1, 0] * w - 1) ** 2
 
-def forward(x, wq, wk=wk, wv=wv, wo=wo, *, causal=True, axis=1):
-    y = np.empty_like(x)
-    tape = []
-    for head in range(heads):
-        sl = slice(head * k, (head + 1) * k)
-        q, key, v = [x @ w[sl].T for w in (wq, wk, wv)]
-        scores = q @ key.T / np.sqrt(k)
-        if causal:
-            # Block j > i so position i cannot see later positions.
-            scores[np.triu_indices(len(x), 1)] = -np.inf
-        a = np.exp(scores - scores.max(axis=axis, keepdims=True))
-        a /= a.sum(axis=axis, keepdims=True)
-        y[:, sl] = a @ v
-        tape.append((sl, q, key, v, a))
-    out = x + y @ wo.T
-    return out, tape, y
+def grad(w, m):
+    return m[1, 0] * (m[1, 0] * w - 1)
 
-
-def loss(wq, wk, wv, wo=wo, x=x, *, causal=True):
-    return 0.5 * np.sum((forward(x, wq, wk, wv, wo, causal=causal)[0] - target) ** 2)
-
-
-def check_projection(index, analytic, *, causal):
-    weights = [wq.copy(), wk.copy(), wv.copy(), wo.copy(), x.copy()]
-    numeric = np.zeros_like(analytic)
-    for idx in np.ndindex(analytic.shape):
-        delta = np.zeros_like(analytic)
-        delta[idx] = 1e-5
-        weights[index] += delta
-        upper = loss(*weights, causal=causal)
-        weights[index] -= 2 * delta
-        lower = loss(*weights, causal=causal)
-        weights[index] += delta
-        numeric[idx] = (upper - lower) / 2e-5
-    assert np.allclose(analytic, numeric, atol=1e-8, rtol=0), np.max(np.abs(analytic - numeric))
-
-
-def checked_pass(causal):
-    out, tape, y = forward(x, wq, causal=causal)
-    dx = out - target  # The residual gives the input a direct gradient.
-    dwo = (out - target).T @ y
-    dy = (out - target) @ wo
-    dwq, dwk, dwv = np.zeros((3, d, d))
-    for sl, q, key, v, a in tape:
-        if causal:
-            assert np.all(np.triu(a, 1) == 0), a
-            assert np.allclose(a.sum(axis=1), 1), a.sum(axis=1)
-        # da and ds have shape (n,n). Each head sends back three (n,k) arrays.
-        da = dy[:, sl] @ v.T
-        ds = a * (da - (a * da).sum(axis=1, keepdims=True))
-        dq = ds @ key / np.sqrt(k)
-        dk = ds.T @ q / np.sqrt(k)
-        dv = a.T @ dy[:, sl]
-        dwq[sl] = dq.T @ x
-        dwk[sl] = dk.T @ x
-        dwv[sl] = dv.T @ x
-        dx += dq @ wq[sl] + dk @ wk[sl] + dv @ wv[sl]
-        assert np.allclose(ds.sum(axis=1), 0.0), ds.sum(axis=1)
-    for index, gradient in enumerate((dwq, dwk, dwv, dwo, dx)):
-        check_projection(index, gradient, causal=causal)
-    return out, dwq, dwk, dwv
-
+def normalize(a):
+    a = a + np.eye(len(a))
+    d = a.sum(axis=1) ** (-0.5)
+    return d[:, None] * a * d[None, :]
 
 if __name__ == "__main__":
-    out, dwq, dwk, dwv = checked_pass(causal=True)
-    print("projection and input gradient errors at most 1e-8")
-    after = loss(wq - 0.001 * dwq, wk - 0.001 * dwk, wv - 0.001 * dwv)
-    assert after < loss(wq, wk, wv), after
-    changed = x.copy()
-    changed[-1] += PERTURBATION
-    changed_prefix = forward(changed, wq)[0][:-1]
-    assert np.allclose(out[:-1], changed_prefix), f"Prefix change: {changed_prefix - out[:-1]}"
-    unmasked = checked_pass(causal=False)[0]
-    delta = unmasked - forward(changed, wq, causal=False)[0]
-    if PERTURBATION:
-        assert not np.allclose(delta[:-1], 0), f"{delta[:-1]=}"
-        print("unmasked model: gradients correct, prefix leaks")
+    a = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
+    x = np.array([[1.0], [0.0], [2.0]])
+    s = normalize(a)
+    m = s @ x
+    # Endpoints have degree two and the center has degree three with loops.
+    assert np.allclose(m[:, 0], [0.5, 3 / np.sqrt(6), 1.0]), m[:, 0]
+    w = 1.0
+    p = np.eye(3)[[2, 0, 1]]
+    permuted = normalize(p @ a @ p.T) @ (p @ x)
+    assert np.allclose(permuted, p @ m), f"{permuted=}, {p @ m=}"
+    assert np.isclose(permuted.sum(), m.sum()), f"{permuted.sum()=}, {m.sum()=}"
+    weights = np.random.default_rng(19).normal(size=(2, 1))
+    states = np.tanh(m @ weights.T)
+    shuffled = np.tanh(permuted @ weights.T)
+    assert np.allclose(shuffled, p @ states), shuffled
+    assert np.allclose(shuffled.sum(0), states.sum(0)), shuffled.sum(0)
+    print(f"sum {m.sum():.6f}")
+    print("aggregated features", m.ravel().round(6))
+
+    eps = 1e-5
+    print(f"gradient {grad(w, m):.6f}")
+    assert np.isclose(grad(w, m), 0.275, atol=0.0005), grad(w, m)
+    assert np.isclose(grad(w, m), (loss(w + eps, m) - loss(w - eps, m)) / (2 * eps)), grad(w, m)
+    for _ in range(20):
+        w -= 0.3 * grad(w, m)
+    print(f"weight and predictions {w:.6f}", (m * w).ravel().round(6))
+    assert loss(w, m) < 1e-10, (w, loss(w, m))
+
+    # Compare a 6-cycle to disconnected triangles with constant input.
+    cycle = np.roll(np.eye(6), 1, axis=0)
+    tri = np.kron(np.eye(2), np.ones((3, 3))) - np.eye(6)
+    u = np.ones((6, 1))
+    cycle_mean = normalize(cycle + cycle.T) @ u
+    triangle_mean = normalize(tri) @ u
+    assert np.allclose(cycle_mean, triangle_mean), f"{cycle_mean=}, {triangle_mean=}"
+    assert np.isclose(w, 0.8165, atol=0.00005), w
+    assert np.isclose(m[1, 0] * w, 1.0), m[1, 0] * w
+    assert np.allclose((m * w).ravel(), [0.41, 1.0, 0.82], atol=0.005), (m * w).ravel()
+    # A three-feature state per node. Use exactly the same weights in both graphs.
+    rng = np.random.default_rng(19)
+    ring, triangles = normalize(cycle + cycle.T), normalize(tri)
+    h = k = np.ones((6, 3))
+    for _ in range(5):
+        W = rng.normal(size=(3, 3))
+        h, k = np.tanh(ring @ h @ W.T), np.tanh(triangles @ k @ W.T)
+        assert np.allclose(h, k), (h, k)
+        assert np.allclose(h.sum(0), k.sum(0)), (h.sum(0), k.sum(0))
     print(
-        "largest earlier change without mask", round(float(np.abs(delta[:-1]).max()), 6)
+        "ring and triangle sums after five rounds", h.sum(0).round(4), k.sum(0).round(4)
     )
-    if PERTURBATION == 10:
-        assert np.isclose(np.abs(delta[:-1]).max(), 2.45, atol=0.005), f"{np.abs(delta[:-1]).max()=}"
-    # A column denominator lets future queries affect earlier rows.
-    column_out, tape, _ = forward(x, wq, axis=0)
-    for _, _, _, _, a in tape:
-        assert np.all(np.triu(a, 1) == 0), a
-        assert np.allclose(a.sum(axis=0), 1), a.sum(axis=0)
-        assert not np.allclose(a.sum(axis=1), 1), a.sum(axis=1)
-    leak = column_out - forward(changed, wq, axis=0)[0]
-    print(
-        "largest earlier change with column normalization",
-        round(float(np.abs(leak[:-1]).max()), 6),
-    )
-    if PERTURBATION == 10:
-        assert np.isclose(np.abs(leak[:-1]).max(), 0.10, atol=0.005), f"{np.abs(leak[:-1]).max()=}"
+    marked = np.zeros_like(u)
+    marked[0] = 1.0
+    for graph, expected in [(cycle + cycle.T, 5), (tri, 3)]:
+        operator = normalize(graph)
+        reached = np.count_nonzero(operator @ (operator @ marked))
+        print("reached in two rounds", reached)
+        assert reached == expected, reached

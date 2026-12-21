@@ -1,93 +1,76 @@
 # SPDX-License-Identifier: MIT
-"""Lab 23. Can a rank-one correction restore the route for a lost bag?
+"""Lab 22. Two fixed-context probes trained on a balanced disambiguation task.
 
-Try: Set RANK to 16. What happens to adapter storage for the large layer?
+Try: Change STEPS to 300. How does the loss on swapped verbs change?
 """
 import numpy as np
 
-RANK = 8
+STEPS = 200
 
-# Rows are desks (train, bus, ferry). Columns count coach, platform, dock.
-W = np.array([[.49, 1., 0.], [.51, 0., 0.], [0., 0., 1.]])
-x = np.array([1., 0., 0.])
-step = .25
+# ('the', hidden word, right clue), class 0 = bat, 1 = bank
+samples = [('the', 'bat', 'flew'), ('the', 'bank', 'lent')] * 16
+y = np.array([int(word == 'bank') for left, word, right in samples])
+t = np.eye(2)[y]
+left = np.ones((len(y), 1))
+right = np.array([[1 if clue == 'lent' else -1]
+                  for _, _, clue in samples])
 
-
-def quantize(matrix):
-    return np.clip(np.rint(matrix / step), -8, 7).astype(np.int8)
-
-
-q = quantize(np.array([3., -3.]))
-assert q.tolist() == [7, -8], f"{q=}"
-assert np.isclose(3 - q[0]*step, 1.25), f"{q=}"
-codes = quantize(W)
-base = codes * step  # Emulate four-bit values, without packing them.
-assert np.allclose(W @ x, [0.49, 0.51, 0.0]), f"{W=}, {x=}"
-assert np.allclose(base @ x, [0.5, 0.5, 0.0]), f"{base=}, {x=}"
-assert np.argmax(W @ x) == 1, f"{W=}, {x=}"
-assert np.argmax(base @ x) == 0, f"{base=}, {x=}"
-print("Coach scores:", W @ x, "rounded:", base @ x)
-
-# Fit the original scores on this one example by squared error.
-A = np.array([[1., 0., 0.]])
-B = np.zeros((3, 1))
+def evaluate(x, w):
+    logits = x @ w.T
+    p = np.exp(logits - logits.max(axis=1, keepdims=True))
+    p /= p.sum(axis=1, keepdims=True)
+    return p, -np.log(p[np.arange(len(y)), y]).mean()
 
 
-def grads(A, B):
-    error = base @ x + B @ (A @ x) - W @ x
-    return np.outer(error, A @ x), np.outer(B.T @ error, x)
+for name, x in [('prefix', left), ('both_sides', np.hstack([left, right]))]:
+    w = np.array([[1.0], [0.0]]) if name == 'prefix' else np.zeros((2, x.shape[1]))
+    for step in range(STEPS + 1):
+        p, loss = evaluate(x, w)
+        if step == 0 and name == 'prefix':
+            print(f"initial prefix loss {loss:.5f} nats")
+            assert loss > np.log(2) + .1, f"{loss=}"
+            assert np.array_equal(w[:, 0], [1., 0.]), w
+            assert round(loss, 3) == .813, f"{loss=}"
+        if step < STEPS:
+            w -= .5 * (p-t).T @ x / len(y)
+    print(f"{name} {loss:.5f} nats, {np.exp(loss):.5f} effective alternatives")
+    if name == "prefix":
+        accuracy = np.mean(p.argmax(axis=1) == y)
+        print(f"prefix accuracy {accuracy:.3f}")
+        assert accuracy == .5, f"{accuracy=}"
+        if STEPS == 200:
+            assert abs(loss - np.log(2)) < 1e-3, f"{loss=}"
+    else:
+        if STEPS == 200:
+            assert round(loss, 3) == .005, f"{loss=}"
+            assert round(np.exp(loss), 3) == 1.005, f"{loss=}"
+        swapped = x.copy()
+        swapped[:, 1] *= -1
+        wrong, wrong_loss = evaluate(swapped, w)
+        print(f"swapped verbs: {wrong_loss:.3f} nats")
+        if STEPS == 200:
+            assert np.all(wrong.argmax(axis=1) != y), f"{wrong=}"
+            assert round(wrong_loss, 3) == 5.294, f"{wrong_loss=}"
+        # Keep training on the original verbs, then test both sets again.
+        for _ in range(STEPS):
+            w -= .5 * (p-t).T @ x / len(y)
+            p, longer_loss = evaluate(x, w)
+        _, longer_wrong = evaluate(swapped, w)
+        print(f"after {2*STEPS} steps: original {longer_loss:.5f}, swapped {longer_wrong:.3f} nats")
+        assert longer_loss < loss and longer_wrong > wrong_loss
+        if STEPS == 200:
+            assert round(longer_loss, 5) == .00251, longer_loss
+            assert round(longer_wrong, 3) == 5.988, longer_wrong
 
-
-dB0, dA0 = grads(np.zeros_like(A), np.zeros_like(B))
-assert not dB0.any(), f"{dB0=}"
-assert not dA0.any(), f"{dA0=}"
-dB, dA = grads(A, B)
-assert np.allclose(dB[:, 0], [0.01, -0.01, 0.0]), f"{dB=}"
-assert not dA.any(), f"{dA=}"
-B -= dB
-A -= dA
-corrected = base + B @ A
-assert A.size + B.size == 6, f"{A=}, {B=}"
-assert W.size == 9, f"{W=}"
-assert np.allclose(corrected, W), f"{corrected=}, {W=}"
-assert np.argmax(corrected @ x) == 1, f"{corrected=}, {x=}"
-print("After one step:", corrected @ x)
-
-# A second independent rounding error survives the same training example.
-target = W.copy()
-target[2, 2] = .94
-assert np.allclose(quantize(target) * step, base), f"{base=}, {step=}"
-assert np.allclose(target @ x, corrected @ x), f"{target=}, {x=}"
-assert np.linalg.matrix_rank(target - base) == 2, f"{target=}, {base=}"
-dock = np.array([0., 0., 1.])
-gap = (corrected @ dock - target @ dock)[2]
-assert np.isclose(gap, 0.06), f"{gap=}"
-print(f"Remaining dock error: {gap:.2f}")
-
-# Keep only the largest singular direction, this time fitting all columns.
-delta = target - base
-u, s, vt = np.linalg.svd(delta)
-best = s[0] * np.outer(u[:, 0], vt[0])
-residual = np.linalg.norm(delta - best)
-assert np.allclose(best @ dock, delta @ dock), f"{best=}, {dock=}"
-assert np.allclose(best @ x, 0), f"{best=}, {x=}"
-assert np.isclose(residual, np.sqrt(2) * 0.01), f"{residual=}"
-print(f"Best rank-one residual {residual:.5f}")
-
-
-def storage(m, n, block=64, r=1):
-    weights = m*n
-    packed = (weights+1)//2
-    steps = 2*((weights+block-1)//block)
-    adapter = 2*r*(m+n)
-    total = packed + steps + adapter
-    print(f"{m} by {n} bytes: unpacked codes {weights}, packed {packed}, "
-          f"steps {steps}, adapter {adapter}, total {total}, dense {2*weights}")
-    return total, 2*weights
-
-
-small = storage(3, 3)
-assert small == (19, 18), f"Small layer bytes: {small}"
-total, dense = storage(4096, 4096, r=RANK)
-if RANK == 8:
-    assert round(total/dense, 3) == .270, f"{total=}, {dense=}"
+# Illustrative equal-exponent compute allocation.
+budget = 6e18
+# Search a log grid before comparing with the analytic prediction.
+sizes = np.logspace(7, 11, 81)
+tokens = budget / (6 * sizes)
+penalty = sizes**(-.5) + tokens**(-.5)
+opt_n = sizes[penalty.argmin()]
+assert np.isclose(opt_n, np.sqrt(budget/6)), f"{opt_n=}"
+opt_d = budget/(6*opt_n)
+print(f"illustrative optimal parameters {opt_n:,.0f}, tokens {opt_d:,.0f}")
+assert np.isclose(opt_n, 1e9), f"{opt_n=}"
+assert np.isclose(opt_d, 1e9), f"{opt_d=}"

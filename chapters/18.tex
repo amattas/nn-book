@@ -1,239 +1,208 @@
-\lesson{Tokenization across text, images, audio and video}{1990s--2022}{Your log reader knows the computer names \texttt{lab7} and \texttt{lab8}. What should it do the first time it sees \texttt{lab9}?}
-A log records events one line at a time. Yours lists crash reports from a school computer lab, one machine name per line. If the program replaces every unfamiliar name with \texttt{unknown}, a crash on \texttt{lab9} looks just like one on \texttt{lab10}. Try keeping a dictionary of pieces instead. Suppose it assigns the number 42 to \texttt{lab}, 6 to \texttt{9}, and 7 to \texttt{8}. It can write \texttt{lab9} as the list \texttt{[42, 6]}. Which computer does \texttt{[42, 7]} name?
+\lesson{Learning from sound and speech}{2012--2023}{You spell the initials AA into a microphone. How can a program tell two A's from one long A?}
 
-Chapter~\ref{ch:17}'s recognizer needs a blank between repeated letters. To spell BOOK it writes B, O, blank, O, K in five steps. With a dictionary entry for OO it can write B, OO, K in just three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}\index{tokens}. A \textbf{tokenizer}\index{tokenization} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
+To teach a phone to take dictation, you record people speaking and type what you hear. That text is the \textbf{transcript}. Hold the first A for a second and say the second one quickly. You type AA. The transcript gives no times. How will the phone learn where the first letter ends?
 
-With only \texttt{lab}, \texttt{8} and \texttt{9} in the dictionary, \texttt{lab10} still fails. Nothing spells 1 or 0. Computers usually store text as bytes using UTF-8\index{UTF-8}. Each byte has 256 possible values. The letter \texttt{l} takes one byte and \texttt{é} takes two. A dictionary with all 256 values can spell any name, though it may need many pieces.
+A recording gives you a list of numbers, each measuring the microphone signal at one instant. Each number is a \textbf{sample}\index{audio!samples}. One second might contain 16,000 samples.
 
-How might \texttt{lab} earn an entry? Start with one piece per character. Join the most frequent neighboring pair, add the new piece to the dictionary and count again. Count adjacent pairs in \texttt{lab7}, \texttt{lab8}, and \texttt{lab9}. Both \texttt{la} and \texttt{ab} occur three times. Break the tie either way. Suppose you merge \texttt{la} first. Which pair now appears three times?
+A speech recognizer\index{speech recognition} groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames}. It might make 50 decisions per second. A new frame then starts every 320 samples, or 20 milliseconds. Even the first A would fill 50 steps.
 
-The new piece \texttt{la} and \texttt{b} occur together three times. Merge them to form \texttt{lab}. Starting with \texttt{ab} would give the same result here.
+To work through the choices by hand, shrink the example to three frames. At each step our toy recognizer can write an A or leave a blank\index{connectionist temporal classification!blank symbol}. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add.
 
-\textcite{gage1994new}\index{Gage, Philip} described this rule, \textbf{byte pair encoding} (BPE)\index{byte pair encoding}, for file compression. \textcite{sennrich2016neural}\index{Sennrich, Rico} used it to teach a translation system to spell rare words from pieces called \textbf{subword units}\index{subword units}.
+Make two passes over the symbols the recognizer writes. First, squeeze each run of identical symbols into one copy. Then erase the blanks. A long run of A's leaves one A. If you want two, where could you put a blank?
 
-How many ways can you write \texttt{lab9} with \texttt{lab}, \texttt{la}, \texttt{b}, and \texttt{9}? Starting with \texttt{lab} leaves one digit. Starting with \texttt{la} leaves \texttt{b} and that same digit. Both spellings work. One way to choose is to give each piece a probability, multiply the probabilities in each split and compare the results.
+A recognizer can give both choices a chance at each frame. Suppose it assigns six chances in ten to a blank and four to A. Would choosing the winner three times necessarily give the most likely text?
 
-\Needspace{7\baselineskip}
-\section{What counts as one token?}
-When a computer crashes, a sign above the lab door shows its name and a warning light flashes. Your video shows \texttt{lab9} on the sign. A student calls out \emph{lab nine}. What would you need to keep from the recording to tell whether the student spoke before the flash?
+A frame-by-frame training rule would need an answer for every step. How could you train with just the two letters? The three choices in a row form a \textbf{path}\index{connectionist temporal classification!paths}. Many paths spell A. Even a blank followed by two A's will do. With 0.6 for a blank each time, the best single path writes nothing. Six different paths spell A, and together they're more likely than the empty text.
 
-In text, \texttt{lab9} took two dictionary entries. In a photo, a square above the door might contain half the sign. In the soundtrack, one short stretch might catch only the start of the word. A video adds a choice. You can cut each video frame into squares or take the same square from several frames at once.
+\textcite{graves2006connectionist}\index{Graves, Alex} showed how to train a network by rewarding the total probability of \emph{every} path that spells the transcript. They called the method \textbf{connectionist temporal classification} (CTC)\index{connectionist temporal classification}. A person could supply the text and leave the timing to the network.
 
-Any way of cutting the input into pieces can lose a detail. A program may lowercase every letter (folding case\index{case folding}) so that \texttt{Lab9} and \texttt{lab9} share an entry. That shrinks the dictionary, but it merges two machines if the names refer to different ones. Which choices in the table could hide the flash or the start of the word?
+\Needspace{14\baselineskip}
+Compare the middle frame in these two paths.
 
+\begin{visual}
+% figure-id: 17-1
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \x/\t in {0/1,1.7/2,3.4/3}
+  \node at (\x,0.8) {Frame \t};
+\node at (6,0.8) {Squeeze runs};
+\node at (10,0.8) {Erase blanks};
+\foreach \y in {0,-1.15}{
+  \foreach \x in {0,3.4} \node[wordbox,minimum width=10mm] at (\x,\y) {A};
+  \draw[flow,thick] (4.05,\y) to[bend left=12] (4.78,\y);
+  \draw[flow,thick] (7.22,\y) to[bend left=12] (9.25,\y);
+}
+\node[wordbox,minimum width=10mm] at (1.7,0) {A};
+\node[wordbox,dashed,minimum width=10mm] at (1.7,-1.15) {\_};
+\node[wordbox] at (6,0) {A};
+\node[wordbox] at (6,-1.15) {A\quad \_\quad A};
+\node[hot] at (10,0) {A};
+\node[hot] at (10,-1.15) {AA};
+\end{tikzpicture}
+\caption{The underscore marks a blank. Squeezing leaves A \_ A unchanged because the blank separates the A's. Erasing the blank then gives AA. The upper row squeezes to one A. What would the lower row give if you erased blanks first?}
+\end{visual}
+
+After 2012 deep speech recognizers became common. Later systems such as wav2vec 2.0 (2020) and Whisper (2022) learned from vast collections of recordings, many without careful transcripts.
+
+With only two frames, even a perfect microphone can't help CTC spell AA. You need room for the blank. The number of steps you need also depends on what you ask the program to write. What if it could write a whole word in one step, or give a pair such as OO its own dictionary entry?
+
+\brush{Two choices are independent when knowing one leaves the chances of the other unchanged. Multiply along a path. A blank then A gives $0.6\times0.4=0.24$. Different paths can't both occur, so add the probabilities of those with the same transcript. See Chapter~\ref{ch:2} for independence and conditional probability and Appendix~\ref{ch:A} for softmax, logarithms and derivatives.}
+
+Around 2012 deep networks took over a job with roots in the early 1990s \parencite{bourlard1994connectionist}. A neural network scored speech frames inside a hidden Markov model\index{hidden Markov models}, a system that tracks likely sequences of sound states. The network replaced mixtures of bell curves but still trained on frame alignments \parencite{hinton2012deep}. \textcite{graves2013speech} showed how well deep LSTMs trained with CTC could recognize individual speech sounds without those labels.
+
+\section{When the best path loses}
+
+Suppose our recognizer gives a blank probability $0.6$ and A probability $0.4$ at each of the three steps. Picking the winner each time gives three blanks. The probability of that empty transcript is $0.6^3=0.216$. There's also just one way to spell AA, with probability $0.4\times0.6\times0.4=0.096$. Where did the rest go?
+
+The eight paths cover every outcome, so their probabilities sum to one. All six remaining paths\index{connectionist temporal classification!transcript probability} spell A. Together they get $1-0.216-0.096=0.688$. A program that picks the best symbol at every step misses the most likely transcript.
+
+During recognition we don't know the answer, so one practical search keeps several promising prefixes\index{prefix search}, the strings written so far. It pools paths that spell the same prefix. How much of each path can it safely forget?
+
+During training we \emph{do} know the answer. Let $x$ be the recording and $y$ its transcript. An encoder produces $T$ rows of $d$ features. Multiplying this $T\times d$ array by a $d\times K$ weight matrix and adding a bias gives one score per frame and symbol, including the blank. A softmax across each row gives the probabilities $p_t(k)$. Our toy output has shape $3\times2$.
+
+Write $\mathcal B$ for the two passes in the figure. CTC assumes that once we know the recording, the draws at individual frames are independent. The encoder itself can listen to neighboring frames. For a path $\pi$ the model gives
+\[
+ P(\pi\mid x)=\prod_{t=1}^T p_t(\pi_t),\qquad
+ P(y\mid x)=\sum_{\pi:\mathcal B(\pi)=y}P(\pi\mid x).
+\]
+Even our two choices per step give $2^{100}$ paths in 100 frames. We can add their contributions without storing the paths.
+
+\checkit{Two paths, A followed by A and A followed by a blank, both spell A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{The first path still spells A. The second spells AA. Keep separate totals for paths ending in A and paths ending in a blank.}
+
+\section{One row at a time}
+\conceptanchor{17-2}
+
+You can sum the paths for A without listing them. Keep just enough information to tell whether the next A would start a new letter. Set up three columns. The first tracks paths that haven't reached A. The middle tracks those still writing A. The last tracks those that have finished it. Store the total probability in each column. Which columns can feed the middle box at frame 3?
+
+\begin{visual}
+% figure-id: 17-2
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \x/\labeltext in {0/Before A,4/Writing A,8/After A}
+  \node at (\x,0.85) {\labeltext};
+\foreach \y/\t/\a/\b/\c in {0/1/0.600/0.400/0.000,-1.42/2/0.360/0.400/0.240,-2.84/3/0.216/0.304/0.384}{
+  \node[anchor=east] at (-1,\y) {Frame \t};
+  \node[box] (l\t) at (0,\y) {\a};
+  \node[hot] (m\t) at (4,\y) {\b};
+  \node[box] (r\t) at (8,\y) {\c};
+}
+\foreach \u/\v in {1/2,2/3}{
+  \foreach \col in {l,m,r} \draw[flow] (\col\u) -- (\col\v);
+  \draw[flow,draw=rust,very thick] (l\u.east) to[out=0,in=180] (m\v.west);
+  \draw[flow,very thick,dashed] (m\u.east) to[out=0,in=180] (r\v.west);
+}
+\draw[draw=navy,thick,rounded corners] (3.12,-3.32) rectangle (8.88,-2.36);
+\node at (6,-3.74) {Accept either ending};
+\end{tikzpicture}
+\caption{Stay in a column or advance one. Solid curves start the letter. Dashed arrows finish it with a blank. Add the probabilities arriving from the previous row and multiply by the destination symbol's probability. The last two boxes give $0.304+0.384=0.688$.}
+\end{visual}
+
+At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$. A path in the last column can't come back. Another A there would spell AA.
+
+For a target of length $U$, put a blank before, between, and after the symbols. Call this list $z$, with positions $1$ through $2U+1$. For A the list $(\_,\mathrm{A},\_)$ gives the three columns in the diagram. For AB the list is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. A can go straight to B because squeezing runs leaves AB intact. For AA that same jump would lose a letter.
+
+This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}. Each row reuses the sums stored in the previous row. Let $f_{t,s}$ hold the probability mass at position $s$ after frame $t$. Start the first row with $p_1(z_1)$ and, if the target has a letter, $p_1(z_2)$. Set all other first-row entries and out-of-range predecessors to zero. Let $J_s$ be 1 if $s>2$, $z_s$ is a letter, and $z_s\ne z_{s-2}$. Otherwise set it to zero. Then
+\[
+ f_{t,s}=p_t(z_s)
+ \left(f_{t-1,s}+f_{t-1,s-1}+J_sf_{t-1,s-2}\right).
+\]
+For AB, frame 1 gives A probability $0.5$, so $f_{1,2}=0.5$ while positions 3 and 4 are empty. If frame 2 gives B probability $0.6$, then $f_{2,4}=0.6(0+0+0.5)=0.30$, all from the jump. For AA, $J_4=0$ and the same cell stays empty.
+
+Sum the final letter and trailing blank in the last row. For A, leave out the $0.216$ in the first column. Those paths still haven't written a letter. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage.
+
+Count the places where a letter immediately follows the same letter. Call that count $r$. Each such place needs a blank, so the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. AAA needs $3+2=5$ frames, while ABAB needs just $4+0=4$. With fewer frames the target probability is zero.
+
+\subsection{Can rounding erase a path?}
+\textbf{Common pitfall.} Even a legal path can appear impossible after rounding. For example, $0.4^{1000}\approx10^{-398}$ lies below the smallest positive double. Store log probabilities\index{log-sum-exp}. For two finite entries $a,b$, take $m=\max(a,b)$ and compute $m+\log(e^{a-m}+e^{b-m})$. Subtracting the larger value keeps one exponential at one. Combining $\log 0.304$ and $\log 0.384$ gives $\log 0.688\approx-0.374$. Keep an impossible cell at $-\infty$ when no path reaches it.
+
+\section{Which scores should change?}
+
+The transcript tells us to reward A, but which frames deserve the credit? Compare the chance of an A at the middle frame with its chance among paths that spell the target.
+
+The training loss\index{connectionist temporal classification!loss gradient} is $\mathcal L=-\log P(y\mid x)$, about $0.374$ for A. Assume the target has positive probability. Call the score before softmax $a_{t,k}$. Differentiating the log of a path probability cancels every other frame's contribution and gives
+\[
+ \frac{\partial\log P(\pi\mid x)}{\partial a_{t,k}}
+ =\mathbf 1[\pi_t=k]-p_t(k).
+\]
+For a path with A in the middle this gives $1-0.4=0.6$ for the middle A score. Differentiating the log of the sum weights each matching path by its share of the total,
+\[
+ \frac{\partial\mathcal L}{\partial a_{t,k}}
+ =-\sum_{\pi:\mathcal B(\pi)=y}\frac{P(\pi\mid x)}{P(y\mid x)}
+   \bigl(\mathbf 1[\pi_t=k]-p_t(k)\bigr)
+ =p_t(k)-P(\pi_t=k\mid x,y).
+\]
+Every path with A in the middle spells A in our example. Their combined mass is $0.4$, so the derivative is $0.4-0.4/0.688\approx-0.1814$. A gradient step raises that score. The table gives the loss slopes for all six scores. Why does the middle A get the strongest push?
 \begin{center}
-\begingroup\small\sffamily\raggedright
-\setlength\tabcolsep{3pt}\renewcommand{\arraystretch}{1.22}
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{41mm}>{\raggedright\arraybackslash}p{38mm}>{\raggedright\arraybackslash}p{47mm}@{}}
+\begin{tabular}{rrr}
 \toprule
-Input & One possible unit & Where it belongs & What can go wrong\\
+Frame & Blank & A\\
 \midrule
-Text & A byte or a piece of a word & Place in the string & Folding case can erase a distinction.\\
-Image & A square of pixels (a patch) & Row and column & Shrinking the picture can hide small print.\\
-Audio & A short window of sound & Start time and duration & Average loudness can hide the start of a word.\\
-Video & A patch across frames & Row, column and time span & Skipping frames can miss the flash.\\
+1 & $+0.0419$ & $-0.0419$\\
+2 & $+0.1814$ & $-0.1814$\\
+3 & $+0.0419$ & $-0.0419$\\
 \bottomrule
 \end{tabular}
-\endgroup
 \end{center}
 
-Each token becomes one row of numbers, one position in the list the network reads. The ID 42 picks out the row of numbers for \texttt{lab}, its embedding from Chapter~\ref{ch:11}. A patch skips the dictionary. The program can multiply its pixel values by learned weights to produce a row of the same length.
+Among paths that spell A, the middle frame carries A with probability $0.400/0.688\approx0.581$. At either end the only path with A that fails to spell the target is A, blank, A. That leaves $(0.400-0.096)/0.688\approx0.442$, much closer to the model's $0.4$.
 
-\brush{With 100 entries of width four, represent ID 42 by a $1\times100$ row of zeros with a single one at address 42. Multiplying by the $100\times4$ table copies out row 42. The $100\times1$ transpose sends a $1\times4$ gradient back to that row alone. Softmax converts scores to probabilities (Appendix~\ref{ch:A}). An expectation averages outcomes using those probabilities as weights.}
+For longer targets, run the table backward\index{forward-backward algorithm} too. Each entry now records the chance of finishing the transcript from that cell. Start with 1 at accepting positions in the last row and 0 elsewhere. For an empty transcript the only cell in that row is the blank, which starts at one. At each earlier cell, add the next cells' backward values times their emission probabilities along legal moves.
 
-\textcite{schuster2012japanese}\index{Schuster, Mike}\index{Nakajima, Kaisuke} used wordpieces in speech recognition, choosing dictionary entries to increase the probability of the training text. The BPE rule counts occurrences instead. A frequent fragment can cut through a meaningful root. Merging \texttt{er} can split \texttt{erase} into \texttt{er} and \texttt{ase}, even though \texttt{er} has no meaning of its own in this word.
+For A, the backward row at frame 2 is $(0.4,1,0.6)$. Before A, you must draw A next. While writing A, either choice works. After A, only a blank works. The forward value already includes the current frame, so the backward value counts only later frames. Multiply the two values to get the mass of complete paths through each cell. The middle cell gives $0.4\times1=0.4$.
 
-\section{The boundary between code and weights}
-The network sees numbers. How does it know that 42 means \texttt{lab}? Trace the name through the tokenizer to see what the model must keep fixed.
+For any symbol $k$, sum these products over positions bearing $k$ and divide by the transcript probability to get $P(\pi_t=k\mid x,y)$. Keeping the forward table for this pass costs $O(T(U+1))$ space. At a given frame, a symbol's score gets an upward push when its share of the probability among matching paths exceeds the model's probability for that symbol.
 
-A typical tokenizer normalizes text, chooses where it can split or merge pieces, segments those spans, and emits integer IDs. Special symbols can delimit a document or reserve space for padding. During model training the tokenizer's code and its previously learned vocabulary or merge list stay fixed. The embedding weights keep changing. The tokenizer defines the model's \textbf{input contract}\index{tokenization!input contract}, the rules for what text reaches it. The detokenizer can only recover distinctions that survive those steps.
+\checkit{Change the target from A to AA. What happens to the middle A derivative?}{The only valid path is A, blank, A. Given that target, the chance of A in the middle is zero. The derivative changes from $-0.1814$ to $0.4-0=0.4$, so descent now lowers the middle A score.}
 
-Try \texttt{Lab9 crashed}. Lowercase the text and split at the space. The first span becomes \texttt{lab9}. The dictionary might split that into \texttt{lab} and \texttt{9}, then emit 42 and 6. Where did the capital L go?
+\Needspace{8\baselineskip}
+\section{How much can you learn without careful transcripts?}
 
-For a dictionary (also called a vocabulary) with $V$ entries of width $d$, let $E\in\mathbb R^{V\times d}$ be the learned embedding table. For a list of $n$ token IDs, write $O\in\{0,1\}^{n\times V}$ for a conceptual one-hot matrix with a single 1 per position. Then
-\[
- X=OE,\qquad \nabla_E\mathcal L=O^\top\nabla_X\mathcal L.
-\]
-The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{word embeddings!token IDs}. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. If positions one and three share ID 8 and receive gradient rows $(2,-1)$ and $(-3,4)$, their combined contribution to row 8 is $(-1,3)$. An ID is an address.
-\checkit{You swap the IDs for \texttt{lab} and \texttt{9} in the tokenizer. Your program can still spell \texttt{lab9}, but the model now reads it as \texttt{9lab}. What did you miss?}{The tokenizer sends \texttt{[6, 42]}. The old table still has \texttt{9} in row 6 and \texttt{lab} in row 42. Swap those rows too. If the model predicts tokens, swap the corresponding entries in its output layer.}
+\subsection{Hide part of the recording}
 
-\section{Three ways to pick the pieces}
-\conceptanchor{18-3}
-A dictionary can allow several splits of the same word. Which one does a tokenizer use? Compare three rules. One follows a list of merges, another takes the longest piece it can, and the third scores entire splits.
+Suppose you have a thousand hours of recordings but typed transcripts for only one hour. CTC needs the text to choose the columns. \textcite{baevski2020wav2vec}\index{Baevski, Alexei} used the sound itself to supply a different training target in \emph{wav2vec 2.0}\index{wav2vec 2.0}.
 
-\subsection{BPE remembers a priority order}
-Lab 18 uses one stem with several endings in an example adapted from Sennrich and colleagues. Start with \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order.
+A series of learned filters slides along the waveform, producing a vector for each short stretch. The vectors arrive about 20 milliseconds apart. The context network is a Transformer (Chapter~\ref{ch:20}). It reads the sequence with some stretches hidden. A separate branch converts each original vector into a discrete code. This \textbf{quantization}\index{quantization!speech} step picks entries from learned lists of representative vectors called \textbf{codebooks}\index{codebooks}.
 
-When you receive a new word, apply the highest-priority available merge\index{byte pair encoding!merge order} repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the new text would define a different algorithm.
+How can a gradient change a discrete choice? The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. The forward pass picks one entry per list. The backward pass uses the slopes of the soft probabilities behind those picks.
 
-Follow the two merges on \texttt{lower}. The final numbers are illustrative addresses.
+For each hidden position the context network must pick its codebook representation from a group of candidates that includes 100 distractors from other hidden positions in the same recording. The authors used two codebooks with 320 entries each.
 
-\begin{visual}
-% figure-id: 18-1
-\begin{tikzpicture}
-\node[wordbox] (a) at (0,0) {\texttt{l o w e r}};
-\node[wordbox] (b) at (3.6,0) {\texttt{lo w e r}};
-\node[hot] (c) at (7.1,0) {\texttt{low e r}};
-\node[wordbox] (d) at (10.6,0) {$[12,5,9]$};
-\draw[flow] (a)--node[above]{merge 1}(b);
-\draw[flow] (b)--node[above]{merge 2}(c);
-\draw[flow] (c)--node[above]{lookup}(d);
-\foreach \i/\lab in {0/12,1/5,2/9}{
-\node[anchor=east] at (8.8,-1.1-.49*\i) {$E_{\lab,:}$};
-\foreach \j in {0,...,4}{
-\pgfmathtruncatemacro{\shade}{15+mod(23*\j+35*\i,75)}
-\draw[draw=navy,fill=sky!\shade] (8.9+.5*\j,-1.31-.49*\i) rectangle ++(.45,.43);
-}}
-\draw[flow] (d.south)--(10.6,-.8);
-\node[anchor=west,align=left] at (-.8,-1.5) {Rules and IDs are fixed during ordinary training.\\The five coordinates in each row can change.};
-\end{tikzpicture}
-\caption{Two merge rules produce three positions. The small table uses illustrative IDs and arbitrary embedding values. Which three letters share the first ID?}
-\end{visual}
+At width $d$, each hidden position has a $101\times d$ candidate array. Compare its context vector $c$ with each candidate $q_j$ of the same width. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$ to get a score $s_j$. As in Chapter~\ref{ch:5}, raising $\tau$ makes the probabilities more even. If candidate 1 is correct, its loss is $-\log(e^{s_1}/\sum_j e^{s_j})$. For a smaller example with just two scores, $\log 3$ and zero, the correct candidate gets probability $3/4$ and loss $0.288$.
 
-Recounting all pairs for each of $M$ merges takes $O(MN)$ time for an initial sequence of $N$ symbols. Updating just the pairs next to each merge avoids repeated full scans.
+Training rewards clues that distinguish the missing sound from its neighbors. This contest between one correct choice and distractors is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. The objective $\mathcal L_m+\alpha\mathcal L_d$ adds a diversity penalty\index{wav2vec 2.0!codebook diversity} to the matching loss. The weight $\alpha$ controls the incentive to use more codebook entries. Without it, the network may map many stretches to the same few entries. A distractor with the correct code becomes indistinguishable from the target. If all 101 candidates share a code, their scores tie and the loss stays at $\log101\approx4.6$ regardless of the context. Check how often the model uses each code.
 
-The original translation adaptation began with characters and marked word boundaries. A byte-level version\index{byte pair encoding!byte vocabulary}, used by GPT-2\index{GPT-2} \parencite{radford2019language}, can start from all 256 byte values. A previously unseen Unicode character then has an encoding through its UTF-8 bytes. Some pieces in isolation will be invalid UTF-8, so reassemble bytes before decoding. ByT5\index{ByT5}, a Transformer that reads bytes directly \parencite{xue2022byt5}, skips the merge vocabulary. Sequences can grow long in scripts such as Thai, where a single letter takes three UTF-8 bytes.
+After pretraining, the authors attached a character classifier and used CTC to fine-tune the network on transcribed speech. With about 53,000 hours of unlabeled sound, ten minutes of labeled speech, and a separate language model scoring candidate transcripts during beam search, they reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the easier clean and harder other test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. These rates count substitutions, deletions, and insertions per hundred reference words.
 
-\subsection{WordPiece can take a different path}
-A common BERT-style \textbf{WordPiece}\index{WordPiece} encoder \parencite{song2021fast} takes the longest available prefix and then the longest valid continuation, conventionally printed with \texttt{\#\#}. Suppose the vocabulary contains \texttt{a}, \texttt{ab}, \texttt{\#\#bc} but lacks \texttt{\#\#c}. Greedy longest-match segmentation of \texttt{abc} takes \texttt{ab} and gets stuck. A standard implementation can emit one unknown symbol for the entire word despite the valid split after \texttt{a}.
+\subsection{What changes when the audio comes with text?}
+Whisper\index{Whisper}, released in 2022, used about 680,000 hours of audio paired with text from the web. Its encoder reads a 30-second log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels by time and frequency band. Special symbols tell the decoder whether to transcribe, translate, or include timestamps. The text can be an imperfect match for the recording. This is \textbf{weak supervision}\index{weak supervision}.
 
-Vocabulary training and runtime segmentation are separate choices. Knowing that a system uses greedy lookup does not uniquely identify how it scored candidate pieces during training.
+As in Chapter~\ref{ch:16}, a decoder reads the encoded recording and the text it has already written. Its training loss $-\sum_u\log P(y_u\mid y_{<u},x)$ scores the next symbol given previous text and audio. CTC sums over alignments and makes each frame choice independently given the recording. The Whisper decoder can use previous words to choose between \emph{right} and \emph{write}. Its model card warns that it can write words nobody spoke \parencite{openai2024whisper}. Play a recognizer a long pause or background noise alone and check what it writes.
 
-\subsection{Unigram segmentation scores complete paths}
-\textcite{kudo2018subword}\index{Kudo, Taku} used a \textbf{unigram model}\index{unigram segmentation} that assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Use the path sum from Chapter~\ref{ch:17}, with character boundaries in place of audio frames. Store each prefix total so later prefixes can reuse it. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. For the set $P$ of pieces, with zero-based, half-open slices,
-\[
- F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in P}
- F(i)\,p_{s[i:j]}.
-\]
-Suppose the input has $N$ characters and the longest piece has $L$. With a dictionary tree (a trie\index{tries}) that follows one character per edge, start at each character and walk forward at most $L$ steps. Add a contribution to the corresponding endpoint whenever a walk spells a piece. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. This cost assumes constant average time per edge lookup, as with single-character keys in a Python dictionary.
+\labsection{One letter or two?}
+Suppose the first and last frames each give A a probability of $0.9$. Which transcript wins, A or AA, if the middle frame gives a blank probability of $0.5$? What if it rises to $0.9$?
 
-In \texttt{lab9}, you could keep \texttt{lab} whole or split it into \texttt{la} and \texttt{b}. Try the same choice with just two letters, \texttt{ab}. Give \texttt{a}, \texttt{b}, and \texttt{ab} probabilities $0.4,0.4,0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins because $0.2>0.16$.
+Run \texttt{python labs/17.py}. Multiply the three probabilities along each path, then add the results for paths that spell the same text\index{connectionist temporal classification!repeated letters}. With the lower blank probability, AA gets $0.9\times0.5\times0.9=0.405$, while A gets $0.590$. Raising the blank probability flips the winner. AA gets $0.729$ and A gets $0.262$. Only the path A, blank, A can produce two letters.
 
-A long product of small probabilities can round to zero. To prevent this \textbf{underflow}\index{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$. Combine those sums with the stable log-sum-exp from Chapter~\ref{ch:17}.
+The first number printed for each setting is the chance of empty text. That takes three blanks, so at the lower setting it is $0.1\times0.5\times0.1=0.005$. Change \texttt{PAUSES} to try other middle-frame blank probabilities.
 
-Every complete path has one final edge. Grouping paths by that edge explains the recurrence. Replacing the sum by a maximum and remembering the winning predecessor yields the best segmentation. Sampling paths during training exposes a model to different ways of spelling the same string. SentencePiece\index{SentencePiece}, a tokenizer library \parencite{kudo2018sentencepiece}, supports several segmentation models, including unigram and BPE. In the diagram, compare the weight of the curved edge with the product along the two straight edges.
+The script tracks the probability of reaching each position in the transcript with blanks inserted. It checks that table by listing every path on a tiny alphabet. For the original three identical frames it checks the probabilities $0.216$, $0.688$, and $0.096$ for the empty string, A, and AA. For A, taking the negative log of $0.688$ gives a loss of $0.374$.
 
-\begin{visual}
-% figure-id: 18-2
-\begin{tikzpicture}
-\foreach \i in {0,1,2}{\node[wordbox] (n\i) at (4*\i,0) {\i};}
-\draw[flow] (n0)--node[above]{\texttt{a} \quad $0.4$}(n1);
-\draw[flow] (n1)--node[above]{\texttt{b} \quad $0.4$}(n2);
-\draw[flow,rust] (n0) to[bend right=28] node[below]{\texttt{ab} \quad $0.2$} (n2);
-\end{tikzpicture}
-\caption{Nodes are character boundaries. The best path has weight $0.2$ and the sum of both paths is $0.36$.}
-\end{visual}
+A second table works backward to find the chance of finishing the transcript. The script uses both tables to predict how the loss changes with each score. It checks those predictions for A, AB and AA by nudging each score up and down. Look for the middle A derivative $-0.1814$. The minus sign tells you that raising this score a little lowers the loss for A by about $0.18$ times the increase.
 
-\section{Differentiating the ambiguity}
-Both paths spell \texttt{ab}. When the model sees that string, how much credit should each piece get? Ordinary BPE merges are discrete. With the unigram model, we can differentiate the sum over paths.
+\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Find a path that works if you give OO its own dictionary entry.}{Separate O's need a blank between them. That makes five frames for B, O, blank, O, K. With the new entry, B, OO, K, blank fits in four.}
 
-Set $p=\operatorname{softmax}(z)$ over the three pieces \texttt{a}, \texttt{b} and \texttt{ab} and use the fixed-string objective $\mathcal L=-\log F(2)$, omitting any end symbol. Conditioning on the string gives path probabilities $5/9$ for the single piece and $4/9$ for the split. The split uses two pieces, so the expected number is $1(5/9)+2(4/9)=13/9$.
-
-Use a backward table\index{unigram segmentation!expected counts} $G$ to hold the total weight of all ways to finish the string from each boundary. Set $G(N)=1$ and sum $p_uG(j)$ over pieces $u$ that take you from $i$ to $j$. As with the backward pass for speech, multiply the prefix weight, the step weight, and the suffix weight. Let $c_u$ count occurrences of piece $u$ on a path. Divide by the total to get
-\[
- \mathbb E[c_u]=\sum_{(i,j):\,s[i:j]=u}\frac{F(i)p_uG(j)}{F(N)}.
-\]
-For \texttt{a}, only the edge from 0 to 1 contributes. The remaining \texttt{b} gives $G(1)=0.4$, so the expected count is $1\cdot0.4\cdot0.4/0.36=4/9$.
-
-To see where the gradient comes from, differentiate the log\index{unigram segmentation!gradients} of a sum of path weights. Each path contributes its log-weight derivative multiplied by its share of the sum. The derivative of $\log p_u$ with respect to $z_k$ is $\mathbf 1[u=k]-p_k$. For a path with $m$ pieces and $c_k$ occurrences of piece $k$, the log weight has derivative $c_k-mp_k$. Average over paths and reverse the sign for the loss. Thus
-\[
- \frac{\partial\mathcal L}{\partial z_k}
- =p_k\,\mathbb E[m]-\mathbb E[c_k],\qquad
- \frac{\partial\mathcal L}{\partial z_{\mathrm{ab}}}
- =0.2(13/9)-5/9=-4/15.
-\]
-Gradient descent increases the logit for \texttt{ab}. For \texttt{a} the derivative is $0.4(13/9)-4/9=2/15$. Check your treatment of the split by summing all three derivatives. Since \texttt{b} has the same derivative as \texttt{a}, you get $-4/15+2/15+2/15=0$. If you accidentally used one for the expected number of pieces, the derivatives would sum to $1-13/9=-4/9$. Production unigram training can estimate expected counts using forward and backward passes, reestimate probabilities and prune the vocabulary. This toy derivative holds the vocabulary fixed.
-
-\section{Count the positions in one second}\label{sec:tokenbudget}
-Return to the lab door. We counted pieces of text. Every position costs work. A layer comparing all pairs pays for the square of the position count. How much room will one second of sound and video take in the same list? Use these invented settings. Keep eight video frames from that second, each 64 pixels high and 64 wide, with three color channels. Record one second of mono sound at 16,000 samples per second. Ignore separators and any extra tokens a model adds. Compare the square above the door in the still picture with the same square across two frames.
-
-\begin{visual}
-% figure-id: 18-3
-\begin{tikzpicture}
-\foreach \x/\title in {0/Text,3.4/Image,6.8/Audio,10.2/Video}{
-\node[paneltitle] at (\x+1.4,3.18) {\title};}
-\node[wordbox,minimum width=1.4cm] at (.85,1.65) {\texttt{lab}};
-\node[wordbox] at (2.15,1.65) {\texttt{9}};
-\node[note] at (1.4,.76) {42\qquad\quad 6};
-\foreach \x/\y in {3.8/.5,10.54/.35,10.98/.77}{
-\begin{scope}[shift={(\x,\y)}]
-\draw[fill=sky!12,draw=navy] (0,0) rectangle (2,2);
-\draw[navy,fill=sky!65] (.55,0) rectangle (1.45,1.4);
-\fill[navy] (1.32,.56) circle (1.4pt);
-\draw[navy,fill=sun] (1.07,1.6) rectangle (1.43,1.8);
-\foreach \i in {0,.5,1,1.5,2}{\draw[guidegrid] (0,\i)--(2,\i) (\i,0)--(\i,2);}
-\draw[draw=rust,line width=1.45pt] (1,1.5) rectangle ++(.5,.5);
-\end{scope}}
-\node[note,anchor=east] at (3.78,2.2) {light};
-\draw[ink] (3.78,2.2)--(4.78,2.2);
-\node[note,anchor=west] at (5.82,1.05) {door};
-\draw[ink] (5.26,1.05)--(5.82,1.05);
-\draw[navy,densely dashed] (11.54,1.85) rectangle ++(.5,.5);
-\foreach \x in {11.54,12.04}{\draw[navy,densely dashed] (\x,2.35)--++(.44,.42);}
-\fill[jade!55] (7.75,.46) rectangle (8.65,2.5);
-\foreach \x in {6.85,7.75,8.65,9.55}{\draw[guidegrid] (\x,.46)--(\x,2.5);}
-\foreach \i in {0,...,52}{
- \pgfmathsetmacro{\amp}{.09+.74*abs(sin(19*\i))*exp(-.002*(\i-22)^2)}
- \draw[teal,thick] (6.9+.05*\i,1.5-\amp)--++(0,2*\amp);}
-\foreach \x/\textlabel in {1.4/Two IDs,4.8/One patch,8.2/One window,11.6/One tubelet}{
-\node[note] at (\x,-.04) {\textlabel};}
-\end{tikzpicture}
-\caption{Trace the outlined square above the door. The video encoder takes that square from two frames together. The audio encoder cuts along time alone. The text boundary follows the dictionary.}
-\end{visual}
-
-\subsection{Still image}
-Cut a frame into nonoverlapping squares 16 pixels on a side. Four rows of four give 16 patches\index{tokenization!image patches}\index{image patches!tokenization}. Flatten each patch into $16\cdot16\cdot3=768$ numbers. Multiplying the $16\times768$ array by a learned $768\times d$ matrix gives 16 rows of width $d$. Chapter~\ref{ch:26} shows how the model keeps their locations.
-
-\subsection{Video}
-Eight video frames give $8\cdot16=128$ patch positions. ViViT\index{ViViT}, a video Transformer \parencite{arnab2021vivit}, also explores grouping adjacent frames into \textbf{tubelets}\index{tubelets}. A tubelet here covers one patch for two frames. Four time intervals give $4\cdot16=64$ positions, each with $2\cdot768=1536$ inputs before projection. You read the same number of pixels either way. A projection can preserve the order of the two frames by assigning them different weights. Suppose you keep only the average of the two frames for each square.
-
-\readerpair{I kept the average brightness. Can I tell which frame lit up?}{Swap the two frames. What happens to their average?}
-
-Averaging loses which frame came first. A timestamp for the pair cannot recover that order. Chapter~\ref{ch:29} takes up a related timing problem when camera and microphone clocks disagree.
-
-\subsection{Audio}
-Divide the sound into nonoverlapping windows\index{tokenization!audio windows}\index{audio!window and hop} of 320 samples. Each lasts $320/16000=0.020$ seconds, matching the 20 ms spacing of the audio frames in Chapter~\ref{ch:17}. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
-
-An audio encoder can pass on continuous features. A codec such as SoundStream\index{SoundStream} can instead select entries from several learned dictionaries, called codebooks, as in Chapter~\ref{ch:17}. Each successive choice describes part of the error the earlier choices left behind \parencite{zeghidour2022soundstream}. With an illustrative four codebooks per window, you get 200 IDs for the 50 windows. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
-
-\subsection{Putting the streams together}
-Use two text positions, 50 audio positions, and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array\index{tokenization!multimodal sequence length} has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares each row with every row, including itself, computes $116^2=13{,}456$ or $180^2=32{,}400$ scores. Halving the video count saves about 58 percent of those comparisons.
-
-The projection costs more parameters. Including one bias per output, patches need $768d+d$ and tubelets need $1536d+d$. At $d=128$ those counts are 98,432 and 196,736.
-
-\checkit{You switch from patches to tubelets but also halve the audio step to 160 samples. How much shorter is the sequence?}{You save $128-64=64$ video positions and add $99-50=49$ audio positions. The new sequence has $2+99+64=165$ positions, just 15 fewer than the original 180.}
-
-\labsection{Inspect the input contract}
-Both merge orders led to \texttt{lab}. Will they agree on a new word? Run \texttt{python labs/18.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}. Would both orders shorten \texttt{lo}?
-
-Reverse the tie break\index{byte pair encoding!tie breaking} and the rule check fails. If you run the \texttt{lo} check separately, it fails too. The first learned piece changes even if the second merge still produces \texttt{low}.
-
-Next, apply both rules to the test string as one span. Eleven bytes in \texttt{lowly café} become nine IDs represented by their byte strings. The script checks that joining the bytes recovers the text exactly.
-
-For \texttt{ab}, the program assigns probability $0.2$ to the whole piece and $0.4$ each to \texttt{a} and \texttt{b}. The two ways to spell the word give $0.2+0.4\times0.4=0.36$. How fast does the loss change with each piece's score? The script checks that derivative for the unigram model by nudging the score up and down and comparing the losses (a central difference).
-
-Can you still tell when the light flashed if you combine two frames? In the synthetic video, each of eight frames has 16 square patches. The third square from the left in the top row flashes. The script builds a second clip with the flash in the second frame instead of the first. Compare the two-frame averages and then the ordered pixel lists. The averages match, but the ordered lists differ. Multiplying the lists by the lab's random weight matrix gives different results. Reusing the same weights for both frames hides the swap.
-
-Count 50 audio windows and two text IDs for \texttt{lab9}. The video adds 128 patches or 64 tubelets, each a patch spanning two frames. The script replaces the two IDs for \texttt{lab9} with the nine IDs of \texttt{lowly café}, a stand-in for a sign with an accented letter. The lab checks that the totals rise by seven, from 180 to 187 positions for patches and 116 to 123 for tubelets.
-
-Run the same two merges on \texttt{lowly cafe} without the accent. You get eight pieces instead of nine because neither rule covers the two bytes of é. Each extra vocabulary entry adds $d$ embedding parameters for a row of width $d$ and may enlarge the output projection. Shorter sequences can reduce the number of pairwise comparisons quadratically. A tokenizer whose training data rarely included a writing system may pay this cost on many of its letters. Measure bytes per token separately for each language your users write.
-
-Reordering the pieces in \texttt{lab9} changes the computer's name. When can you safely reorder the entries in a file?
+Who decides whether a pair like OO deserves its own dictionary entry?
 
 \primaryreading
-\paper{https://doi.org/10.18653/v1/P16-1162}{Sennrich et al., 2016}{Neural machine translation of rare words with subword units}{Trace the changes needed to use a compression algorithm for translation.}
-\paper{https://doi.org/10.18653/v1/2021.emnlp-main.160}{Song et al., 2021}{Fast WordPiece tokenization}{Separate longest-match semantics from the runtime of the lookup algorithm.}
-\paper{https://doi.org/10.18653/v1/P18-1007}{Kudo, 2018}{Subword regularization: Improving neural network translation models with multiple subword candidates}{Compare sampling and single-best segmentation.}
-\paper{https://doi.org/10.1162/tacl_a_00461}{Xue et al., 2022}{ByT5: Towards a token-free future with pre-trained byte-to-byte models}{Check which tasks benefit from access to individual bytes.}
-\paper{https://doi.org/10.1109/ICCV48922.2021.00676}{Arnab et al., 2021}{ViViT: A video vision transformer}{Compare frame sampling with tubelet embedding. Which dimensions does each projection see?}
+\paper{https://doi.org/10.1145/1143844.1143891}{Graves et al., 2006}{Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks}{Trace the two ways a path can finish a transcript.}
+\paper{https://proceedings.neurips.cc/paper/2020/hash/92d1e1eb1cd6f9fba3227870bb6d7f07-Abstract.html}{Baevski et al., 2020}{wav2vec 2.0: A framework for self-supervised learning of speech representations}{Find which features the codebooks quantize and which ones the Transformer sees with stretches hidden.}
+\paper{https://proceedings.mlr.press/v202/radford23a.html}{Radford et al., 2023}{Robust speech recognition via large-scale weak supervision}{Look for how the decoder learns which task to perform.}
+\paper{https://doi.org/10.1109/MSP.2012.2205597}{Hinton et al., 2012}{Deep neural networks for acoustic modeling in speech recognition: The shared views of four research groups}{What did the network replace inside the hidden Markov model? What alignment did it still need?}
 
 \furtherreading
-\further{schuster2012japanese}{Describes the first wordpiece inventory, grown one unit at a time by adding the piece that most raises training-data likelihood, for Japanese and Korean speech recognition.}
-\further{kudo2018sentencepiece}{Shows how SentencePiece trains BPE and unigram models straight from raw text by treating the space as an ordinary symbol, so decoding restores the normalized input exactly when the vocabulary covers every character.}
-\further{provilkov2020bpedropout}{Randomly skips BPE merges during training so the model sees several spellings of one word, the BPE counterpart to the unigram sampling in this chapter.}
-\further{bostrom2020byte}{Compares BPE and unigram vocabularies for language model pretraining and finds the unigram pieces track morphology more closely.}
-\further[Section 6.3]{knuth1998art3}{Covers tries and digital search trees, the data structures behind the fast longest-prefix lookup in WordPiece encoders.}
-\further{zeghidour2022soundstream}{Shows how successive codebooks encode what the preceding codebooks missed in a sound clip.}
+\further{graves2005framewise}{Trains bidirectional LSTMs on TIMIT with a phoneme label for each frame, the supervision CTC later removed.}
+\further{hsu2021hubert}{Uses cluster assignments as targets for predicting hidden stretches of speech.}
+\further{graves2013speech}{Trains deep recurrent networks to recognize speech from a sequence of acoustic measurements.}
+\further{hannun2017sequence}{Traces how CTC adds the probabilities of different paths through the same transcript.}
+\further[Sections 14.2--14.3]{russell2021artificial}{Works through the forward recursion and the search for the most likely sequence in hidden Markov models. CTC adds up alignments with a similar table, yet its single best path can still spell the wrong transcript.}
 
-\nocite{sennrich2016neural,song2021fast,kudo2018subword,xue2022byt5,arnab2021vivit}
+\nocite{graves2006connectionist,baevski2020wav2vec,radford2023robust,hinton2012deep}
 \chapterrefs

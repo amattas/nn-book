@@ -1,202 +1,224 @@
-\lesson{Pretraining, transfer and scale}{2018--2022}{What could a program learn about news stories before anyone gives it a list of categories?}
-A teacher wants to sort thousands of news stories for two classes, finance and environment. She has time to label only a few dozen. Can the program practice on the rest?
+\lesson{Learning from unlabeled examples}{2020--2022}{If you lose the names of all the birds in a photo collection, what can you still teach a program?}
+You want a program that recognizes a finch in sunlight or shade. A bird watcher has time to identify only a few photos. What can the program learn about changes in light from the rest?
 
-For self-supervised learning in Chapter~\ref{ch:21}, you made two copies of a photo and asked the program to match them. Try hiding a word instead. You know the answer to \emph{The \_\_\_ approved the loan} because you took out \emph{bank}. The program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
+Make two copies of one photo. Brighten the first. Dim the second. Mix that second copy into a pile of pictures and ask the program to find it. Show it the brightened copy. It scores each picture in the pile for similarity and picks the highest. You kept track of which file you copied, so you can check the answer even if you have no idea what kind of bird you photographed. Count how often it picks the true twin. Training rewards a bigger share of confidence for the twin, whatever clues the program uses.
 
-This practice before the final task is \textbf{pretraining}\index{pretraining}. In Chapter~\ref{ch:12} each layer practiced rebuilding its input. Here the whole model learns at once.
+Suppose each original has a different timestamp in the corner.
 
-The teacher files a story about a bank paying to clean up a river under environment. A rule that sends every mention of \emph{bank} to finance misses it. Which words suggest environment?
+\readerpair{I bet the program can win without seeing a single bird.}{Cover the birds. What still matches?}
 
-After practice, the program can give \emph{bank} different numbers near \emph{loan} and near \emph{river}. A small classifier trained on the teacher's labels can often use differences like these. Reusing earlier training is called \textbf{transfer}\index{transfer learning}.
+Swap the stamps on the dimmed copies of a finch and a gull so that each wears the other bird's stamp. What would a program that learned to read the corners pick?
 
-Cut the sentence off after \emph{The}. How much less certain is your guess? In 2018 the first Generative Pre-trained Transformer (GPT)\index{GPT} played this cutoff game \parencite{radford2018improving}. Bidirectional Encoder Representations from Transformers (BERT)\index{BERT} used clues on both sides, as in the first puzzle \parencite{devlin2019bert}.
+It would pick the wrong bird. A perfect score tells you nothing yet about its ability to recognize a bird. Crop out the corner and try again. Crop too far and one copy shows only sky.
 
-Your training budget limits the total computing you can spend. Would you buy more adjustable weights or more tokens of text to practice on?
+Making a question and its answer from the data is called \textbf{self-supervised learning}\index{self-supervised learning}. In Chapters~\ref{ch:11} and~\ref{ch:20}, the next word supplied the answer. In Chapter~\ref{ch:17}, a speech model had to pick a hidden stretch of sound from several similar stretches of the same recording.
 
-\brush{By the probability chain rule (Appendix~\ref{ch:A}), multiply the chance of \emph{the} by that of \emph{bank} given \emph{the}. With $0.1(0.5)=0.05$, the negative natural logs add to $2.303+0.693\approx-\log 0.05$. For a power law, $d(x^{-a})/dx=-ax^{-a-1}$. A loss term $N^{-1/2}$ falls from $0.1$ to $0.05$ as $N$ grows from 100 to 400. See Chapter~\ref{ch:11} and Appendix~\ref{ch:A} for softmax and its gradient.}
+Matching a photo to its dimmed copy pushes the program to ignore brightness. That helps a bird watcher recognize a finch in shadow. It hurts if you need to measure feather brightness. If the program learns to tell birds apart across changes in light, you can reuse those clues to teach it species names from a few labeled photos.
 
-\section{One text, two prediction problems}
-\conceptanchor{22-1}
-Return to the missing word. To compare two ways of guessing it, keep the target fixed and change which clues the model sees. A \textbf{causal language model}\index{language models!causal prediction} assigns a probability to an ordered sequence. Condition the first token on a start symbol. For a complete document, let $x_T$ be an end symbol. Here $x_{<t}$ means all tokens before position $t$. Write
-\[
- p_\theta(x_{1:T})=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
- \qquad \mathcal L_{\mathrm{causal}}=-\sum_{t=1}^{T}\log p_\theta(x_t\mid x_{<t}).
-\]
-For the prefix \emph{the bank lent}, suppose the probabilities of each successive word given its predecessors are $0.1$, $0.5$ and $0.2$. The prefix has probability $0.1(0.5)(0.2)=0.01$. Its loss is $-\log(0.01)\approx4.61$ nats.
+\brush{To compare two views of a bird, represent each by a unit vector. Score each candidate by its dot product with the starting view. Softmax turns scores into probabilities. The loss is the negative log of the true twin's probability. If the twin gets all the probability, the loss is zero. If it gets half, the loss rises to $-\log 0.5\approx0.69$. Chapter~\ref{ch:2} covers the two-choice case. Appendix~\ref{ch:A} reviews derivatives.}
 
-During training, the causal mask\index{causal mask!next-token prediction} from Chapter~\ref{ch:20} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
+\section{Who competes for a match?}
+\conceptanchor{21-1}
+The two copies of a photo should match. Which pictures should compete with the right answer? How much probability does the true twin get? Let's compute that share and the loss by hand.
 
-For \textbf{masked language modeling}\index{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
-\[
- \mathcal L_{\mathrm{mask}}=-\sum_{t\in M}\log p_\theta(x_t\mid\tilde x).
-\]
-The BERT paper appeared as a preprint in 2018 and a conference paper in 2019. Original BERT\index{BERT!masking rules} selected about 15 percent of WordPiece positions (Chapter~\ref{ch:18}). Roughly $0.15T$ positions supply targets instead of $T$, although the encoder processes the whole sequence. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. The last two cases give the model practice without the special mask symbol, which ordinary text lacks. Targets always referred to the original tokens.
+Start with two files, a finch and a gull. Use \textbf{data augmentation}\index{data augmentation} to make two randomly edited copies of each photo. Cropping, flipping and dimming ask the network to ignore position, left versus right and brightness. Random changes to brightness, contrast, saturation and hue, sometimes removing color entirely, are called color distortion.
 
-BERT also used a next-sentence prediction task\index{next-sentence prediction}. Did a second sentence really follow the first in the source text? The masked objective alone does not give the left-to-right factorization above.
+An \emph{encoder}\index{encoders!image features} maps each edited picture to a list of features, numbers it computes from the picture. A smaller network, the \textbf{projection head}\index{projection head}, turns the list into a point whose direction we can compare with others.
 
-\Needspace{12\baselineskip}
-The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}. Which row can use the next verb to decide between them?
+\textcite{chen2020simple}\index{Chen, Ting} called their framework SimCLR\index{SimCLR}. It trains both networks to match views of the same image. You can then discard the head and test the encoder on a task such as identifying species. Chen and colleagues found that features taken before the head kept more information such as color and served a later classifier better. To test the encoder, freeze its weights\index{feature extraction!frozen encoder} as in Chapter~\ref{ch:12} and train a single layer on a few labeled birds.
+
+Call the starting view the query, the other edit of that file its partner and all the other views rivals. In the four views below, look for a clue that survives both cropping and dimming.
 
 \begin{visual}
-% figure-id: 22-1
+% figure-id: 21-1
 \begin{tikzpicture}
-\node[anchor=east] at (-1.3,0) {Causal};
-\node[wordbox] (a) at (0,0) {the};
-\node[hot] (b) at (3,0) {\_\_\_};
-\node[text=ink] (verb) at (6,0) {lent};
-\draw[flow,thick] (a) to[bend left=16] (b);
-\draw[rust,dashed,thick] (verb.west) to[bend right=16] node[midway,fill=white,inner sep=1pt] {$\times$} (b.east);
-\node[anchor=west] at (7,0) {Prefix only};
-\node[anchor=east] at (-1.3,-1.6) {Masked};
-\node[wordbox] (c) at (0,-1.6) {the};
-\node[hot] (d) at (3,-1.6) {[MASK]};
-\node[wordbox] (e) at (6,-1.6) {lent};
-\draw[flow,thick] (c) to[bend right=16] (d);
-\draw[flow,thick] (e) to[bend left=16] (d);
-\node[anchor=west] at (7,-1.6) {Both sides};
+\foreach \x/\i/\name/\role in {0/1/Head crop/Query,3.65/2/Dimmed/Partner,7.3/3/Wing crop/Rival,10.95/4/Flipped/Rival}{
+\begin{scope}[xshift=\x cm]
+\node[paneltitle] at (1.42,2.86) {\role};
+\begin{scope}
+\clip[rounded corners=2pt] (0,0) rectangle (2.84,2.46);
+\fill[sky!20] (0,0) rectangle (2.84,2.46);
+\ifnum\i<3
+ \draw[teal,line width=2.2pt] (0,.24)--(2.84,.56);
+ \ifnum\i=1 \pgftransformshift{\pgfpoint{-2.65cm}{-2.81cm}}\pgftransformscale{2.35}\fi
+ \draw[navy,thick] (1.6,.85)--(1.55,.39) (1.35,.8)--(1.27,.38);
+ \draw[navy,fill=navy] (.98,1.17)--(.07,.77)--(.89,.83)--cycle;
+ \draw[navy,fill=sun] (1.42,1.12) ellipse (.81 and .59);
+ \draw[navy,fill=coral] (2.26,1.83)--(2.67,1.67)--(2.26,1.52)--cycle;
+ \draw[navy,fill=sun] (1.91,1.71) circle (.48);
+ \fill[white] (2.05,1.79) circle (.14);
+ \fill[navy] (2.07,1.79) circle (.092);
+ \draw[navy,fill=teal] (.42,1.16) .. controls (1,1.7) and (1.8,1.59) .. (1.66,1.12) .. controls (1.56,.81) and (.77,.85) ..cycle;
+ \draw[white,thick] (.96,1.38)--(1.23,.96);
+\else
+ \ifnum\i=3 \pgftransformshift{\pgfpoint{-.5cm}{-1.9cm}}\pgftransformscale{1.95}
+ \else \pgftransformshift{\pgfpoint{2.84cm}{0cm}}\pgftransformxscale{-1}\fi
+ \draw[navy,fill=white,thick] (.05,.95)--(1.53,1.29) .. controls (2.06,1.77) and (2.4,1.68) .. (2.44,1.31) .. controls (2,.87) and (1.62,.46) .. (.05,.95);
+ \draw[navy,fill=sun] (2.4,1.44)--(2.79,1.25)--(2.39,1.29)--cycle;
+ \fill[navy] (2.22,1.43) circle (1.5pt);
+ \draw[navy,fill=slate!65] (1.86,1.12) .. controls (1.34,1.92) and (.89,2.2) .. (.17,2.1) --(.72,1.78)--(.43,1.81)-- (1.08,1.52)--(.83,1.5)--(1.31,1.02);
+ \fill[navy] (.17,2.1)--(.72,1.78)--(.43,1.81)--(1.08,1.52)--(.87,2.03)--cycle;
+\fi
+\end{scope}
+\ifnum\i=2 \fill[navy,opacity=.28] (0,0) rectangle (2.84,2.46);\fi
+\ifnum\i=2 \node[note,anchor=north west,fill=white,inner sep=2pt] at (.08,2.38) {07:12};\fi
+\ifnum\i=4 \node[note,anchor=north east,fill=white,inner sep=2pt] at (2.76,2.38) {09:31};\fi
+\draw[sampleframe] (0,0) rectangle (2.84,2.46);
+\node[note] at (1.42,-.41) {\name\quad $z_{\i}$};
+\end{scope}}
 \end{tikzpicture}
-\caption{The target is the same word. The conditioning information changes. The causal predictor cannot see the unboxed word \emph{lent}.}
+\caption{The crops cut off the timestamps. What could a program that reads only stamps do with the head crop? All four share an encoder and head. Each $z_i$ is one row of the normalized feature array $Z$. Only the last three compete for the match.}
 \end{visual}
 
-Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}. For causal prediction, exponentiate the mean negative log probability per token. If two successive tokens get probabilities $1/2$ and $1/8$, their joint probability is $1/16$. The perplexity is $\sqrt{16}=4$. Averaging the reciprocals gives 5 and misses the effect of taking logs. A masked predictor allowed to see the following word may face a much easier task.
+Let $B$ count original files and $d$ count projected coordinates. With one finch and one gull, $B=2$. Put both finch views first, then both gull views. Stack the $2B$ projections as rows of an array of shape $2B\times d$. Divide each nonzero row by its length to get $Z$.
 
-\textbf{Common pitfall.} Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For tokenizers that can rebuild the same original text exactly, sum the negative log probabilities. Divide by the original byte count and by $\log 2$ to get bits per byte\index{bits per byte}. For 250 tokens covering 1,000 bytes with a total loss of 500 nats, that's $500/(1000\log 2)\approx0.72$ bits per byte.
+The score matrix $S=ZZ^\top/\tau$ has shape $2B\times 2B$. As in Chapter~\ref{ch:5}, the positive \textbf{temperature}\index{temperature!contrastive loss} $\tau$ sets how much a small lead counts. Exclude the diagonal before taking a softmax over each row.
 
-\checkit{Your test repeats \emph{the bat flew} and \emph{the bank lent} equally often. A model that should see only \emph{the} predicts every noun correctly. How could you test whether it sees the verb?}{Swap \emph{flew} and \emph{lent} in the test data and compare the scores for the nouns. A change gives away the leak. With only \emph{the} as input, a fixed guess gets half right.}
-
-\section{From a hidden state to a gradient}
-Suppose the program gives \emph{bank} too little probability. Which weights get the correction? The model adjusts both the scores it assigns to the words and the way it combines clues to produce those scores.
-
-Write the hidden state as a column $h\in\mathbb R^d$. Compute the logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}\index{tied weights!input and output embeddings}. This saves parameters and gives a token's row two sources of gradient.
-
-To isolate the output contribution, hold $h$ fixed. Let $e_y$ be the one-hot vector for the true class $y$. For $p=\operatorname{softmax}(z)$,
+For query $i$, let $j$ be its partner and $k$ index candidates. Write $p_{ik}$ for the probability assigned to candidate $k$. SimCLR uses normalized temperature-scaled cross-entropy (NT-Xent)\index{NT-Xent}, a form of InfoNCE\index{InfoNCE}. The contest works like the contrastive loss in Chapter~\ref{ch:17}. Here the other photos in the batch supply the distractors. For $k\ne i$,
 \[
- \ell=-z_y+\log\sum_j e^{z_j},\qquad
- \nabla_z\ell=p-e_y,\qquad
- \nabla_W\ell=(p-e_y)h^\top,\quad \nabla_h\ell=W^\top(p-e_y).
+ p_{ik}=\frac{\exp S_{ik}}{\sum_{m\ne i}\exp S_{im}}.
 \]
-Causal and masked training both send back $p-e_y$ at each scored position, as in Chapter~\ref{ch:11}. They differ in which positions they score and which input produces $h$.
-
-Suppose the candidates, \emph{bat} and \emph{bank}, receive logits $(0,\log 3)$ and the answer is \emph{bank}. The loss is $-\log(3/4)\approx0.288$ nats. For $h=(1,2)^\top$ the gradient is
+The loss for that query is
 \[
- \nabla_W\ell=\begin{pmatrix}0.25&0.50\\-0.25&-0.50\end{pmatrix}.
+ \ell_i=-\log p_{ij}=-S_{ij}+\log\sum_{k\ne i}\exp S_{ik}.
 \]
-A descent step changes both rows of $W$. The \emph{bank} row moves toward $h$ and the \emph{bat} row moves away, in proportion to the probability of \emph{bat}. Backpropagation through $\nabla_h\ell$ also trains the network that assembled the context.
-
-\checkit{Your code updates only $W$ with a step size of $0.1$. The score for \emph{bank} falls by $0.125$. Which sign would you check first?}{Check that the code subtracts the gradient. The \emph{bank} row should gain $(0.025,0.05)$ and the \emph{bat} row should lose the same amount. With $h$ and the bias fixed, the score for \emph{bank} should rise by $0.025+2(0.05)=0.125$.}
-
-\Needspace{7\baselineskip}
-\section{Three ways to reuse the work}
-The model has practiced predicting missing words. To sort news stories, do you need to change its weights?
-
-In Chapter~\ref{ch:21} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction}\index{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}\index{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
-
-ELMo\index{ELMo} (Embeddings from Language Models) ran one network left to right and another right to left. Each task could choose a weighted blend of the numbers each layer produced for a word \parencite{peters2018deep}.
-
-\textbf{Fine-tuning}\index{fine-tuning} also updates some or all of the underlying parameters. It can reshape representations for a task but may overfit small data or degrade existing behavior.
-
-\textcite{dai2015semi}\index{Dai, Andrew M.}\index{Le, Quoc V.} pretrained recurrent networks on unlabeled sequences. In Universal Language Model Fine-tuning (ULMFiT)\index{ULMFiT}, \textcite{howard2018universal}\index{Howard, Jeremy}\index{Ruder, Sebastian} adapted a model first to a subject area and then to a classification task. They let only the classifier change at first, then released earlier layers one at a time, working back toward the input.
-
-\textbf{Common pitfall.} Hold out entire documents or source groups before creating examples. Overlapping windows from one document in training and evaluation can make a weak transfer method look excellent.
-
-GPT-2\index{GPT-2} could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language}\index{Brown, Tom B.} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
-
-Suppose your news desk needs four labels and each story has 768 features. A linear head trains $4(768)+4=3{,}076$ parameters including biases. Take an illustrative encoder with 100 million parameters and four prompt examples of 50 tokens each. Compare the cost per task with the extra tokens per request.
-
+Average over all $2B$ queries. In our toy batch take the two finch vectors to be $(1,0)$ and the two gull vectors $(0,1)$. At $\tau=0.5$, compare the head crop's scores with the other rows. Crosses mark excluded self-matches.
 \begin{center}
-\small
-\begin{tabular}{@{}llll@{}}
+\begin{tabular}{lrrrr}
 \toprule
-Method & Weights updated & Parameters stored & Extra tokens \\
+View & Head crop & Dimmed & Wing crop & Flipped\\
 \midrule
-Feature extraction & Head & 3,076 & 0 \\
-Full fine-tuning & Encoder and head & 100,003,076 & 0 \\
-Prompt examples & None & 0 & 200 \\
+Head crop & $\times$ & 2 & 0 & 0\\
+Dimmed & 2 & $\times$ & 0 & 0\\
+Wing crop & 0 & 0 & $\times$ & 2\\
+Flipped & 0 & 0 & 2 & $\times$\\
 \bottomrule
 \end{tabular}
 \end{center}
+The head crop gives its partner 2 and each rival zero. The partner gets $e^2/(e^2+2)\approx0.787$ and the loss is about $0.240$. If your program reports $0.440$ for the partner's probability, check the diagonal. The head crop scores 2 against itself, so including it gives $e^2/(2e^2+2)\approx0.440$.
 
-\section{How much model can the data support?}
-\conceptanchor{22-4}
-In a dense layer, training an extra weight costs work on every token. With a fixed budget, how many tokens would you give up for a larger model?
+\textcite{becker1992self}\index{Becker, Suzanna} trained modules to agree about neighboring image regions. \textbf{Contrastive learning}\index{contrastive learning} pulls matching examples together and pushes different ones apart, as in the distance function of \textcite{hadsell2006dimensionality}\index{Hadsell, R.}. In contrastive predictive coding\index{contrastive predictive coding}, \textcite{oord2018representation}\index{van den Oord, Aaron} used InfoNCE to pick one match out of several candidates. \textcite{wu2018unsupervised}\index{Wu, Zhirong} treated each photo as its own class and stored earlier features in a memory bank.
 
-\textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
+\section{What moves when the guess is wrong?}
+Return to the uncropped copies in the opening. All four still have timestamps. Swap the stamps on the two dimmed copies and use the bright finch as the query. A stamp reader gives the dimmed finch zero, the dimmed gull 2 and the bright gull zero. The partner gets just $1/(e^2+2)\approx0.107$ and the loss jumps to $2.240$. Raising the partner's score helps. Raising a rival's score hurts. How much does each change matter?
 
-\textcite{hoffmann2022training}\index{Hoffmann, Jordan} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Kaplan and colleagues used many models with fewer than 100 million parameters. They also used one learning-rate schedule for all runs. Hoffmann's team found that a short run with a schedule matched to its length reached a lower loss than a long run stopped after the same number of tokens.
-
-Their 70-billion-parameter Chinchilla model\index{Chinchilla}, trained on roughly 1.4 trillion tokens, outperformed the 280-billion-parameter Gopher on many tasks at a similar training cost. That works out to about 20 tokens per parameter.
-
-\textbf{Common pitfall.} That ratio reflects the best runs Hoffmann and colleagues found at each budget. Refit it for your data, architecture and cost target.
-
-A simplified fit for dense training\index{scaling laws!training budget} predicts loss $L$ from parameter count $N$ and tokens processed $D$. With positive fitted constants and an estimate for the number of training operations $C$, we have
+Differentiating the log of the sum divides each exponential by the sum. The first term subtracts one for the partner. Thus for $k\ne i$,
 \[
- L=E+A N^{-\alpha}+B D^{-\beta},\qquad C\approx6ND.
+ \frac{\partial\ell_i}{\partial S_{ik}}=p_{ik}-\mathbf{1}[k=j],\qquad
+ \frac{\partial\ell_i}{\partial z_i}
+ =\frac{\sum_{k\ne i}p_{ik}z_k-z_j}{\tau}.
 \]
-Here $L$ is the loss written $\mathcal L$ elsewhere in this book. We follow Hoffmann and colleagues in calling its limiting value $E$ as $N$ and $D$ grow. The terms $AN^{-\alpha}$ and $BD^{-\beta}$ are the extra losses from too few weights and too few tokens.
+Here $z_i$ denotes row $i$ of $Z$ and the indicator is one when the indices match. After the swap, the score derivatives are\index{contrastive loss!score derivatives} $-0.893$ for the dimmed finch, $0.787$ for the dimmed gull and $0.107$ for the bright gull. Now return to the crops and the correct match. The partner gets $0.787$ and each rival about $0.107$. Compare the effects.
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Candidate & Score derivative\\
+\midrule
+Partner & $-0.213$\\
+Wing crop & $0.107$\\
+Flipped view & $0.107$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The score derivatives sum to zero before rounding. The query derivative is about $(-0.426,0.426)$.
 
-The factor six estimates two operations per weight per token (one multiply and one add) for a forward matrix multiply and roughly twice that for backward propagation. Attention at long contexts, embeddings and sparse routing complicate the approximation. Set $K=C/6$, substitute $D=K/N$ and differentiate with respect to $\log N$ using $d/d\log N=N\,d/dN$.
-\[
- \frac{dL}{d\log N}=-\alpha A N^{-\alpha}+\beta B(N/K)^\beta,
- \qquad
- N_*=\left(\frac{\alpha A}{\beta B}K^\beta\right)^{1/(\alpha+\beta)} .
-\]
-At fixed $C$, setting the derivative to zero gives model size $N_*$ and token count $D_*=K/N_*$. The second derivative with respect to $\log N$ is $\alpha^2 A N^{-\alpha}+\beta^2 B(N/K)^\beta$. Both terms are positive, so this stationary point is the unique minimum of the fit. At the minimum the marginal gain from more weights balances the cost of fewer training tokens.
+Let $G$ be the $2B\times2B$ array of derivatives of the summed loss with respect to $S$, with zero diagonal. Row $i$ of $Z$ gets $G_iZ/\tau$ as a query and $(G^\top)_iZ/\tau$ as a candidate for other queries. The full derivative is $(G+G^\top)Z/\tau$. Divide by $2B$ for the mean loss.
 
-With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quadrupling compute doubles both, whatever the coefficients. But how many tokens should each weight get? With $\alpha=\beta$, the derivative vanishes when $A N_*^{-\alpha}=B D_*^{-\alpha}$, so $D_*/N_*=(B/A)^{1/\alpha}$. A larger data coefficient $B$ favors more tokens per weight. For $A=B$, the toy fit gives just one, since $N_*=D_*=\sqrt K$ in the chosen units. Compare the loss at the best size and at four times that size.
+If the raw row is $u$ and $z=u/\|u\|$, a small change $du$ changes its length by $z^\top du$ when we treat $z$ and $du$ as column vectors. The quotient rule gives\index{normalization!unit vector gradient} $dz=(du-z(z^\top du))/\|u\|$. Write this as $dz=J\,du$ with $J=(I-zz^\top)/\|u\|$. The chain rule multiplies the gradient by $J^\top=J$, removing the component along $z$ and dividing by the original length. With $u=(1,0)^\top$ the gradient $(-0.426,0.426)^\top$ becomes $(0,0.426)^\top$. Increasing the length alone cannot improve a match.
+
+Computing all scores takes $O(B^2d)$ work. With 512 files the full matrix holds $1024^2$ scores, or 4 MiB at four bytes each. That count leaves out the activations saved to train the encoder on all $2B$ views. In Momentum Contrast (MoCo)\index{Momentum Contrast}, \textcite{he2020momentum}\index{He, Kaiming} replaced the memory bank with a queue of features from earlier batches, so the rival list can grow without processing more views on each step. A second encoder produces the queued features. Its weights track a moving average of the trained encoder's weights. This slows the changes and helps keep new features comparable to the fixed ones in the queue. That averaging gives MoCo its name.
+
+\textbf{Common pitfall.} A second photo of the same bird counts as a rival. The loss pushes it away from the query, penalizing features that identify the species. Check how often rivals share a species.
+
+\section{Can the target come from yesterday's network?}
+If you only reward agreement between two views, an encoder that always returns $(1,0)$ scores perfectly. This loss of variation is called \textbf{collapse}\index{collapse!constant representations}. In the four-view game, collapse gives each candidate a third of the probability and costs $\log 3=1.099$ per query.
+
+The 4 MiB score matrix is one cost of keeping so many rivals. Can you drop the rivals and still learn useful differences? In Bootstrap Your Own Latent (BYOL)\index{BYOL}, \textcite{grill2020bootstrap}\index{Grill, Jean-Bastien} trained an online network to predict a target network's output without any rivals. Only the online side has an extra network, the predictor, to make that guess. Trace the lower solid path to the target, then follow the dashed arrow to see where the target network's weights come from.
 
 \begin{visual}
-% figure-id: 22-2
-\begin{tikzpicture}[x=1.5cm,y=1.1cm]
-\draw[flow] (-3,0)--(3.35,0) node[right] {$\log_2(N/N_*)$};
-\draw[flow] (-3,0)--(-3,3.5) node[above right]{Loss above $E$ (illustrative units)};
-\draw[signal,domain=-3:3,samples=61] plot (\x,{2^(-.5*\x)+2^(.5*\x)});
-\foreach \y in {2,2.5}{\draw[ink] (-3,\y)--(-3.08,\y) node[left] {$\y$};}
-\draw[rust,dashed] (0,0)--(0,2) (2,0)--(2,2.5);
-\draw[pointmark] (2,2.5) circle (2pt);
-\node[above left] at (2,2.5) {$2.5$};
-\draw[pointmark] (0,2) circle (2pt);
-\node[above] at (0,2.08) {Balanced ($2$)};
-\foreach \i in {-2,-1,0,1,2}{\node[below] at (\i,0) {$\i$};}
-\node[align=center] at (-1.15,1.06) {Too few\\weights};
-\node[align=center] at (1.15,1.06) {Too few\\tokens};
+% figure-id: 21-2
+\begin{tikzpicture}
+\foreach \y/\shade/\name in {1.35/sun/Original,-1.35/sun!60!navy/Dimmed}{
+ \begin{scope}[yshift=\y cm]
+  \draw[sampleframe,fill=sky!20] (-.9,-.6) rectangle (.9,.6);
+  \draw[navy,fill=\shade] (-.12,-.08) ellipse (.5 and .35);
+  \draw[navy,fill=coral] (.43,.32)--(.7,.21)--(.43,.10)--cycle;
+  \draw[navy,fill=\shade] (.26,.21) circle (.28);
+  \fill[navy] (.34,.26) circle (.055);
+  \draw[navy,fill=teal] (-.69,-.2) to[bend left=36] (0,-.06) to[bend left=30] cycle;
+  \node[note,below] at (0,-.62) {\name};
+ \end{scope}}
+\node[box] (s) at (3.2,1.35) {Online network};
+\node[statebox] (t) at (3.2,-1.35) {Target network};
+\node[hot] (p) at (7,1.35) {Predictor};
+\node[hot] (l) at (10,0) {Compare};
+\draw[flow,thick] (.92,1.35) to[bend left=12] (s.west);
+\draw[flow,thick] (.92,-1.35) to[bend right=12] (t.west);
+\draw[flow,thick] (s.east) to[bend left=10] (p.west);
+\draw[flow,rust,dashed] (s.south) to[bend right=20] node[right,note]{Average weights} (t.north);
+\draw[flow,very thick] (p.east) to[out=0,in=90] (l.north);
+\draw[flow,thick] (t.east) to[out=0,in=-90] node[below,pos=.38,note]{No gradient} (l.south);
 \end{tikzpicture}
-\caption{At fixed cost, the lab's scaled loss above $E$ is $2^{-0.5x}+2^{0.5x}$ for $x=\log_2(N/N_*)$. How much does it rise if you use four times the optimal number of weights?}
+\caption{BYOL trains the upper path to predict the lower path's output. The dashed update follows the optimizer step. Each view takes a turn on each path, and the two losses are added.}
 \end{visual}
 
-Take the lab's $A=B=1$, $\alpha=\beta=0.5$ and $C=6\times10^{18}$. At $N=D=10^9$, excess loss is $2\times10^{-4.5}\approx6.32\times10^{-5}$. With $N=4\times10^9$ and $D=2.5\times10^8$, it rises to $7.91\times10^{-5}$, up 25 percent (2 to 2.5 on the graph).
+Call the online weights $\theta$ and the corresponding target weights\index{BYOL!target network} $\xi$, arrays of the same shape. The prediction $a$ and target $b$ are unit vectors with $d$ entries each. Minimizing $\|a-b\|^2=2-2a^\top b$ rewards agreement. A dot product of $0.8$ costs $0.4$. Hold the target fixed during differentiation.
 
-Grow weights and tokens together as the budget rises. For deployment, a smaller model trained longer can be attractive if inference dominates total cost. A loss fit also cannot certify factual accuracy or reliable behavior on a specific workload. Those claims require separate evaluations.
+After the online update, move the target a fraction $1-m$ toward it using $\xi\leftarrow m\xi+(1-m)\theta$. For an easy calculation, take $m=0.9$. An old target weight of 2 and a new online weight of 5 give $0.9(2)+0.1(5)=2.3$. BYOL started at $m=0.996$ and increased it toward one, so the target moved more slowly.
 
-\labsection{Measure the value of one clue}
-The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe}\index{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
+Grill and colleagues saw collapse when they removed the predictor from BYOL. \textcite{chen2021exploring}\index{Chen, Xinlei} dropped the moving average in SimSiam\index{SimSiam} and saw collapse when they removed either the stop on gradients or the predictor. Check how much each output varies across different birds. A constant output can give zero prediction error while erasing every distinction.
 
-The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). The prefix probe starts with scores of 1 for \emph{bat} and 0 for \emph{bank}. That bias costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
+\subsection{Predicting probabilities across crops}
+\textcite{caron2021emerging}\index{Caron, Mathilde} called their method \textbf{DINO}\index{DINO}, short for self-distillation with no labels\index{distillation!self-distillation}. The teacher is a slowly averaged copy of the network. The network being trained, the student, learns to match the teacher's probabilities over $K$ numbered output slots. Nobody names the slots. Training determines what each means. The teacher sees large crops. The student also sees small ones.
 
-The second probe reaches about 0.005 nats. Exponentiating the losses gives 2 and about 1.005 effective alternatives, the perplexities for these two tasks. The verb settles the answer.
+For teacher probabilities $q$ and student probabilities $p$ from different views, the loss is $-\sum_i q_i\log p_i$. If $q=(0.9,0.1)$ and $p=(0.5,0.5)$, the loss is $\log 2$ even though the teacher favors one slot nine to one. If the student copies the teacher, $p=(0.9,0.1)$, the loss falls to $0.325$, the teacher's own entropy. Subtracting a running center from teacher scores discourages one output from dominating. A low teacher temperature sharpens the differences that remain.
 
-Now flip the verb feature's sign\index{masked language modeling!swapped verbs} and keep the trained weights fixed. The second probe misses every word. Its loss rises to about 5.294 nats. Would 200 more steps on the original sentences help on the swapped ones? The probe trusts the verb even more. Its loss falls to 0.00251 nats on the original sentences and rises to 5.988 on the swapped ones.
+\checkit{The teacher gives every finch and gull the probabilities $(0.9,0.1)$. The student matches them exactly. Swap the student crops between species. What happens to the loss, and what does that tell you?}{It stays at $0.325$. Even a mismatched pair gives the same answer. The outputs have collapsed, so matching the teacher gives the student no reason to tell a finch from a gull.}
 
-The last test asks how to spend a fixed training budget\index{scaling laws!worked allocation}. Allow six operations per weight per token. The script searches for the lowest predicted loss at $6\times10^{18}$ operations. With equal coefficients and exponents the best split is a billion weights and a billion tokens. Section 22.4 shows why this toy fit gives one token per weight. Chinchilla's roughly 20 came from comparing runs at different budgets.
+\Needspace{7\baselineskip}
+\section{What if the missing pixels are the answer?}
+Can the photo itself supply the target without a second network to generate it? \textcite{he2022masked}\index{He, Kaiming} adapted the reconstruction task from Chapter~\ref{ch:12}. Their \textbf{masked autoencoder}\index{masked autoencoder} (MAE) uses the square patches from Chapter~\ref{ch:18} and hides many of them. Its encoder sees only visible squares and their positions. A smaller decoder adds placeholders at the missing positions and predicts pixels there. Training minimizes the mean squared error over the hidden patches. The authors also tried normalizing each patch's pixels first and found that it helped classification.
 
-How can you fit the trained model on a laptop and still adapt it to a new job?
+On a $14\times14$ grid, hiding three quarters of 196 squares leaves 49. Count just the patch pairs, leaving out one extra summary token.
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Stage & Patch tokens & Attention pairs per layer\\
+\midrule
+Encoder (visible patches) & 49 & $49^2=2{,}401$\\
+Decoder (full grid) & 196 & $196^2=38{,}416$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Hiding three quarters of the patches cuts the encoder's pair count by a factor of sixteen. Its per-patch layers do a quarter of their original work, and the smaller decoder still sees all 196 positions. He and colleagues measured a $2.8\times$ speedup in one training comparison.
+
+Freeze the encoder and fit a linear classifier to a few labeled birds. Then let the whole network adapt to the same examples. Test both on birds from a different camera. If accuracy falls sharply, look for a shortcut such as that timestamp before spending more on training. If the classifier still recognizes the species, the encoder learned useful features from the unlabeled photos. A few labels were enough to connect those features to names.
+
+\labsection{A matcher that never looks at the bird}
+Which matcher will the stamp swap fool? Run \texttt{python labs/21.py}. All four views keep their timestamps. For each finch view the other finch is its partner and both gulls are rivals.
+
+One encoder reads the bird, the other the timestamp\index{contrastive learning!timestamp shortcut} (\texttt{tag}). Both give the partner probability $0.787$ and loss $0.240$, its negative log probability. Swap the tags on the second copies. The tag encoder's loss jumps to $2.240$. The bird encoder's loss holds steady.
+
+Nudging the first finch view's features checks its loss slopes $(-0.426,0.426)$ from Section 21.2. Including losses where that view competes as a candidate checks the full derivative $(G+G^\top)Z/\tau$.
+
+Now nudge the scores $S_{12}$ and $S_{21}$ together (rows 0 and 1 in the script). The total loss has slope $2(0.787-1)\approx-0.426$. Replace the partner with a gull-like crop and the first view's loss rises to $\log3\approx1.10$.
+
+\checkit{A third matcher still finds every partner after you swap the timestamps. The finch always sits on a fence, and the gull stands on sand. How could you test whether the matcher relies on the scenery?}{Swap the backgrounds in the second copies. If the original finch now matches the gull on the fence, changing the scenery was enough to fool the matcher.}
+
+Can the encoder learn a new job from a few labels?
 
 \primaryreading
-\paper{https://doi.org/10.18653/v1/N18-1202}{Peters et al., 2018}{Deep contextualized word representations}{Find the task-specific mixture of recurrent layers.}
-\paper{https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf}{Radford et al., 2018}{Improving language understanding by generative pre-training}{Compare the unsupervised and supervised objectives.}
-\paper{https://doi.org/10.18653/v1/N19-1423}{Devlin et al., 2019}{BERT: Pre-training of deep bidirectional Transformers for language understanding}{Check the corruption probabilities and downstream input formats.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2020/hash/1457c0d6bfcb4967418bfb8ac142f64a-Abstract.html}{Brown et al., 2020}{Language models are few-shot learners}{Distinguish demonstrations in context from parameter updates.}
-\paper{https://doi.org/10.48550/arXiv.2001.08361}{Kaplan et al., 2020 preprint}{Scaling laws for neural language models}{Inspect the ranges over which power laws are fitted.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2022/hash/c1e2faff6f588870935f114ebe04a3e5-Abstract-Conference.html}{Hoffmann et al., 2022}{An empirical analysis of compute-optimal large language model training}{The preprint appeared as Training compute-optimal large language models. Compare three ways to estimate an allocation at fixed compute.}
+\paper{https://proceedings.mlr.press/v119/chen20j.html}{T. Chen et al., 2020}{A simple framework for contrastive learning of visual representations}{Check what happens when the authors remove color distortion.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2020/hash/f3ada80d5c4ee70142b17b8192b2958e-Abstract.html}{Grill et al., 2020}{Bootstrap your own latent: A new approach to self-supervised learning}{Find the point where gradients stop in the training algorithm.}
+\paper{https://doi.org/10.1109/ICCV48922.2021.00951}{Caron et al., 2021}{Emerging properties in self-supervised vision transformers}{Compare the crops available to the teacher and the student.}
+\paper{https://doi.org/10.1109/CVPR52688.2022.01553}{He et al., 2022}{Masked autoencoders are scalable vision learners}{Trace the missing patches through the decoder.}
+\paper{https://doi.org/10.1109/CVPR42600.2020.00975}{He et al., 2020}{Momentum contrast for unsupervised visual representation learning}{How can the queue hold more rivals than there are images in a batch?}
 
 \furtherreading
-\further{howard2018universal}{Shows how to adapt an LSTM trained on Wikipedia to a new subject, then unfreeze layers one at a time from the classifier back toward the input.}
-\further{rogers2020primer}{Collects probing and ablation studies of what BERT's layers and attention heads encode, and explains why a probe that succeeds may not reflect what the model itself uses.}
-\further{liu2023pretrain}{Puts GPT-3-style demonstrations, hand-written templates, and learned prompts into one notation, so you can see which parameters each method changes and which it leaves fixed.}
-\further{qiu2020pretrained}{Sorts pretrained language models by architecture, pretraining objective, and adaptation method; its tables place ELMo, GPT, and BERT beside their successors.}
-\further[Sections 24.1, 24.4 and 24.5]{russell2021artificial}{Covers word embeddings, the Transformer, and pretraining with transfer learning, if you want a second explanation of this chapter's models.}
-\further[Section 6.3]{deisenroth2020mathematics}{States the sum and product rules of probability that the causal factorization in this chapter applies once per token.}
-\further{radford2019language}{Shows how a text prompt can specify a task while the model weights stay fixed.}
-\further{raffel2020exploring}{Compares training tasks after expressing both inputs and answers as text.}
+\further{chen2021exploring}{Tests what happens when the gradient can travel through both sides of a pair of views.}
+\further{hadsell2006dimensionality}{Trains a distance function on pairs marked similar or different.}
+\further{oord2018representation}{Trains a network to identify a future observation among distractors using a summary of the past.}
 
-\nocite{peters2018deep,radford2018improving,devlin2019bert,brown2020language,kaplan2020scaling,hoffmann2022training}
+\nocite{chen2020simple,grill2020bootstrap,caron2021emerging,he2022masked,he2020momentum}
+\Needspace{7\baselineskip}
 \chapterrefs

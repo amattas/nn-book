@@ -1,264 +1,190 @@
-\lesson{Diffusion and flow matching}{2015--2022}{How can a program that learns to remove static draw a picture starting from static alone?}
-Ask a drawing app for a house with a red door. Thousands of drawings would fit. How could you give the app a practice problem with an answer you can check?
+\lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
+Your editor suggests what to type next. After \texttt{return total} you might end a line of code. After \emph{the total} in a sales report you might want a verb such as \emph{rose}. If the editor picks its two functions by spelling alone, \emph{total} gets the same pair both times.
 
-Start with a picture of a house. Each pixel has a number for brightness. Take one at 90, halve its brightness and add 12 units of static. The program sees 57. You know the answer to \emph{How much static did I add?} because your code chose 12. The program also knows the noise level. Here the brightness was halved.
+In Chapter~\ref{ch:9} every expert ran on every case. The gate decided how much to trust each answer. Here each expert is a small network with its own weights. The gate, also called a \textbf{router}\index{expert routing}, uses the word and its context to score all the experts\index{mixture of experts!sparse routing} before calling any of them.
 
-Could the program know for sure? A pixel that started at 100 with 7 units of static would also give 57. If you guess 12, subtract 12 from 57 and double the result. You recover 90, but you miss the second pixel by ten.
+Suppose three experts score 8, 2, and 6 for \emph{total} in the code. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely.
 
-Nearby pixels may help. A bright patch of sky suggests a different answer than a dark roof. During training, the program sees whole pictures and learns to estimate the added static, or \textbf{noise}\index{diffusion!adding noise}, at different strengths. A caption such as \emph{red door} can steer each guess.
+For the sales report, suppose the scores are 2, 8, and 6. Which function stays idle now?
 
-Suppose 90 and 100 are the two equally likely explanations for 57. Square each miss. Guessing 12 costs 0 or 25. Guessing 9.5 costs 6.25 either way. The average cost falls from 12.5 to 6.25, its minimum. Subtracting 9.5 and doubling gives 95, missing both originals. Averaging whole pictures this way can blur the result.
+Collect these invented scores in a table with a row per word and a column per expert. Send the numbers describing the word to each winner. Scale each answer by the expert's share of the vote and add it back to the word's original numbers. Section 24.3 looks at how routers spread out the work.
 
-Chapter~\ref{ch:15}'s generator learned from a rival network. Here your own code supplies an answer for every pixel. To draw, start with random static. Use the estimate to take a small step toward a less noisy picture, then ask again. For a simplified step, move a fifth of the way from 57 to 95. That gives $57+(95-57)/5=64.6$. Ask again at a weaker noise level.
+The first expert sits out the sales report. Back in the code editor, suppose a \textbf{batch} of ten words arrives for processing together. Each word calls experts one and three. Each expert has six slots in its work list. Reserving space in advance lets experts run in parallel.
 
-A different starting pattern can lead to a different drawing. This drawing loop is a \textbf{sampler}\index{sampler (image generation)}. Some samplers add a little fresh noise along the way. Smaller steps keep each estimate local but cost more network calls.
+\readerpair{Ten words, six slots. Do four calls have to wait?}{Each word calls two experts. Count the queues separately.}
 
-\Needspace{15\baselineskip}
-You could also teach the program which way to change each pixel and how fast. This rate of change is its \textbf{velocity}\index{velocity (flow matching)}. Learning velocities along paths from static to pictures is called \textbf{flow matching}\index{flow matching}. If the pixel goes from 40 to 90 at constant velocity, it gains 50 units per trip. Ten equal steps give $40,45,\ldots,90$. Nearly straight paths can take fewer, longer steps.
+Each busy expert receives ten calls. Four overflow at each\index{expert routing!overflow}, eight in all. Suppose the system drops the extra calls. A word keeps its original numbers plus any result from its other expert. Even an allocation of seven slots apiece (20 calls divided by three and rounded up) falls short for the two busy experts.
 
-The sketches show a house at four noise levels. When does the door disappear?
+If the router always favors experts one and three, how will the others ever learn?
+
+\brush{Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. Softmax turns the winning scores 8 and 6 into shares of $e^8/(e^8+e^6)\approx0.881$ and $0.119$. Away from ties, a tiny nudge changes the shares smoothly. A bigger nudge can change who wins.}
+
+\section{Replace a feed-forward sublayer}
+
+\textcite{shazeer2017outrageous}\index{Shazeer, Noam} skipped unselected experts between recurrent layers. During training they added small random numbers, called noise\index{expert routing!noisy scores}, to the scores. That let an expert who usually lost a close contest win some words to learn from.
+
+Each Transformer block (Chapter~\ref{ch:20}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
+
+A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Apply layer normalization to those features and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
+
+Chapter~\ref{ch:9} called the expert count $K$ and the gate scores $a$. It used $z$ for the hidden expert index and $k$ for an individual expert. Here $z=W_rx$ holds all $E$ scores and $k$ counts the winners.
+
+Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The hidden width $h$ counts the intermediate features. The activation $\phi$ acts on each one, for example by setting negative values to zero. The experts can have identical architectures and independently learned parameters.
+
+For a \textbf{sparse mixture}\index{mixture of experts!top-k selection}, take the set $S$ of $k$ winners and divide the vote among them. In this rule, their shares $g_i$ sum to one and their weighted outputs give $\hat y$.
+\[
+ S=\operatorname{TopK}(z,k),\qquad
+ g_i=\frac{\exp z_i}{\sum_{j\in S}\exp z_j}\quad(i\in S),\qquad
+ \hat y=\sum_{i\in S} g_iF_i(x).
+\]
+The refresher's shares $0.881$ and $0.119$ are $g_1$ and $g_3$ for the opening scores. To make the fractions easier to follow in the figure, switch to scores $(\log 3,0,\log 0.5)$. The first two win, with shares $3/(3+1)$ and $1/(3+1)$.
+
+The block adds $\hat y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. For the two-matrix experts above, storing the router and experts takes $Ed+2Edh$ weights. One token uses $Ed+2kdh$ of them, ignoring biases.
+
+\Needspace{16\baselineskip}
+Which two outputs contribute to $1.25$ in the diagram?
 
 \begin{visual}
-% figure-id: 25-1
+% figure-id: 24-1
 \begin{tikzpicture}
-\begingroup
-\pgfmathsetseed{1409}
-\foreach \i/\s/\title in {0/1/Clean,1/.8/Light noise,2/.42/Heavy noise,3/0/Noise alone}{
-\begin{scope}[shift={(3.68*\i,0)}]
-\node[paneltitle] at (1.4,3.22) {\title};
-\begin{scope}[x=.2cm,y=.2cm]
-\foreach \y in {0,...,13}{
- \foreach \x in {0,...,13}{
-  \pgfmathtruncatemacro{\house}{(\y<6 && \y>0 && \x>2 && \x<11) || (\y>=6 && abs(\x-6.5)<12-\y)}
-  \pgfmathtruncatemacro{\door}{\x>=6 && \x<=7 && \y<=4}
-  \pgfmathtruncatemacro{\tone}{max(0,min(100,50+\s*(40-80*\house*(1-\door))+(1-\s)*120*(rnd-.5)))}
-  \fill[navy!\tone!sun] (\x,\y) rectangle ++(1.015,1.015);}}
-\end{scope}
-\draw[sampleframe] (0,0) rectangle (2.8,2.8);
-\end{scope}}
-\endgroup
+\node[box] (x) at (0,0) {$x$};
+\node[hot] (g) at (2.5,0) {Score\\and select};
+\node[expertbox] (a) at (6.6,1.7) {$F_1(x)=2$};
+\node[expertbox] (b) at (6.6,0) {$F_2(x)=-1$};
+\node[expertbox,dashed,fill=white] (c) at (6.6,-1.7) {$F_3$ skipped};
+\node[box] (y) at (11,0) {$\hat y=1.25$};
+\draw[flow] (x) to[bend left=12] (g);
+\draw[flow,very thick] (g.east) to[out=30,in=180] node[note,above,sloped] {$\log 3$} (a.west);
+\draw[flow,thick] (g.east) to[bend right=6] node[note,above] {$0$} (b.west);
+\draw[ink,dashed] (g.east) to[out=-35,in=180] node[note,below=3pt,sloped,pos=.42] {$\log 0.5$} (c.west);
+\draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,pos=0.6,yshift=8pt] {$\times\,0.75$}(y.west);
+\draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$\times\,0.25$}(y.west);
 \end{tikzpicture}
-\caption{To draw a house from the static at right, the sampler has to invent missing details such as the doorway.}
+\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}\label{fig:24-1}
 \end{visual}
 
-For each practice picture, draw a noise level and save the random numbers you add. Pass the noisy picture and the noise level to the network, called a \textbf{denoiser}\index{denoiser}. Compare its answer with the saved numbers, one pixel at a time. A large error counts more if you square each difference before adding them up.
+\subsection{What does one token cost?}
 
-\textbf{Diffusion}\index{diffusion} names the gradual spread of noise that obscures the picture. \textcite{sohldickstein2015deep}\index{Sohl-Dickstein, Jascha} formulated gradual corruption and a learned reverse process. \textcite{ho2020denoising}\index{Ho, Jonathan} used this noise-prediction task to train denoising diffusion probabilistic models (DDPMs)\index{DDPM}. Generating an image takes many steps. Must training also run the whole loop?
+Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches\index{mixture of experts!active weights} $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. Counting all stored weights as active in Chapter~\ref{ch:22}'s dense compute estimate would overstate the expert work fourfold.
 
-\brush{An Euler step adds velocity times step size, as in Chapter~\ref{ch:13}. At 57 with velocity 5, a step of 0.2 gives 58. The average 9.5 is the conditional expectation of added noise given 57. A draw from $\mathcal N(0,I_d)$ gives $d$ independent bell-curve numbers with mean 0 and variance 1 (Chapter~\ref{ch:2}, Appendix~\ref{ch:A}). For independent variables the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$. With unit variances and weights $0.5$ and $\sqrt{0.75}$, that's $0.25+0.75=1$.}
+A long batch may visit all eight experts. You still store the whole model, run attention for every token, read earlier keys and values, and move data between devices. The ratio $8/2$ alone promises no particular speedup.
 
-\section{Why does training need only one noise level per example?}
-\conceptanchor{25-1}
+\section{How a discrete choice learns}
+\conceptanchor{24-2}
 
-Training can skip the loop. The many small noise draws in a gradual corruption combine into one. Write a clean image as $x_0\in\mathbb R^d$. A forward step retains a fraction $\alpha_t=1-\beta_t$ of the preceding signal power, with $0<\beta_t<1$,
+How can a score improve if the selected experts stay the same? A small change can still shift their shares. Work out which way to move the first score to bring the mixture closer to 1.
+
+Within a region where $S$ is unchanged, differentiate the softmax. For $i,j\in S$,
+$\partial g_i/\partial z_j=g_i(\mathbf{1}[i=j]-g_j)$.
+Substitute into the weighted sum. If $u=\nabla_{\hat y}\mathcal L$ is the incoming gradient, the router receives\index{expert routing!gradient}
 \[
- x_t=\sqrt{\alpha_t}\,x_{t-1}+\sqrt{\beta_t}\,\epsilon_t,
- \qquad \epsilon_t\sim\mathcal N(0,I_d).
+ \frac{\partial\hat y}{\partial z_j}=g_j(F_j(x)-\hat y),\qquad
+ \frac{\partial\mathcal L}{\partial z_j}
+ =g_j u^\top(F_j(x)-\hat y),\qquad
+ \nabla_{W_r}\mathcal L=(\nabla_z\mathcal L)x^\top .
 \]
-Use independent Gaussian noise at every step. Substitute the first step into the second. The two noise terms have total variance
-$\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. For $\alpha_1=0.9$ and $\alpha_2=0.8$, the two terms give $0.08+0.2=0.28$, leaving $0.72$ of the original signal power. Induction gives the shortcut\index{diffusion!forward process}
-\[
- \bar\alpha_t=\prod_{j=1}^{t}\alpha_j,\qquad
- x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
- \qquad \epsilon\sim\mathcal N(0,I_d).
-\]
-In the opening we halved a brightness of 90, so $\sqrt{\bar\alpha_t}=0.5$. The noise multiplier is then $\sqrt{0.75}$. The 12 units we added include that multiplier. On this scale $\epsilon=12/\sqrt{0.75}\approx13.9$, extraordinarily large for a standard Gaussian. Divide brightnesses by 100 first. Now $0.45+0.12=0.57$, and $\epsilon\approx0.139$ is an ordinary draw.
+The subtraction compares an expert to the current mixture. Under this normalization an unselected score receives zero task gradient through the gate. A selected expert's output receives $g_j u$.
 
-The shortcut gives the right distribution at time $t$. An independent draw needn't match the particular picture reached from $t-1$. This training loss never compares neighboring times, so one time per example suffices.
+The input gradient before the residual addition is $W_r^\top\nabla_z\mathcal L+\sum_{i\in S}g_i J_i^\top u$, where $J_i$ is the $d\times d$ derivative of $F_i$ at $x$.
 
-\subsection{What does the network learn to match?}
+For $z=(\log 3,0,\log 0.5)^\top$ the selected weights are $3/4$ and $1/4$. With the pictured outputs and target $1$, the squared loss $\tfrac12(\hat y-1)^2$ sends back $u=0.25$. The first score's derivative is $0.75(0.25)(2-1.25)=0.140625$. Gradient descent lowers that score, reducing the influence of the expert that overshoots.
 
-Draw $t$, draw $\epsilon$, construct $x_t$ and minimize
-\[
- \mathcal L=\tfrac12\|\epsilon_\theta(x_t,t)-\epsilon\|_2^2 .
-\]
-The denoiser takes a $d$-entry picture and a time index from 1 to $T$, the number of noising steps. It returns $d$ predicted noise values.
+When two experts trade places\index{expert routing!selection boundary} at the cutoff, the output can jump. The derivative above describes only the current winners, so it misses that jump. The lab crosses the boundary with a larger step.
 
-Where does the squared error come from? In the variational bound, each intermediate reverse step compares two Gaussian distributions using the KL divergence of Chapter~\ref{ch:14}. With fixed reverse variance $\sigma_t^2>0$, the part depending on the predicted mean is the squared distance between the means divided by $2\sigma_t^2$.
+\subsection{The top-one trap}
 
-The true posterior\index{diffusion!posterior mean} $q(x_{t-1}\mid x_t,x_0)$ describes the previous image given the current one and the clean original. Its Gaussian mean combines $x_t$ and $x_0$. Substituting for $x_0$ from the shortcut gives
-\[
- \mu_t=\frac1{\sqrt{\alpha_t}}\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right).
-\]
-Replacing $\epsilon$ by $\epsilon_\theta$ shifts the mean by $\frac{\beta_t}{\sqrt{\alpha_t(1-\bar\alpha_t)}}(\epsilon-\epsilon_\theta)$. Squaring and dividing gives
-\[
- \frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}
- \|\epsilon_\theta(x_t,t)-\epsilon\|^2.
-\]
-Ho and colleagues dropped this time-dependent weight and sampled steps uniformly. The simplified loss above gives each step the same multiplier. They reported better samples with this weighting.
+Call the softmax over all experts the \textbf{router probabilities}. The \textbf{gate weights}\index{gate weights} are the shares each selected expert actually receives, here renormalized over winners.
 
-The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\epsilon)$, where the Jacobian $J_\theta$ is $d\times p$ for $p$ weights, so the product has one entry per weight. Backpropagation (reverse-mode differentiation, Chapter~\ref{ch:6}) computes that product without constructing the full matrix. Follow the two uses of the noise draw in the diagram.
+Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. In Switch Transformers\index{Switch Transformers}, \textcite{fedus2022switch}\index{Fedus, William} compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. Changing the score can now change the prediction.
+
+For the same scores the winner's probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
+
+\checkit{The winning expert returns 2 for a target of 1. You nudge its router score down. The loss stays exactly the same. Which line of code would you inspect?}{Check which scores enter softmax. If you pass it only the winner's score, its weight stays at 1 until it loses. If you normalize all three scores first, lowering the winner's share brings the prediction of $4/3$ closer to 1.}
+
+\section{The slowest queue sets the pace}
+
+A large batch can fill one queue while other experts wait. How many calls can each expert accept? For $T$ tokens, a simple static implementation allocates
+$C=\lceil cTk/E\rceil$ slots to each expert, where the \textbf{capacity factor}\index{capacity factor} $c$ scales the average number of calls. Switch Transformers use this rule for one winner per token ($k=1$) \parencite{fedus2022switch}. For eight words, one call each, four experts and $c=1$, each expert gets $\lceil 8/4\rceil=2$ slots.
+
+Large systems often spread the experts over several chips to fit their weights or share the work. Each of a token's $k$ calls must reach the chip holding its expert. Group tokens by destination\index{mixture of experts!communication cost}, send them to the devices that hold their experts and gather the results in the original order. If all calls cross devices, sending and returning $Tk$ vectors of width $d$ moves $2Tkdb$ bytes at $b$ bytes per number. Eight calls at width 512 and two bytes per number move 16 KiB before overhead.
+
+If too many assignments land on one device, the others may wait. GShard capped the number of tokens per expert. When both chosen experts were full, the token continued along the residual path \parencite{lepikhin2021gshard}. Other routers vary the buffer size or reroute tokens.
+
+\Needspace{12\baselineskip}
+Trace the five calls to the busiest expert below. How many slots stand empty elsewhere?
 
 \begin{visual}
-% figure-id: 25-2
-\begin{tikzpicture}
-\node[box] (x) at (0,0) {image $x_0$};
-\node[hot] (m) at (3.1,0) {mix at $t$};
-\node[hot] (n) at (6.2,0) {denoiser};
-\node[hot] (l) at (9.6,0) {squared loss};
-\node[samplebox] (e) at (3.1,1.6) {sample $\epsilon$};
-\node[samplebox] (t) at (6.2,-1.35) {time $t$};
-\draw[flow] (x)--(m);
-\draw[flow] (e)--(m);
-\draw[flow] (m)--node[above] {$x_t$}(n);
-\draw[flow] (n)--node[above] {$\epsilon_\theta$}(l);
-\draw[flow,very thick] (e.east) to[out=0,in=90] node[above,pos=.4] {known target}(l.north);
-\draw[flow] (t)--(n);
-\draw[flow,thick] (t.west) to[out=180,in=-90] (m.south);
+% figure-id: 24-2
+\begin{tikzpicture}[x=1.15cm,y=.62cm]
+\foreach \i/\n in {1/5,2/1,3/1,4/1}{
+\node[anchor=east] at (0,-\i) {Expert \i};
+\foreach \j in {1,2}{\draw[ink!70] (\j-.9,-\i-.35) rectangle (\j-.1,-\i+.35);}
+\foreach \j in {1,...,\n}{
+\ifnum\j>2 \draw[overflowcell] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);
+\else \draw[activecell] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);\fi}}
+\draw[dashed,ink] (2,0)--(2,-4.6);
+\node[anchor=west] at (2.1,0) {Beyond capacity};
+\node[anchor=west,align=left] at (5.2,-2.5) {3 assignments overflow};
 \end{tikzpicture}
-\caption{Training uses a known noise draw twice. During generation the denoiser supplies the estimate and there is no target branch.}
+\caption{Eight top-one assignments fit eight slots in aggregate. The locations of the slots matter. Empty outlines represent reserved capacity.}
 \end{visual}
 
-\subsection{What can a perfect denoiser predict?}
+\subsection{Can the router spread out the calls?}
 
-For a fixed noisy input, write the conditional mean of the target as $m$. For any network output $a$, expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output\index{conditional expectation} is $m$. A perfect predictor generally still has nonzero loss.
-
-Our best guess given 57 was 9.5 units of added noise. On the 0--1 scale that's $0.095$. Dividing by $\sqrt{0.75}$ gives $m\approx0.110$, the average of the two possible draws $0.139$ and $0.081$.
-
-To get a formula for every input, switch to Gaussian data and multipliers $\sqrt{\bar\alpha_t}=0.8$ and $\sqrt{1-\bar\alpha_t}=0.6$. Take a scalar $x_0\sim\mathcal N(0,4)$ and $x_t=0.8x_0+0.6\epsilon$. Then $\operatorname{Var}(x_t)=2.92$ and $\mathbb E[x_t\epsilon]=0.6$. For a denoiser $wx_t$, the expected derivative is
+Shazeer and colleagues gave less popular experts a chance to train by adding noise before selection. A second matrix $W_n$ has the same shape as $W_r$. Draw independent standard normal values $\epsilon_i$ and compute the noisy scores
 \[
- \frac{d}{dw}\mathbb E[\tfrac12(wx_t-\epsilon)^2]
- =2.92w-0.6.
+ H_i=(W_rx)_i+\epsilon_i\log(1+\exp((W_nx)_i)).
 \]
-Its zero is $w\approx0.20548$. At that weight the mean loss is still $\tfrac12(1-0.6^2/2.92)\approx0.438$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. On real images the best mapping is highly nonlinear.
+Use $H$ in place of $z$ in Section 24.1. Select the $k$ highest noisy scores and apply softmax to those same scores to get the gate weights.
 
-\checkit{The noisy reading is 2 and the predicted noise is positive. Could the clean estimate be greater than 2?}{Yes. The predictor returns about $2(0.20548)=0.411$. Subtracting the noise contribution leaves $2-0.6(0.411)\approx1.75$. The signal also shrank. Divide by $0.8$ to get about $2.19$.}
+The logarithm here is the softplus function\index{softplus} applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$. Suppose only the second score in Figure~\ref{fig:24-1} changes, from $0$ to $\log 2$. The winners stay the same, but the second expert's gate weight rises from $1/4$ to $2/(3+2)=0.4$.
 
-The time $t$ tells the predictor which multipliers to use. Suppose the clean readings also have standard deviation 1. The noisy readings then stay standard Gaussian at every step, but the best multiplier for predicting the noise is $\sqrt{1-\bar\alpha_t}$. You can't infer it from the distribution of readings.
+\subsection{Importance, load and balance}
+An expert's \textbf{importance}\index{mixture of experts!importance and load} sums its gate weights across the batch. Its expected \textbf{load} sums the probabilities, one per token, that it lands in the top $k$ when only its own noise is redrawn. This count ignores capacity. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. Shazeer and colleagues added auxiliary losses to penalize variation across experts in both quantities.
 
-\section{From regression to generation}
+A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost\index{load balancing} proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Like load, $f_i$ tracks calls, but it counts actual winners. Like importance, $P_i$ tracks shares, but it includes the probabilities for tokens the expert lost. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier.
 
-How can an estimate of the noise tell us where to move? The \textbf{score function}\index{score function} is the gradient of the log density. It gives a direction toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. \textcite{song2019generative}\index{Song, Yang}\index{Ermon, Stefano} estimated scores at several noise levels and used them to guide random steps called Langevin dynamics\index{Langevin dynamics}.
+For the four queues above, suppose $f=P=(5,1,1,1)/8$. The cost is $4(25+1+1+1)/64=1.75$. Holding $f$ fixed gives the gradient $4f=(2.5,0.5,0.5,0.5)$ with respect to $P$.
 
-For fixed $x_0$, differentiating the Gaussian log density gives
-\[
- \nabla_{x_t}\log p(x_t\mid x_0)=-\frac{x_t-\sqrt{\bar\alpha_t}x_0}{1-\bar\alpha_t}.
-\] Averaging this conditional score over plausible clean examples yields the score of the noisy marginal, the density after averaging over clean inputs,
-\[
- \nabla_{x_t}\log p_t(x_t)
- =-\frac{\mathbb E[\epsilon\mid x_t]}{\sqrt{1-\bar\alpha_t}} .
-\]
-To see the averaging weights, let $p_0$ be the clean density. Assume the noise variance is positive and differentiation can pass under the integral. Then
-\[
- \frac{\nabla_{x_t}p_t(x_t)}{p_t(x_t)}
- =\int\frac{p_0(x_0)p(x_t\mid x_0)}{p_t(x_t)}
-       \nabla_{x_t}\log p(x_t\mid x_0)\,dx_0 .
-\]
-The fraction inside is the density of clean inputs given the noisy observation. Averaging the conditional score therefore replaces the unknown noise by its conditional mean. For the preceding Gaussian the score is $-x_t/2.92$, which points toward zero. At $x_t=2$, $-0.411/0.6\approx-0.685$, matching $-2/2.92$.
+\checkit{Keep those eight assignments but change the mean probabilities to $P_i=1/4$ for every expert. The cost falls to one. How many calls still go unserved?}{Three. The first expert has five calls and two slots. Each other expert has a spare slot. Check the queue counts before declaring the load balanced.}
 
-Climb all the way to the peak of this density and every starting point leads to zero. That would erase the variation we want to reproduce. Langevin dynamics and the DDPM sampler both add fresh noise along the way.
+\subsection{What recent systems changed}
+Mixtral 8x7B\index{Mixtral 8x7B} used two of eight experts per token per layer \parencite{jiang2024mixtral}. Its routing analysis found no clear topic specialization across subsets of The Pile. Consecutive tokens often went to the same expert. Some examples suggested patterns in syntax, such as indentation in code.
 
-\subsection{How does the sampler run the loop backward?}
+In each MoE layer of DeepSeek-V3\index{DeepSeek-V3}, every token uses the same shared expert\index{mixture of experts!shared experts}. The router chooses eight more from 256 for each token \parencite{deepseekai2024deepseekv3}. Training raised a selection bias for underused experts and lowered it for busy ones. The original scores, called affinity scores, still determined the gate weights. The authors also used a small sequence-level balancing loss. They report that the load stayed even enough to avoid dropping tokens in training and inference. Inspect both batch averages and individual sequences when debugging a similar system.
 
-Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from $0.0001$ to $0.02$. Their product of retained fractions gives $\bar\alpha_T\approx0.0000404$. The full reverse loop costs 1,000 denoiser calls. With so little original signal left, initialize $x_T$ from standard Gaussian noise. Subtract the estimated noise contribution, undo the shrinking by dividing by $\sqrt{\alpha_t}$, then add a little fresh noise. A DDPM reverse step\index{diffusion!reverse process} with a common fixed posterior variance uses
-\[
- x_{t-1}=\frac{1}{\sqrt{\alpha_t}}
- \left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t,t)\right)
- +\sqrt{\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t}\,z_t ,
-\]
-where $z_t\sim\mathcal N(0,I_d)$ is fresh noise drawn at each step and $\bar\alpha_0=1$. Loop from $t=T$ down to one. The last step adds no noise.
+\labsection{Catch a silent router}
 
-Try an illustrative schedule with $t=1$, $\beta_1=0.36$, $x_1=1$ and predicted noise $0.5$. What clean value results?
+Can the router learn if you let only one expert vote? Run \texttt{python labs/24.py}. Three experts would return $2$, $-1$, and $4$. The router chooses the $k$ highest scores. The loss is half the squared difference between the weighted answer and the target of 1.
 
-With $\alpha_1=\bar\alpha_1=0.64$, you get $x_0=(1-0.36(0.5)/0.6)/0.8=0.875$. A network trained to predict the clean image or a velocity needs a converted formula.
+Here the scores are $(\log 3,0,\log 0.5)$. Exponentiating gives $3,1,0.5$. Before selection the first expert has a router probability of $3/4.5=2/3$. Keep the top two and divide by their total of 4. Their gate weights become $3/4$ and $1/4$, so the answer is $1.25$.
 
-The denoiser needs both the outline of a house and details such as the door handle. A \textbf{\mbox{U-Net}}\index{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections\index{skip connections!in U-Net} copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
+The script nudges the first score up and down by a small step $\delta$ and divides the difference in losses by $2\delta$. This \textbf{central difference}\index{gradient checking!centered differences} estimates the slope. With two experts the slope is $0.140625$. Giving one winner the entire vote\index{expert routing!zero gradient} makes it zero. If the winner keeps its router probability, the slope is $4/27$.
 
-In \textbf{latent diffusion}\index{diffusion!latent space} \parencite{rombach2022highresolution}, an autoencoder (Chapters~\ref{ch:12} and~\ref{ch:14}) first compresses the image. Denoising this compact code, the latent, costs less than denoising every pixel, and a decoder reconstructs pixels afterward. With cross-attention\index{attention!image conditioning} from Chapter~\ref{ch:20}, a region near the door can query the caption. The words supply keys and values, so changing \emph{red door} to \emph{blue door} can change the predicted noise there. An efficient denoiser cannot recover distinctions the encoder and decoder systematically discard.
+Watch the second score when the third trails it by $0.001$. A step of $0.0001$ gives a slope near $-0.141$. A step of $0.002$ changes who wins, so the estimate jumps below $-100$.
 
-\section{Learn a velocity instead}
-\conceptanchor{25-3}
+Log the winners, their router probabilities, and their gate weights separately. If the slope drops to zero when you reduce $k$, check those values first. Loss can fall because the experts improve even when the gate stops learning.
 
-Can you generate a picture without drawing fresh noise on every step? For a continuous diffusion, \textcite{song2021scorebased}\index{Song, Yang} showed that a deterministic probability-flow equation\index{probability-flow equation} can reproduce the same distribution at each time. Its velocity uses the score, so you can reuse a noise predictor.
+Now check the queues. Eight words make one call each. Five pick one expert. Each of the other three experts gets one call. The script multiplies the average load of two by a factor $c$ ranging from one to $2.5$. Capacities of 2, 3, and 5 leave 3, 2, and 0 calls unserved. Count how many extra slots it takes to clear the last overflow.
 
-For a continuous version of the earlier process, let $t$ run from data to noise at noise rate $\beta(t)$ per unit time. The retained fraction and the probability-flow ordinary differential equation (ODE) are
-\[
- \bar\alpha(t)=\exp\left(-\int_0^t\beta(s)\,ds\right),\qquad
- \dot x=-\tfrac12\beta(t)\bigl(x+\nabla_x\log p_t(x)\bigr).
-\]
-Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree.
+In the second test, four words\index{expert routing!queue capacity} each call two experts. The queues receive 4, 2, 1 and 1 calls. There are still eight calls. At $c=1$, two slots per expert leave two calls unserved. At $c=1.25$, three slots leave one unserved.
 
-\textcite{song2021denoising}\index{Song, Jiaming} first posted their DDIM sampler\index{DDIM} about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
-
-Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow\index{rectified flow} \parencite{liu2023flow}. \textcite{albergo2023building}\index{Albergo, Michael S.}\index{Vanden-Eijnden, Eric} studied a broader family of paths called stochastic interpolants\index{stochastic interpolants}. All three flow papers first appeared as preprints in late 2022.
-
-Here reset the clock so $t=0$ is noise and $t=1$ is data. Below, $Z$ plays the role of $\epsilon$ and $X$ the role of $x_0$. For one simple independent pairing of noise $Z$ and data $X$, take
-\[
- X_t=(1-t)Z+tX,\qquad \dot X_t=X-Z,\qquad
- \mathcal L_{\mathrm{flow}}=\tfrac12\|v_\theta(X_t,t)-(X-Z)\|^2.
-\]
-Where two training paths cross, the network sees only position and time. What velocity minimizes squared error? As in the denoising calculation, subtract the conditional mean $u_t(x)=\mathbb E[X-Z\mid X_t=x]$ from the target and prediction. The cross term averages to zero, so
-\[
- \mathbb E\|v_\theta-(X-Z)\|^2
- =\mathbb E\|v_\theta-u_t\|^2+\mathbb E\|X-Z-u_t\|^2.
-\]
-Only the first term on the right depends on the network. The best prediction is the average velocity at the crossing. Straight training paths need not produce straight sampling trajectories. To sample, start from a new $Z$ and integrate $\dot x=v_\theta(x,t)$. Compare the crossing dashed lines with the bends in the solid curves below.
-
-\begin{visual}
-% figure-id: 25-3
-\begin{tikzpicture}[x=9cm,y=.68cm]
-\draw[flow] (0,-2.65)--(1.08,-2.65) node[right] {$t$};
-\node[rotate=90] at (-.14,0) {value $x$};
-\foreach \x/\s in {0/0,.5/0.5,1/1}{
-\draw[ink!25] (\x,-2.5)--(\x,2.4);
-\node[below] at (\x,-2.65) {$\s$};}
-\draw[rust,dashed,very thick] (0,1)--(1,-2);
-\draw[rust,dashed,very thick] (0,-1)--(1,2);
-\foreach \a in {-1,-.5,.5,1}{
-\draw[signal,domain=0:1,samples=51,variable=\t] plot ({\t},{\a*sqrt((1-\t)^2+4*\t^2)});}
-\foreach \y in {-2,-1,1,2}{\draw[ink] (-.015,\y)--(0,\y) node[left=4pt] {$\y$};}
-\foreach \x/\y in {0/1,0/-1,1/2,1/-2}{\draw[navy,fill=coral] (\x,\y) circle (2.5pt);}
-\node[above] at (0,2.4) {noise};
-\node[above] at (1,2.4) {data};
-\end{tikzpicture}
-\caption{Two possible independent training pairs give crossing straight paths (dashed). Four trajectories of the population Gaussian velocity field (solid) contract slightly and then expand. At what time do the dashed paths cross?}
-\end{visual}
-
-For the lab's independent zero-mean Gaussians with variances one and four, the velocity coefficient\index{flow matching!Gaussian paths} is the covariance of $X-Z$ with $X_t$ divided by the variance of $X_t$. That gives
-\[
- v(x,t)=\frac{4t-(1-t)}{(1-t)^2+4t^2}x .
-\]
-At $t=0$ the coefficient is $-1$, pulling samples inward. At $t=0.5$ it is $1.5/1.25=1.2$, pushing them outward. Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. The final standard deviation doubles.
-
-\checkit{Your velocity formula is exact. You take one Euler step from $t=0$ to $t=1$. What spread do you get instead of the expected 2?}{Zero. The initial velocity is $-x(0)$, so every sample lands at $x(0)-x(0)=0$. The solver never checks the velocity again and misses the turn outward.}
-
-\labsection{Separate network error from solver error}
-
-If the drawing loop misses its target, will more steps help? Run \texttt{python labs/25.py}. The lab uses one number per picture so you can work out the target spread by hand. The script draws 50,000 pairs of independent Gaussian numbers, both centered at zero. The clean readings have standard deviation 2 and the noise has standard deviation 1.
-
-Mix $0.8$ times the clean reading with $0.6$ times the noise. The program learns to predict the noise draw by multiplying the mixture by one number. Compare the fitted multiplier with the value $0.20548$ you would get with unlimited data.
-
-Next, join each noise draw to its clean reading by a straight path. At time $t$, take $1-t$ times the noise plus $t$ times the reading. You start at noise ($t=0$) and end at data ($t=1$). The velocity along each path is the reading minus the noise. The script fits one slope per time to predict velocity from the current value. Halfway through, the slope is about $1.20$.
-
-Now set the fits aside. The exact mean velocity at each time is proportional to the current value, so one multiplier tracks the whole cloud. Its scale (standard deviation) starts at 1, dips to about $0.89$ at $t=0.2$ and ends at 2.
-
-A solver follows velocity step by step. Compare two ways to compute a step. The Euler method\index{Euler method} uses the velocity at the start. The \textbf{midpoint method}\index{midpoint method} spends a second call to estimate the velocity halfway along.
-
-With one call, Euler sends every number to zero. With four calls, four Euler steps give a scale of $1.36$ and two midpoint steps give $1.978$. Predict the 16-call Euler scale before checking the output ($1.823$). At 256 calls, Euler reaches only $1.988$.
-
-Finally, the script deliberately multiplies each velocity by $1.01$. Why does that matter even with tiny steps? When velocity is proportional to the current value, the slope is the rate of change of the log scale. Doubling the scale adds $\log 2$ to its logarithm. Multiplying every slope by $1.01$ makes the increase $1.01\log 2$, giving a final scale of $2^{1.01}\approx2.014$.
-
-After 16,384 Euler steps the exact field gives a scale near $2.000$, but the faster field still gives $2.014$. Smaller steps reduce solver error. They cannot fix a wrong velocity.
-
-If you can use a caption to guide a drawing, can you use it to find the right picture in a collection?
+Even a cheap call adds up if you make it dozens of times per picture. Why would an image generator choose to do that?
 
 \primaryreading
-\paper{https://proceedings.mlr.press/v37/sohl-dickstein15.html}{Sohl-Dickstein et al., 2015}{Deep unsupervised learning using nonequilibrium thermodynamics}{Follow the construction of a tractable forward process.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2019/hash/3001ef257407d5a371a96dcd947c7d93-Abstract.html}{Y. Song and Ermon, 2019}{Generative modeling by estimating gradients of the data distribution}{Find how one network learns to estimate scores at several noise levels.}
-\paper{https://proceedings.neurips.cc/paper/2020/hash/4c5bcfec8584af0d967f1ab10179ca4b-Abstract.html}{Ho et al., 2020}{Denoising diffusion probabilistic models}{Start here. Implement the two algorithms for training and sampling side by side.}
-\paper{https://openreview.net/forum?id=PxTIG12RRHS}{Y. Song et al., 2021}{Score-based generative modeling through stochastic differential equations}{Study how a probability flow ODE can share marginals with stochastic dynamics.}
-\paper{https://doi.org/10.1109/CVPR52688.2022.01042}{Rombach et al., 2022}{High-resolution image synthesis with latent diffusion models}{Identify which transformations happen in pixel space.}
-\paper{https://openreview.net/forum?id=XVjTT1nw5z}{Liu et al., 2023}{Flow straight and fast: Learning to generate and transfer data with rectified flow}{Trace a straight path between samples. What changes when the authors fit a second flow?}
-\paper{https://openreview.net/forum?id=PqvMRDCJT9t}{Lipman et al., 2023}{Flow matching for generative modeling}{Compare conditional path targets with the marginal vector field.}
+\paper{https://openreview.net/forum?id=B1ckMDqlg}{Shazeer et al., 2017}{Outrageously large neural networks: The sparsely-gated mixture-of-experts layer}{Trace the noisy gate and the distinction between load and importance.}
+\paper{https://www.jmlr.org/papers/v23/21-0998.html}{Fedus et al., 2022}{Switch Transformers: Scaling to trillion parameter models with simple and efficient sparsity}{Check where the top-one probability enters the output.}
+\paper{https://doi.org/10.48550/arXiv.2401.04088}{Jiang et al., 2024 preprint}{Mixtral of experts}{Compare routing patterns across domains and adjacent positions.}
+\paper{https://doi.org/10.48550/arXiv.2412.19437}{DeepSeek-AI et al., 2024 preprint}{DeepSeek-V3 technical report}{Separate the balancing bias from the actual gate weight.}
+\paper{https://openreview.net/forum?id=qrwe7XHTmYb}{Lepikhin et al., 2021}{GShard: Scaling giant models with conditional computation and automatic sharding}{Find the capacity limit. What happens to an assignment when the expert fills up?}
 
 \furtherreading
-\further{vincent2011connection}{Proves that training a denoising autoencoder on Gaussian-corrupted inputs matches the score of the smoothed data density, which is why the noise-prediction loss in this chapter learns a score.}
-\further{efron2011tweedies}{Derives Tweedie's formula, which writes the posterior mean of a clean value as the noisy observation plus the noise variance times the score, the same identity used here to turn predicted noise into a score.}
-\further{anderson1982reversetime}{Shows that a diffusion process run backward in time is again a diffusion whose drift contains the score of the marginal density, the result that score-based samplers are built on.}
-\further{yang2024diffusion}{Sorts the diffusion work that followed DDPM by what it improves (sampling speed, likelihood, data with special structure) and lists applications in vision, audio and science.}
-\further[Section 6.5]{deisenroth2020mathematics}{Covers Gaussian marginals, conditionals and sums of independent variables, which is all the probability that the forward-process shortcut and the scalar denoiser example need.}
-\further{song2021denoising}{Builds sampling paths that use fewer denoising steps with the same trained network.}
-\further{ho2022classifier}{Mixes predictions made with and without a prompt to control how closely samples follow it.}
+\further{he2022fastermoe}{Models the cost of all-to-all dispatch under skewed routing and copies popular experts to more devices to shorten the slowest queue.}
+\further{singh2023hybrid}{Combines tensor, expert, and data parallelism in one training system and cuts the communication that expert dispatch adds.}
+\further{cai2025survey}{Sorts recent sparse language models by gating rule, expert design, and system support, so you can place Mixtral and DeepSeek-V3 among their neighbors.}
+\further[Section 5.3.3]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
+\further[Sections 5.2--5.3]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
 
-\nocite{sohldickstein2015deep,song2019generative,ho2020denoising,song2021scorebased,rombach2022highresolution,liu2023flow,lipman2023flow}
+\nocite{shazeer2017outrageous,fedus2022switch,jiang2024mixtral,deepseekai2024deepseekv3,lepikhin2021gshard}
+\Needspace{7\baselineskip}
 \chapterrefs

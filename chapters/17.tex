@@ -1,208 +1,192 @@
-\lesson{Learning from sound and speech}{2012--2023}{You spell the initials AA into a microphone. How can a program tell two A's from one long A?}
+\lesson{Sequence translation and attention}{2014--2015}{How can a translation program read \emph{the red house} and write \emph{la maison rouge} when the words come out in a different order?}
+Word for word, \emph{the} becomes \emph{la}, \emph{red} becomes \emph{rouge} and \emph{house} becomes \emph{maison}. French usually puts color words after their nouns. A loop that translates each word in turn gives you \emph{la rouge maison}. To get the order you want, read the first English word, then the third, then the second.
 
-To teach a phone to take dictation, you record people speaking and type what you hear. That text is the \textbf{transcript}. Hold the first A for a second and say the second one quickly. You type AA. The transcript gives no times. How will the phone learn where the first letter ends?
+Earlier translation programs\index{machine translation} could already reorder words. A reader network like the recurrent network in Chapter~\ref{ch:8} read the English, and a writer produced the French. The reader handed the writer a single state\index{machine translation!fixed summary}, a list of numbers summarizing the English sentence. The list had the same length whether the reader saw three words or thirty. What if it lost the word \emph{red}?
 
-A recording gives you a list of numbers, each measuring the microphone signal at one instant. Each number is a \textbf{sample}\index{audio!samples}. One second might contain 16,000 samples.
+Imagine saving just two counts, color words and nouns. For \emph{the red house by the blue river}, you get $(2,2)$. Which color goes with which noun?
 
-A speech recognizer\index{speech recognition} groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames}. It might make 50 decisions per second. A new frame then starts every 320 samples, or 20 milliseconds. Even the first A would fill 50 steps.
+Instead, keep a note for each English word, the numbers the reader produces as it passes that word. They can include clues from nearby words. Give the writer access to all the notes. Before writing a word, it scores each note against what it needs next. A higher score gives that note more influence. This is \textbf{attention}\index{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
 
-To work through the choices by hand, shrink the example to three frames. At each step our toy recognizer can write an A or leave a blank\index{connectionist temporal classification!blank symbol}. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add.
+For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. A score can be zero or negative. To give every note a positive vote, raise $e\approx2.72$ to each score. Divide each vote by the total. This rule is called \textbf{softmax}\index{softmax!attention weights}. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
 
-Make two passes over the symbols the recognizer writes. First, squeeze each run of identical symbols into one copy. Then erase the blanks. A long run of A's leaves one A. If you want two, where could you put a blank?
+\readerpair{I could move the color word to the end every time.}{Try \emph{the red house by the river}. What would turn red?}
 
-A recognizer can give both choices a chance at each frame. Suppose it assigns six chances in ten to a blank and four to A. Would choosing the winner three times necessarily give the most likely text?
+\brush{Multiply the chance of the first French word by the chance of the second given the first, and so on through the end symbol. That special word tells the writer to stop. A chance of $0.5$ for \emph{la}, then $0.8$ for \emph{maison} given \emph{la}, gives $0.4$ for the pair. This chain rule for probabilities differs from the chain rule for slopes. See Chapter~\ref{ch:2} for conditional probabilities. Softmax turns scores into shares by exponentiating each score and dividing by the sum. For scores $0,3,0$, the votes $1,e^3,1$ give shares near $1/22,20/22,1/22$. See Appendix~\ref{ch:A}.}
 
-A frame-by-frame training rule would need an answer for every step. How could you train with just the two letters? The three choices in a row form a \textbf{path}\index{connectionist temporal classification!paths}. Many paths spell A. Even a blank followed by two A's will do. With 0.6 for a blank each time, the best single path writes nothing. Six different paths spell A, and together they're more likely than the empty text.
+As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent}\index{Kalchbrenner, Nal}\index{Blunsom, Phil} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
 
-\textcite{graves2006connectionist}\index{Graves, Alex} showed how to train a network by rewarding the total probability of \emph{every} path that spells the transcript. They called the method \textbf{connectionist temporal classification} (CTC)\index{connectionist temporal classification}. A person could supply the text and leave the timing to the network.
+\textcite{cho2014learning}\index{Cho, Kyunghyun} used a summary in every decoder step and output to score English and French phrase pairs. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs (Chapter~\ref{ch:10}) and passed the summary to the decoder at the start.
 
-\Needspace{14\baselineskip}
-Compare the middle frame in these two paths.
+\section{One vector for a sentence}
+\conceptanchor{16-1}
+How long must one summary preserve the color? Count the steps between reading \emph{red} and writing \emph{rouge}. The English list has $S=3$ words. The French list has $T=4$ entries once we add an end symbol after \emph{rouge}. After \emph{red}, the encoder still has to read \emph{house}. The decoder needs three steps to reach \emph{rouge}.
+
+Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings (Chapter~\ref{ch:11}) and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$. The encoder turns \emph{the} into $h_1$, combines it with \emph{red} to get $h_2$ and reads \emph{house} to get $h_3$. That last state starts the decoder.
+\begin{align*}
+ h_j &= f(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
+ s_t &= g(s_{t-1},E_y[y_{t-1}]),&
+ p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+b_y)_{y_t}.
+\end{align*}
+The encoder starts at $h_0=0$. The decoder takes a special start symbol $y_0$ as its first input. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
+
+The probability chain rule\index{probability chain rule} from Chapter~\ref{ch:11} gives a training objective with one loss per output token,
+\[
+ -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
+\]
+Count the end symbol too. If each French word has probability $1/2$ given the prefix and the chance of stopping after \emph{rouge} is $1/4$, the three words alone get $1/8$. The complete translation gets $1/32$.
+
+Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}\index{teacher forcing}. Each step then has a known right answer. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. For this sentence, teacher forcing always supplied \emph{la} at step two, even when the writer predicted \emph{le} at step one. The writer never practiced continuing this translation from \emph{le}.
+
+Greedy decoding chooses\index{greedy decoding} the most probable next token. Beam search\index{beam search} keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. After \emph{la}, suppose the two highest probabilities are $0.5$ for \emph{maison} and $0.3$ for \emph{rouge}. Greedy decoding picks \emph{maison}. A beam of width two keeps both prefixes for the next step. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
 
 \begin{visual}
-% figure-id: 17-1
-\begin{tikzpicture}[x=1cm,y=1cm]
-\foreach \x/\t in {0/1,1.7/2,3.4/3}
-  \node at (\x,0.8) {Frame \t};
-\node at (6,0.8) {Squeeze runs};
-\node at (10,0.8) {Erase blanks};
-\foreach \y in {0,-1.15}{
-  \foreach \x in {0,3.4} \node[wordbox,minimum width=10mm] at (\x,\y) {A};
-  \draw[flow,thick] (4.05,\y) to[bend left=12] (4.78,\y);
-  \draw[flow,thick] (7.22,\y) to[bend left=12] (9.25,\y);
+% figure-id: 16-1
+\begin{tikzpicture}
+\foreach \i/\word in {1/the,2/red,3/house}{
+\node[statebox] (h\i) at (2.15*\i,0) {$h_{\i}$};
+\draw[flow] (2.15*\i,-1.05) node[below] {\word} -- (h\i.south);
 }
-\node[wordbox,minimum width=10mm] at (1.7,0) {A};
-\node[wordbox,dashed,minimum width=10mm] at (1.7,-1.15) {\_};
-\node[wordbox] at (6,0) {A};
-\node[wordbox] at (6,-1.15) {A\quad \_\quad A};
-\node[hot] at (10,0) {A};
-\node[hot] at (10,-1.15) {AA};
+\foreach \i/\word in {1/la,2/maison,3/rouge}{
+\node[statebox] (s\i) at (7+2.15*\i,0) {$s_{\i}$};
+\node[anchor=base] at (7+2.15*\i,.72) {\word};
+}
+\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3);
+\draw[flow] (h3)--node[below] {via $s_0$}(s1);
+\draw[flow] (s1)--(s2); \draw[flow] (s2)--(s3);
+\foreach \i/\prev in {1/start,2/la,3/maison}{
+\draw[flow] (7+2.15*\i,-1.05) node[below] {\prev} -- (s\i.south);}
+
+\draw[dashed,rust] (h3.north)--++(0,.6) node[above] {fixed summary};
 \end{tikzpicture}
-\caption{The underscore marks a blank. Squeezing leaves A \_ A unchanged because the blank separates the A's. Erasing the blank then gives AA. The upper row squeezes to one A. What would the lower row give if you erased blanks first?}
+\caption{English words enter the encoder from below. Decoder states read the previous word from below and predict the word above. A fourth step reads \emph{rouge} and predicts the end symbol. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
 \end{visual}
 
-After 2012 deep speech recognizers became common. Later systems such as wav2vec 2.0 (2020) and Whisper (2022) learned from vast collections of recordings, many without careful transcripts.
+Sutskever and colleagues reversed the order\index{machine translation!source reversal} of source words in their experiments. This shortened some dependencies between corresponding early source and target words. They reported no loss of quality on sentences under 35 words and only a small drop on the longest ones. In smaller models, \textcite{cho2014properties} found quality fell with length. Even after reversal, every detail still passed through one fixed-width list. \textcite{bahdanau2014neural}\index{Bahdanau, Dzmitry} compared the fixed summary with attention. The gap favored attention most on longer sentences.
 
-With only two frames, even a perfect microphone can't help CTC spell AA. You need room for the blank. The number of steps you need also depends on what you ask the program to write. What if it could write a whole word in one step, or give a pair such as OO its own dictionary entry?
+Try replacing the recurrent summary with a sum of word embeddings. Swap \emph{red} and \emph{blue} in \emph{the red house by the blue river}. The sum stays the same, though the house has changed color.
 
-\brush{Two choices are independent when knowing one leaves the chances of the other unchanged. Multiply along a path. A blank then A gives $0.6\times0.4=0.24$. Different paths can't both occur, so add the probabilities of those with the same transcript. See Chapter~\ref{ch:2} for independence and conditional probability and Appendix~\ref{ch:A} for softmax, logarithms and derivatives.}
+\section{A distinct read for each write}
+\conceptanchor{16-2}
+How could the writer recover a detail missing from the final summary? Bahdanau and colleagues kept a note for every word. The writer could choose a different mix of these \textbf{source annotations}\index{attention!source annotations} for each French word.
 
-Around 2012 deep networks took over a job with roots in the early 1990s \parencite{bourlard1994connectionist}. A neural network scored speech frames inside a hidden Markov model\index{hidden Markov models}, a system that tracks likely sequences of sound states. The network replaced mixtures of bell curves but still trained on frame alignments \parencite{hinton2012deep}. \textcite{graves2013speech} showed how well deep LSTMs trained with CTC could recognize individual speech sounds without those labels.
+Their bidirectional encoder\index{bidirectional encoders} ran one recurrent network in each direction and joined their states at each position, so $h_j$ could contain clues from both sides of word $j$. The width $d_h$ is twice one direction's width. The reader knows the whole English sentence and can look both ways. The writer can use only the French words already written.
 
-\section{When the best path loses}
+At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network (one hidden layer, no loop). A common additive form\index{additive attention} is
+\begin{align*}
+ e_{tj}&=v^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
+ \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
+ &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
+\end{align*}
+For alignment width $a$, the number of hidden units in the scorer, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. The previous state $s_{t-1}$ acts as a \textbf{query}\index{queries!attention}\index{attention!queries, keys and values}, a description of what the writer needs. Each note $h_j$ has two roles. Its projection $W_hh_j$ is compared with the projected query, the role of a \textbf{key}\index{keys}. The note itself contributes to the average, the role of a \textbf{value}\index{values}. For \emph{rouge}, scores $(0,3,0)$ give the middle note weight $e^3/(2+e^3)\approx0.909$.
 
-Suppose our recognizer gives a blank probability $0.6$ and A probability $0.4$ at each of the three steps. Picking the winner each time gives three blanks. The probability of that empty transcript is $0.6^3=0.216$. There's also just one way to spell AA, with probability $0.4\times0.6\times0.4=0.096$. Where did the rest go?
+Why put $\tanh$ inside the scorer? Without it the writer's state adds the same number to every score. Softmax cancels that common shift. With $\tanh$, a change in the writer's state can affect the score of \emph{red} differently from that of \emph{house}.
 
-The eight paths cover every outcome, so their probabilities sum to one. All six remaining paths\index{connectionist temporal classification!transcript probability} spell A. Together they get $1-0.216-0.096=0.688$. A program that picks the best symbol at every step misses the most likely transcript.
-
-During recognition we don't know the answer, so one practical search keeps several promising prefixes\index{prefix search}, the strings written so far. It pools paths that spell the same prefix. How much of each path can it safely forget?
-
-During training we \emph{do} know the answer. Let $x$ be the recording and $y$ its transcript. An encoder produces $T$ rows of $d$ features. Multiplying this $T\times d$ array by a $d\times K$ weight matrix and adding a bias gives one score per frame and symbol, including the blank. A softmax across each row gives the probabilities $p_t(k)$. Our toy output has shape $3\times2$.
-
-Write $\mathcal B$ for the two passes in the figure. CTC assumes that once we know the recording, the draws at individual frames are independent. The encoder itself can listen to neighboring frames. For a path $\pi$ the model gives
-\[
- P(\pi\mid x)=\prod_{t=1}^T p_t(\pi_t),\qquad
- P(y\mid x)=\sum_{\pi:\mathcal B(\pi)=y}P(\pi\mid x).
-\]
-Even our two choices per step give $2^{100}$ paths in 100 frames. We can add their contributions without storing the paths.
-
-\checkit{Two paths, A followed by A and A followed by a blank, both spell A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{The first path still spells A. The second spells AA. Keep separate totals for paths ending in A and paths ending in a blank.}
-
-\section{One row at a time}
-\conceptanchor{17-2}
-
-You can sum the paths for A without listing them. Keep just enough information to tell whether the next A would start a new letter. Set up three columns. The first tracks paths that haven't reached A. The middle tracks those still writing A. The last tracks those that have finished it. Store the total probability in each column. Which columns can feed the middle box at frame 3?
+One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. Which English word gets the most weight for \emph{maison}? How far back does the writer reach for \emph{rouge}?
 
 \begin{visual}
-% figure-id: 17-2
-\begin{tikzpicture}[x=1cm,y=1cm]
-\foreach \x/\labeltext in {0/Before A,4/Writing A,8/After A}
-  \node at (\x,0.85) {\labeltext};
-\foreach \y/\t/\a/\b/\c in {0/1/0.600/0.400/0.000,-1.42/2/0.360/0.400/0.240,-2.84/3/0.216/0.304/0.384}{
-  \node[anchor=east] at (-1,\y) {Frame \t};
-  \node[box] (l\t) at (0,\y) {\a};
-  \node[hot] (m\t) at (4,\y) {\b};
-  \node[box] (r\t) at (8,\y) {\c};
+% figure-id: 16-2
+\begin{tikzpicture}
+\foreach \j/\w in {1/the,2/red,3/house}{
+\node at (2*\j,0) {\w};
 }
-\foreach \u/\v in {1/2,2/3}{
-  \foreach \col in {l,m,r} \draw[flow] (\col\u) -- (\col\v);
-  \draw[flow,draw=rust,very thick] (l\u.east) to[out=0,in=180] (m\v.west);
-  \draw[flow,very thick,dashed] (m\u.east) to[out=0,in=180] (r\v.west);
+\foreach \i/\w in {1/la,2/maison,3/rouge}{
+\node[anchor=east] at (.85,-.85*\i) {\w};
 }
-\draw[draw=navy,thick,rounded corners] (3.12,-3.32) rectangle (8.88,-2.36);
-\node at (6,-3.74) {Accept either ending};
+\foreach \i/\j/\p in {1/1/80,1/2/10,1/3/10,2/1/10,2/2/15,2/3/75,3/1/5,3/2/90,3/3/5}{
+\fill[sky!\p!white!90!sky] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
+\ifnum\p>50
+\draw[fill=sky!\p,draw=navy] (2*\j-.97,-.85*\i-.4) rectangle (2*\j+.97,-.85*\i+.4);
+\node[navy,font=\sffamily\small\bfseries] at (2*\j,-.85*\i) {\p\%};
+\else \node[ink] at (2*\j,-.85*\i) {\p\%};\fi
+}
+\node[hot,align=center] (a) at (10.5,-2.55) {read for \emph{rouge}\\$0.05 h_1+0.90 h_2+0.05 h_3$};
+\draw[flow] (7,-2.55)--(a);
 \end{tikzpicture}
-\caption{Stay in a column or advance one. Solid curves start the letter. Dashed arrows finish it with a blank. Add the probabilities arriving from the previous row and multiply by the destination symbol's probability. The last two boxes give $0.304+0.384=0.688$.}
+\caption{Illustrative attention weights, with each row normalized across the source. The noun and adjective switch order. This rounded teaching example uses 90 percent for red, close to the 91 percent computed above.}
 \end{visual}
 
-At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$. A path in the last column can't come back. Another A there would spell AA.
+Attention gives each output a short differentiable path to distant notes. The decoder still works in sequence. \textcite{luong2015effective}\index{Luong, Thang} compared global attention\index{global attention}, which scores every note, with local attention\index{local attention}, which scores a window centered at position $t$ for step $t$ or at a position the model predicts.
 
-For a target of length $U$, put a blank before, between, and after the symbols. Call this list $z$, with positions $1$ through $2U+1$. For A the list $(\_,\mathrm{A},\_)$ gives the three columns in the diagram. For AB the list is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. A can go straight to B because squeezing runs leaves AB intact. For AA that same jump would lose a letter.
+Try a longer sentence. With $S=40$ notes and $T=50$ steps, global attention computes $ST=2{,}000$ scores and stores as many alignment weights. The additive scorer\index{attention!computational cost} has $a(d_s+d_h+2)$ parameters, or $256\times1{,}026=262{,}656$ for $d_s=d_h=512$ and $a=256$.
 
-This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}. Each row reuses the sums stored in the previous row. Let $f_{t,s}$ hold the probability mass at position $s$ after frame $t$. Start the first row with $p_1(z_1)$ and, if the target has a letter, $p_1(z_2)$. Set all other first-row entries and out-of-range predecessors to zero. Let $J_s$ be 1 if $s>2$, $z_s$ is a letter, and $z_s\ne z_{s-2}$. Otherwise set it to zero. Then
+Compute $W_hh_j$ once per note and reuse it at every step for $O(Sad_h)$ work. Projecting the queries costs $O(Tad_s)$. Across all pairs, $\tanh$ and dot products cost $O(STa)$, with $2{,}000\times256=512{,}000$ hidden activations. Forming contexts adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds.
+
+For $d_s=d_h$, the dot product $e_{tj}=s_{t-1}^\top h_j$ skips the hidden layer and costs $O(STd_h)$ across all pairs. A query $(1,2)^\top$ for \emph{rouge} and a note $(1,1)^\top$ for \emph{red} give $1+2=3$.
+
+To match different widths, learn a $d_s\times d_h$ matrix $W$ and use $e_{tj}=s_{t-1}^\top W h_j$. Projecting the notes once costs $O(Sd_sd_h)$ and the dot products cost $O(STd_s)$.
+
+Luong and colleagues reversed the order of the read and the state update. Their decoder computes $s_t$ before it has the context $c_t$. It uses $s_t$ as the query to get $c_t$, then combines the two to predict the word $y_t$.
+
+\section{How a read learns to move}
+\conceptanchor{16-3}
+Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
+
+Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian\index{softmax!Jacobian} has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. For this word's training loss $\mathcal L$, an incoming derivative $\delta=\nabla_c\mathcal L$ gives
 \[
- f_{t,s}=p_t(z_s)
- \left(f_{t-1,s}+f_{t-1,s-1}+J_sf_{t-1,s-2}\right).
+\begin{aligned}
+ \frac{\partial\mathcal L}{\partial e_k}
+ &=\delta^\top\sum_j h_j\alpha_j(\mathbf 1[j=k]-\alpha_k)\\
+ &=\alpha_k\delta^\top h_k-\alpha_k\delta^\top\sum_j\alpha_j h_j\\
+ &=\alpha_k\delta^\top h_k-\alpha_k\delta^\top c
+ =\alpha_k\delta^\top(h_k-c).
+\end{aligned}
 \]
-For AB, frame 1 gives A probability $0.5$, so $f_{1,2}=0.5$ while positions 3 and 4 are empty. If frame 2 gives B probability $0.6$, then $f_{2,4}=0.6(0+0+0.5)=0.30$, all from the jump. For AA, $J_4=0$ and the same cell stays empty.
+Increasing a score\index{attention!score gradients} shifts the context toward that annotation. This helps when the shift points downhill for the loss, $\delta^\top(h_k-c)<0$. Each annotation also receives a direct gradient $\alpha_k\delta$ from its role as a value, plus contributions through the scoring network.
 
-Sum the final letter and trailing blank in the last row. For A, leave out the $0.216$ in the first column. Those paths still haven't written a letter. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage.
-
-Count the places where a letter immediately follows the same letter. Call that count $r$. Each such place needs a blank, so the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. AAA needs $3+2=5$ frames, while ABAB needs just $4+0=4$. With fewer frames the target probability is zero.
-
-\subsection{Can rounding erase a path?}
-\textbf{Common pitfall.} Even a legal path can appear impossible after rounding. For example, $0.4^{1000}\approx10^{-398}$ lies below the smallest positive double. Store log probabilities\index{log-sum-exp}. For two finite entries $a,b$, take $m=\max(a,b)$ and compute $m+\log(e^{a-m}+e^{b-m})$. Subtracting the larger value keeps one exponential at one. Combining $\log 0.304$ and $\log 0.384$ gives $\log 0.688\approx-0.374$. Keep an impossible cell at $-\infty$ when no path reaches it.
-
-\section{Which scores should change?}
-
-The transcript tells us to reward A, but which frames deserve the credit? Compare the chance of an A at the middle frame with its chance among paths that spell the target.
-
-The training loss\index{connectionist temporal classification!loss gradient} is $\mathcal L=-\log P(y\mid x)$, about $0.374$ for A. Assume the target has positive probability. Call the score before softmax $a_{t,k}$. Differentiating the log of a path probability cancels every other frame's contribution and gives
-\[
- \frac{\partial\log P(\pi\mid x)}{\partial a_{t,k}}
- =\mathbf 1[\pi_t=k]-p_t(k).
-\]
-For a path with A in the middle this gives $1-0.4=0.6$ for the middle A score. Differentiating the log of the sum weights each matching path by its share of the total,
-\[
- \frac{\partial\mathcal L}{\partial a_{t,k}}
- =-\sum_{\pi:\mathcal B(\pi)=y}\frac{P(\pi\mid x)}{P(y\mid x)}
-   \bigl(\mathbf 1[\pi_t=k]-p_t(k)\bigr)
- =p_t(k)-P(\pi_t=k\mid x,y).
-\]
-Every path with A in the middle spells A in our example. Their combined mass is $0.4$, so the derivative is $0.4-0.4/0.688\approx-0.1814$. A gradient step raises that score. The table gives the loss slopes for all six scores. Why does the middle A get the strongest push?
+Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $\delta=-1$. Which word's score will descent raise?
 \begin{center}
-\begin{tabular}{rrr}
+\begin{tabular}{lrrr}
 \toprule
-Frame & Blank & A\\
+Word & Note & Weight & Score derivative\\
 \midrule
-1 & $+0.0419$ & $-0.0419$\\
-2 & $+0.1814$ & $-0.1814$\\
-3 & $+0.0419$ & $-0.0419$\\
+the & 1 & $1/4$ & $0.75$\\
+red & 5 & $3/4$ & $-0.75$\\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Among paths that spell A, the middle frame carries A with probability $0.400/0.688\approx0.581$. At either end the only path with A that fails to spell the target is A, blank, A. That leaves $(0.400-0.096)/0.688\approx0.442$, much closer to the model's $0.4$.
+Descent raises the score for \emph{red} and lowers the score for \emph{the}. The derivatives sum to zero because a common score shift leaves softmax unchanged. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
 
-For longer targets, run the table backward\index{forward-backward algorithm} too. Each entry now records the chance of finishing the transcript from that cell. Start with 1 at accepting positions in the last row and 0 elsewhere. For an empty transcript the only cell in that row is the blank, which starts at one. At each earlier cell, add the next cells' backward values times their emission probabilities along legal moves.
+How do these slopes reach the shared weights\index{additive attention!weight gradients}? Write $s$ for the previous decoder state, $u_k=\tanh(W_s s+W_h h_k+b_a)$ for the scorer's hidden vector and $g_k=\partial\mathcal L/\partial e_k$ for the score slope. Backpropagating through $e_k=v^\top u_k$ and $\tanh$ gives $a$ slopes on the hidden inputs, $r_k=g_k v\odot(1-u_k^2)$. Sum the contributions from all notes for this read.
+\[
+ \begin{aligned}
+ \nabla_v\mathcal L&=\sum_k g_k u_k, & \nabla_{b_a}\mathcal L&=\sum_k r_k,\\
+ \nabla_{W_h}\mathcal L&=\sum_k r_k h_k^\top, & \nabla_{W_s}\mathcal L&=\Big(\sum_k r_k\Big)s^\top .
+ \end{aligned}
+\]
+For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Translation errors can train the scorer even when nobody labels the word pairs.
 
-For A, the backward row at frame 2 is $(0.4,1,0.6)$. Before A, you must draw A next. While writing A, either choice works. After A, only a blank works. The forward value already includes the current frame, so the backward value counts only later frames. Multiply the two values to get the mass of complete paths through each cell. The middle cell gives $0.4\times1=0.4$.
+\checkit{Both notes now contain 5, and you want a context of 4. Should you change the scores or the notes?}{Change the notes. Every mix gives $c=5$, so $h_k-c=0$ for both notes. Each score derivative vanishes even though the loss is positive.}
 
-For any symbol $k$, sum these products over positions bearing $k$ and divide by the transcript probability to get $P(\pi_t=k\mid x,y)$. Keeping the forward table for this pass costs $O(T(U+1))$ space. At a given frame, a symbol's score gets an upward push when its share of the probability among matching paths exceeds the model's probability for that symbol.
+\labsection{Learn a reverse read}
+To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/16.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
 
-\checkit{Change the target from A to AA. What happens to the middle A derivative?}{The only valid path is A, blank, A. Given that target, the chance of A in the middle is zero. The derivative changes from $-0.1814$ to $0.4-0=0.4$, so descent now lowers the middle A score.}
+Softmax turns each row into shares $\alpha$ that sum to one. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a 1 at its position and zeros elsewhere. A read averages the labels with weights $\alpha$, giving back the shares themselves. The cross-entropy loss is the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
 
-\Needspace{8\baselineskip}
-\section{How much can you learn without careful transcripts?}
+Replace the one-hot labels with $5,-2,9,3$. The same shares give about $3.01,8.95,-1.94,4.99$. The first output is close to 3, the last input.
 
-\subsection{Hide part of the recording}
+Short sentences in a batch may end in \textbf{padding}, filler tokens that make the lengths match. To ignore a position, set its score to minus infinity before softmax. This \textbf{masking}\index{attention!masking} gives it zero weight. Mask the last position and the other three positions each get $1/3$ in the first row. Mask the whole row and the script rejects it. There is nothing left to read.
 
-Suppose you have a thousand hours of recordings but typed transcripts for only one hour. CTC needs the text to choose the columns. \textcite{baevski2020wav2vec}\index{Baevski, Alexei} used the sound itself to supply a different training target in \emph{wav2vec 2.0}\index{wav2vec 2.0}.
+The second fit swaps only the middle positions, as in the French translation. Let $(1,2,3,4)$ stand for \emph{the}, \emph{red}, \emph{house} and the end symbol. Predict the result. The script gives $(1.02,2.99,2.01,3.98)$. Why can't one fixed table learn both orders? Its first row must favor the last word for reversal and the first for this swap. The table fixes the length too. A shared scorer could use the actual notes to choose which word to read at each step.
 
-A series of learned filters slides along the waveform, producing a vector for each short stretch. The vectors arrive about 20 milliseconds apart. The context network is a Transformer (Chapter~\ref{ch:20}). It reads the sequence with some stretches hidden. A separate branch converts each original vector into a discrete code. This \textbf{quantization}\index{quantization!speech} step picks entries from learned lists of representative vectors called \textbf{codebooks}\index{codebooks}.
+The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3. Look for \texttt{read(scores + 2)} to test your next prediction.
 
-How can a gradient change a discrete choice? The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. The forward pass picks one entry per list. The backward pass uses the slopes of the soft probabilities behind those picks.
+\checkit{The first row favors the last position for reversal. You add two to every score in that row for the swap task. Can that make the first position win?}{Adding two multiplies each vote by $e^2$, which cancels when you divide by the total. The last position still wins. To change the order, the scorer has to change the gap between positions.}
 
-For each hidden position the context network must pick its codebook representation from a group of candidates that includes 100 distractors from other hidden positions in the same recording. The authors used two codebooks with 320 entries each.
-
-At width $d$, each hidden position has a $101\times d$ candidate array. Compare its context vector $c$ with each candidate $q_j$ of the same width. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$ to get a score $s_j$. As in Chapter~\ref{ch:5}, raising $\tau$ makes the probabilities more even. If candidate 1 is correct, its loss is $-\log(e^{s_1}/\sum_j e^{s_j})$. For a smaller example with just two scores, $\log 3$ and zero, the correct candidate gets probability $3/4$ and loss $0.288$.
-
-Training rewards clues that distinguish the missing sound from its neighbors. This contest between one correct choice and distractors is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. The objective $\mathcal L_m+\alpha\mathcal L_d$ adds a diversity penalty\index{wav2vec 2.0!codebook diversity} to the matching loss. The weight $\alpha$ controls the incentive to use more codebook entries. Without it, the network may map many stretches to the same few entries. A distractor with the correct code becomes indistinguishable from the target. If all 101 candidates share a code, their scores tie and the loss stays at $\log101\approx4.6$ regardless of the context. Check how often the model uses each code.
-
-After pretraining, the authors attached a character classifier and used CTC to fine-tune the network on transcribed speech. With about 53,000 hours of unlabeled sound, ten minutes of labeled speech, and a separate language model scoring candidate transcripts during beam search, they reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the easier clean and harder other test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. These rates count substitutions, deletions, and insertions per hundred reference words.
-
-\subsection{What changes when the audio comes with text?}
-Whisper\index{Whisper}, released in 2022, used about 680,000 hours of audio paired with text from the web. Its encoder reads a 30-second log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels by time and frequency band. Special symbols tell the decoder whether to transcribe, translate, or include timestamps. The text can be an imperfect match for the recording. This is \textbf{weak supervision}\index{weak supervision}.
-
-As in Chapter~\ref{ch:16}, a decoder reads the encoded recording and the text it has already written. Its training loss $-\sum_u\log P(y_u\mid y_{<u},x)$ scores the next symbol given previous text and audio. CTC sums over alignments and makes each frame choice independently given the recording. The Whisper decoder can use previous words to choose between \emph{right} and \emph{write}. Its model card warns that it can write words nobody spoke \parencite{openai2024whisper}. Play a recognizer a long pause or background noise alone and check what it writes.
-
-\labsection{One letter or two?}
-Suppose the first and last frames each give A a probability of $0.9$. Which transcript wins, A or AA, if the middle frame gives a blank probability of $0.5$? What if it rises to $0.9$?
-
-Run \texttt{python labs/17.py}. Multiply the three probabilities along each path, then add the results for paths that spell the same text\index{connectionist temporal classification!repeated letters}. With the lower blank probability, AA gets $0.9\times0.5\times0.9=0.405$, while A gets $0.590$. Raising the blank probability flips the winner. AA gets $0.729$ and A gets $0.262$. Only the path A, blank, A can produce two letters.
-
-The first number printed for each setting is the chance of empty text. That takes three blanks, so at the lower setting it is $0.1\times0.5\times0.1=0.005$. Change \texttt{PAUSES} to try other middle-frame blank probabilities.
-
-The script tracks the probability of reaching each position in the transcript with blanks inserted. It checks that table by listing every path on a tiny alphabet. For the original three identical frames it checks the probabilities $0.216$, $0.688$, and $0.096$ for the empty string, A, and AA. For A, taking the negative log of $0.688$ gives a loss of $0.374$.
-
-A second table works backward to find the chance of finishing the transcript. The script uses both tables to predict how the loss changes with each score. It checks those predictions for A, AB and AA by nudging each score up and down. Look for the middle A derivative $-0.1814$. The minus sign tells you that raising this score a little lowers the loss for A by about $0.18$ times the increase.
-
-\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Find a path that works if you give OO its own dictionary entry.}{Separate O's need a blank between them. That makes five frames for B, O, blank, O, K. With the new entry, B, OO, K, blank fits in four.}
-
-Who decides whether a pair like OO deserves its own dictionary entry?
+On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
 
 \primaryreading
-\paper{https://doi.org/10.1145/1143844.1143891}{Graves et al., 2006}{Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks}{Trace the two ways a path can finish a transcript.}
-\paper{https://proceedings.neurips.cc/paper/2020/hash/92d1e1eb1cd6f9fba3227870bb6d7f07-Abstract.html}{Baevski et al., 2020}{wav2vec 2.0: A framework for self-supervised learning of speech representations}{Find which features the codebooks quantize and which ones the Transformer sees with stretches hidden.}
-\paper{https://proceedings.mlr.press/v202/radford23a.html}{Radford et al., 2023}{Robust speech recognition via large-scale weak supervision}{Look for how the decoder learns which task to perform.}
-\paper{https://doi.org/10.1109/MSP.2012.2205597}{Hinton et al., 2012}{Deep neural networks for acoustic modeling in speech recognition: The shared views of four research groups}{What did the network replace inside the hidden Markov model? What alignment did it still need?}
+\paper{https://doi.org/10.3115/v1/D14-1179}{Cho, van Merriënboer, Gülçehre, et al., 2014}{Learning phrase representations using RNN encoder–decoder for statistical machine translation}{Locate the phrase score in the larger translation system.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2014/hash/5a18e133cbf9f257297f410bb7eca942-Abstract.html}{Sutskever et al., 2014}{Sequence to sequence learning with neural networks}{Read the source reversal experiment.}
+\paper{https://doi.org/10.48550/arXiv.1409.0473}{Bahdanau et al., 2014 preprint}{Neural machine translation by jointly learning to align and translate}{Trace one alignment and find how translation quality changes with sentence length.}
+\paper{https://doi.org/10.18653/v1/D15-1166}{Luong et al., 2015}{Effective approaches to attention-based neural machine translation}{Compare the score functions and local attention windows.}
 
 \furtherreading
-\further{graves2005framewise}{Trains bidirectional LSTMs on TIMIT with a phoneme label for each frame, the supervision CTC later removed.}
-\further{hsu2021hubert}{Uses cluster assignments as targets for predicting hidden stretches of speech.}
-\further{graves2013speech}{Trains deep recurrent networks to recognize speech from a sequence of acoustic measurements.}
-\further{hannun2017sequence}{Traces how CTC adds the probabilities of different paths through the same transcript.}
-\further[Sections 14.2--14.3]{russell2021artificial}{Works through the forward recursion and the search for the most likely sequence in hidden Markov models. CTC adds up alignments with a similar table, yet its single best path can still spell the wrong transcript.}
+\further{galassi2021attention}{Sorts attention layers by compatibility function, distribution function and input encoding, so this chapter's additive and dot-product scores appear as two cases of one model.}
+\further{chaudhari2021attentive}{Classifies attention models by how many sequences, positions, representations and abstraction levels they attend over, and follows the idea from translation into vision, speech and recommendation.}
+\further{koehn2017six}{Measures where attention-based translation still failed in 2017: long sentences, rare words, attention weights that drift from word alignments, and beam search that gets worse as the beam widens.}
+\further{sennrich2016neural}{Splits rare words into byte-pair subword units, which lets a translator like Bahdanau's copy or transliterate names it never saw whole in training.}
+\further[Sections 24.3--24.4]{russell2021artificial}{Presents sequence-to-sequence models, attention and beam-search decoding in textbook notation, then the transformer that replaced the recurrent parts.}
 
-\nocite{graves2006connectionist,baevski2020wav2vec,radford2023robust,hinton2012deep}
+\nocite{cho2014learning,sutskever2014sequence,bahdanau2014neural,luong2015effective}
 \chapterrefs

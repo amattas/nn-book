@@ -1,190 +1,206 @@
-\lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
-Your editor suggests what to type next. After \texttt{return total} you might end a line of code. After \emph{the total} in a sales report you might want a verb such as \emph{rose}. If the editor picks its two functions by spelling alone, \emph{total} gets the same pair both times.
+\lesson{Compressing and adapting networks}{2015--2023}{Can rounding two numbers send a report about a lost bag to the wrong desk?}
 
-In Chapter~\ref{ch:9} every expert ran on every case. The gate decided how much to trust each answer. Here each expert is a small network with its own weights. The gate, also called a \textbf{router}\index{expert routing}, uses the word and its context to score all the experts\index{mixture of experts!sparse routing} before calling any of them.
+Several towns want to share one message sorter on small laptops. A passenger writes, \emph{I left my bag on the coach.} The lost property office has three desks, one each for trains, buses, and ferries. A coach could be a train carriage or a bus. In this town, the bus desk usually gets these calls.
 
-Suppose three experts score 8, 2, and 6 for \emph{total} in the code. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely.
+The towns want a classifier like the news sorter in Chapter~\ref{ch:22}. The full model won't fit on their laptops. To see what rounding can change, try just nine weights, one per desk for each of three words. Each desk multiplies the word counts by its weights and adds the results. The highest score wins.
 
-For the sales report, suppose the scores are 2, 8, and 6. Which function stays idle now?
+Save space by giving each weight fewer possible values. Suppose the sorter starts with sixteen bits per weight. Each bit doubles the number of possible values, so four bits give you sixteen choices. Try rounding each weight to the nearest quarter between $-2$ and $1.75$.
 
-Collect these invented scores in a table with a row per word and a column per expert. Send the numbers describing the word to each winner. Scale each answer by the expert's share of the vote and add it back to the word's original numbers. Section 24.3 looks at how routers spread out the work.
+With just the word \emph{coach} to go on, multiply each desk's weight for that word by the number of times it appears. One occurrence gives each desk exactly its weight. The train desk scores 0.49, the bus desk 0.51, and the ferry desk zero. Which desk wins after rounding?
 
-The first expert sits out the sales report. Back in the code editor, suppose a \textbf{batch} of ten words arrives for processing together. Each word calls experts one and three. Each expert has six slots in its work list. Reserving space in advance lets experts run in parallel.
+The first two desks tie at 0.50. If the program picks the first maximum in the list, the train desk gets the message. Storing numbers on a coarser scale is called \textbf{quantization}\index{quantization}. Even a small rounding error can change a close decision.
 
-\readerpair{Ten words, six slots. Do four calls have to wait?}{Each word calls two experts. Count the queues separately.}
+You could keep a short list of corrections. When you see \emph{coach}, take 0.01 off the train score and add 0.01 to the bus score. That fixes this message. In a port town, \emph{coach} might signal a ferry connection and need a different correction. How many such changes can you afford before the corrections take up as much room as the original weights?
 
-Each busy expert receives ten calls. Four overflow at each\index{expert routing!overflow}, eight in all. Suppose the system drops the extra calls. A word keeps its original numbers plus any result from its other expert. Even an allocation of seven slots apiece (20 calls divided by three and rounded up) falls short for the two busy experts.
+\brush{Arrange the weights in a table with one row per desk and one column per word. The \emph{coach} column holds the scores for one occurrence of that word with all other counts zero. Appendix~\ref{ch:A} reviews matrix products and derivatives. Section 23.3 uses softmax and the negative log likelihood (cross-entropy for a one-hot target). Section 23.4 writes a gradient as an outer product $gh^\top$. A matrix's \textbf{rank} is the smallest number of columns needed to build every column by scaling and adding. If every column is a multiple of one nonzero column, the rank is one.}
 
-If the router always favors experts one and three, how will the others ever learn?
+\Needspace{9\baselineskip}
+\section{What does four-bit rounding save, and what can it break?}
+\conceptanchor{23-1}
+Rounding erased a lead of just 0.02. How large a lead would be safe, and how many bytes would you save?
 
-\brush{Appendix~\ref{ch:A} covers softmax and derivatives. A top-$k$ operation returns the indices of the $k$ largest scores. Softmax turns the winning scores 8 and 6 into shares of $e^8/(e^8+e^6)\approx0.881$ and $0.119$. Away from ties, a tiny nudge changes the shares smoothly. A bigger nudge can change who wins.}
-
-\section{Replace a feed-forward sublayer}
-
-\textcite{shazeer2017outrageous}\index{Shazeer, Noam} skipped unselected experts between recurrent layers. During training they added small random numbers, called noise\index{expert routing!noisy scores}, to the scores. That let an expert who usually lost a close contest win some words to learn from.
-
-Each Transformer block (Chapter~\ref{ch:20}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
-
-A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Apply layer normalization to those features and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
-
-Chapter~\ref{ch:9} called the expert count $K$ and the gate scores $a$. It used $z$ for the hidden expert index and $k$ for an individual expert. Here $z=W_rx$ holds all $E$ scores and $k$ counts the winners.
-
-Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The hidden width $h$ counts the intermediate features. The activation $\phi$ acts on each one, for example by setting negative values to zero. The experts can have identical architectures and independently learned parameters.
-
-For a \textbf{sparse mixture}\index{mixture of experts!top-k selection}, take the set $S$ of $k$ winners and divide the vote among them. In this rule, their shares $g_i$ sum to one and their weighted outputs give $\hat y$.
+Count the words \emph{coach}, \emph{platform}, and \emph{dock} in a column vector $x$. \emph{Platform} favors trains and \emph{dock} favors ferries. The rows of the weight table follow the order train, bus, ferry. A superscript $\top$ turns a row of counts into a column. For this example the original weights $W$ and the rounded weights $\widehat W$ are
 \[
- S=\operatorname{TopK}(z,k),\qquad
- g_i=\frac{\exp z_i}{\sum_{j\in S}\exp z_j}\quad(i\in S),\qquad
- \hat y=\sum_{i\in S} g_iF_i(x).
+ W=\begin{bmatrix}.49&1&0\\.51&0&0\\0&0&1\end{bmatrix},
+ \qquad
+ \widehat W=\begin{bmatrix}.50&1&0\\.50&0&0\\0&0&1\end{bmatrix}.
 \]
-The refresher's shares $0.881$ and $0.119$ are $g_1$ and $g_3$ for the opening scores. To make the fractions easier to follow in the figure, switch to scores $(\log 3,0,\log 0.5)$. The first two win, with shares $3/(3+1)$ and $1/(3+1)$.
-
-The block adds $\hat y$ back to the residual stream. Attention has already allowed positions to exchange information. This router decides which functions transform each position. For the two-matrix experts above, storing the router and experts takes $Ed+2Edh$ weights. One token uses $Ed+2kdh$ of them, ignoring biases.
-
-\Needspace{16\baselineskip}
-Which two outputs contribute to $1.25$ in the diagram?
+For \emph{coach at the platform}, $x=(1,1,0)^\top$. Adding the first two columns gives rounded scores $(1.5,0.5,0)^\top$. The extra word makes the decision much less sensitive to rounding. The diagram shows why the \emph{coach} column alone lost its lead. The train and bus weights share a code.
 
 \begin{visual}
-% figure-id: 24-1
+% figure-id: 23-1
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {$x$};
-\node[hot] (g) at (2.5,0) {Score\\and select};
-\node[expertbox] (a) at (6.6,1.7) {$F_1(x)=2$};
-\node[expertbox] (b) at (6.6,0) {$F_2(x)=-1$};
-\node[expertbox,dashed,fill=white] (c) at (6.6,-1.7) {$F_3$ skipped};
-\node[box] (y) at (11,0) {$\hat y=1.25$};
-\draw[flow] (x) to[bend left=12] (g);
-\draw[flow,very thick] (g.east) to[out=30,in=180] node[note,above,sloped] {$\log 3$} (a.west);
-\draw[flow,thick] (g.east) to[bend right=6] node[note,above] {$0$} (b.west);
-\draw[ink,dashed] (g.east) to[out=-35,in=180] node[note,below=3pt,sloped,pos=.42] {$\log 0.5$} (c.west);
-\draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,pos=0.6,yshift=8pt] {$\times\,0.75$}(y.west);
-\draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$\times\,0.25$}(y.west);
+\node[statebox] (w) at (0,0) {One column\\$0.49,\ 0.51,\ 0$};
+\node[hot] (q) at (4.3,.65) {Four-bit codes\\$2,\ 2,\ 0$};
+\node[box] (s) at (4.3,-.85) {Shared step $0.25$};
+\node[box] (y) at (8.7,0) {Decoded column\\$0.50,\ 0.50,\ 0$};
+\draw[flow,thick] (w.east) to[out=0,in=180] node[above,sloped]{round} (q.west);
+\draw[flow,thick] (q.east) to[out=0,in=150] (y.north west);
+\draw[flow,draw=rust,dashed] (s.east) to[out=0,in=210] (y.south west);
 \end{tikzpicture}
-\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}\label{fig:24-1}
+\caption{The decoder multiplies each code by the step. Once two weights share a code, the decoder has no way to tell which was larger.}
 \end{visual}
 
-\subsection{What does one token cost?}
+Four bits give 16 integer codes\index{quantization!four-bit codes}, here $-8$ through $7$. A group of weights (say 64) shares a step. Choose $s>0$ and round $w/s$ to the nearest integer. \textbf{Clipping}\index{clipping!quantization}\index{quantization!clipping} replaces codes above 7 with 7 and codes below $-8$ with $-8$. For example, $0.49/0.25=1.96$ becomes 2. Reading the code back, or \emph{decoding} it, gives $2(0.25)=0.50$. At $s=0.25$ the largest value is $1.75$. Suppose an outlier, a weight much larger than its neighbors, were $3$. It would lose $1.25$ to clipping. Increasing the step to fit that outlier makes every other weight in the group coarser.
 
-Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches\index{mixture of experts!active weights} $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. Counting all stored weights as active in Chapter~\ref{ch:22}'s dense compute estimate would overstate the expert work fourfold.
+\textcite{jacob2018quantization}\index{Jacob, Benoit} used eight-bit weights and activations for integer-only inference. They also stored a zero point\index{quantization!zero point}\index{zero point}, the code for zero. That lets the range extend much farther in one direction than the other.
 
-A long batch may visit all eight experts. You still store the whole model, run attention for every token, read earlier keys and values, and move data between devices. The ratio $8/2$ alone promises no particular speedup.
+\subsection{How close is too close?}
 
-\section{How a discrete choice learns}
-\conceptanchor{24-2}
-
-How can a score improve if the selected experts stay the same? A small change can still shift their shares. Work out which way to move the first score to bring the mixture closer to 1.
-
-Within a region where $S$ is unchanged, differentiate the softmax. For $i,j\in S$,
-$\partial g_i/\partial z_j=g_i(\mathbf{1}[i=j]-g_j)$.
-Substitute into the weighted sum. If $u=\nabla_{\hat y}\mathcal L$ is the incoming gradient, the router receives\index{expert routing!gradient}
+Without clipping\index{quantization!error bound}, each weight changes by at most $s/2$. The triangle inequality says $|a+b|\le |a|+|b|$. For desk $i$ it bounds the change in its score by
 \[
- \frac{\partial\hat y}{\partial z_j}=g_j(F_j(x)-\hat y),\qquad
- \frac{\partial\mathcal L}{\partial z_j}
- =g_j u^\top(F_j(x)-\hat y),\qquad
- \nabla_{W_r}\mathcal L=(\nabla_z\mathcal L)x^\top .
+ \left|\sum_j(\widehat W_{ij}-W_{ij})x_j\right|
+ \leq \frac{s}{2}\sum_j|x_j|.
 \]
-The subtraction compares an expert to the current mixture. Under this normalization an unselected score receives zero task gradient through the gate. A selected expert's output receives $g_j u$.
+Here each weight can move by $0.125$. The counts sum to two, so each desk can move by at most $0.25$. The train and bus scores actually move by just $0.01$ each. In the worst case the leader could lose $0.25$ and the runner-up gain $0.25$. For the two-word message, a lead greater than $2(0.25)=0.50$ guarantees the winner survives. The original lead is $1.49-0.51=0.98$. For \emph{coach} alone, each score can move by $0.125$. A lead above $0.25$ would be safe. Rounding erases the $0.02$ lead.
 
-The input gradient before the residual addition is $W_r^\top\nabla_z\mathcal L+\sum_{i\in S}g_i J_i^\top u$, where $J_i$ is the $d\times d$ derivative of $F_i$ at $x$.
+A byte holds eight bits. With one 16-bit step per 64 weights\index{quantization!storage cost}, the packed values and step cost $64\cdot4+16=272$ bits instead of $64\cdot16=1024$. Packing saves $128-34=94$ bytes per group. The laptop still needs memory for intermediate results, and unpacking the codes takes time.
 
-For $z=(\log 3,0,\log 0.5)^\top$ the selected weights are $3/4$ and $1/4$. With the pictured outputs and target $1$, the squared loss $\tfrac12(\hat y-1)^2$ sends back $u=0.25$. The first score's derivative is $0.75(0.25)(2-1.25)=0.140625$. Gradient descent lowers that score, reducing the influence of the expert that overshoots.
+\section{Can the laptop do less work?}
+\conceptanchor{23-2}
+Four-bit codes still leave one multiplication per weight. Can you skip some altogether? \textbf{Pruning}\index{pruning} removes connections. A simple rule drops weights whose absolute values fall below a threshold.
 
-When two experts trade places\index{expert routing!selection boundary} at the cutoff, the output can jump. The derivative above describes only the current winners, so it misses that jump. The lab crosses the boundary with a larger step.
+Go back to the unrounded sorter. At a threshold of $0.50$, the train desk loses its connection to \emph{coach}. Try \emph{coach, coach, platform}. Which desk loses the message? To judge a connection, you also need to know how often its input fires.
 
-\subsection{The top-one trap}
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Desk & Original score & After pruning \\
+\midrule
+Train & $2(0.49)+1=1.98$ & $1.00$ \\
+Bus & $2(0.51)=1.02$ & $1.02$ \\
+Ferry & $0$ & $0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The train desk loses the message to the bus desk.
 
-Call the softmax over all experts the \textbf{router probabilities}. The \textbf{gate weights}\index{gate weights} are the shares each selected expert actually receives, here renormalized over winners.
+In \emph{Optimal Brain Damage}\index{Optimal Brain Damage}, \textcite{lecun1989optimal}\index{LeCun, Yann} estimated how much removing a weight would hurt. \textcite{han2015learning}\index{Han, Song} trained a network, pruned connections and trained the survivors again.
 
-Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight is exactly one. Its derivative vanishes. In Switch Transformers\index{Switch Transformers}, \textcite{fedus2022switch}\index{Fedus, William} compute probabilities over \emph{all} experts and multiply the selected output by the winning probability. Changing the score can now change the prediction.
+A dense array stores even the zeros. Multiplying it by a vector still costs one multiplication per weight. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. Keep 32 of 64 weights and give each survivor a 16-bit index and a 16-bit value. The pairs take $32\times32=1{,}024$ bits, as much as the original row, even before counting row boundaries. You have to remove more than half the entries to save space. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:20}) can leave smaller dense operations that ordinary hardware already runs well.
 
-For the same scores the winner's probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
+\section{What could a smaller sorter learn from a larger one?}
+\conceptanchor{23-3}
+A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \textbf{distillation}\index{distillation}. \textcite{bucila2006model}\index{Buciluǎ, Cristian} had already trained small networks to imitate a collection of models. What does the student gain by seeing the teacher's probability for every desk?
 
-\checkit{The winning expert returns 2 for a target of 1. You nudge its router score down. The loss stays exactly the same. Which line of code would you inspect?}{Check which scores enter softmax. If you pass it only the winner's score, its weight stays at 1 until it loses. If you normalize all three scores first, lowering the winner's share brings the prediction of $4/3$ closer to 1.}
+For \emph{coach}, imagine the teacher assigns probabilities $(0.45,0.54,0.01)$ to the three desks. The earlier $0.49$ and $0.51$ were raw scores. The label \emph{bus} alone gives no hint that the train desk was a close second.
 
-\section{The slowest queue sets the pace}
+Let $z$ and $u$ hold the student's and teacher's raw scores, one per desk. As in Chapter~\ref{ch:21}, a positive temperature\index{temperature!distillation} $\tau$ controls how strongly the scores favor one choice. Divide both sets of scores by $\tau$ before applying softmax. If one desk leads another by two points, it gets $e^2\approx7.39$ times the probability at $\tau=1$ and $e\approx2.72$ times at $\tau=2$. Raising the temperature brings those odds closer to even. Write $p=\mathrm{softmax}(z/\tau)$ and $q=\mathrm{softmax}(u/\tau)$. The softened teacher probabilities $q$ are \textbf{soft targets}\index{soft targets}.
 
-A large batch can fill one queue while other experts wait. How many calls can each expert accept? For $T$ tokens, a simple static implementation allocates
-$C=\lceil cTk/E\rceil$ slots to each expert, where the \textbf{capacity factor}\index{capacity factor} $c$ scales the average number of calls. Switch Transformers use this rule for one winner per token ($k=1$) \parencite{fedus2022switch}. For eight words, one call each, four experts and $c=1$, each expert gets $\lceil 8/4\rceil=2$ slots.
+You can also start with the probabilities at $\tau=1$. Raise each to the power $1/\tau$ and divide by their new sum. At $\tau=2$ the ferry gets $0.1/(0.671+0.735+0.1)\approx0.066$. How much does it get if you double the temperature again?
 
-Large systems often spread the experts over several chips to fit their weights or share the work. Each of a token's $k$ calls must reach the chip holding its expert. Group tokens by destination\index{mixture of experts!communication cost}, send them to the devices that hold their experts and gather the results in the original order. If all calls cross devices, sending and returning $Tk$ vectors of width $d$ moves $2Tkdb$ bytes at $b$ bytes per number. Eight calls at width 512 and two bytes per number move 16 KiB before overhead.
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$\tau$ & Train & Bus & Ferry \\
+\midrule
+1 & 0.450 & 0.540 & 0.010 \\
+2 & 0.446 & 0.488 & 0.066 \\
+4 & 0.411 & 0.430 & 0.159 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Even at $\tau=4$, the ferry trails the train by a wide margin. The label \emph{bus} hides that difference.
 
-If too many assignments land on one device, the others may wait. GShard capped the number of tokens per expert. When both chosen experts were full, the token continued along the residual path \parencite{lepikhin2021gshard}. Other routers vary the buffer size or reroute tokens.
+Hold the teacher fixed. The student's cross-entropy loss\index{distillation!loss gradient} and its derivative are
+\[
+ \mathcal L=-\sum_i q_i\log p_i,\qquad
+ \frac{\partial\mathcal L}{\partial z_j}
+ =-\frac{1}{\tau}\sum_i q_i(\mathbf{1}[i=j]-p_j)
+ =\frac{p_j-q_j}{\tau}.
+\]
+Here $\mathbf{1}[i=j]$ equals one when the desks match and zero otherwise. The last step uses $\sum_i q_i=1$. At $\tau=1$, if the student gives the ferry desk $0.11$, its gradient is $0.11-0.01=0.10$. Gradient descent lowers that score.
 
-\Needspace{12\baselineskip}
-Trace the five calls to the busiest expert below. How many slots stand empty elsewhere?
+For large $\tau$, center each set of logits by subtracting its mean. Softmax ignores the shift. With $N$ desks, expanding $e^{z_j/\tau}\approx1+z_j/\tau$ gives $p_j\approx(1+z_j/\tau)/N$ because the centered scores sum to zero. For fixed centered scores the gradient is approximately $(z_j-u_j)/(N\tau^2)$ at high temperature.
+
+The gradient shrinks like $1/\tau^2$, so \textcite{hinton2015distilling}\index{Hinton, Geoffrey E.} multiply the soft-target loss by $\tau^2$ to compensate. Doubling $\tau$ from 4 to 8 takes the multiplier from 16 to 64. You can mix this loss with the true-label loss at temperature one. Check the results against actual destinations. The teacher can pass on a routing mistake.
+
+\section{One correction shared across messages}
+\conceptanchor{23-4}
+Suppose each town wants its own sorter. A full copy would store all nine weights again for each town. \textbf{Low-rank adaptation}\index{low-rank adaptation} (LoRA) keeps a shared matrix fixed (frozen) and trains two small matrices alongside it \parencite{hu2022lora}. The two matrices together form an \textbf{adapter}\index{adapter}. It can repair rounding damage or adjust the sorter to one town. Earlier adapters added trainable layers between frozen ones \parencite{houlsby2019parameter}. LoRA lets you fold the correction into the original matrix.
+
+How can a single count change two scores?
+
+Start with the correction from the opening. The row $A$ picks out the count of \emph{coach}. The column $B$ says how to change each score per occurrence.
+\[
+ A=\begin{bmatrix}1&0&0\end{bmatrix},\quad
+ B=\begin{bmatrix}-.01\\.01\\0\end{bmatrix},\quad
+ y=\widehat W x+B(Ax).
+\]
+For two occurrences, $Ax=2$ and the correction is $(-.02,.02,0)^\top$. Training $A$ lets other words trigger a fraction or a multiple of that same correction. Compare the two paths below for just one occurrence.
 
 \begin{visual}
-% figure-id: 24-2
-\begin{tikzpicture}[x=1.15cm,y=.62cm]
-\foreach \i/\n in {1/5,2/1,3/1,4/1}{
-\node[anchor=east] at (0,-\i) {Expert \i};
-\foreach \j in {1,2}{\draw[ink!70] (\j-.9,-\i-.35) rectangle (\j-.1,-\i+.35);}
-\foreach \j in {1,...,\n}{
-\ifnum\j>2 \draw[overflowcell] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);
-\else \draw[activecell] (\j-.85,-\i-.28) rectangle (\j-.15,-\i+.28);\fi}}
-\draw[dashed,ink] (2,0)--(2,-4.6);
-\node[anchor=west] at (2.1,0) {Beyond capacity};
-\node[anchor=west,align=left] at (5.2,-2.5) {3 assignments overflow};
+% figure-id: 23-2
+\begin{tikzpicture}
+\node[box] (x) at (0,0) {$x$\\$3\times1$};
+\node[statebox] (w) at (4,.95) {Frozen $\widehat W$\\$3\times3$};
+\node[hot] (a) at (2.5,-.95) {Train $A$\\$1\times3$};
+\node[hot] (b) at (5.5,-.95) {Train $B$\\$3\times1$};
+\node[box] (sum) at (8,0) {Add};
+\node[box] (y) at (10,0) {$y$\\$3\times1$};
+\draw[flow,very thick] (x.east) to[out=25,in=180] (w.west);
+\draw[flow,very thick] (w.east) to[out=0,in=155] (sum.west);
+\draw[flow,draw=rust] (x.east) to[out=-25,in=180] (a.west);
+\draw[flow,draw=rust] (a.east) -- node[above] {$r=1$} (b.west);
+\draw[flow,draw=rust] (b.east) to[out=0,in=205] (sum.west);
+\draw[flow] (sum.east) -- (y.west);
 \end{tikzpicture}
-\caption{Eight top-one assignments fit eight slots in aggregate. The locations of the slots matter. Empty outlines represent reserved capacity.}
+\caption{For one occurrence of \emph{coach}, the lower path passes a single number between the two trainable matrices. The upper path supplies the three rounded scores.}
 \end{visual}
 
-\subsection{Can the router spread out the calls?}
+For $n$ inputs and $m$ outputs, choose $r$ correction directions. Then $A$ has shape $r\times n$ and $B$ has shape $m\times r$. Every column of $BA$ is a combination of the $r$ columns of $B$, so its rank is at most $r$. LoRA scales\index{low-rank adaptation!rank and cost} $BA$ by $\alpha/r$, where $\alpha$ is a chosen constant. Here $\alpha=r=1$. A $4096\times4096$ layer with $r=8$ needs $8(4096+4096)=65{,}536$ trainable weights, a factor of 256 fewer than the full matrix.
 
-Shazeer and colleagues gave less popular experts a chance to train by adding noise before selection. A second matrix $W_n$ has the same shape as $W_r$. Draw independent standard normal values $\epsilon_i$ and compute the noisy scores
+The frozen weights still occupy memory. Computing $B(Ax)$ adds $r(n+m)$ multiplications to the dense layer's $mn$ per input. For deployment, add $BA$ once to the decoded weights $\widehat W$ at full precision. Round to quarters again and the $0.01$ correction disappears.
+
+For the sorter, each direction needs six 16-bit numbers, or 12 bytes. Two directions already cost more than the original 18 bytes.
+
+\subsection{Which factor learns first?}
+
+Let $h=Ax$ and let $g$ be the column of loss derivatives with respect to $y$. Changing $B_{ij}$ changes output $i$ in proportion to $h_j$. The gradient reaching $h$ is $B^\top g$, so the two gradients are
 \[
- H_i=(W_rx)_i+\epsilon_i\log(1+\exp((W_nx)_i)).
+ \nabla_B\mathcal L=g h^\top,\qquad \nabla_A\mathcal L=(B^\top g)x^\top.
 \]
-Use $H$ in place of $z$ in Section 24.1. Select the $k$ highest noisy scores and apply softmax to those same scores to get the gate weights.
+Start $B$ at zero\index{low-rank adaptation!initialization} and keep the row $A$ above. For the single word, use half the sum of squared differences from the original scores. Then $g=\widehat W x-Wx=(.01,-.01,0)^\top$. Since $h=1$, subtracting the gradient with step size one gives exactly the column $B$ we wanted. Since $B$ starts at zero, $B^\top g=0$ and $A$ stays fixed on this step.
 
-The logarithm here is the softplus function\index{softplus} applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$. Suppose only the second score in Figure~\ref{fig:24-1} changes, from $0$ to $\log 2$. The winners stay the same, but the second expert's gate weight rises from $1/4$ to $2/(3+2)=0.4$.
+\checkit{You set both $A$ and $B$ to zero so the adapter starts with no effect. The train and bus scores still tie after a hundred updates. Why?}{Both gradients vanish. The one for $B$ contains $h=Ax=0$ and the one for $A$ contains $B^\top g=0$. Restore the row $A=(1,0,0)$ and leave $B$ at zero. The adapter still starts with no effect, but now $B$ can learn.}
 
-\subsection{Importance, load and balance}
-An expert's \textbf{importance}\index{mixture of experts!importance and load} sums its gate weights across the batch. Its expected \textbf{load} sums the probabilities, one per token, that it lands in the top $k$ when only its own noise is redrawn. This count ignores capacity. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. Shazeer and colleagues added auxiliary losses to penalize variation across experts in both quantities.
+\subsection{What can one direction repair?}
+Change the ferry weight for \emph{dock} from $1$ to $0.94$. It still rounds to $1$. The third entry of the \emph{coach} correction is zero, so every multiple leaves the ferry score unchanged. Fixing \emph{dock} requires a second direction. Even with examples of every word, one direction cannot restore both columns exactly.
 
-A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost\index{load balancing} proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Like load, $f_i$ tracks calls, but it counts actual winners. Like importance, $P_i$ tracks shares, but it includes the probabilities for tokens the expert lost. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier.
+\section{Training with a four-bit base}
+An adapter saves training space, but what if the frozen matrix itself won't fit? \textbf{QLoRA}\index{QLoRA} compresses that matrix too. How much memory does each part of training still need?
 
-For the four queues above, suppose $f=P=(5,1,1,1)/8$. The cost is $4(25+1+1+1)/64=1.75$. Holding $f$ fixed gives the gradient $4f=(2.5,0.5,0.5,0.5)$ with respect to $P$.
+\textcite{dettmers2023qlora}\index{Dettmers, Tim} store blocks of weights using a four-bit codebook called NormalFloat (NF4)\index{NormalFloat}. NF4 packs its 16 values close together near zero, where a normal distribution has most of its mass, and farther apart in the tails.
 
-\checkit{Keep those eight assignments but change the mean probabilities to $P_i=1/4$ for every expert. The cost falls to one. How many calls still go unserved?}{Three. The first expert has five calls and two slots. Each other expert has a spare slot. Check the queue counts before declaring the load balanced.}
+The scale of each block of 64 weights is the largest absolute value in the block. If the scale is zero, keep all 64 weights at zero. Otherwise, divide each weight by the scale to bring it into $[-1,1]$ and store the index of the nearest NF4 value. To decode a weight, multiply the value at that index by the block's scale.
 
-\subsection{What recent systems changed}
-Mixtral 8x7B\index{Mixtral 8x7B} used two of eight experts per token per layer \parencite{jiang2024mixtral}. Its routing analysis found no clear topic specialization across subsets of The Pile. Consecutive tokens often went to the same expert. Some examples suggested patterns in syntax, such as indentation in code.
+One 32-bit scale per 64 weights costs half a bit per weight. QLoRA quantizes those scales too, a technique called \textbf{double quantization}\index{quantization!double quantization}. It stores each scale as an eight-bit code and shares one 32-bit constant across 256 blocks.
 
-In each MoE layer of DeepSeek-V3\index{DeepSeek-V3}, every token uses the same shared expert\index{mixture of experts!shared experts}. The router chooses eight more from 256 for each token \parencite{deepseekai2024deepseekv3}. Training raised a selection bias for underused experts and lowered it for busy ones. The original scores, called affinity scores, still determined the gate weights. The authors also used a small sequence-level balancing loss. They report that the load stayed even enough to avoid dropping tokens in training and inference. Inspect both batch averages and individual sequences when debugging a similar system.
+The system decodes the weights at higher precision for multiplication. Gradients pass through the frozen layer to reach earlier adapters. Adam (Chapter~\ref{ch:13}) keeps two running averages per trainable weight. For the $4096\times4096$ layer at rank eight, only the 65,536 adapter weights need gradients and both averages. A paged optimizer\index{paged optimizer} can move Adam's running averages from the graphics card to the computer's main memory when the card runs short.
 
-\labsection{Catch a silent router}
+\checkit{How much does double quantization save per weight?}{Include the shared constant. The cost drops from $32/64=0.5$ bits to $8/64+32/(64\cdot256)\approx0.127$ bits, a saving of about $0.373$ bits. With the four-bit code, each frozen weight now costs about $4.127$ bits.}
 
-Can the router learn if you let only one expert vote? Run \texttt{python labs/24.py}. Three experts would return $2$, $-1$, and $4$. The router chooses the $k$ highest scores. The loss is half the squared difference between the weighted answer and the target of 1.
+\labsection{A close decision after rounding}
+Will fixing \emph{coach} also fix \emph{dock}? Run \texttt{python labs/23.py}. Three words (\emph{coach}, \emph{platform}, and \emph{dock}) each have a weight for each desk. The script stores each four-bit code in a byte (eight bits) so you can inspect it.
 
-Here the scores are $(\log 3,0,\log 0.5)$. Exponentiating gives $3,1,0.5$. Before selection the first expert has a router probability of $3/4.5=2/3$. Keep the top two and divide by their total of 4. Their gate weights become $3/4$ and $1/4$, so the answer is $1.25$.
+For \emph{coach}, rounding ties the train and bus scores\index{quantization!ties after rounding} at $0.50$. The first-maximum rule sends the message to the train desk. The script adds a correction without changing the stored weights. Three numbers in a row $A$ tell the program how much each word counts toward the correction. Three more in a column $B$ tell it how to adjust the desk scores. Together they form an adapter. Changing just two entries in $B$ recovers all nine weights because only the \emph{coach} column needed repair.
 
-The script nudges the first score up and down by a small step $\delta$ and divides the difference in losses by $2\delta$. This \textbf{central difference}\index{gradient checking!centered differences} estimates the slope. With two experts the slope is $0.140625$. Giving one winner the entire vote\index{expert routing!zero gradient} makes it zero. If the winner keeps its router probability, the slope is $4/27$.
+Now the ferry weight for \emph{dock} changes to $0.94$ and still rounds to $1$. The same correction to $B$ leaves an error of $0.06$ on \emph{dock}. The script checks that the repair needs two independent directions (rank two). A singular value decomposition\index{low-rank adaptation!rank-one repair} (Chapter~\ref{ch:4}) finds the best fit using just one direction across all three columns. It fixes \emph{dock} and leaves the two \emph{coach} errors, with combined length $\sqrt{2}(0.01)\approx0.01414$.
 
-Watch the second score when the third trails it by $0.001$. A step of $0.0001$ gives a slope near $-0.141$. A step of $0.002$ changes who wins, so the estimate jumps below $-100$.
+Would packing the codes save memory? Nine four-bit weights take five bytes, the rounding step takes two and six adapter entries take twelve. That is 19 bytes against 18 for the original 16-bit matrix. At $4096\times4096$ and rank eight, the packed weights, steps and adapter take about $27\%$ of the original space, before extra format metadata.
 
-Log the winners, their router probabilities, and their gate weights separately. If the slope drops to zero when you reduce $k$, check those values first. Loss can fall because the experts improve even when the gate stops learning.
-
-Now check the queues. Eight words make one call each. Five pick one expert. Each of the other three experts gets one call. The script multiplies the average load of two by a factor $c$ ranging from one to $2.5$. Capacities of 2, 3, and 5 leave 3, 2, and 0 calls unserved. Count how many extra slots it takes to clear the last overflow.
-
-In the second test, four words\index{expert routing!queue capacity} each call two experts. The queues receive 4, 2, 1 and 1 calls. There are still eight calls. At $c=1$, two slots per expert leave two calls unserved. At $c=1.25$, three slots leave one unserved.
-
-Even a cheap call adds up if you make it dozens of times per picture. Why would an image generator choose to do that?
+The sorter still uses the whole frozen layer for each message. Could a model keep many more weights on hand and choose just a few groups for each token?
 
 \primaryreading
-\paper{https://openreview.net/forum?id=B1ckMDqlg}{Shazeer et al., 2017}{Outrageously large neural networks: The sparsely-gated mixture-of-experts layer}{Trace the noisy gate and the distinction between load and importance.}
-\paper{https://www.jmlr.org/papers/v23/21-0998.html}{Fedus et al., 2022}{Switch Transformers: Scaling to trillion parameter models with simple and efficient sparsity}{Check where the top-one probability enters the output.}
-\paper{https://doi.org/10.48550/arXiv.2401.04088}{Jiang et al., 2024 preprint}{Mixtral of experts}{Compare routing patterns across domains and adjacent positions.}
-\paper{https://doi.org/10.48550/arXiv.2412.19437}{DeepSeek-AI et al., 2024 preprint}{DeepSeek-V3 technical report}{Separate the balancing bias from the actual gate weight.}
-\paper{https://openreview.net/forum?id=qrwe7XHTmYb}{Lepikhin et al., 2021}{GShard: Scaling giant models with conditional computation and automatic sharding}{Find the capacity limit. What happens to an assignment when the expert fills up?}
+\paper{https://doi.org/10.48550/arXiv.1503.02531}{Hinton et al., 2015 preprint}{Distilling the knowledge in a neural network}{Compare the temperatures used for teacher predictions and class labels.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2015/hash/ae0eb3eed39d2bcef4622b2499a05fe6-Abstract.html}{Han et al., 2015}{Learning both weights and connections for efficient neural networks}{Check what happens when the authors retrain the surviving connections.}
+\paper{https://openreview.net/forum?id=nZeVKeeFYf9}{Hu et al., 2022}{LoRA: Low-rank adaptation of large language models}{Find which factor starts at zero and explain the first update.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2023/hash/1feb87871436031bdc0f2beaa62a049b-Abstract-Conference.html}{Dettmers et al., 2023}{QLoRA: Efficient finetuning of quantized LLMs}{Separate the memory spent on weight codes from the memory spent on scales.}
 
 \furtherreading
-\further{he2022fastermoe}{Models the cost of all-to-all dispatch under skewed routing and copies popular experts to more devices to shorten the slowest queue.}
-\further{singh2023hybrid}{Combines tensor, expert, and data parallelism in one training system and cuts the communication that expert dispatch adds.}
-\further{cai2025survey}{Sorts recent sparse language models by gating rule, expert design, and system support, so you can place Mixtral and DeepSeek-V3 among their neighbors.}
-\further[Section 5.3.3]{knuth1998art3}{Covers selection algorithms next to sorting; picking the $k$ largest router scores is a selection problem.}
-\further[Sections 5.2--5.3]{deisenroth2020mathematics}{Works through Jacobians and the multivariate chain rule you need to derive the softmax gate's gradient by hand.}
+\further{jacob2018quantization}{Shows how to simulate rounding during training so the network can use integer arithmetic at prediction time.}
+\further{han2016deep}{Combines pruning, shared weight values and shorter codes for common values.}
+\further[Section 1.4, Chapter 7 and Appendix 1]{strang2023introduction}{Explains the rank bound on a matrix product and the singular value decomposition the lab uses to find the best rank-one correction.}
 
-\nocite{shazeer2017outrageous,fedus2022switch,jiang2024mixtral,deepseekai2024deepseekv3,lepikhin2021gshard}
-\Needspace{7\baselineskip}
+\nocite{hinton2015distilling,han2015learning,hu2022lora,dettmers2023qlora}
 \chapterrefs

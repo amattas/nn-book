@@ -1,130 +1,122 @@
 # SPDX-License-Identifier: MIT
-"""Lab 18. Learn byte merges, then differentiate a two-path unigram lattice.
+"""Lab 17. Learning from sound and speech. Column zero holds the CTC blank.
 
-Try: Change the pair tie break in min. Does lo still become one piece? Inspect rules.
+Try: Change PAUSES. Which transcript wins? Compare A with AA.
 """
 
-from collections import Counter
+from itertools import product
+
 import numpy as np
 
-def split(text):
-    return [bytes([b]) for b in text.encode("utf-8")]
 
-def merge(seq, pair):
-    out = []
-    i = 0
-    while i < len(seq):
-        if tuple(seq[i : i + 2]) == pair:
-            out.append(b"".join(pair))
-            i += 2
-        else:
-            out.append(seq[i])
-            i += 1
-    return out
+def collapse(path):
+    return tuple(k for t, k in enumerate(path) if k and (t == 0 or k != path[t - 1]))
 
-def tubelets(clip, frames):
-    """Rows follow time, patch row, patch column. Keep RGB values in order."""
-    t, h, w, c = clip.shape
-    assert t % frames == h % 16 == w % 16 == 0, (clip.shape, frames)
-    blocks = clip.reshape(t // frames, frames, h // 16, 16, w // 16, 16, c)
-    # Move patch row and column beside time group. Flatten the remaining
-    # axes in frame, pixel row, pixel column, channel order.
-    return blocks.transpose(0, 2, 4, 1, 3, 5, 6).reshape(-1, frames * 16 * 16 * c)
 
-def path_mass(p):
-    # Each position stores the total weight of all paths to that boundary.
-    vocab = dict(zip(("a", "b", "ab"), p))
-    text = "ab"
-    mass = np.zeros(len(text) + 1)
-    mass[0] = 1.0
-    for end in range(1, len(text) + 1):
-        for start in range(end):
-            mass[end] += mass[start] * vocab.get(text[start:end], 0.0)
-    return mass
+def forward(p, target):
+    """Return prefix masses and final probability for at least one frame."""
+    z = np.zeros(2 * len(target) + 1, dtype=int)
+    z[1::2] = target
+    a = np.zeros((len(p), len(z)))
+    a[0, :2] = p[0, z[:2]]
+    for t in range(1, len(p)):
+        for s, k in enumerate(z):
+            mass = a[t - 1, s]
+            if s >= 1:
+                mass += a[t - 1, s - 1]
+            if s >= 2 and k != 0 and k != z[s - 2]:
+                mass += a[t - 1, s - 2]
+            a[t, s] = p[t, k] * mass
+    return a, a[-1, -2:].sum()
 
-def loss(z):
-    p = np.exp(z - z.max())
-    return -np.log(path_mass(p / p.sum())[-1])
+
+def backward(p, target):
+    """Probability of completing target after a frame, excluding that emission."""
+    z = np.zeros(2 * len(target) + 1, dtype=int)
+    z[1::2] = target
+    beta = np.zeros((len(p), len(z)))
+    beta[-1, -2:] = 1
+    for t in range(len(p) - 2, -1, -1):
+        emission = p[t + 1, z] * beta[t + 1]
+        for s, k in enumerate(z):
+            beta[t, s] = emission[s]
+            if s + 1 < len(z):
+                beta[t, s] += emission[s + 1]
+            if s + 2 < len(z) and z[s + 2] and z[s + 2] != k:
+                beta[t, s] += emission[s + 2]
+    return z, beta
+
+
+def loss(logits, target):
+    p = np.exp(logits - logits.max(axis=1, keepdims=True))
+    return -np.log(forward(p / p.sum(axis=1, keepdims=True), target)[1])
+
+
+def check_gradient(p, target):
+    alpha, prob = forward(p, target)
+    z, beta = backward(p, target)
+    posterior = alpha * beta / prob
+    assert np.allclose(posterior.sum(axis=1), 1.0), posterior.sum(axis=1)
+    gradient = p.copy()
+    # Several positions in the expanded target can emit the same symbol.
+    for s, k in enumerate(z):
+        gradient[:, k] -= posterior[:, s]
+    logits = np.log(p)
+    for idx in np.ndindex(p.shape):
+        delta = np.zeros_like(p)
+        delta[idx] = 1e-5
+        numeric = (loss(logits + delta, target) - loss(logits - delta, target)) / 2e-5
+        assert np.isclose(gradient[idx], numeric, rtol=0, atol=1e-8), (idx, gradient[idx], numeric)
+    return gradient
+
+
+PAUSES = [0.5, 0.9]
+
 
 if __name__ == "__main__":
-    words = list(map(split, ["low", "low", "lower", "lowest"]))
-    rules = []
-    for _ in range(2):
-        counts = Counter(pair for w in words for pair in zip(w, w[1:]))
-        if not rules:
-            assert counts[(b"l", b"o")] == counts[(b"o", b"w")] == 4, counts
-        best = min(counts, key=lambda p: (-counts[p], p))
-        rules.append(best)
-        words = [merge(w, best) for w in words]
-        print(
-            f"merge {len(rules)}: {best[0].decode()} + {best[1].decode()} ({counts[best]} times)"
-        )
-    assert rules == [(b"l", b"o"), (b"lo", b"w")], rules
-    short = split("lo")
-    for rule in rules:
-        short = merge(short, rule)
-    print("lo", short)
-    assert short == [b"lo"], short
-    assert words[0] == [b"low"], words[0]
-    text = "lowly café"
-    tokens = split(text)
-    for rule in rules:
-        tokens = merge(tokens, rule)
-    print("lowly café", tokens)
-    assert b"".join(tokens).decode("utf-8") == text, tokens
-    assert len(tokens) == 9, tokens
-    plain = split("lowly cafe")
-    for rule in rules:
-        plain = merge(plain, rule)
-    assert len(plain) == 8, plain
+    p = np.tile([0.6, 0.4], (3, 1))
+    for path, expected in [(p.argmax(axis=1), ()), ((1, 1, 0), (1,)), ((1, 0, 1), (1, 1))]:
+        decoded = collapse(path)
+        assert decoded == expected, f"{path=}, {decoded=}, {expected=}"
+    a, prob = forward(p, (1,))
+    assert np.allclose(a, [[0.6, 0.4, 0], [0.36, 0.4, 0.24], [0.216, 0.304, 0.384]]), a
+    scores = [forward(p, (1,) * n)[1] for n in range(3)]
+    assert np.allclose(scores, [0.216, 0.688, 0.096]), scores
+    assert np.isclose(sum(scores), 1), sum(scores)
+    print("empty, A, AA:", np.round(scores, 3))
 
-    p = np.array([0.4, 0.4, 0.2])
-    assert np.allclose(path_mass(p), [1.0, 0.4, 0.36]), path_mass(p)
-    z = np.log(p)
-    g = p * (13 / 9) - np.array([4 / 9, 4 / 9, 5 / 9])
-    numeric = [(loss(z + h) - loss(z - h)) / 2e-5 for h in 1e-5 * np.eye(3)]
-    assert np.allclose(g, numeric, rtol=0, atol=1e-8), g
-    assert np.isclose(g[-1], -4 / 15), g[-1]
-    assert np.isclose(g[0], 2 / 15), g
-    print(f"unigram loss {loss(z):.6f}, gradient", g.round(6))
+    # Can a stronger pause turn A into AA?
+    reference = {0.5: [0.005, 0.590, 0.405], 0.9: [0.009, 0.262, 0.729]}
+    for pause in PAUSES:
+        frames = np.array([[0.1, 0.9], [pause, 1 - pause], [0.1, 0.9]])
+        masses = [forward(frames, (1,) * n)[1] for n in range(3)]
+        print("middle blank", pause, "empty, A, AA", np.round(masses, 3))
+        if pause in reference:
+            assert np.allclose(masses, reference[pause]), masses
 
-    clip = np.zeros((8, 64, 64, 3), dtype=np.uint8)
-    clip[0, :16, 32:48] = 255
-    later = clip.copy()
-    later[[0, 1]] = clip[[1, 0]]
-    patches = tubelets(clip, 1)
-    pairs = tubelets(clip, 2)
-    assert patches.shape == (128, 768), patches.shape
-    assert pairs.shape == (64, 1536), pairs.shape
-    swapped = tubelets(later, 2)
-    assert not np.array_equal(pairs, swapped), f"{np.count_nonzero(pairs != swapped)=}"
-    means = pairs.reshape(64, 2, 768).mean(1)
-    swapped_means = swapped.reshape(64, 2, 768).mean(1)
-    assert np.array_equal(means, swapped_means), f"{np.count_nonzero(means != swapped_means)=}"
-    # Separate weights per frame see the swap.
-    W = np.random.default_rng(18).normal(size=(1536, 128))
-    assert not np.allclose(pairs @ W, swapped @ W), f"{np.max(np.abs(pairs @ W - swapped @ W))=}"
-    # A shared feature map across time ignores the frame order.
-    tied = np.tile(W[:768], (2, 1))
-    assert np.allclose(pairs @ tied, swapped @ tied), pairs @ tied
-    samples = np.zeros(16000)
-    windows = np.lib.stride_tricks.sliding_window_view(samples, 320)
-    audio = len(windows[::320])
-    assert audio == 50, audio
-    assert len(windows[::160]) == 99, len(windows[::160])
-    ids = [42, 6]  # lab9 uses lab (42) and 9 (6).
-    totals = np.array([len(ids) + audio + len(v) for v in (patches, pairs)])
-    assert totals.tolist() == [180, 116], totals
-    assert (totals**2).tolist() == [32400, 13456], totals**2
-    savings = 100 * (1 - totals[1]**2 / totals[0]**2)
-    assert round(savings) == 58, f"Score count fell by {savings:.2f}%"
-    d = W.shape[1]
-    projection_sizes = [x.shape[1] * d + d for x in (patches, pairs)]
-    assert projection_sizes == [98432, 196736], f"{projection_sizes=}"
-    print("Positions and pair scores:", totals, totals**2)
-    assert len(text.encode("utf-8")) == 11, text
-    assert tokens[-2:] == [b"\xc3", b"\xa9"], tokens[-2:]
-    longer = totals - len(ids) + len(tokens)
-    print("With lowly café:", longer, longer**2)
-    assert longer.tolist() == [187, 123], longer
-    assert (longer**2).tolist() == [34969, 15129], longer**2
+    # Check every reachable transcript, including a direct jump from A to B.
+    q = np.array([[0.3, 0.5, 0.2], [0.1, 0.3, 0.6], [0.6, 0.2, 0.2]])
+    totals = {}
+    for path in product(range(q.shape[1]), repeat=len(q)):
+        y = collapse(path)
+        totals[y] = totals.get(y, 0.0) + np.prod(q[np.arange(len(q)), path])
+    assert np.isclose(sum(totals.values()), 1), sum(totals.values())
+    for y, mass in totals.items():
+        computed = forward(q, y)[1]
+        assert np.isclose(computed, mass), f"{y=}, {computed=}, {mass=}"
+    distinct = forward(q[:2], (1, 2))[1]
+    repeated = forward(q[:2], (1, 1))[1]
+    assert np.isclose(distinct, 0.30), f"{distinct=}"
+    assert repeated == 0, f"{repeated=}"
+
+    derivatives = check_gradient(p, (1,))
+    assert np.allclose(derivatives[:, 0], [0.0419, 0.1814, 0.0419], atol=5e-5), derivatives[:, 0]
+    grad = derivatives[1, 1]
+    check_gradient(q, (1, 2))
+    check_gradient(q, (1, 1))
+    assert np.isclose(grad, 0.4 - 0.4 / prob), grad
+    assert round(grad, 4) == -0.1814, round(grad, 4)
+    print(f"middle A gradient: {grad:.4f}")
+    nll = loss(np.log(p), (1,))
+    assert round(nll, 3) == 0.374, round(nll, 3)
+    print(f"A loss: {nll:.3f}")
