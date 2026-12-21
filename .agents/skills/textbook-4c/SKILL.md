@@ -6,7 +6,7 @@ description: Apply Context, Concept, Concrete and Check when planning, writing, 
 # Write a section with 4C
 
 Apply the four moves in order to every numbered teaching section, including
-`\labsection` and numbered instruction in `reference.tex`. Subsections contribute
+`\labsection` and numbered instruction in `manuscript/back/reference.tex`. Subsections contribute
 to the parent section's arc. Primary reading, Further reading and generated
 References serve as source lists. Keep their existing format. Front matter,
 credits and release notes keep their own voices.

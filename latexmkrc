@@ -1,5 +1,11 @@
 use Unicode::Normalize qw(NFD);
 
+# Keep book.pdf at the root and direct XeLaTeX and Biber scratch files to build/.
+$aux_dir = 'build';
+$emulate_aux = 1;
+# Resolve the index style from the project root even with a separate aux directory.
+$makeindex_fudge = 0;
+
 # Add sort keys only on the way into MakeIndex. The reader still gets
 # the original spellings and page numbers from the .idx file.
 $makeindex = 'internal book_index %S %D %O';
@@ -16,7 +22,7 @@ sub book_index {
     my ($source, $dest, @options) = @_;
     (my $log = $source) =~ s/\.idx$/.ilg/;
     open my $entries, '<:encoding(UTF-8)', $source or die "$source: $!";
-    open my $index, '|-', 'makeindex', '-l', '-r', '-s', 'subject-index.ist',
+    open my $index, '|-', 'makeindex', '-l', '-r', '-s', 'manuscript/style/subject-index.ist',
         @options, '-i', '-t', $log, '-o', $dest or die "makeindex: $!";
     binmode $index, ':encoding(UTF-8)';
     while (<$entries>) {

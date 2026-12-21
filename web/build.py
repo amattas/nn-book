@@ -9,9 +9,9 @@ from html import escape, unescape
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-from convert import ALT, MAPS, convert, unique_json
+from convert import ALT, convert, unique_json
 import references
-from figures import ASSETS, VISUAL, draw, figure_id
+from figures import ASSETS, MAPS, VISUAL, draw, figure_id
 from subject_index import SubjectIndex
 
 SITE = Path("site")
@@ -103,12 +103,13 @@ def validate():
 
 
 def main():
-    paths = [Path(name + ".tex") for name in ("foreword", "guide")]
+    contents_file = Path("manuscript/contents.tex")
+    paths = [Path(f"manuscript/front/{name}.tex") for name in ("foreword", "guide")]
     paths += [
         Path(name + ".tex")
-        for name in re.findall(r"\\input\{([^}]+)\}", Path("contents.tex").read_text())
+        for name in re.findall(r"\\input\{([^}]+)\}", contents_file.read_text())
     ]
-    paths += [Path(name + ".tex") for name in (
+    paths += [Path(f"manuscript/back/{name}.tex") for name in (
         "reference", "concepts", "subject-index", "contributors", "errata"
     )]
     sources = {p.stem: p.read_text() for p in paths}
@@ -128,7 +129,7 @@ def main():
     references.compare_readings(sources)
     draw(sources)
     shutil.copy("book.pdf", SITE)
-    shutil.copy("timeline-sources.csv", SITE)
+    shutil.copy("sources/timeline-sources.csv", SITE)
     shutil.copy("web/reader.css", SITE)
     shutil.copy("web/versions.js", SITE)
     shutil.copy("web/reader.js", SITE)
@@ -145,9 +146,9 @@ def main():
     for lab in Path("labs").glob("*.py"):
         (SITE / lab).write_text(lab.read_text().rstrip() + "\n\n" + comments + "\n")
     with ZipFile(SITE / "labs.zip", "w", ZIP_DEFLATED) as bundle:
-        for name in ("run_labs.py", "requirements.txt", "results.txt", "contents.tex"):
-            (SITE / name).unlink(missing_ok=True)  # Remove loose copies from older builds.
-            bundle.write(name)
+        for path in (Path("run_labs.py"), Path("requirements.txt"), Path("results.txt"), contents_file):
+            (SITE / path.name).unlink(missing_ok=True)  # Remove loose copies from older builds.
+            bundle.write(path)
         bundle.write("LICENSES/MIT.txt", "LICENSE.txt")
         for lab in sorted(Path("labs").glob("*.py")):
             bundle.write(SITE / lab, lab)
@@ -155,11 +156,11 @@ def main():
         shutil.copy(Path("preview/character-proposal") / (person + ".svg"), ASSETS)
     colors = dict(
         re.findall(
-            r"\\definecolor\{(\w+)\}\{HTML\}\{(\w+)\}", Path("design.tex").read_text()
+            r"\\definecolor\{(\w+)\}\{HTML\}\{(\w+)\}", Path("manuscript/style/design.tex").read_text()
         )
     )
     groups = {}
-    for line in Path("navigation.tex").read_text().splitlines():
+    for line in Path("manuscript/front/navigation.tex").read_text().splitlines():
         if line.startswith(r"\groupname"):
             hue, roman, part = re.findall(r"\{([^}]+)\}", line)
         for n in re.findall(r"\\entry\{(\d+)\}", line):

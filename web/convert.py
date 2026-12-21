@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from figures import BUILD, VISUAL, figure_id
+from figures import BUILD, MAPS, VISUAL, figure_id
 
 
 @cache
@@ -18,7 +18,7 @@ def pandoc_bibliography():
     path = BUILD / "references.bib"
     path.write_text(re.sub(
         r"(?m)^\s*eid\s*=\s*\{([^{}]+)\}", r"  pages = {Article \1}",
-        Path("references.bib").read_text(),
+        Path("sources/references.bib").read_text(),
     ))
     return path
 
@@ -36,7 +36,6 @@ def unique_json(path):
 
 
 ALT = unique_json("web/alt.json")
-MAPS = ["objectives", "branches", "efficiency"]
 
 
 def args(text, count):
@@ -60,7 +59,7 @@ def args(text, count):
 
 def table(tex, title, name_key="main"):
     main = name_key == "main"
-    with Path("timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
+    with Path("sources/timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
         records = [row for row in csv.DictReader(stream) if row["map"] == name_key]
     months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
     rows = []
@@ -121,7 +120,8 @@ def convert(key, tex, next_page, bibliography, subject_index):
 
     if key == "01":
         start = tex.rindex(r"\begingroup", 0, tex.index(r"\def\milestones"))
-        end = tex.index(r"\input{objectives}")
+        inputs = {name: r"\input{" + path.with_suffix("").as_posix() + "}" for name, path in MAPS.items()}
+        end = tex.index(inputs["objectives"])
         main = tex[start:end]
         tex = (
             tex[:start]
@@ -130,13 +130,13 @@ def convert(key, tex, next_page, bibliography, subject_index):
             + (main.split(r"\end{tabular*}")[1].split(r"\endgroup")[0])
             + tex[end:]
         )
-        for name in MAPS:
-            source = Path(name + ".tex").read_text()
+        for name, path in MAPS.items():
+            source = path.read_text()
             (title,), rest = args(source.split(r"\mapheading", 1)[1], 1)
             intro = rest.split(r"\medskip", 1)[0]
             tail = source.split(r"\end{companionmap}")[1]
             tex = tex.replace(
-                r"\input{" + name + "}",
+                inputs[name],
                 r"\subsection{"
                 + title
                 + "}"
@@ -303,7 +303,7 @@ def convert(key, tex, next_page, bibliography, subject_index):
     if re.search(local_ref, tex):
         numbers = dict(re.findall(
             r"\\newlabel\{((?:fig|sec):[\w-]+)\}\{\{([\dA.]+)\}",
-            Path("book.aux").read_text(),
+            Path("build/book.aux").read_text(),
         ))
         tex = re.sub(local_ref, lambda m: mark(
             f'<a href="#{m[1]}">{numbers[m[1]]}</a>'

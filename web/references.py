@@ -12,7 +12,7 @@ from urllib.parse import unquote
 def load():
     entries = json.loads(
         subprocess.check_output(
-            ["pandoc", "-f", "biblatex", "-t", "csljson", "references.bib"]
+            ["pandoc", "-f", "biblatex", "-t", "csljson", "sources/references.bib"]
         )
     )
     return {entry["id"]: entry for entry in entries}
@@ -84,7 +84,7 @@ def compare_readings(sources):
 
     bibliography = load()
     registry_differences(bibliography)
-    with Path("timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
+    with Path("sources/timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             if row["bibkey"] not in bibliography:
                 raise ValueError(f"Missing timeline source: {row['bibkey']}")
@@ -101,7 +101,7 @@ def compare_readings(sources):
         if next(keys, None):
             raise ValueError(f"Chapter {chapter}: extra primary citation keys")
 
-    with Path("readings.csv").open(encoding="utf-8-sig", newline="") as stream:
+    with Path("sources/readings.csv").open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.reader(stream)
         next(rows)
         for line, (item, row) in enumerate(zip(expected, rows, strict=True), 2):
@@ -119,7 +119,7 @@ def compare_readings(sources):
 
 def compare(pages, bibliography):
     sections = re.findall(
-        r"\\refsection\{(\d+)\}(.*?)\\endrefsection", Path("book.bbl").read_text(), re.S
+        r"\\refsection\{(\d+)\}(.*?)\\endrefsection", Path("build/book.bbl").read_text(), re.S
     )
     chapters = [html for key, (_, html) in pages.items() if key.isdigit()]
     count = dois = 0

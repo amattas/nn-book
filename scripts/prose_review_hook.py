@@ -6,8 +6,11 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-FRONT_BACK = {"foreword.tex", "guide.tex", "concepts.tex", "contributors.tex", "errata.tex"}
-TIMELINES = {"branches.tex", "objectives.tex", "efficiency.tex"}
+FRONT_BACK = {
+    "manuscript/front/foreword.tex", "manuscript/front/guide.tex",
+    "manuscript/back/concepts.tex", "manuscript/back/contributors.tex", "manuscript/back/errata.tex",
+}
+TIMELINES = {f"manuscript/timelines/{name}.tex" for name in ("branches", "objectives", "efficiency")}
 
 
 def reminder(event):
@@ -31,7 +34,7 @@ def reminder(event):
         if not target.is_relative_to(ROOT):
             continue
         name = target.relative_to(ROOT).as_posix()
-        if re.fullmatch(r"chapters/[^/]+\.tex", name) or name == "reference.tex":
+        if re.fullmatch(r"chapters/[^/]+\.tex", name) or name == "manuscript/back/reference.tex":
             prose.add(name)
         elif name in TIMELINES:
             prose.update([name, "chapters/01.tex"])

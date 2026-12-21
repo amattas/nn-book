@@ -1,26 +1,26 @@
 # AGENTS.md
 
-Instructions for any coding agent working on this repository. `CLAUDE.md` imports this file; keep shared rules here and put nothing in `CLAUDE.md` that another agent would also need.
+Instructions for any coding agent working on this repository. `CLAUDE.md` imports this file. Keep shared rules here and reserve `CLAUDE.md` for Claude-specific instructions.
 
 ## What this is
 
-*A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The five groups in `navigation.tex` are “Decisions and representations”, “Sharing weights, routing and learning features”, “Generation, speech and attention”, “Training and adapting large models”, and “Multimodal systems, reasoning and research”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
+*A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The five groups in `manuscript/front/navigation.tex` are “Decisions and representations”, “Sharing weights, routing and learning features”, “Generation, speech and attention”, “Training and adapting large models”, and “Multimodal systems, reasoning and research”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
 
-The current release is **Version 2027.0 Beta**. See Finalizing a release below. Preserve the author's first-person voice and biographical details in `foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
+The current release is **Version 2027.0 Beta**. See Finalizing a release below. Preserve the author's first-person voice and biographical details in `manuscript/front/foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
 
 ## Finalizing a release
 
 - Only full releases belong in the errata and change log. Exclude betas and other prereleases from both sections. Keep the introductory notice until the first full release. Track beta feedback in issues.
-- When finalizing **every full release**, update `errata.tex` before publishing. Replace the notice on the first release. Start each entry with \section*{Version <cover> --- YYYY-MM-DD}, newest first. Describe the changes readers will notice. For each verified correction, give the affected full version, chapter and location, correction and fixed version when known. Preserve earlier entries and their literal version numbers.
-- Update the notices link in `contributors.tex` to the release tag. Point the web edition link in `guide.tex` to the release line (`<year.minor>/`). Use `dev/` during beta. Set the SemVer tag and cover label in `version.json` and match `\bookversion` in `book.tex`. Run `python scripts/check_version.py`. Match the version in `README.md` and this file. Rebuild the PDF, verify the contents link and page number, and compare the final page with the release records. Include it in the release commit.
+- When finalizing **every full release**, update `manuscript/back/errata.tex` before publishing. Replace the notice on the first release. Start each entry with \section*{Version <cover> --- YYYY-MM-DD}, newest first. Describe the changes readers will notice. For each verified correction, give the affected full version, chapter and location, correction and fixed version when known. Preserve earlier entries and their literal version numbers.
+- Update the notices link in `manuscript/back/contributors.tex` to the release tag. Point the web edition link in `manuscript/front/guide.tex` to the release line (`<year.minor>/`). Use `dev/` during beta. Set the SemVer tag and cover label in `version.json` and match `\bookversion` in `book.tex`. Run `python scripts/check_version.py`. Match the version in `README.md` and this file. Rebuild the PDF, verify the contents link and page number, and compare the final page with the release records. Include it in the release commit.
 
 ## Credits and publication
 
 - Apply CC BY-SA 4.0 to the book and original artwork and MIT to the software, including labs. See `LICENSE` for scope. Review `THIRD-PARTY-NOTICES.txt` when changing fonts, citation styles, artwork or published browser assets. Preserve third-party notices, the Contributors page terms, both license texts in the reader and the MIT notice in standalone lab downloads.
 
-- Keep the byline “Anthony Mattas, Agents, and Friends” on the cover, in PDF metadata and in the reader. Keep “How to contribute” focused on opening issues and submitting pull requests. Ask about book credit and preferred spelling in both GitHub templates. When incorporating an issue or PR, credit each contributor who opts in once under Humans in `contributors.tex`, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed. List verified model names and versions under Agents. Never infer a version from a model family.
+- Keep the byline “Anthony Mattas, Agents, and Friends” on the cover, in PDF metadata and in the reader. Keep “How to contribute” focused on opening issues and submitting pull requests. Ask about book credit and preferred spelling in both GitHub templates. When incorporating an issue or PR, credit each contributor who opts in once under Humans in `manuscript/back/contributors.tex`, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed. List verified model names and versions under Agents. Never infer a version from a model family.
 - The same LaTeX sources feed the web reader. Map new macros in `web/convert.py`. Update `web/alt.json` when adding, editing or reordering diagrams. Keep the timeline tables, MathML, keyboard navigation, lab downloads, version-specific PDF and citation links available.
-- After the PDF build, run `python web/build.py` and `zensical build --clean --strict`. Compare the generated web references with Biber using the built-in check. Check phone and desktop layouts and local fragment links. Keep generated `site/` and `.web-build/` out of Git.
+- After the PDF build, run `python web/build.py` and `zensical build --clean --strict`. Compare the generated web references with Biber using the built-in check. Check phone and desktop layouts and local fragment links. Keep `build/`, `site/`, `.web-build/` and `preview/local/` out of Git.
 - See README.md for Checks, Docs and Release. Pushes to main update dev. Only full releases update stable Pages versions. Run the Release dry run before tagging. Keep publication permissions out of PR builds.
 
 ## Readers
@@ -63,34 +63,45 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 
 | Path | Role |
 |---|---|
-| `book.tex` | Root document. Front matter, `contents.tex`, appendix. |
-| `design.tex` | Page geometry, fonts, colors, TikZ styles, and all custom commands. The template. |
-| `cover.tex`, `foreword.tex`, `guide.tex`, `navigation.tex` | Cover, author's foreword, "How to use this book", grouped contents page. |
-| `contents.tex` | `\input`s `chapters/01.tex` … `chapters/31.tex` in order. |
-| `objectives.tex`, `branches.tex`, `efficiency.tex` | Chapter 1 companion timelines for training targets, architectures and compute costs. |
-| `timeline-sources.csv` | Sources and date conventions for the main and companion timelines. |
+| `book.tex` | Root document. Loads the front matter, chapters, appendix and back matter. |
+| `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
+| `build/` | Local XeLaTeX, Biber and MakeIndex files, including `build/book.log` and `build/book.ilg`. |
+| `manuscript/contents.tex` | Loads `chapters/01.tex` through `chapters/31.tex` in order. |
+| `chapters/NN.tex` | One chapter fragment per file, without a preamble. |
+| `manuscript/front/cover.tex` | Cover. |
+| `manuscript/front/foreword.tex` | Author's foreword. |
+| `manuscript/front/guide.tex` | "How to use this book" and lab setup. |
+| `manuscript/front/navigation.tex` | Grouped contents page and chapter colors. |
+| `manuscript/timelines/objectives.tex` | Chapter 1 map of training targets. |
+| `manuscript/timelines/branches.tex` | Chapter 1 map of architectures. |
+| `manuscript/timelines/efficiency.tex` | Chapter 1 map of computing costs. |
+| `manuscript/back/reference.tex` | Appendix A, the working math reference and debugging checklist. |
+| `manuscript/back/concepts.tex` | Concept index linking openings, methods and labs. |
+| `manuscript/back/subject-index.tex` | Alphabetical Index and alternate names. Keep `\index{term}` or `\index{term!subentry}` next to the explanation in running text. Use plain text for both levels. |
+| `manuscript/back/contributors.tex` | Human and agent credits after the index. |
+| `manuscript/back/DECISIONS.md` | Notes on verifying contributor credits. |
+| `manuscript/back/errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
+| `manuscript/style/design.tex` | Shared template for page geometry, fonts, colors, TikZ styles and custom commands. |
+| `manuscript/style/characters.tex` | Generated PGF artwork loaded by `manuscript/style/design.tex`. |
+| `manuscript/style/subject-index.ist` | MakeIndex style loaded by `latexmkrc`. |
+| `sources/readings.csv` | Chapter, attribution, title, URL and prompt for each linked reading. |
+| `sources/references.bib` | The single bibliography for every chapter. |
+| `sources/timeline-sources.csv` | Sources and date conventions for the main and companion timelines. |
+| `labs/NN.py` | Lab for chapter NN. NumPy only, CPU, assertion-checked. |
+| `run_labs.py` | Checks lab numbers against `manuscript/contents.tex`, runs each lab in a fresh process and stops at the first failure. |
+| `results.txt` | Reference output of a full lab run. |
 | `video/timeline.py` | Exports the main timeline as a horizontal overview, a continuous pan and three individual scenes. |
 | `preview/character-proposal/` | Character generator, video assets, palette and TeX exporter. Keep this directory when cleaning up previews. |
-| `characters.tex` | Generated PGF artwork loaded by `design.tex`. |
-| `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
-| `chapters/NN.tex` | One chapter fragment each. No preamble. |
-| `concepts.tex` | Concept index linking openings, methods and labs. |
-| `subject-index.tex` | Alphabetical Index and alternate names. Keep `\index{term}` or `\index{term!subentry}` next to the explanation in running text. Use plain text for both levels. |
-| `contributors.tex` | Human and agent credits after the index. |
-| `errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
-| `reference.tex` | Appendix A: working math reference and debugging checklist. |
-| `labs/NN.py` | Lab for chapter NN. NumPy only, CPU, assertion-checked. |
-| `run_labs.py` | Runs every lab in a fresh process; stops at first failure. Checks lab numbers against `contents.tex`. |
-| `results.txt` | Reference output of a full lab run. |
-| `readings.csv` | Every linked reading: chapter, attribution, title, URL, reading prompt. |
-| `references.bib` | The single bibliography for every chapter. |
+| `preview/local/` | Local review renders and archives. |
+| `web/` | Reader sources, figure descriptions, reference checks and interactive figures. |
+| `site/`, `.web-build/` | Generated reader, intermediate files and Zensical output. |
 | `.agents/skills/textbook-4c/SKILL.md` | Section design and review for numbered teaching sections. |
 | `.agents/skills/humanize/SKILL.md` | Final prose-editing pass for book prose. |
 | `fonts/` | IBM Plex Sans (OFL). Do not move or rename. |
 
 ## Chapter anatomy
 
-Every chapter uses the commands defined in `design.tex`. Do not hand-format what a command already does.
+Every chapter uses the commands defined in `manuscript/style/design.tex`. Do not hand-format what a command already does.
 
 1. `\lesson{Title}{Date range}{Opening question}`: creates the chapter and its `ch:N` label.
 2. `\brush{...}`: the math refresher after the introductory walkthrough described in Readers.
@@ -124,12 +135,12 @@ Do not force these in. Cite a shelf book only where a specific chapter or sectio
 ## References and citations
 
 - APA 7th edition, generated by `biblatex` (`style=apa`, `biber` backend, one reference section per chapter). Never hand-format a reference in a chapter.
-- All entries live in `references.bib`. Keys are first author's family name + year + first significant title word, lowercase ASCII (`vaswani2017attention`). Reuse an existing key; never add a second entry for the same work. If two works would share a key, use the next significant title word, as in `rumelhart1986learning` and `rumelhart1986internal`.
+- All entries live in `sources/references.bib`. Keys are first author's family name + year + first significant title word, lowercase ASCII (`vaswani2017attention`). Reuse an existing key; never add a second entry for the same work. If two works would share a key, use the next significant title word, as in `rumelhart1986learning` and `rumelhart1986internal`.
 - Each entry carries full authors, year, title in sentence case (brace proper nouns and acronyms: `{BERT}`), venue, volume, number, pages, and `doi` (bare DOI, no URL prefix).
-- The shelf books are already in `references.bib`; cite them by their existing keys.
+- The shelf books are already in `sources/references.bib`; cite them by their existing keys.
 - Prefer the DOI of the published version. When a DOI leads to a paid download, keep the DOI in the bibliography and link the reading to the open proceedings page after verifying the edition and page range. Use an arXiv or author-hosted URL only when there is no DOI, and say so.
 - Never invent or guess a citation, DOI, page range, edition, or chapter number. Verify each against the publisher, DOI resolver, or the paper itself. If it cannot be verified, leave it out and flag it.
-- Keep `readings.csv` in step with every `\paper` and Further reading entry added, changed, or removed.
+- Keep `sources/readings.csv` in step with every `\paper` and Further reading entry added, changed, or removed.
 - Attribute history carefully. The date in `\lesson` is when an idea changed practice; note earlier roots in the text. The chronology is a learning map, not a priority ruling.
 - For recent systems, separate what is published from what is illustrative. Invented numbers used for teaching are labeled as such.
 
@@ -143,7 +154,7 @@ Do not force these in. Cite a shelf book only where a specific chapter or sectio
 
 ## Build and verify
 
-Book (XeLaTeX is required because `design.tex` uses `fontspec`; `latexmk` runs `biber` and the repeat passes itself; a full TeX Live or MacTeX install has everything needed):
+Build from the repository root. The template in `manuscript/style/design.tex` uses `fontspec` and requires XeLaTeX. A full TeX Live or MacTeX installation includes the tools. `latexmk` runs Biber, MakeIndex and repeat passes, writes `book.pdf` at the root and keeps intermediate files in `build/`.
 
 ```bash
 latexmk -xelatex -halt-on-error book.tex
@@ -155,23 +166,23 @@ Labs require Python 3.10+ and NumPy from `requirements.txt`. Use the project con
 python run_labs.py
 ```
 
-Before calling a change done:
+Before reporting a change as complete, run these checks.
 
 - Check each affected numbered teaching section against `textbook-4c`. Report any remaining gaps by section. For reviews, stay within the requested scope.
 - The `humanize` skill has been applied to every prose file the change touched (see "Writing style").
-- The book compiles with no errors, no undefined references, and no overfull boxes introduced by the change.
-- Check that `book.ilg` reports zero rejected entries and zero warnings. The MakeIndex step in `latexmkrc` enforces both checks.
+- Check `build/book.log` for errors, undefined references and overfull boxes. Resolve all errors and undefined references and any overfull boxes introduced by the change.
+- Check that `build/book.ilg` reports zero rejected entries and zero warnings. The MakeIndex step in `latexmkrc` enforces both checks.
 - `python run_labs.py` ends with `All 31 labs passed.`
 - For any chapter with changed figures or layout, open the PDF and look at the affected pages.
-- Check all 62 Going deeper destinations and printed page numbers after pagination changes. Check linked years against the correct chapter bibliography. Compare each chapter's primary and further reading entries with its zero-padded rows in `readings.csv`.
+- Check all 62 Going deeper destinations and printed page numbers after pagination changes. Check linked years against the correct chapter bibliography. Compare each chapter's primary and further reading entries with its zero-padded rows in `sources/readings.csv`.
 - Keep the lab count and release instructions in this file and `README.md` current. Verify each project skill matches its Claude copy byte for byte.
 
 ## Adding or reordering a chapter
 
 1. Copy an existing chapter fragment as the starting point and add the matching `labs/NN.py`.
-2. Update `contents.tex` and the groups in `navigation.tex`.
-3. Check the numbered labs against `contents.tex`. Update the last chapter in `\brush` and the reading guide.
-4. Renumbering shifts every `ch:N` label, lab filename, `readings.csv` chapter number, and cross-reference ("Chapter 14"). Search for all of them.
+2. Update `manuscript/contents.tex` and the groups in `manuscript/front/navigation.tex`.
+3. Check the numbered labs against `manuscript/contents.tex`. Update the last chapter in `\brush` and the reading guide.
+4. Renumbering shifts every `ch:N` label, lab filename, `sources/readings.csv` chapter number, and cross-reference ("Chapter 14"). Search for all of them.
 5. Add the chapter to the timeline in `chapters/01.tex` and, where relevant, the companion maps of targets, architectures and efficiency. For a foundations chapter, link it from the opening and guide. Keep the main map and video in sync.
 
 ## Timeline and video
@@ -183,7 +194,7 @@ Before calling a change done:
 
 ## Style palette and accessibility
 
-Keep all cover headings white on deep navy with thin multicolored connections. Keep the named colors and reusable commands in `design.tex`. Use a white page, dark type, and bright accents. Reuse the same role throughout a figure and its key. Each companion timeline has its own labeled key.
+Keep all cover headings white on deep navy with thin multicolored connections. Keep the named colors and reusable commands in `manuscript/style/design.tex`. Use a white page, dark type, and bright accents. Reuse the same role throughout a figure and its key. Each companion timeline has its own labeled key.
 
 | Color | Hex | Chapter use | History map marker and role |
 |---|---|---|---|
@@ -206,7 +217,7 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 | `mint` | #62E3CA | Light accents on navy | |
 | `apricot` | #FF9868 | Warm details in worked examples | |
 
-- In `navigation.tex`, `\groupname{color}{Roman numeral}{title}` sets the accent for the following entries. Each `\entry` registers its chapter color for the chapter label, section numbers and running rule. Keep the appendix slate. Use ink for contents links and navy for headers, dates and figure labels. Preserve the numbered bands, dotted leaders and right-aligned page numbers in grayscale.
+- In `manuscript/front/navigation.tex`, `\groupname{color}{Roman numeral}{title}` sets the accent for the following entries. Each `\entry` registers its chapter color for the chapter label, section numbers and running rule. Keep the appendix slate. Use ink for contents links and navy for headers, dates and figure labels. Preserve the numbered bands, dotted leaders and right-aligned page numbers in grayscale.
 - Choose the shared TikZ style by what a node represents. `box` for data, `hot` for a highlighted operation, `wordbox` for text, `statebox` for memory, `expertbox` for experts, `samplebox` for samples, `rewardbox` for rewards. Use `signal` and `comparison` for bright curves with dark edges. Distinguish series with labels, markers or dashes.
 - Use `\accentlabel` for labeled highlights. Keep the text in navy on light tints. Use a pale tint of plum under dark text. Reserve white text for verified dark backgrounds.
 - Aim for at least 4.5:1 contrast for text and 3:1 for meaningful graphic boundaries against adjacent backgrounds. Check the actual mixed colors. Give bright paths a dark edge with `edged`. Keep gaps visible where paths cross.
@@ -218,28 +229,31 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 - Use `\historynote{portrait}{color}{name}{bibkey}{text}` for a sourced history note. The year links to the paper in the chapter references. Credit collaborators and distinguish the historical result from the classroom example. Keep invented dialogue out of the portraits.
 - Use `\readerpair{thought}{reply}` sparingly. Mina thinks aloud and Leo responds. Give readers a prediction to make or a small experiment to try. Cut nearby prose that gives away the answer. Keep each bubble to three short lines.
 - Use `frank` (Rosenblatt, Ch. 3), `karen` (Spärck Jones, Ch. 4), `geoffrey` (Hinton, Ch. 6) and `fei` (Li, Ch. 7) for the four portraits. Introduce fictional readers Mina and Leo in the guide. Keep bubble text selectable in the PDF.
-- Edit `preview/character-proposal/draw.cjs` for changes to the cast, clothing, hair, skin tones or bubbles. From the repository root, run `node preview/character-proposal/draw.cjs` with librsvg installed, then `python3 preview/character-proposal/export_tex.py`. Commit the updated SVGs, PNGs, palette files and generated `characters.tex` together. Check portrait colors, bubble fit and source links after rebuilding.
+- Edit `preview/character-proposal/draw.cjs` for changes to the cast, clothing, hair, skin tones or bubbles. From the repository root, run `node preview/character-proposal/draw.cjs` with librsvg installed, then `python3 preview/character-proposal/export_tex.py`. Commit the updated SVGs, PNGs, palette files and generated `manuscript/style/characters.tex` together. Check portrait colors, bubble fit and source links after rebuilding.
 
 ## Figures
 
 Figures should be something a reader wants to look at, not boxes joined by straight arrows.
 
-- Show flow with curved, weighted paths. Branches that split and merge (the Chapter 1 timeline, `objectives.tex`, any lineage or data-flow figure) are drawn as smooth bands or Bézier curves whose width or color carries meaning, in the manner of a Sankey or alluvial diagram, not as elbowed connector lines.
+- Show flow with curved, weighted paths. Branches that split and merge (the Chapter 1 timeline, `manuscript/timelines/objectives.tex`, any lineage or data-flow figure) are drawn as smooth bands or Bézier curves whose width or color carries meaning, in the manner of a Sankey or alluvial diagram, not as elbowed connector lines.
 - Let the reader follow one example through a change. Show the input and result together when the difference is hard to picture. Use the caption to point to the evidence or ask a question the reader can answer from the drawing.
 - Keep each visual’s permanent `% figure-id: NN-name` comment immediately after `\begin{visual}`. Use that ID for its web diagram, description, and exercise, even when its position changes.
 - One idea per figure. Generous whitespace, a clear reading direction, few labels, and labels placed on or beside what they name rather than in a legend.
 - Use the palette for meaning, consistently across the book: one hue per lineage or role, bright fills and dark outlines. Keep labels in ink or navy. Avoid decorative color changes and pure black lines.
 - Architecture figures show shapes and data movement: tensors as blocks with their dimensions, operations as the links between them.
-- Put reusable styles in `design.tex` (`\tikzset`), not in each chapter.
-- Use the Chapter 1 timeline and `objectives.tex` as references. Keep one milestone per row in date order. Show only the name and month/year on the map. Put details and chapter links in the table or in separate columns. Use `waypoint` and `\lanedot` for matching markers and `\event` for compact companion maps via `\maprow`. Verify dates against the publisher or preprint record.
+- Put reusable styles in `manuscript/style/design.tex` (`\tikzset`), not in each chapter.
+- Use the Chapter 1 timeline and `manuscript/timelines/objectives.tex` as references. Keep one milestone per row in date order. Show only the name and month/year on the map. Put details and chapter links in the table or in separate columns. Use `waypoint` and `\lanedot` for matching markers and `\event` for compact companion maps via `\maprow`. Verify dates against the publisher or preprint record.
 - Every figure is checked in the compiled PDF at page size. Overlapping labels, clipped nodes, and text below about 7pt are defects.
 
 ## Writing style
 
-- **Always run the `humanize` skill on book prose.** It is a project skill in Agent Skills format at `.agents/skills/humanize/SKILL.md`. Invoke it by name if your client loads skills; otherwise read that file and follow it. This is required, not optional: after you write or change prose in `chapters/`, `foreword.tex`, `guide.tex`, `objectives.tex`, `branches.tex`, `efficiency.tex`, `contributors.tex`, `errata.tex`, `concepts.tex`, or `reference.tex`, apply it once per file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations, and LaTeX commands alone.
+- **Always run the `humanize` skill on book prose.** Invoke it by name if your client loads skills. Otherwise read and follow `.agents/skills/humanize/SKILL.md`. Apply it once per changed prose file before reporting the work done, and say in your report that you did. Leave math, TikZ, citations and LaTeX commands alone. This applies to all of the following files.
+  - Chapters in `chapters/` and companion maps in `manuscript/timelines/`.
+  - `manuscript/front/foreword.tex` and `manuscript/front/guide.tex`.
+  - `manuscript/back/contributors.tex`, `manuscript/back/errata.tex`, `manuscript/back/concepts.tex` and `manuscript/back/reference.tex`.
 - For both `textbook-4c` and `humanize`, edit `.agents/skills/<name>/SKILL.md` and copy it to `.claude/skills/<name>/SKILL.md`. Keep each pair byte-identical and use plain files without symlinks.
 - Direct, concrete, second person where it helps. Short sentences. No filler, no hype.
 - Show a worked number next to every formula that admits one.
-- Keep notation consistent with `reference.tex` and earlier chapters; define anything new.
+- Keep notation consistent with `manuscript/back/reference.tex` and earlier chapters; define anything new.
 - Chapters are written independently (one author or agent per chapter), then consolidated: after drafting, check cross-references, notation, and that each chapter's ending hands off to the next.
-- Do not change `design.tex` to solve a one-chapter problem. If a new command is needed, add it to `design.tex` and use it everywhere it applies.
+- Do not change `manuscript/style/design.tex` to solve a one-chapter problem. If a new command is needed, add it to `manuscript/style/design.tex` and use it everywhere it applies.

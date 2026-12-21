@@ -6,6 +6,10 @@ import subprocess
 
 BUILD = Path(".web-build")
 ASSETS = Path("site/assets")
+MAPS = {
+    name: Path(f"manuscript/timelines/{name}.tex")
+    for name in ("objectives", "branches", "efficiency")
+}
 VISUAL = re.compile(r"\\begin\{visual\}(.*?)\\end\{visual\}", re.S)
 
 
@@ -30,8 +34,8 @@ def draw(sources):
                     tex.index(r"\def\milestones") : tex.index(r"\begin{visual}", tex.index(r"\def\milestones"))
                 ]
             pages.append((name, prefix + figure.split(r"\caption")[0]))
-    for name in ("objectives", "branches", "efficiency"):
-        tex = Path(name + ".tex").read_text()
+    for name, path in MAPS.items():
+        tex = path.read_text()
         diagram = tex[
             tex.index(r"\begin{companionmap}") : tex.index(r"\end{companionmap}")
         ]
@@ -44,7 +48,7 @@ def draw(sources):
             )
         )
     preamble = r"""\documentclass[11pt,oneside,openany]{book}
-\input{design}
+\input{manuscript/style/design}
 \usepackage[active,tightpage,xetex]{preview}
 \setlength\PreviewBorder{4pt}
 \begin{document}
@@ -101,6 +105,6 @@ if __name__ == "__main__":
     draw(
         {
             p.stem: p.read_text()
-            for p in sorted(Path("chapters").glob("*.tex")) + [Path("reference.tex")]
+            for p in sorted(Path("chapters").glob("*.tex")) + [Path("manuscript/back/reference.tex")]
         }
     )

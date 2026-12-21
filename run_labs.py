@@ -25,9 +25,10 @@ def main():
         sys.exit("The lab interpreter needs assertions enabled")
     output = []
     labs = sorted((root / "labs").glob("[0-9][0-9].py"))
-    expected = re.findall(r"\\input\{chapters/(\d+)\}", (root / "contents.tex").read_text(encoding="utf-8"))
+    contents = root / "manuscript/contents.tex"
+    expected = re.findall(r"\\input\{chapters/(\d+)\}", contents.read_text(encoding="utf-8"))
     if not expected or [path.stem for path in labs] != expected:
-        sys.exit("Lab numbers do not match contents.tex")
+        sys.exit("Lab numbers do not match manuscript/contents.tex")
     for path in labs:
         heading = f"\n--- {path.name} ---\n"
         print(heading, end="", flush=True)

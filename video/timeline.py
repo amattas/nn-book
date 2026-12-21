@@ -11,7 +11,7 @@ from fontTools.ttLib import TTFont
 OUT = Path(__file__).resolve().parent
 ROOT = OUT.parent
 chapter = (ROOT / 'chapters/01.tex').read_text()
-palette = dict(re.findall(r'\\definecolor{(\w+)}{HTML}{(\w+)}', (ROOT / 'design.tex').read_text()))
+palette = dict(re.findall(r'\\definecolor{(\w+)}{HTML}{(\w+)}', (ROOT / 'manuscript/style/design.tex').read_text()))
 events = re.findall(r'\\itemrow{(\d+)}{(-?\d+)}{-?1}{(\w+)}{([^}]+)}{([^}]+)}', chapter)
 assert len(events) == 31, 'Rebalance the three scenes if the milestone count changes.'
 # Translate the book's straight runs and cubic bends into horizontal paths.

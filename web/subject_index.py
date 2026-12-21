@@ -25,7 +25,7 @@ class SubjectIndex:
     def __init__(self):
         self.pages = iter(re.findall(
             r"\\indexentry\{([^{}|]+)\|hyperpage\}\{(\d+|[ivxlcdm]+)\}",
-            Path("book.idx").read_text(),
+            Path("build/book.idx").read_text(),
         ))
         self.entries = defaultdict(dict)
         self.occurrences = Counter()
@@ -62,7 +62,7 @@ class SubjectIndex:
 
         letters, body = [], []
         names = sorted(self.entries.keys() | aliases.keys(), key=alphabetize)
-        printed = re.findall(r"\\indexitem\{([^{}]+)\}", Path("book.ind").read_text())
+        printed = re.findall(r"\\indexitem\{([^{}]+)\}", Path("build/book.ind").read_text())
         if names != printed:
             raise ValueError("Index headings or order differ from MakeIndex. Rebuild book.tex.")
         for letter, group in groupby(names, lambda name: name[0].upper()):
