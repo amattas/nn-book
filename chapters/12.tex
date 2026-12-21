@@ -1,9 +1,11 @@
 \lesson{Autoencoders and deep pretraining}{2006--2008}{Two sensors report a temperature every second. If you can save just one number per second, how much of the original data can you recover?}
-Your file says 21 degrees. Did the sensors report 20 and 22 or 22 and 20? The program lost that distinction in two short functions. Its \texttt{save(a,b)} returns \texttt{(a+b)/2}. Its \texttt{rebuild(h)} returns \texttt{(h,h)}. Either way you get 21 twice, missing both readings by one degree.
+You put two sensors side by side in a greenhouse. A large gap between their readings warns you that one might be faulty. To save space, the recorder keeps only their average. Your file says 21 degrees. Did the sensors report 20 and 22 or 22 and 20?
+
+The recorder runs two short functions. Let \texttt{save(a,b)} return \texttt{(a+b)/2} and \texttt{rebuild(h)} return \texttt{(h,h)}. Either way you get 21 twice, missing both readings by one degree.
 
 An \textbf{autoencoder}\index{autoencoders} learns both functions. Its encoder\index{encoders} learns \texttt{save} and produces a \textbf{code}, the numbers you keep. Here you keep just 21. Its decoder\index{decoders} learns \texttt{rebuild} and tries to recover the readings from that code.
 
-The right answer for each pair is the pair itself, so nobody has to \textbf{label} the data by writing an answer beside each example. Training rewards close guesses. If the sensors usually agree, saving the average works well. A broken sensor might show up as a large gap. The code hides that gap, but each rebuilt reading misses by half the gap, three degrees for a six-degree difference.
+The right answer for each pair is the pair itself, so nobody has to \textbf{label} the data by writing an answer beside each example. Training rewards close guesses. If the sensors usually agree, saving the average works well. But it hides the very gap you wanted to catch. When the readings differ by six degrees, each rebuilt reading misses by three.
 
 Rebuilding $(20,22)$ as $(21,21)$ misses by $+1$ and $-1$. Added together the errors cancel. Square them first and the total is two. Let \texttt{save} return $w_1a+w_2b$ and \texttt{rebuild} return $(uh,vh)$. Our program uses $w_1=w_2=1/2$ and $u=v=1$. Training adjusts all four weights to reduce the total squared error\index{autoencoders!reconstruction error} across the file.
 
@@ -72,7 +74,7 @@ If $k\ge d$ and both layers are linear, an identity map can solve the task exact
 
 For two sensors and one number, would you save the sum or the difference? The first \textbf{principal component}\index{principal component analysis} points along the line of greatest spread. For our sensors, that will be the line through $(1,1)$ where both readings agree. The part of the network that stores one number is the \textbf{bottleneck}\index{autoencoders!linear bottleneck}. With a linear decoder, we can choose the best line for rebuilding the readings.
 
-With just one hidden layer feeding a linear output layer, the decoder can reconstruct only points in a $k$-dimensional subspace, up to a shift. \textcite{bourlard1988autoassociation} showed how to find an optimal fit by singular value decomposition\index{singular value decomposition}. Nonlinear units in that single hidden layer cannot beat that squared error. Chapter~\ref{ch:4} used the same fixed-rank approximation to compress document counts.
+With just one hidden layer feeding a linear output layer, the decoder can reconstruct only points in a $k$-dimensional subspace, up to a shift. \textcite{bourlard1988autoassociation}\index{Bourlard, H.}\index{Kamp, Y.} showed how to find an optimal fit by singular value decomposition\index{singular value decomposition}. Nonlinear units in that single hidden layer cannot beat that squared error. Chapter~\ref{ch:4} used the same fixed-rank approximation to compress document counts.
 
 For a classroom example, use centered data, zero biases, and one linear unit. Tie the weights. For now, constrain $w$ to unit length. Then $h=w^\top x$ and $\hat x=ww^\top x$. The residual is perpendicular to the projection. Pythagoras gives
 \[
@@ -82,7 +84,7 @@ Write $x^{(n)}$ for the $n$th centered pair. For $N$ pairs the covariance matrix
 
 Add a Lagrange multiplier\index{Lagrange multipliers} $\lambda$ for the length constraint. At the maximum, the slope points along $w$, where the constraint blocks further movement. Differentiating $w^\top Cw-\lambda(w^\top w-1)$ with respect to $w$ yields $2Cw-2\lambda w=0$. At a stationary point, $Cw=\lambda w$ and captured variance equals $\lambda$. Choose the largest eigenvalue\index{principal component analysis!largest eigenvalue}.
 
-The lab starts with the readings after subtracting 21 degrees. Pairs $(23,23)$ and $(19,19)$ become $\pm(2,2)$, while $(22,20)$ and $(20,22)$ become $\pm(1,-1)$. The diagonal entries of $C$ are $(4+4+1+1)/4=2.5$. The off-diagonal entries are $(4+4-1-1)/4=1.5$. Multiplying by $(1,1)^\top$ gives $(4,4)^\top$. What happens to $(1,-1)^\top$? It stays unchanged. The first direction, the solid line in the plot, captures four times as much variance.
+The lab starts with the readings after subtracting 21 degrees. Pairs $(23,23)$ and $(19,19)$ become $\pm(2,2)$, while $(22,20)$ and $(20,22)$ become $\pm(1,-1)$. The diagonal entries of $C$ are $(4+4+1+1)/4=2.5$. The off-diagonal entries are $(4+4-1-1)/4=1.5$. As in the refresher, $C$ stretches $(1,1)^\top$ by a factor of four and leaves $(1,-1)^\top$ unchanged. The solid line in the plot captures four times as much variance as the dashed line.
 
 \begin{visual}
 % figure-id: 12-scatter
@@ -95,10 +97,10 @@ The lab starts with the readings after subtracting 21 degrees. Pairs $(23,23)$ a
 \draw[navy,fill=jade] (\x,\x) circle (2.5pt);}
 \foreach \x in {-1,1}{
 \draw[navy,fill=coral] (\x,-\x) ++(-.09,-.09) rectangle ++(.18,.18);}
-\node[left] at (-2,-2) {$(-2,-2)$};
-\node[left] at (2,2) {$(2,2)$};
-\node[left] at (-1,1) {$(-1,1)$};
-\node[right] at (1,-1) {$(1,-1)$};
+\node[left=3pt] at (-2,-2) {$(-2,-2)$};
+\node[left=3pt] at (2,2) {$(2,2)$};
+\node[left=3pt] at (-1,1) {$(-1,1)$};
+\node[right=3pt] at (1,-1) {$(1,-1)$};
 \end{tikzpicture}
 \caption{Which two points lose the most when you keep only the solid line?}
 \end{visual}
@@ -184,11 +186,11 @@ The biases change by $\Delta a=\eta(v^{(0)}-v^{(1)})$ and $\Delta b=\eta(h^{(0)}
 
 \checkit{Which weights does the decoder start with, and how do they change?}{It starts with the transposed encoder maps. Backpropagation then adjusts all layers together to reduce reconstruction loss.}
 
-On handwritten digits, the deep autoencoder used 30 numbers per image and averaged $3.00$ squared error per image, versus $13.87$ for 30 principal components \parencite{hinton2006reducing}. The nonlinear layers on both sides of the code let it escape the single-layer limit.
+How much does depth help when you have hundreds of readings to save? In a picture of a handwritten digit, each pixel gives one brightness reading. The deep autoencoder used 30 numbers per image and averaged $3.00$ squared error per image, versus $13.87$ for 30 principal components \parencite{hinton2006reducing}. The nonlinear layers on both sides of the code let it escape the single-layer limit.
 
 Did pretraining help identify the digits? \textcite{hinton2006reducing} report $1.2\%$ error on MNIST\index{MNIST} after layer-by-layer pretraining and backpropagation with labels. The classifier had 784 inputs, hidden layers of 500, 500 and 2,000 units, and ten outputs. The best error they cite for backpropagation from random weights was $1.6\%$. Pretraining also influenced which solutions training reached, which could help on new examples \parencite{erhan2010why}. Chapter~\ref{ch:13} shows how better starting weights and shortcuts let networks train directly from labeled examples.
 
-\textcite{vincent2008extracting} explored a different job for one layer. Set a few randomly chosen entries of $x$ to zero to make a damaged copy $\tilde x$. Train the encoder and decoder together to reconstruct the original $x$ from $\tilde x$. This is a \textbf{denoising autoencoder}\index{denoising autoencoders}.
+\textcite{vincent2008extracting}\index{Vincent, Pascal} explored a different job for one layer. Set a few randomly chosen entries of $x$ to zero to make a damaged copy $\tilde x$. Train the encoder and decoder together to reconstruct the original $x$ from $\tilde x$. This is a \textbf{denoising autoencoder}\index{denoising autoencoders}.
 
 For squared loss, the best unconstrained reconstruction at each damaged input is the conditional mean\index{conditional mean} $\mathbb E[x\mid\tilde x]$. The steering example in Chapter~\ref{ch:9} showed why squared error favors an average. Suppose the first sensor reads 20 and you hide the second. If the second reading was equally likely to be 20 or 22 given the first, the best guess is 21. When several clean explanations fit, that mean can blur details. A deterministic autoencoder also supplies no general rule for sampling plausible new codes. Later generative models address this additional problem.
 
@@ -208,7 +210,7 @@ The script trains the tied model from $(0.2,0.1)$ and checks the loss. Starting 
 
 The second run replaces the short pair with $\pm(3,-3)$. Which direction should the encoder keep now? The disagreeing pair spreads farther. The principal line rotates by ninety degrees. The discarded variance becomes four, so the optimal loss becomes two. The loss from a zero start rises to $6.5$. The encoder now keeps the difference between the readings and loses their average. The printed alignment compares the learned direction with the line of greatest spread, given by the leading eigenvector of each covariance matrix.
 
-\checkit{Suppose the classification label is the sign of the sensor difference for inputs that disagree. Can the optimal one-dimensional code in the original lab distinguish the two disagreeing points?}{Both project to zero along $(1,1)$. The classifier receives identical codes for opposite labels. Keeping the average loses which sensor ran hotter, just as keeping one direction in Chapter~\ref{ch:4} merged disk and drive.}
+\checkit{Suppose the classification label is the sign of the sensor difference for inputs that disagree. Can the optimal one-dimensional code in the original lab distinguish the two disagreeing points?}{No. Both project to zero along $(1,1)$. The classifier receives identical codes for opposite labels. Keeping the average loses which sensor ran hotter, just as keeping one direction in Chapter~\ref{ch:4} merged disk and drive.}
 
 If the first layer saves only the average, every later layer gets the same code for $(22,20)$ and $(20,22)$. No deterministic layer can recover that lost distinction. When the first layer does keep a useful clue, how can you make it easy for later layers to leave it alone?
 

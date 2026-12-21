@@ -10,6 +10,7 @@ import unicodedata
 
 def alphabetize(term):
     # Match latexmkrc's MakeIndex sort keys and the -l option.
+    term = re.sub(r"^([A-Za-z]+\d+)(?=-)", r"\1.0", term)
     return "".join(
         c for c in unicodedata.normalize("NFD", term.casefold())
         if c != " " and not unicodedata.category(c).startswith(("M", "Pd"))

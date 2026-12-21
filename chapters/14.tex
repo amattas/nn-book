@@ -1,5 +1,7 @@
 \lesson{Variational autoencoders}{2013--2015}{You taught a program to redraw handwritten digits. What numbers should you give it to draw a new one?}
-The autoencoder in Chapter~\ref{ch:12} knows how to rebuild a reading from its code. Swap the readings for a handwritten digit. Squeeze its 784 brightness values into two numbers so you can plot each code as a point. Suppose the first number for each handwritten three is near 20 and the second is near minus 6. Eights might cluster near $(-15,8)$. Try giving the decoder two zeros. It may never have seen a code anywhere near that point.
+Think of the ZIP code reader in Chapter~\ref{ch:7}. Scanning the same envelope a hundred times still gives you just one person's way of writing a three. Could the autoencoder from Chapter~\ref{ch:12} draw more examples for practice?
+
+Take a picture of a digit, 28 pixels on a side. Let the encoder squeeze its 784 brightness values into two numbers. Plot each code as a point. Suppose threes cluster near $(20,-6)$ and eights near $(-15,8)$. Try giving the decoder two zeros. It may never have seen a code anywhere near that point.
 
 A \textbf{variational autoencoder}\index{variational autoencoders} starts with a fixed rule, the prior, for picking random codes. For example, draw two numbers independently. Values near zero are more common, and the first draw leaves the chances for the second unchanged.
 
@@ -114,7 +116,7 @@ A trial encoder $\mathcal N(1,1)$ gets the mean right but doubles the variance. 
 
 To minimize a loss, negate the bound, $\mathcal L(x)=-\operatorname{ELBO}(x)$. With unit-variance Gaussian observations, the first cost is expected squared reconstruction error divided by two, up to an additive constant. For Bernoulli pixels use binary cross-entropy. Averaging reconstruction error over pixels while summing the divergence over coordinates changes their relative importance. The weighting can decide whether the decoder uses the code at all.
 
-\checkit{If the encoder matches the true posterior, does the lower bound still miss some log likelihood?}{No. The divergence from $q$ to the true posterior is zero, so the bound equals $\log p_\theta(x)$. The divergence from the prior can still be positive. It contributes to the bound itself.}
+\checkit{If the encoder matches the true posterior, does the lower bound still miss some log likelihood?}{No. The divergence from $q$ to the true posterior is zero, so the bound equals $\log p_\theta(x)$. The divergence from $q$ to the prior can still be positive. It contributes to the bound itself.}
 
 \section{Backpropagating through a draw}
 \conceptanchor{14-3}
@@ -152,7 +154,7 @@ Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(z,1)$. The terms in twice 
 \]
 Read off a Gaussian centered at $x/2$ with variance $1/2$. \textbf{Precision}\index{precision (inverse variance)} is the reciprocal of variance. Here the prior and the observation each have precision one. Their precisions add to two, and their means get equal weight.
 
-What if you double the penalty for leaving the prior? Give the divergence weight $\beta>0$ and call the encoder variance $v$. \textcite{higgins2017beta}\index{beta-VAE} used this weighting in the $\beta$-VAE. The expected cost, up to constants, is
+What if you double the penalty for leaving the prior? Give the divergence weight $\beta>0$ and call the encoder variance $v$. \textcite{higgins2017beta}\index{Higgins, Irina}\index{beta-VAE} used this weighting in the $\beta$-VAE. The expected cost, up to constants, is
 \[
  \tfrac12\big[(x-\mu)^2+v+\beta(\mu^2+v-\log v)\big].
 \]
@@ -212,7 +214,7 @@ Our triangular Jacobian\index{normalizing flows!Jacobian correction} has diagona
 \checkit{If a stretch doubles area but you keep the old density, what happens to total probability?}{It doubles. The correction of $-\log 2$ in log density divides density by two and restores total probability one.}
 
 \labsection{Where should the encoder put the center?}
-Let one number stand for a drawing. The starting rule gives the code a center of zero and a variance of one. Variance measures spread by averaging squared distances from the center. If you observe 2 and trust it as much as the starting rule, where should the encoder put the new center?
+To see how much the prior pulls a code toward zero, let one number stand for a drawing. The prior has a center of zero and a variance of one. Variance measures spread by averaging squared distances from the center. If you observe 2 and trust it as much as the prior, where should the encoder put the new center?
 
 Run \texttt{python labs/14.py}. The decoder adds noise of variance one to the code. The encoder uses a center $\mu=ax$ and one shared log variance $\ell$ (\texttt{ell} in the script) for the observations $-2,-1,1,2$. The program checks its calculated gradients by nudging each parameter up and down and comparing the two losses (a centered finite difference\index{finite differences}). Then it takes 300 descent steps.
 

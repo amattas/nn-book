@@ -1,9 +1,11 @@
 \lesson{Pretraining, transfer and scale}{2018--2022}{What could a program learn about news stories before anyone gives it a list of categories?}
-In Chapter~\ref{ch:21}, the data supplied their own answers. How would self-supervised learning work with text? Hide \emph{bank} in \emph{The \_\_\_ approved the loan}. A program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
+A teacher wants to sort thousands of news stories for two classes, finance and environment. She has time to label only a few dozen. Can the program practice on the rest?
+
+For self-supervised learning in Chapter~\ref{ch:21}, you made two copies of a photo and asked the program to match them. Try hiding a word instead. You know the answer to \emph{The \_\_\_ approved the loan} because you took out \emph{bank}. The program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
 
 This practice before the final task is \textbf{pretraining}\index{pretraining}. In Chapter~\ref{ch:12} each layer practiced rebuilding its input. Here the whole model learns at once.
 
-A teacher has time to label only a few dozen news stories, each as finance or environment. A rule that files every mention of \emph{bank} under finance misses a story about a bank paying to clean up a river. Which words suggest environment?
+The teacher files a story about a bank paying to clean up a river under environment. A rule that sends every mention of \emph{bank} to finance misses it. Which words suggest environment?
 
 After practice, the program can give \emph{bank} different numbers near \emph{loan} and near \emph{river}. A small classifier trained on the teacher's labels can often use differences like these. Reusing earlier training is called \textbf{transfer}\index{transfer learning}.
 
@@ -60,12 +62,12 @@ Recall perplexity\index{perplexity} from Chapter~\ref{ch:11}. For causal predict
 
 \textbf{Common pitfall.} Even two causal models can have incomparable token perplexities if their tokenizers package different amounts of text per prediction. For tokenizers that can rebuild the same original text exactly, sum the negative log probabilities. Divide by the original byte count and by $\log 2$ to get bits per byte\index{bits per byte}. For 250 tokens covering 1,000 bytes with a total loss of 500 nats, that's $500/(1000\log 2)\approx0.72$ bits per byte.
 
-\checkit{A model predicts every missing noun correctly with the next verb visible. Can it do the same while writing?}{Try the lab sentences \emph{the bat flew} and \emph{the bank lent}. Both start with \emph{the}. With equal frequencies, even the best prefix-only guess misses half the time.}
+\checkit{A model predicts every missing noun correctly with the next verb visible. Can it do the same while writing the lab sentences?}{No. Both \emph{the bat flew} and \emph{the bank lent} start with \emph{the}. With equal frequencies, even the best prefix-only guess misses half the time.}
 
 \section{From a hidden state to a gradient}
 Suppose the program gives \emph{bank} too little probability. Which weights get the correction? The model adjusts both the scores it assigns to the words and the way it combines clues to produce those scores.
 
-A hidden column $h\in\mathbb R^d$ produces logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}\index{tied weights!input and output embeddings}. This saves parameters and gives a token's row two sources of gradient.
+Write the hidden state as a column $h\in\mathbb R^d$. Compute the logits $z=Wh+b$, where $V$ counts vocabulary entries, $W\in\mathbb R^{V\times d}$, and both the bias $b$ and scores $z$ have length $V$. Some models reuse the input embedding table as $W$, a practice called \textbf{weight tying}\index{tied weights!input and output embeddings}. This saves parameters and gives a token's row two sources of gradient.
 
 To isolate the output contribution, hold $h$ fixed. Let $e_y$ be the one-hot vector for the true class $y$. For $p=\operatorname{softmax}(z)$,
 \[
@@ -93,11 +95,11 @@ ELMo\index{ELMo} (Embeddings from Language Models) ran one network left to right
 
 \textbf{Fine-tuning}\index{fine-tuning} also updates some or all of the underlying parameters. It can reshape representations for a task but may overfit small data or degrade existing behavior.
 
-\textcite{dai2015semi} pretrained recurrent networks on unlabeled sequences. In Universal Language Model Fine-tuning (ULMFiT)\index{ULMFiT}, \textcite{howard2018universal} adapted a model first to a subject area and then to a classification task. They let only the classifier change at first, then released earlier layers one at a time, working back toward the input.
+\textcite{dai2015semi}\index{Dai, Andrew M.}\index{Le, Quoc V.} pretrained recurrent networks on unlabeled sequences. In Universal Language Model Fine-tuning (ULMFiT)\index{ULMFiT}, \textcite{howard2018universal}\index{Howard, Jeremy}\index{Ruder, Sebastian} adapted a model first to a subject area and then to a classification task. They let only the classifier change at first, then released earlier layers one at a time, working back toward the input.
 
 \textbf{Common pitfall.} Hold out entire documents or source groups before creating examples. Overlapping windows from one document in training and evaluation can make a weak transfer method look excellent.
 
-GPT-2\index{GPT-2} could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
+GPT-2\index{GPT-2} could attempt a task from a prompt without examples \parencite{radford2019language}. With GPT-3\index{GPT-3}, \textcite{brown2020language}\index{Brown, Tom B.} popularized a third route. Place examples in the prompt and ask the model to continue the pattern. This \textbf{in-context adaptation}\index{in-context adaptation} changes hidden states while weights stay fixed. Try shuffling example order or swapping arbitrary class labels to measure how much the result depends on prompt conventions.
 
 Suppose your news desk needs four labels and each story has 768 features. A linear head trains $4(768)+4=3{,}076$ parameters including biases. Take an illustrative encoder with 100 million parameters and four prompt examples of 50 tokens each. Compare the cost per task with the extra tokens per request.
 
@@ -122,11 +124,11 @@ In a dense layer, training an extra weight costs work on every token. With a fix
 
 \textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
 
-\textcite{hoffmann2022training}\index{Hoffmann, Jordan} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Many earlier runs used fewer than 100 million parameters. Measuring loss partway through a shared learning-rate schedule also overstated the loss of shorter runs with a schedule matched to their length.
+\textcite{hoffmann2022training}\index{Hoffmann, Jordan} found that the parameter and token counts both grew approximately as $C^{0.5}$. They pointed to two differences. Kaplan and colleagues used many models with fewer than 100 million parameters. They also used one learning-rate schedule for all runs. Hoffmann's team found that a short run with a schedule matched to its length reached a lower loss than a long run stopped after the same number of tokens.
 
 Their 70-billion-parameter Chinchilla model\index{Chinchilla}, trained on roughly 1.4 trillion tokens, outperformed the 280-billion-parameter Gopher on many tasks at a similar training cost. That works out to about 20 tokens per parameter.
 
-\textbf{Common pitfall.} Refit the ratio for your data, architecture and cost target. Tracking the best runs at each budget led Hoffmann and colleagues to about 20 tokens per parameter. That ratio depends on the training conditions.
+\textbf{Common pitfall.} That ratio reflects the best runs Hoffmann and colleagues found at each budget. Refit it for your data, architecture and cost target.
 
 A simplified fit for dense training\index{scaling laws!training budget} predicts loss $L$ from parameter count $N$ and tokens processed $D$. With positive fitted constants and an estimate for the number of training operations $C$, we have
 \[

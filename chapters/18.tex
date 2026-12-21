@@ -15,7 +15,7 @@ How many ways can you write \texttt{lab9} with \texttt{lab}, \texttt{la}, \textt
 
 \Needspace{7\baselineskip}
 \section{What counts as one token?}
-Point a camera at the door of \texttt{lab9}. The sign hangs above the door. Someone says the name just as a light over the door flashes. What could each kind of input tell the program about that moment?
+When a computer crashes, a sign above the lab door shows its name and a warning light flashes. Your video shows \texttt{lab9} on the sign. A student calls out \emph{lab nine}. What would you need to keep from the recording to tell whether the student spoke before the flash?
 
 In text, \texttt{lab9} took two dictionary entries. In a photo, a square above the door might contain half the sign. In the soundtrack, one short stretch might catch only the start of the word. A video adds a choice. You can cut each video frame into squares or take the same square from several frames at once.
 
@@ -43,7 +43,7 @@ Each token becomes one row of numbers, one position in the list the network read
 
 \brush{With 100 entries of width four, represent ID 42 by a $1\times100$ row of zeros with a single one at address 42. Multiplying by the $100\times4$ table copies out row 42. The $100\times1$ transpose sends a $1\times4$ gradient back to that row alone. Softmax converts scores to probabilities (Appendix~\ref{ch:A}). An expectation averages outcomes using those probabilities as weights.}
 
-\textcite{schuster2012japanese} used wordpieces in speech recognition, choosing dictionary entries to increase the probability of the training text. The BPE rule counts occurrences instead. A frequent fragment can cut through a meaningful root. Merging \texttt{er} can split \texttt{erase} into \texttt{er} and \texttt{ase}, even though \texttt{er} has no meaning of its own in this word.
+\textcite{schuster2012japanese}\index{Schuster, Mike}\index{Nakajima, Kaisuke} used wordpieces in speech recognition, choosing dictionary entries to increase the probability of the training text. The BPE rule counts occurrences instead. A frequent fragment can cut through a meaningful root. Merging \texttt{er} can split \texttt{erase} into \texttt{er} and \texttt{ase}, even though \texttt{er} has no meaning of its own in this word.
 
 \section{The boundary between code and weights}
 The network sees numbers. How does it know that 42 means \texttt{lab}? Trace the name through the tokenizer to see what the model must keep fixed.
@@ -66,7 +66,7 @@ The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{wor
 A dictionary can allow several splits of the same word. Which one does a tokenizer use? Compare three rules. One follows a list of merges, another takes the longest piece it can, and the third scores entire splits.
 
 \subsection{BPE remembers a priority order}
-The lab uses one stem with several endings in an example adapted from Sennrich and colleagues. Start with \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order.
+Lab 18 uses one stem with several endings in an example adapted from Sennrich and colleagues. Start with \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order.
 
 When you receive a new word, apply the highest-priority available merge\index{byte pair encoding!merge order} repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the new text would define a different algorithm.
 
@@ -111,7 +111,7 @@ Vocabulary training and runtime segmentation are separate choices. Knowing that 
 \]
 Suppose the input has $N$ characters and the longest piece has $L$. With a dictionary tree (a trie\index{tries}) that follows one character per edge, start at each character and walk forward at most $L$ steps. Add a contribution to the corresponding endpoint whenever a walk spells a piece. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. This cost assumes constant average time per edge lookup, as with single-character keys in a Python dictionary.
 
-For \texttt{ab}, let the probabilities of \texttt{a}, \texttt{b}, and \texttt{ab} be $0.4,0.4,0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins.
+In \texttt{lab9}, you could keep \texttt{lab} whole or split it into \texttt{la} and \texttt{b}. Try the same choice with just two letters, \texttt{ab}. Give \texttt{a}, \texttt{b}, and \texttt{ab} probabilities $0.4,0.4,0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins because $0.2>0.16$.
 
 A long product of small probabilities can round to zero. To prevent this \textbf{underflow}\index{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$. Combine those sums with the stable log-sum-exp from Chapter~\ref{ch:17}.
 
@@ -212,7 +212,7 @@ The projection costs more parameters. Including one bias per output, patches nee
 \checkit{Does halving the number of video positions halve the whole sequence?}{The 52 text and audio positions stay. You go from $128+52=180$ to $64+52=116$.}
 
 \labsection{Inspect the input contract}
-Will the two merges that make \texttt{low} also shorten \texttt{lo}? Run \texttt{python labs/18.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}.
+Both merge orders led to \texttt{lab}. Will they agree on a new word? Run \texttt{python labs/18.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}. Would both orders shorten \texttt{lo}?
 
 Reverse the tie break\index{byte pair encoding!tie breaking} and the rule check fails. If you run the \texttt{lo} check separately, it fails too. The first learned piece changes even if the second merge still produces \texttt{low}.
 
@@ -220,7 +220,7 @@ Next, apply both rules to the test string as one span. Eleven bytes in \texttt{l
 
 For \texttt{ab}, the program assigns probability $0.2$ to the whole piece and $0.4$ each to \texttt{a} and \texttt{b}. The two ways to spell the word give $0.2+0.4\times0.4=0.36$. How fast does the loss change with each piece's score? The script checks that derivative for the unigram model by nudging the score up and down and comparing the losses (a central difference).
 
-In the synthetic video, each of eight frames has 16 square patches. The third square from the left in the top row flashes. The script builds a second clip with the flash in the second frame instead of the first. Compare the two-frame averages and then the ordered pixel lists. The averages match, but the ordered lists differ. Multiplying the lists by the lab's random weight matrix gives different results. Reusing the same weights for both frames hides the swap.
+Can you still tell when the light flashed if you combine two frames? In the synthetic video, each of eight frames has 16 square patches. The third square from the left in the top row flashes. The script builds a second clip with the flash in the second frame instead of the first. Compare the two-frame averages and then the ordered pixel lists. The averages match, but the ordered lists differ. Multiplying the lists by the lab's random weight matrix gives different results. Reusing the same weights for both frames hides the swap.
 
 Count 50 audio windows and two text IDs for \texttt{lab9}. The video adds 128 patches or 64 tubelets, each a patch spanning two frames. The script replaces the two IDs for \texttt{lab9} with the nine IDs of \texttt{lowly café}, a stand-in for a sign with an accented letter. The lab checks that the totals rise by seven, from 180 to 187 positions for patches and 116 to 123 for tubelets.
 

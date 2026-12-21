@@ -1,10 +1,10 @@
-\lesson{Compressing and adapting networks}{2015--2023}{Can rounding two numbers send a lost bag to the wrong desk?}
+\lesson{Compressing and adapting networks}{2015--2023}{Can rounding two numbers send a report about a lost bag to the wrong desk?}
 
 Several towns want to share one message sorter on small laptops. A passenger writes, \emph{I left my bag on the coach.} The lost property office has three desks, one each for trains, buses, and ferries. A coach could be a train carriage or a bus. In this town, the bus desk usually gets these calls.
 
-Shrink a model like Chapter~\ref{ch:22}'s to nine weights, one per desk for each of three words. Each desk multiplies the word counts by its weights and adds the results. The highest score wins.
+The towns want a classifier like the news sorter in Chapter~\ref{ch:22}. The full model won't fit on their laptops. To see what rounding can change, try just nine weights, one per desk for each of three words. Each desk multiplies the word counts by its weights and adds the results. The highest score wins.
 
-A laptop has little room for a large sorter. You can save space by giving each weight fewer possible values. Suppose the sorter starts with sixteen bits per weight. Each bit doubles the number of possible values, so four bits give you sixteen choices. Try rounding each weight to the nearest quarter between $-2$ and $1.75$.
+Save space by giving each weight fewer possible values. Suppose the sorter starts with sixteen bits per weight. Each bit doubles the number of possible values, so four bits give you sixteen choices. Try rounding each weight to the nearest quarter between $-2$ and $1.75$.
 
 With just the word \emph{coach} to go on, multiply each desk's weight for that word by the number of times it appears. One occurrence gives each desk exactly its weight. The train desk scores 0.49, the bus desk 0.51, and the ferry desk zero. Which desk wins after rounding?
 
@@ -77,15 +77,15 @@ Ferry & $0$ & $0$ \\
 \end{center}
 The train desk loses the message to the bus desk.
 
-In \emph{Optimal Brain Damage}\index{Optimal Brain Damage}, \textcite{lecun1989optimal}\index{LeCun, Yann} estimated how much removing a weight would hurt. \textcite{han2015learning} trained a network, pruned connections and trained the survivors again.
+In \emph{Optimal Brain Damage}\index{Optimal Brain Damage}, \textcite{lecun1989optimal}\index{LeCun, Yann} estimated how much removing a weight would hurt. \textcite{han2015learning}\index{Han, Song} trained a network, pruned connections and trained the survivors again.
 
-Writing zeros into an ordinary array leaves the matrix multiplication unchanged. A dense array stores every entry, including zeros. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. With a 16-bit index and a 16-bit value per survivor, you have to remove more than half the entries to save space over dense 16-bit weights, even before counting row boundaries. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:20}) can leave smaller dense operations that ordinary hardware already runs well.
+A dense array stores even the zeros. Multiplying it by a vector still costs one multiplication per weight. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. With a 16-bit index and a 16-bit value per survivor, you have to remove more than half the entries to save space over dense 16-bit weights, even before counting row boundaries. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:20}) can leave smaller dense operations that ordinary hardware already runs well.
 
 \checkit{A sparse row keeps 32 of 64 entries. Did it save space?}{At 32 bits per survivor it still takes 1,024 bits. The original row also took 1,024 bits.}
 
 \section{What could a smaller sorter learn from a larger one?}
 \conceptanchor{23-3}
-A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \textbf{distillation}\index{distillation}. \textcite{bucila2006model} had already trained small networks to imitate a collection of models. What does the student gain by seeing the teacher's probability for every desk?
+A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \textbf{distillation}\index{distillation}. \textcite{bucila2006model}\index{Buciluǎ, Cristian} had already trained small networks to imitate a collection of models. What does the student gain by seeing the teacher's probability for every desk?
 
 For \emph{coach}, imagine the teacher assigns probabilities $(0.45,0.54,0.01)$ to the three desks. The earlier $0.49$ and $0.51$ were raw scores. The label \emph{bus} alone gives no hint that the train desk was a close second.
 
@@ -178,9 +178,11 @@ Change the ferry weight for \emph{dock} from $1$ to $0.94$. It still rounds to $
 \section{Training with a four-bit base}
 An adapter saves training space, but what if the frozen matrix itself won't fit? \textbf{QLoRA}\index{QLoRA} compresses that matrix too. How much memory does each part of training still need?
 
-\textcite{dettmers2023qlora}\index{Dettmers, Tim} store blocks of weights using a four-bit codebook called NormalFloat (NF4)\index{NormalFloat}. Each weight stores the index of the nearest of 16 allowed values. NF4 packs those values close together near zero, where a normal distribution has most of its mass, and farther apart in the tails.
+\textcite{dettmers2023qlora}\index{Dettmers, Tim} store blocks of weights using a four-bit codebook called NormalFloat (NF4)\index{NormalFloat}. NF4 packs its 16 values close together near zero, where a normal distribution has most of its mass, and farther apart in the tails.
 
-The block scale plays the role of the shared step $s$. One 32-bit scale per 64 weights costs half a bit per weight. QLoRA quantizes those scales too, a technique called \textbf{double quantization}\index{quantization!double quantization}. It stores each scale as an eight-bit code and shares one 32-bit constant across 256 blocks.
+The scale of each block of 64 weights is the largest absolute value in the block. If the scale is zero, keep all 64 weights at zero. Otherwise, divide each weight by the scale to bring it into $[-1,1]$ and store the index of the nearest NF4 value. To decode a weight, multiply the value at that index by the block's scale.
+
+One 32-bit scale per 64 weights costs half a bit per weight. QLoRA quantizes those scales too, a technique called \textbf{double quantization}\index{quantization!double quantization}. It stores each scale as an eight-bit code and shares one 32-bit constant across 256 blocks.
 
 The system decodes the weights at higher precision for multiplication. Gradients pass through the frozen layer to reach earlier adapters. Adam (Chapter~\ref{ch:13}) keeps two running averages per trainable weight. For the $4096\times4096$ layer at rank eight, only the 65,536 adapter weights need gradients and both averages. A paged optimizer\index{paged optimizer} can move Adam's running averages from the graphics card to the computer's main memory when the card runs short.
 

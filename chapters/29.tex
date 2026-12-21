@@ -1,12 +1,14 @@
-\lesson{Inside a multimodal mixture of experts}{2025--2026}{The microphone puts the click at 0.2 seconds and the camera puts the flash at 0.8 seconds. Did the click come first, and can you trust the answer?}
-An operator points at one of two fans and says \emph{set that one to 5}. To tell which fan the operator meant, a program must match the word\index{multimodal timing} \emph{that} to a video frame. Start with one click and one flash.
+\lesson{Inside a multimodal mixture of experts}{2025--2026}{An operator points at a fan and says \emph{set that one to 5}. What if the sound and the picture are a second apart?}
+The operator points at fan 1 while saying\index{multimodal timing} \emph{that}, then points at fan 2 a second later. If the program matches the word to the later frame, it changes the wrong fan.
 
-Subtract their times. The click leads by six tenths of a second. Add ten seconds to both times. The gap between 10.2 and 10.8 is the same. Now alter the recording. Suppose the microphone clock reads\index{clock offset} a full second ahead of the camera clock. A click at 0.2 on the camera's clock would then appear at 1.2.
+Before asking the program to recognize words and gestures, test its timing. In Chapter~\ref{ch:1} the microphone and camera agreed on the time. Record a click at 0.2 seconds and a flash at 0.8 seconds. The click leads by six tenths of a second. Add ten seconds to both times. The gap stays the same.
+
+Now set just the microphone clock\index{clock offset} a second ahead. It records the same click at 1.2. Which event appears to come first?
 
 \section{A system with several clocks}
-The camera and microphone can agree on the time even when they record at different rates. To put their events in order, merge two lists sorted by time\index{multimodal timing!merging streams}. Compare the first unused time in each list, copy the earlier entry to the output, and advance in that list. Keep each time and its source, even when thousands of audio samples fall between two frames.
+The recording puts the flash first. Reset the microphone clock. The two devices can agree on the time even when they record at different rates. To put their events in order, merge two lists sorted by time\index{multimodal timing!merging streams}. Compare the first unused time in each list, copy the earlier entry to the output, and advance in that list. Keep each time and its source, even when thousands of audio samples fall between two frames.
 
-A multimodal network (Chapter~\ref{ch:26}) gets no list of events. It gets lists of numbers for stretches of sound and patches of pictures (Chapter~\ref{ch:18}), sometimes with times attached. It has to locate the click and the flash. We'll mark them by hand.
+A multimodal network (Chapter~\ref{ch:26}) gets lists of numbers for stretches of sound and patches of pictures (Chapter~\ref{ch:18}), sometimes with times attached. It has to locate the click and the flash. We'll mark them by hand so we can trace what the network does with their times.
 
 Use attention (Chapter~\ref{ch:20}) to give each event a look at both times. The click gives itself three votes and the flash one, for $(3\times0.2+0.8)/4=0.35$ s. The flash reverses the votes, giving $(0.2+3\times0.8)/4=0.65$ s. Call these mixed times \textbf{reads}\index{attention!weighted event times}. The click still comes first. Mixing cut the gap in half, from $0.6$ seconds to $0.65-0.35=0.3$ seconds.
 
@@ -28,9 +30,9 @@ The router (Chapter~\ref{ch:24}) picks two experts. Each doubles the gap between
 \caption{The dashed line marks the flash. Which click falls to its right?}
 \end{visual}
 
-\checkit{Would a third expert settle the question?}{With the click at 1.2 the reads become 1.1 and 0.9. Twice the gap is $2(0.9-1.1)=-0.4$. Both experts now put the flash first. A third expert using those times inherits the clock error.}
+\checkit{The microphone clock is a second ahead. Could a third expert recover the order without knowing about the clock error?}{No. With the click at 1.2 the reads become 1.1 and 0.9. Twice the gap is $2(0.9-1.1)=-0.4$. Both experts now put the flash first. A third expert using those times inherits the clock error.}
 
-The next system tags sound and pictures with recording times so the model can compare them directly. Those tags help only when the clocks agree.
+The same error pairs \emph{that} with fan 2. The next system tags sound and pictures with recording times. To compare those times, you need to know how the clocks line up.
 
 \brush{Our toy fixes the click at sequence position 1 and the flash at 2 regardless of time. With full attention each position's query (what it looks for) scores every position's key (what it offers). Two positions give $2\times2$ scores, $T$ positions give $T\times T$. A weighted average of two times lies between them when the weights are nonnegative and sum to one. See Appendix~\ref{ch:A} for matrix products, softmax, the sigmoid and the derivative table.}
 
@@ -88,7 +90,7 @@ Native sparse attention\index{attention!sparse blocks} \parencite{yuan2025native
 
 For an invented example, keep the 2,048-token budget but change the block size. Split 10,000 tokens into blocks of 64. The last of 157 blocks holds just 16 tokens. Suppose the indexer scores each block and keeps the best 32. Attention then reads at most 2,048 tokens.
 
-The router still chooses eight of 256 experts alongside one shared expert. Where should the model look, and which weights should process what it finds?
+In Qwen4-35B-A3B the router chooses eight of 256 experts per token. One shared expert runs on every token \parencite{qwenteam2026qwen4}. Where should the model look, and which weights should process what it finds?
 
 \checkit{A layer selects one block of earlier tokens. Has it also selected an expert?}{No. Choosing where to read narrows the evidence. A separate router chooses the functions that process it.}
 

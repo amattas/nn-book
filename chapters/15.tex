@@ -52,7 +52,7 @@ Chapter~\ref{ch:14} paired each noisy code with its original picture. Here we pi
 
 As in Chapter~\ref{ch:12}, the optimum is an average. With independent photos the same average wins for every random input. The \textbf{generative adversarial network} (GAN)\index{generative adversarial networks} of \textcite{goodfellow2014generative}\index{Goodfellow, Ian J.} trains without pairing a fake with any one photo. The discriminator sees one picture at a time but learns from the whole folder what real pictures tend to look like.
 
-\textcite{schmidhuber1992learning} trained an encoder whose code units were hard for separate networks to predict from the other units. \textcite{gutmann2010noise} trained a classifier to distinguish real data from samples of a fixed noise distribution. In a GAN the source of the fakes learns too.
+\textcite{schmidhuber1992learning} trained an encoder whose code units were hard for separate networks to predict from the other units. \textcite{gutmann2010noise}\index{Gutmann, Michael}\index{Hyvärinen, Aapo} trained a classifier to distinguish real data from samples of a fixed noise distribution. In a GAN the source of the fakes learns too.
 
 \section{One graph, two updates}
 \conceptanchor{15-1}
@@ -142,7 +142,7 @@ where the Jacobian is taken with respect to parameters. If the logit is $2x-3$ a
 \section{How can you tell a good generator from a lucky one?}
 To catch the repeated face in the opening, compare many samples with held-out examples. In mode collapse the generator misses varieties of output. In Chapter~\ref{ch:14}, posterior collapse meant the decoder ignored the code. Check the nearest training images too. A convincing picture might be a copy.
 
-Two common metrics use Inception, an image classifier trained in advance on labeled photos. The Inception Score\index{Inception Score} \parencite{salimans2016improved} rewards a generator whose images the classifier labels confidently one at a time and differently across the set. Fréchet Inception Distance (FID)\index{Fréchet Inception Distance} \parencite{heusel2017gans} compares feature means $\mu$ and covariances $\Sigma$ of real and generated images. The features come from the classifier's internal activations. With $f$ features, each $\mu$ has $f$ entries and each $\Sigma$ is $f\times f$. A higher Inception Score and a lower FID are better. The trace adds the diagonal entries. With $r$ for real and $g$ for generated, FID is
+Two common metrics use Inception, an image classifier trained in advance on labeled photos. The Inception Score\index{Inception Score} \parencite{salimans2016improved} rewards a generator whose images the classifier labels confidently one at a time and differently across the set. Fréchet Inception Distance (FID)\index{Fréchet Inception Distance} compares the feature means $\mu$ and covariances $\Sigma$ of real and generated images \parencite{heusel2017gans}. The features come from the classifier's internal activations. With $f$ features, each $\mu$ has $f$ entries and each $\Sigma$ is $f\times f$. A higher Inception Score and a lower FID are better. The trace adds the diagonal entries. With $r$ for real and $g$ for generated, FID is
 \[
  \|\mu_r-\mu_g\|^2+
  \operatorname{tr}\big(\Sigma_r+\Sigma_g-2(\Sigma_r^{1/2}\Sigma_g\Sigma_r^{1/2})^{1/2}\big).
@@ -150,7 +150,7 @@ Two common metrics use Inception, an image classifier trained in advance on labe
 In one feature, suppose the means agree but all generated examples have the same value. Against real examples of variance one the distance is $0+1+0-0=1$. Matching the mean alone misses the spread.
 
 \subsection{How does the generator build a picture?}
-\textcite{radford2015unsupervised} explored deep convolutional GANs (DCGANs)\index{DCGAN}. Their generator projects 100 numbers to a $4\times4\times1024$ grid. Follow the next four steps as the grid grows into a color image.
+\textcite{radford2015unsupervised}\index{Radford, Alec} explored deep convolutional GANs (DCGANs)\index{DCGAN}. Their generator projects 100 numbers to a $4\times4\times1024$ grid. Follow the next four steps as the grid grows into a color image.
 
 \begin{visual}
 % figure-id: 15-dcgan
@@ -175,22 +175,24 @@ A Wasserstein GAN\index{Wasserstein GAN} replaces the discriminator with a \text
 
 For our two points, the gap $f(1)-f(\theta)$ can be at most $|1-\theta|$. Take $f(x)=x$ when $\theta<1$ and $f(x)=-x$ when $\theta>1$. Either choice reaches the bound. The generator then moves its samples to shrink the gap.
 
-The original Wasserstein GAN clipped each critic weight to a small range, a crude way to bound the slope. \textcite{gulrajani2017improved} instead penalized the critic when its gradient length\index{Wasserstein GAN!gradient penalty} differed from one at points between real and generated examples.
+The original Wasserstein GAN clipped each critic weight to a small range, a crude way to bound the slope. \textcite{gulrajani2017improved}\index{Gulrajani, Ishaan} instead penalized the critic when its gradient length\index{Wasserstein GAN!gradient penalty} differed from one at points between real and generated examples.
 
 \checkit{You show a critic two images one unit apart and its scores differ by three. Does it meet the distance constraint?}{The score difference can be at most one. A single violating pair rules out this critic.}
 
 \labsection{Learn a shift by playing a game}
-How far must you shift both $-1$ and $1$ to land on $1$ and $3$? Run \texttt{python labs/15.py}. The real observations are $1$ and $3$ with equal probability. The noise values $-1$ and $1$ are equally likely too. The generator adds the same shift $\theta$ to either noise value $z$, so $G_\theta(z)=z+\theta$. The discriminator scores each number $x$ with a straight line $wx+b$ before converting that score to a probability.
+It's hard to say when a generator has learned every kind of face in a folder. With just two numbers we can check for an exact match. How far must you shift both $-1$ and $1$ to land on $1$ and $3$?
 
-The program averages over both possibilities for each source. Each round\index{generative adversarial networks!alternating updates} the discriminator takes one step toward telling the fakes from 1 and 3. The generator then takes one step against the updated discriminator.
+Run \texttt{python labs/15.py}. The real observations are $1$ and $3$ with equal probability. The noise values $-1$ and $1$ are equally likely too. The generator adds the same shift $\theta$ to either noise value $z$, so $G_\theta(z)=z+\theta$. The discriminator scores each number $x$ with a straight line $wx+b$ before converting that score to a probability.
 
-At learning rate $0.1$ the shift reaches about $2.00003$ after 1,200 iterations and both discriminator parameters approach zero. The real and generated numbers all score close to one half. At rate $2$ the printed values explode. Even on a fixed quadratic loss a large step can overshoot. Here each player also changes the slope facing the other.
+The program averages over both possibilities for each source. Each round\index{generative adversarial networks!alternating updates} the discriminator takes one step toward telling the fakes from 1 and 3. It scores each fake again, giving it a probability $D$ of being real. By default, the generator takes one step to reduce the mean of the non-saturating loss $-\log D$ from Section 15.3.
+
+At learning rate $0.1$ the shift reaches about $2.00003$ after 1,200 iterations and both discriminator parameters approach zero. The real and generated numbers all score close to $0.5$. At rate $2$ the printed values explode. Even on a fixed quadratic loss a large step can overshoot. Here each player also changes the slope facing the other.
 
 Now start the shift at $-6$ and the discriminator slope at 3. The discriminator spots the fakes almost perfectly. Compare two ways to reward the generator. The saturating (original minimax) loss barely changes when the discriminator gives a generated sample almost no chance of being real. The non-saturating loss still rewards a small improvement in the raw score. The starting probabilities are below one in a million, so the non-saturating signal is millions of times larger. At probability $0.01$ the ratio would be 99.
 
 Compare the shifts after 50 steps. The saturating loss leaves the shift at $-6.000$ to three decimals. The non-saturating loss\index{non-saturating loss} moves it to $1.984$.
 
-The final run changes the real observations to 0 and 4. Their mean is still two. At a matched mean, a linear discriminator starting at zero has no gradient. This run gives it $x^2$ as another input, exposing the spread. Their mean square is eight, while the shifted pair 1 and 3 gives five. Shifting the generated pair leaves its numbers two units apart. No shift matches both the mean and the mean square. The game keeps oscillating\index{generative adversarial networks!oscillation}. Over the final 500 steps the shift swings between about 2.7 and 3.4. Its average is close to three, a full unit above the shift that matches the mean.
+The final run keeps the non-saturating loss and changes the real observations to 0 and 4. Their mean is still two. At a matched mean, a linear discriminator starting at zero has no gradient. This run gives it $x^2$ as another input, exposing the spread. Their mean square is eight, while the shifted pair 1 and 3 gives five. Shifting the generated pair leaves its numbers two units apart. No shift matches both the mean and the mean square. The game keeps oscillating\index{generative adversarial networks!oscillation}. Over the final 500 steps the shift swings between about 2.7 and 3.4. Its average is close to three, a full unit above the shift that matches the mean.
 
 \checkit{What scale $s$ in $G(z)=sz+2$ would match both endpoints?}{The real points are four apart and the noise points two apart. With $s=2$, the inputs $-1$ and $1$ give $0$ and $4$. With $s=-2$, they give $4$ and $0$. Both scales work because the two inputs are equally likely.}
 

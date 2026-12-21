@@ -2,12 +2,25 @@
 
 import csv
 import json
+from functools import cache
 from html import escape, unescape
 from pathlib import Path
 import re
 import subprocess
 
-from figures import VISUAL, figure_id
+from figures import BUILD, VISUAL, figure_id
+
+
+@cache
+def pandoc_bibliography():
+    # Pandoc drops BibLaTeX's eid. APA places the article number in the page slot.
+    BUILD.mkdir(exist_ok=True)
+    path = BUILD / "references.bib"
+    path.write_text(re.sub(
+        r"(?m)^\s*eid\s*=\s*\{([^{}]+)\}", r"  pages = {Article \1}",
+        Path("references.bib").read_text(),
+    ))
+    return path
 
 
 def unique_json(path):
@@ -213,15 +226,9 @@ def convert(key, tex, next_page, bibliography, subject_index):
             )
         if name == "historynote":
             who, hue, author, bib, line = a
-            year = re.search(r"\d{4}", bib)[0]
             return wrap(
                 f'<div class="person {hue}" role="group" aria-label="Note from {escape(author)}"><img alt="" src="assets/{who}.svg"><div>',
-                r"\textbf{"
-                + author
-                + "} "
-                + mark(f'<a href="#ref-{bib}">{year}</a>')
-                + " "
-                + line,
+                rf"\textbf{{{author}}} \citeyear{{{bib}}} " + line,
                 "</div></div>",
             )
         if name == "labsection":
@@ -348,7 +355,7 @@ def convert(key, tex, next_page, bibliography, subject_index):
             "--shift-heading-level-by=1",
             "--citeproc",
             "--csl=web/apa.csl",
-            "--bibliography=references.bib",
+            f"--bibliography={pandoc_bibliography()}",
             "-M",
             "link-citations=true",
         ],

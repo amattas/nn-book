@@ -1,9 +1,13 @@
-\lesson{Recurrent networks and time}{1986--1994}{The streams 0, 1 and 1, 1 both end in one. How can a program print a different previous bit for each?}
-Read the bits 0, 1, 1. Starting with the second bit, print the previous bit. Save the first zero in a variable. On the second step, print zero and replace it with one. On the third, print one. What goes wrong if you replace the variable before printing it?
+\lesson{Recurrent networks and time}{1986--1994}{A package blocks a light beam for several readings. How do you count it just once?}
+Run one beam across a conveyor belt. Each package breaks the beam, which clears between packages. The sensor sends 0 for clear and 1 for blocked. Count each change from 0 to 1. For the readings 0, 1, 1, which step adds to the count?
 
-You print one twice and lose the first zero. The order of the updates matters. A \textbf{recurrent network}\index{recurrent networks} also carries a value, called its \textbf{state}\index{hidden state}, from one step to the next. Like the perceptron in Chapter~\ref{ch:3}, it weights its inputs. Here it weights the old state and the incoming bit, adds them and squeezes the sum into a fixed range. Training chooses the weights from examples of inputs and correct outputs. Compare 0, 1 with 1, 1. The last bit alone cannot tell you which answer to print.
+Only the second. Check the program's memory by printing the previous bit. Save the first zero. On the second step, print zero and replace it with one. On the third, print one. What if you replace the saved bit before printing it?
 
-The previous bit is always one step back. To test a longer memory, mix a special marker M into the stream. Each new M asks for the bit that followed the previous M. Try M 1 0 0 0 M. The answer at the second M is 1, four steps back. A fixed window like the sliding window in Chapter~\ref{ch:7} sees only the last few bits. Put the clue twenty steps back and a shorter window misses it.
+You print one twice and miss the change. Could a network learn what to save if you gave it examples of the readings and the correct printouts?
+
+A \textbf{recurrent network}\index{recurrent networks} carries a value, its \textbf{state}\index{hidden state}, from one step to the next. It weights the old state and the incoming bit, adds them and squeezes the sum into a fixed range. Training adjusts the weights to make the correct bit more likely. Compare 0, 1 with 1, 1. The last bit alone can't tell you what to print.
+
+To test a longer memory, add a marker M to the stream. Each new M asks for the bit that followed the previous M. Try M 1 0 0 0 M. The answer is 1, four steps back. A sliding window like the one in Chapter~\ref{ch:7} would miss that bit if it held just three readings.
 
 Suppose a network saves a one and keeps half at each step. Three steps leave a half, then a quarter, then an eighth. Chapter~\ref{ch:6} trained the alarm by tracing how a small change would move the score. Nudge the saved one by 1 and after twenty halvings the final value moves by less than a millionth. What can a mistake that far away teach the early step?
 
@@ -15,7 +19,7 @@ Call the number of steps back to the needed bit the \textbf{delay}\index{delay}.
 
 The Hopfield network in Chapter~\ref{ch:5} repeats its votes on one corrupted input until a full pass changes nothing. Sequence processing gives each step a new observation and may demand an answer before the next one arrives.
 
-In a 1986 report, cognitive scientist Michael I. Jordan\index{Jordan, Michael I.} fed the network's outputs back into its inputs. Jeffrey \textcite{elman1990finding}\index{Elman, Jeffrey L.} copied the previous hidden activation into context units\index{context units}. These extra inputs hold the numbers the hidden layer produced at the last step. Jordan's feedback traced past outputs. Elman's could also keep information that the network never had to output.
+In a technical report, cognitive scientist Michael I. \textcite{jordan1997serial}\index{Jordan, Michael I.} described a network that fed its outputs back into its inputs. Jeffrey \textcite{elman1990finding}\index{Elman, Jeffrey L.} copied the previous hidden activation into context units\index{context units}. These extra inputs hold the numbers the hidden layer produced at the last step. Jordan's feedback traced past outputs. Elman's could also keep information that the network never had to output.
 
 Elman tried a temporal XOR\index{XOR!temporal}, the alarm from Chapter~\ref{ch:6} with the two bits arriving one after the other. Try the triple 1, 0, 1. To predict the third bit, the network needs the first even after reading the second. Track the values copied into the context units.
 \begin{center}
@@ -31,7 +35,7 @@ Step & Bit & Context on arrival\\
 \end{center}
 Elman also trained the network to predict words in artificial sentences. When he grouped similar hidden states, nouns and verbs fell into separate groups even though nobody had labeled them.
 
-\checkit{Two streams start with $0,1$ and $0,0$. Both print zero at step two. Can you use that output alone to predict what each prints next?}{The next outputs are one and zero. The state has to retain the second bit even though the current answer only reveals the first.}
+\checkit{Return to the program that prints the previous bit. Two streams start with $0,1$ and $0,0$. Both print zero at step two. Can that output alone tell you what each prints next?}{No. The next outputs are one and zero. The state has to retain the second bit even though the current answer only reveals the first.}
 
 \section{One function, called at every step}
 If the next input is zero, can we still tell that a one came before it? Try a loop with a single state number $h$ and a predicted probability $p$.
@@ -123,7 +127,7 @@ The only useful input arrived at a step with no label\index{backpropagation thro
 \conceptanchor{8-4}
 Twenty halvings left less than a millionth of the opening signal, $0.5^{20}\approx9.5\times10^{-7}$. How much survives when the gain changes? In the scalar example the backward factor from $\delta_2$ to $\delta_1$ is \mbox{$0.8(1-0.4621^2)\approx0.63$}.
 
-One step maps the old state to the new one. Its slope table is $J_t=\partial h_t/\partial h_{t-1}=\operatorname{diag}(1-h_t^2)W$. The diagonal matrix puts each entry's own $\tanh$ slope on the diagonal and zeros elsewhere. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse.
+The Jacobian from the old state to the new one is \mbox{$J_t=\partial h_t/\partial h_{t-1}=\operatorname{diag}(1-h_t^2)W$}. The diagonal matrix puts each entry's own $\tanh$ slope on the diagonal and zeros elsewhere. A perturbation $k$ steps back travels through $J_tJ_{t-1}\cdots J_{t-k+1}$. Gradients travel through the transposes in reverse.
 
 If each multiplication leaves at most $0.8$ of any vector's length, then after twenty steps at most $0.8^{20}\approx0.0115$ of its norm remains\index{vanishing gradients}. In a scalar path with gain\index{exploding gradients} $1.2$ per step, the same calculation gives roughly $38.3$. The curves show what happens if these illustrative gains hold for twenty steps. A large weight alone does not guarantee growth, since a saturated $\tanh$ has a tiny slope.
 
@@ -159,7 +163,7 @@ In later work \textcite{pascanu2013difficulty}\index{Pascanu, Razvan} recommende
 \checkit{If you clip gradients at norm one, what happens to a gradient of norm $0.8^{20}$?}{It stays near $0.0115$. Clipping scales down gradients above the threshold and leaves smaller ones alone.}
 
 \labsection{Remove the memory}
-Compare streams ending in 0, 1 and 1, 1. If the program clears its memory before each bit, how often can it guess the previous bit on a balanced set?
+For the package counter, 0, 1 means a new arrival and 1, 1 means the same package is still there. If the program clears its memory before each bit, how often can it guess the previous bit on a balanced set?
 
 Run \texttt{python labs/08.py}. The program enumerates all 64 length-six sequences over $\{-1,+1\}$. The lab writes bits as $+1$ and $-1$ instead of 1 and 0. Each row holds one sequence. Balanced means every pair of consecutive signs appears equally often. A network with four state numbers and no bias terms predicts the previous sign at steps two through six. The target is zero when the previous sign was $-1$ and one when it was $+1$. During training a reverse loop traces how the weights affect the errors at all five positions. Those corrections can reach all the way back to the first state.
 
@@ -169,7 +173,7 @@ What if the streams get longer? The same trained network gets all 24,500 predict
 
 Now ask for the sign from two steps ago. For each of 15 random starts, the lab trains two networks from identical weights for 600 updates. Both keep the state. One sends corrections back through time and gets all 256 predictions right every time. The other cuts the backward path\index{backpropagation through time!truncation} at each step. Its average accuracy falls between $75\%$ and $90\%$. On at least one start it falls below $75\%$. Rounding can change the exact counts. Try \texttt{print(compare(7, delay=2))} to see both results for one start.
 
-Cutting the path, or \textbf{truncation}, stops the correction from reaching the step that saw the bit. The shrinking factors in the figure leave a path intact but weaken it as the delay grows. Chapter~\ref{ch:10} returns to that weakening.
+Cutting the path, or truncation, stops the correction from reaching the step that saw the bit. The shrinking factors in the figure leave a path intact but weaken it as the delay grows. Chapter~\ref{ch:10} returns to that weakening.
 
 \checkit{Return to the hand calculation in \emph{Credit for a silent step} (Section 8.3). At each step the same weight $U$ multiplies the current bit. For inputs $(1,0)$, only the second prediction counts. It gives a probability of $0.5875$ for one. If you block corrections across steps but keep the state, can this error still teach the input weight $U$?}{The probability remains $0.5875$. The cut blocks the gradient through the first use of $U$. The second use contributes zero because the second input $x_2=0$. The first bit still affects the prediction, but this error can no longer change how $U$ stores it.}
 

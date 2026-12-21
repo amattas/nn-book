@@ -1,5 +1,7 @@
 \lesson{Learning on graphs}{2005--2019}{You have a list of atoms and a list of bonds. If you sort the atoms by name, should a program change its prediction about the molecule?}
-Suppose the program predicts the total energy of a molecule. Chemists use energy to compare the stability of atomic arrangements. Predicting it could save a slow physics simulation. Sorting the file should leave the predicted energy unchanged. We'll use counters to trace how information moves. Start with water. Label its atoms \texttt{H1}, \texttt{O}, and \texttt{H2}. Each hydrogen has a bond to the oxygen. Give every atom a counter set to zero. For each bond, add one to the counter at each end. Oxygen finishes with two and each hydrogen with one. That pass is one round. Each atom updates once using the old values.
+Two chemistry programs save the same molecule. One lists the atoms in the order you drew them. The other sorts them by name. Chemists use energy to compare the stability of atomic arrangements. A network could predict the total energy faster than a physics simulation. It should give the same answer for both files.
+
+First test the two orders with a count you can check by hand. How many bonds touch each atom in a water molecule? Label the atoms \texttt{H1}, \texttt{O}, and \texttt{H2}. Each hydrogen has a bond to the oxygen. Give every atom a counter set to zero. For each bond, add one to the counter at each end. Oxygen finishes with two and each hydrogen with one. That pass is one round.
 
 Number the atoms from zero. The bonds are $(0,1)$ and $(1,2)$. Sort by name to get \texttt{H1}, \texttt{H2}, \texttt{O}. Now the bonds are $(0,2)$ and $(1,2)$. As long as the bonds still point to the same atoms, the counts follow their atoms. The biggest count is still two. Adding the counts gives four in either order. Such a total can feed a prediction for the whole molecule.
 
@@ -9,11 +11,11 @@ In a \textbf{graph neural network}\index{graph neural networks}, neighbors send 
 
 Try a second round in which each atom adds up its neighbors' old counts\index{message passing!synchronous updates}. Keep two lists of counters. Read the old list while you write the new one. If you write 2 into the first hydrogen's old counter, oxygen reads $2+1=3$ instead of $1+1=2$. With separate lists, both hydrogens receive oxygen's old count of two. One of those two came from the other hydrogen. Its message took two rounds to arrive, one per bond.
 
-In a ring of six identical atoms or two separate rings of three, every atom has two neighbors. After each round, every atom in both arrangements has the same count. Even if you keep going, the counts cannot tell one ring from two. \textcite{scarselli2009graph} repeated updates until the numbers barely changed. Other networks use a fixed number of layers, one round apiece.
+In a ring of six identical atoms or two separate rings of three, every atom has two neighbors. After each round, every atom in both arrangements has the same count. Even if you keep going, the counts cannot tell one ring from two. \textcite{scarselli2009graph}\index{Scarselli, F.} repeated updates until the numbers barely changed. Other networks use a fixed number of layers, one round apiece.
 
 \brush{For water, the adjacency matrix is a three-by-three table. Put a one wherever a bond connects the row atom and column atom, and zero elsewhere. Multiply by a column of ones to get $(1,2,1)$, then multiply by this result to get $(2,2,2)$. The degree matrix puts the bond counts on its diagonal and zeros elsewhere. Section 19.2 uses them to limit the influence of busy nodes. For name order, build $P$ from identity rows $(1,0,0)$, $(0,0,1)$ and $(0,1,0)$. Multiplication by $P$ shuffles rows and $P^\top$ undoes the shuffle. See Appendix~\ref{ch:A} for the shapes in a matrix product.}
 
-Earlier networks read trees and other structured inputs \parencite{sperduti1997supervised}. In the year the journal account of the recurrent graph network appeared, \textcite{micheli2009neural} used a stack of layers in place of the loop.
+Earlier networks read trees and other structured inputs \parencite{sperduti1997supervised}. In the year the journal account of the recurrent graph network appeared, \textcite{micheli2009neural}\index{Micheli, Alessio} used a stack of layers in place of the loop.
 
 \Needspace{7\baselineskip}
 \section{A network inside a neighborhood}
@@ -62,7 +64,7 @@ For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A
  x^\top Lx=\tfrac12\sum_{i,j} A_{ij}
  \left(\frac{x_i}{\sqrt{D_{ii}}}-\frac{x_j}{\sqrt{D_{jj}}}\right)^2.
 \]
-\textcite{bruna2013spectral} built graph filters\index{graph filters} from Laplacian eigenvectors. Their preprint appeared in 2013 before the 2014 conference. \textcite{defferrard2016convolutional} used Chebyshev polynomials\index{Chebyshev polynomials} to avoid computing the eigenvectors. \textcite{kipf2017semisupervised}\index{Kipf, Thomas N.}\index{Welling, Max} reduced each layer to a one-hop update.
+\textcite{bruna2013spectral}\index{Bruna, Joan} built graph filters\index{graph filters} from Laplacian eigenvectors. Their preprint appeared in 2013 before the 2014 conference. \textcite{defferrard2016convolutional}\index{Defferrard, Michaël} used Chebyshev polynomials\index{Chebyshev polynomials} to avoid computing the eigenvectors. \textcite{kipf2017semisupervised}\index{Kipf, Thomas N.}\index{Welling, Max} reduced each layer to a one-hop update.
 
 When a mode has a small eigenvalue, its degree-adjusted values change little across edges. We call this a low-frequency mode. Choose a function $g$ that assigns a multiplier, or gain, to each eigenvalue. The filter $Qg(\Lambda)Q^\top x$ scales each mode by its gain. A polynomial $g$ of degree $k$ gives the same result through powers of $L$ up to $k$. Repeated local operations then adjust the gain at each frequency without storing a dense eigenbasis.
 

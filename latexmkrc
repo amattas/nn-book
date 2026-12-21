@@ -6,6 +6,8 @@ $makeindex = 'internal book_index %S %D %O';
 sub index_sort_key {
     my ($label) = @_;
     my $key = NFD($label);
+    # Sort a model like Qwen3-Omni as version 3.0, before Qwen3.5-Omni.
+    $key =~ s/^([A-Za-z]+\d+)(?=-)/$1.0/;
     $key =~ s/[\p{M}\p{Pd}]//g;  # Ignore accents and dashes.
     return $key eq $label ? $label : "$key\@$label";
 }

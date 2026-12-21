@@ -59,6 +59,8 @@ def check_record(key, number, pointer, row, bibliography):
     first = entry["author"][0]
     family = first.get("family", first.get("literal"))
     year = str(entry["issued"]["date-parts"][0][0])
+    if "original-date" in entry:
+        year = f'{entry["original-date"]["date-parts"][0][0]}/{year}'
     expected_title = entry["title"] + (f" ({pointer})" if pointer else "")
     expected_url = ("https://doi.org/" + entry["DOI"] if entry.get("DOI")
                     else entry.get("URL", ""))

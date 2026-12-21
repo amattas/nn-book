@@ -1,7 +1,9 @@
 \lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
-A code editor sees \texttt{return total}. A sales report says \emph{the total rose}. A rule that looks only at the spelling of \emph{total} sends both cases to the same place.
+Your editor suggests what to type next. After \texttt{return total} you might end a line of code. After \emph{the total} in a sales report you might want a verb such as \emph{rose}. If the editor picks its two functions by spelling alone, \emph{total} gets the same pair both times.
 
-In Chapter~\ref{ch:9} every expert ran on every case. The gate decided how much to trust each answer. Here the gate, also called a \textbf{router}\index{expert routing}, reads what the network has learned about the word and its surroundings so far. Each expert is a small network with its own weights. The router scores all of them\index{mixture of experts!sparse routing}. Suppose the scores for three experts are 8, 2, and 6. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely.
+In Chapter~\ref{ch:9} every expert ran on every case. The gate decided how much to trust each answer. Here each expert is a small network with its own weights. The gate, also called a \textbf{router}\index{expert routing}, uses the word and its context to score all the experts\index{mixture of experts!sparse routing} before calling any of them.
+
+Suppose three experts score 8, 2, and 6 for \emph{total} in the code. With room for two calls, the router picks the first and third. The network combines their results and skips the second function entirely.
 
 For the sales report, suppose the scores are 2, 8, and 6. Which function stays idle now?
 
@@ -23,7 +25,7 @@ If the router always favors experts one and three, how will the others ever lear
 
 Each Transformer block (Chapter~\ref{ch:20}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
 
-A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Normalize those features as in Chapter~\ref{ch:13} and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
+A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Apply layer normalization to those features and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
 
 Chapter~\ref{ch:9} called the expert count $K$ and the gate scores $a$. It used $z$ for the hidden expert index and $k$ for an individual expert. Here $z=W_rx$ holds all $E$ scores and $k$ counts the winners.
 
@@ -58,7 +60,7 @@ Which two outputs contribute to $1.25$ in the diagram?
 \draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,pos=0.6,yshift=8pt] {$\times\,0.75$}(y.west);
 \draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$\times\,0.25$}(y.west);
 \end{tikzpicture}
-\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}
+\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}\label{fig:24-1}
 \end{visual}
 
 \subsection{What does one token cost?}
@@ -99,7 +101,7 @@ Try $k=1$ in the preceding formula. Whatever score wins, its normalized weight i
 
 For the same scores the winner's probability is $3/4.5=2/3$. With output $2$ the prediction is $4/3$, and the first score's loss derivative becomes $(1/3)\,2(2/3)(1/3)=4/27$. One line changing the order of selection and normalization changes what the gate can learn.
 
-\checkit{With one winner, does a zero router gradient mean the prediction is correct?}{With normalization over winners only, the winner returns 2 against target 1. Dividing its weight by itself removes the dependence on its score, even with an error of one.}
+\checkit{With one winner, does a zero router gradient mean the prediction is correct?}{No. The winner returns 2 for a target of 1. As long as it wins, softmax over its score alone gives it weight 1, so the router gradient is zero.}
 
 \section{The slowest queue sets the pace}
 
@@ -131,25 +133,27 @@ Trace the five calls to the busiest expert below. How many slots stand empty els
 
 \subsection{Can the router spread out the calls?}
 
-Shazeer and colleagues gave less popular experts a chance to train by adding noise before selection. A second matrix $W_n$ has the same shape as $W_r$. Draw independent standard normal values $\epsilon_i$ and rank the noisy scores
+Shazeer and colleagues gave less popular experts a chance to train by adding noise before selection. A second matrix $W_n$ has the same shape as $W_r$. Draw independent standard normal values $\epsilon_i$ and compute the noisy scores
 \[
  H_i=(W_rx)_i+\epsilon_i\log(1+\exp((W_nx)_i)).
 \]
-The logarithm here is the softplus function\index{softplus} applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$.
+Use $H$ in place of $z$ in Section 24.1. Select the $k$ highest noisy scores and apply softmax to those same scores to get the gate weights.
+
+The logarithm here is the softplus function\index{softplus} applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$. Suppose only the second score in Figure~\ref{fig:24-1} changes, from $0$ to $\log 2$. The winners stay the same, but the second expert's gate weight rises from $1/4$ to $2/(3+2)=0.4$.
 
 \subsection{Importance, load and balance}
-An expert's \textbf{importance}\index{mixture of experts!importance and load} sums its mixture weights across the batch. Its expected \textbf{load} sums the probabilities, one per token, that it lands in the top $k$ when only its own noise is redrawn. This count ignores capacity. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. Shazeer and colleagues added auxiliary losses to penalize variation across experts in both quantities.
+An expert's \textbf{importance}\index{mixture of experts!importance and load} sums its gate weights across the batch. Its expected \textbf{load} sums the probabilities, one per token, that it lands in the top $k$ when only its own noise is redrawn. This count ignores capacity. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. Shazeer and colleagues added auxiliary losses to penalize variation across experts in both quantities.
 
 A popular expert gets more examples and may improve faster, attracting still more traffic. Switch uses an auxiliary cost\index{load balancing} proportional to $E\sum_i f_i P_i$, where $f_i$ is the fraction of top-one assignments to expert $i$ and $P_i$ is its mean router probability. Like load, $f_i$ tracks calls, but it counts actual winners. Like importance, $P_i$ tracks shares, but it includes the probabilities for tokens the expert lost. Holding the hard counts fixed during differentiation gives a high marginal cost to raising probability on busy experts. Balanced counts yield a value of one before the loss multiplier.
 
-\checkit{For the figure's counts, suppose $f=P=(5,1,1,1)/8$ and $E=4$. What are the cost and its gradient with respect to $P$?}{The cost is $4(25+1+1+1)/64=1.75$. Holding $f$ fixed gives the gradient $4f=(2.5,0.5,0.5,0.5)$.}
+\checkit{For the four queues above, suppose $f=P=(5,1,1,1)/8$ and $E=4$. What are the cost and its gradient with respect to $P$?}{The cost is $4(25+1+1+1)/64=1.75$. Holding $f$ fixed gives the gradient $4f=(2.5,0.5,0.5,0.5)$.}
 
 Keep those counts but set each $P_i$ to $1/4$. The cost falls to one even though the first queue still overflows. Check the counts themselves. Even equal counts say little about the usefulness or diversity of the learned functions.
 
 \subsection{What recent systems changed}
 Mixtral 8x7B\index{Mixtral 8x7B} used two of eight experts per token per layer \parencite{jiang2024mixtral}. Its routing analysis found no clear topic specialization across subsets of The Pile. Consecutive tokens often went to the same expert. Some examples suggested patterns in syntax, such as indentation in code.
 
-In each MoE layer of DeepSeek-V3\index{DeepSeek-V3}, every token uses the same shared expert\index{mixture of experts!shared experts}. The router chooses eight more from 256 for each token \parencite{deepseekai2024deepseekv3}. Training raised a selection bias for underused experts and lowered it for busy ones. The original scores, called affinity scores, still determined the mixture weights. The authors also used a small sequence-level balancing loss. They report that the load stayed even enough to avoid dropping tokens in training and inference. Inspect both batch averages and individual sequences when debugging a similar system.
+In each MoE layer of DeepSeek-V3\index{DeepSeek-V3}, every token uses the same shared expert\index{mixture of experts!shared experts}. The router chooses eight more from 256 for each token \parencite{deepseekai2024deepseekv3}. Training raised a selection bias for underused experts and lowered it for busy ones. The original scores, called affinity scores, still determined the gate weights. The authors also used a small sequence-level balancing loss. They report that the load stayed even enough to avoid dropping tokens in training and inference. Inspect both batch averages and individual sequences when debugging a similar system.
 
 \checkit{The illustrated batch has eight calls and eight slots. How many slots go unused?}{Each of the last three experts has one free slot. Those three slots help only if you can redirect the calls.}
 

@@ -13,7 +13,7 @@ For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house
 
 \brush{Multiply the chance of the first French word by the chance of the second given the first, and so on through the end symbol. That special word tells the writer to stop. A chance of $0.5$ for \emph{la}, then $0.8$ for \emph{maison} given \emph{la}, gives $0.4$ for the pair. This chain rule for probabilities differs from the chain rule for slopes. See Chapter~\ref{ch:2} for conditional probabilities. Softmax turns scores into shares by exponentiating each score and dividing by the sum. For scores $0,3,0$, the votes $1,e^3,1$ give shares near $1/22,20/22,1/22$. See Appendix~\ref{ch:A}.}
 
-As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
+As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent}\index{Kalchbrenner, Nal}\index{Blunsom, Phil} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
 
 \textcite{cho2014learning}\index{Cho, Kyunghyun} used a summary in every decoder step and output to score English and French phrase pairs. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs (Chapter~\ref{ch:10}) and passed the summary to the decoder at the start.
 
@@ -27,7 +27,7 @@ Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_
  s_t &= g(s_{t-1},E_y[y_{t-1}]),&
  p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+b_y)_{y_t}.
 \end{align*}
-Start the encoder at $h_0=0$ and the decoder with the symbol $y_0$. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
+The encoder starts at $h_0=0$. The decoder takes a special start symbol $y_0$ as its first input. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
 
 The probability chain rule\index{probability chain rule} from Chapter~\ref{ch:11} gives a training objective with one loss per output token,
 \[
@@ -159,13 +159,15 @@ For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Tr
 \checkit{What if both notes contain the number 5 and you want an output of 4?}{Any weighted average stays at 5. Both score derivatives vanish despite the error. To improve this read, change the values themselves.}
 
 \labsection{Learn a reverse read}
-If the input is $5,-2,9,3$, which number should come first when you read backward? Run \texttt{python labs/16.py}. The program learns a four-by-four table of scores. Each output gets a row. The first row should favor the last input, 3.
+To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/16.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
 
-Softmax turns each row into shares $\alpha$ that sum to one. A read is the weighted average of the notes using these shares. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a list with a 1 at its position and zeros elsewhere. The weighted average of those labels gives back the shares themselves. Cross-entropy measures the loss as the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
+Softmax turns each row into shares $\alpha$ that sum to one. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a 1 at its position and zeros elsewhere. A read averages the labels with weights $\alpha$, giving back the shares themselves. The cross-entropy loss is the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
 
-Replace the one-hot values with $5,-2,9,3$. The same shares now give approximately $3.01,8.95,-1.94,4.99$. The first output is close to 3, the last input. \textbf{Masking}\index{attention!masking} a position sets its score to minus infinity before softmax, making its weight zero. Use this to ignore padding in a short sentence. Mask the last position. The first row's remaining scores match, so each gets $1/3$. Mask the entire row and the script rejects it because no source position is left to read. This experiment learns a fixed permutation and cannot translate arbitrary lengths. A shared scoring network would compute the table from the actual states.
+Replace the one-hot labels with $5,-2,9,3$. The same shares give about $3.01,8.95,-1.94,4.99$. The first output is close to 3, the last input.
 
-The second fit swaps only the middle positions, as in the French word order. Treat positions one to four as \emph{the}, \emph{red}, \emph{house} and the end symbol. Predict its read of $(1,2,3,4)$. The script gives $(1.02,2.99,2.01,3.98)$. Why can one fixed table never learn both orders? The table never sees the sentence. Reversing needs the first row to favor the last word, while swapping the middle needs it to favor the first. A scorer that reads the actual notes could choose between them.
+Short sentences in a batch may end in \textbf{padding}, filler tokens that make the lengths match. To ignore a position, set its score to minus infinity before softmax. This \textbf{masking}\index{attention!masking} gives it zero weight. Mask the last position and the other three positions each get $1/3$ in the first row. Mask the whole row and the script rejects it. There is nothing left to read.
+
+The second fit swaps only the middle positions, as in the French translation. Let $(1,2,3,4)$ stand for \emph{the}, \emph{red}, \emph{house} and the end symbol. Predict the result. The script gives $(1.02,2.99,2.01,3.98)$. Why can't one fixed table learn both orders? Its first row must favor the last word for reversal and the first for this swap. The table fixes the length too. A shared scorer could use the actual notes to choose which word to read at each step.
 
 The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3 and verifies that adding two to every score leaves the shares unchanged.
 

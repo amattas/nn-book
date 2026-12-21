@@ -1,9 +1,11 @@
 \lesson{Learning from rewards and preferences}{1992--2025}{An answer passes a test, or a reader prefers it to another answer. How can one bit of feedback change a network that made hundreds of decisions?}
-A reader can pick the caption that gets the dogs' positions right. For code, try a test. Ask a model for a function that returns the larger of two numbers. Version A compares the numbers. B always returns the first. Both pass on 9 and 4. What if you swap the inputs?
+A reader looking at the dogs in Chapter~\ref{ch:26} can pick the better caption without explaining which words to change. A test can give a programmer just as little help. Try a case you can check yourself.
+
+Ask a model for a function that returns the larger of two numbers. Version A compares the numbers. B always returns the first. Both pass on 9 and 4. What if you swap the inputs?
 
 B returns 4 and fails. A still returns 9. A checker awards one point for passing both tests, zero otherwise. This score is a \textbf{reward}\index{reward}.
 
-Put one ticket for each version in a bag. Draw a ticket and put it back. The model writes the version you drew. If that version earns a point, add a copy of its ticket. Draw A first and two of three tickets now say A. A reader's \textbf{preference} for A over B could earn A the extra ticket without a test. Omit the swapped test and the checker gives no reason to favor A.
+How could one point make the model more likely to write A next time? Represent its chances with tickets in a bag, one for each version. Draw a ticket and put it back. If that version earns a point, add a copy of its ticket. Draw A first and two of three tickets now say A. A reader's \textbf{preference} for A over B could earn A the extra ticket without a test. Omit the swapped test and the checker gives no reason to favor A.
 
 Now try a bag of four tickets, two for each version. Turn one B into an A. The chance of passing both tests rises from two in four to three in four. Keep a swap only if it improves the checker's score. The lab tries this search, called \textbf{hill climbing}\index{hill climbing}, with checkers that reward A, reward B or accept both.
 
@@ -27,12 +29,12 @@ To choose the best move, aim for $Q^*$, the value when you play optimally after 
 
 How do you learn action values when the state is a screenful of pixels? \textcite{mnih2013playing}\index{Mnih, Volodymyr} used convolutional features to estimate action values in Atari games. A \textbf{deep Q-network}\index{deep Q-network} (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$.
 
-Store each step, or transition, as $(s,a,r,s',\mathrm{done})$. The next state is $s'$. Set $\mathrm{done}=1$ if the game ends there. A simple squared-error version uses
+Store each step, or transition, as $(s,a,r,s',\mathrm{done})$. The next state is $s'$. Set $\mathrm{done}=1$ if the game ends there. Let $\theta$ be the network's current weights and $\bar\theta$ the weights used to compute the target. Hold the target fixed during each update. For a squared-error loss, write
 \[
  y=r+\gamma(1-\mathrm{done})\max_{a'} Q_{\bar\theta}(s',a'),
  \qquad \mathcal L=\tfrac12(Q_\theta(s,a)-y)^2 .
 \]
-The \textbf{Q-learning}\index{Q-learning} update moves the predicted value $Q_\theta(s,a)$ toward the target $y$. Watkins introduced the method in 1989. \textcite{watkins1992qlearning} proved convergence for a table of action values under conditions that include trying every action in every state infinitely often.
+The \textbf{Q-learning}\index{Q-learning} update moves the predicted value $Q_\theta(s,a)$ toward the target $y$. Watkins\index{Watkins, Christopher J. C. H.} introduced Q-learning in 1989. He used one table of action values for both the prediction and the target. \textcite{watkins1992qlearning}\index{Watkins, Christopher J. C. H.}\index{Dayan, Peter} proved convergence for tabular Q-learning under conditions that include trying every action in every state infinitely often.
 
 The 2013 Atari system already used \textbf{replay}\index{experience replay}, sampling old transitions at random to reduce correlation between updates. The later design \parencite{mnih2015human} added a \textbf{target network}\index{target network} $\bar\theta$, a frozen copy used to compute $y$. The authors refreshed it from the current weights every 10,000 updates. Otherwise every step could move the target as well as the prediction.
 
@@ -50,6 +52,8 @@ For a single state, average the rewards $R(a)$ under the policy $\pi_\theta$ to 
  \nabla J=\sum_a\pi_\theta(a)R(a)\nabla\log\pi_\theta(a)
  =\mathbb E[(R(a)-b)\nabla\log\pi_\theta(a)] .
 \]
+The \textbf{policy gradient}\index{policy gradient} $\nabla J$ tells you how expected reward changes with the policy's parameters. REINFORCE estimates it by sampling actions.
+
 Here $b$ is a \textbf{baseline}\index{policy gradient!baseline and variance}, a value to subtract from every reward regardless of the chosen action. Its contribution cancels because $\sum_a\nabla\pi_\theta(a)=\nabla 1=0$. Subtracting an appropriate baseline can reduce sampling variance. Treat the baseline as a constant when differentiating the policy.
 
 For A and B let $p=\sigma(z)$ be the chance of choosing A. Give A reward one and B reward zero. At $z=\log 3$, $p=0.75$. The log derivatives for A and B are $1-p$ and $-p$.
@@ -67,7 +71,7 @@ For one parameter, call the log derivative $g$. The mean of $(R-b)g$ stays fixed
 \]
 The rarer answer B gets more weight because its log derivative has a larger magnitude. With more answers or parameters, a single baseline generally can't eliminate all variation.
 
-An \textbf{actor}\index{actor-critic methods} chooses moves according to the policy. A \textbf{critic} predicts the return from the current state. \textcite{barto1983neuronlike} trained an early actor and critic to balance a pole. Subtract the critic's prediction from the actual return to estimate the move's \textbf{advantage}\index{advantage} $\hat A$. Follow the subtraction in the loop below.
+An \textbf{actor}\index{actor-critic methods} chooses moves according to the policy. A \textbf{critic} predicts the return from the current state. \textcite{barto1983neuronlike}\index{Barto, Andrew G.} trained an early actor and critic to balance a pole. Subtract the critic's prediction from the actual return to estimate the move's \textbf{advantage}\index{advantage} $\hat A$. Follow the subtraction in the loop below.
 
 \begin{visual}
 % figure-id: 27-1
@@ -99,7 +103,7 @@ For a complete response $y$ to prompt $x$, $\log\pi(y\mid x)=\sum_t\log\pi(y_t\m
 
 A reader can choose the better function without assigning a reward to either one. Can you train a policy on those choices alone?
 
-\textcite{christiano2017deep} learned rewards from comparisons of short behavior clips. For InstructGPT\index{InstructGPT}, \textcite{ouyang2022training} combined demonstrations, comparison data, and policy optimization.
+\textcite{christiano2017deep}\index{Christiano, Paul F.} learned rewards from comparisons of short behavior clips. For InstructGPT\index{InstructGPT}, \textcite{ouyang2022training}\index{Ouyang, Long} combined demonstrations, comparison data, and policy optimization.
 
 First fit a language policy to example answers. Next train a \textbf{reward model}\index{reward model} $r_\phi$ that gives each answer one score. For a prompt $x$, the Bradley--Terry model\index{Bradley–Terry model} gives the chance of preferring the winner $y_w$ to the loser $y_l$ as $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. If A scores 2 and B scores 1, the model predicts a preference for A with probability $\sigma(2-1)\approx0.731$.
 
@@ -110,7 +114,7 @@ A typical objective rewards high scores and penalizes drifting too far from a fi
  \max_\pi \ \mathbb E_{y\sim\pi}[r(x,y)]
  -\beta D_{\mathrm{KL}}(\pi(\cdot\mid x)\,\|\,\pi_{\mathrm{ref}}(\cdot\mid x)).
 \]
-The KL divergence from Chapters~\ref{ch:2} and~\ref{ch:14} is the expected log probability ratio under the new policy. The penalty discourages exploiting score errors far from the training distribution. \textcite{stiennon2020learning} found that further optimization of a summarizer could raise its learned reward while human ratings fell.
+The KL divergence from Chapters~\ref{ch:2} and~\ref{ch:14} is the expected log probability ratio under the new policy. The penalty discourages exploiting score errors far from the training distribution. \textcite{stiennon2020learning}\index{Stiennon, Nisan} found that further optimization of a summarizer could raise its learned reward while human ratings fell.
 
 How far should a single update move the policy? \textbf{Proximal policy optimization} (PPO)\index{proximal policy optimization} limits the incentive for large changes \parencite{schulman2017proximal}. A \textbf{rollout} is a response sampled from the policy. To include the KL penalty in its reward, subtract a log ratio for each token, scaled by $\beta$. For the whole response, the resulting reward is
 \[
@@ -168,7 +172,7 @@ Consider the two functions again. If $\pi(A)=\sigma(z)$, then $\log\pi(A)-\log\p
 
 \section{When the answer can be checked}
 
-Suppose the checker can run every answer. What can you learn by comparing solutions to the same problem? In DeepSeekMath, \textcite{shao2024deepseekmath} introduced \textbf{group relative policy optimization} (GRPO)\index{group relative policy optimization}, comparing multiple responses to one prompt to estimate relative advantage without a separate critic. DeepSeek-R1-Zero\index{DeepSeek-R1-Zero} used rule-based rewards computed by code for accuracy and formatting \parencite{guo2025deepseekr1}. For example, award one point for passing both input orders and one for following the requested format.
+Suppose the checker can run every answer. What can you learn by comparing solutions to the same problem? In DeepSeekMath, \textcite{shao2024deepseekmath}\index{Shao, Zhihong} introduced \textbf{group relative policy optimization} (GRPO)\index{group relative policy optimization}, comparing multiple responses to one prompt to estimate relative advantage without a separate critic. DeepSeek-R1-Zero\index{DeepSeek-R1-Zero} used rule-based rewards computed by code for accuracy and formatting \parencite{guo2025deepseekr1}. For example, award one point for passing both input orders and one for following the requested format.
 
 To isolate the comparison, take a group of $G$ responses with rewards $r_1,\ldots,r_G$, mean $\bar r$ and positive standard deviation $s$. Use $\hat A_i=(r_i-\bar r)/s$ as each response's advantage.
 
@@ -246,7 +250,7 @@ A correct checker raises true success to about $0.938$. A checker that rewards o
 
 \subsection{Extend the bandit to a two-token response}
 
-The two-token experiment\index{policy gradient!two-token response} replaces the single choice by two binary decisions. Reward only the sequence AB. The sigmoid $\sigma$ turns log odds into probabilities. Let $p=\sigma(z)$ be the chance of choosing A first and $q=\sigma(w)$ the chance of B after A. After B the second token is a fair coin and neither outcome pays. Enumerate AA, AB, BA and BB and multiply conditional probabilities along each path. The expected reward is $J=pq$. Its slopes tell you how sensitive the reward is to each decision.
+To see how an early choice affects learning later on, let A and B stand for tokens in a reply. The two-token experiment\index{policy gradient!two-token response} rewards only the sequence AB. The sigmoid $\sigma$ turns log odds into probabilities. Let $p=\sigma(z)$ be the chance of choosing A first and $q=\sigma(w)$ the chance of B after A. After B the second token is a fair coin and neither outcome pays. Enumerate AA, AB, BA and BB and multiply conditional probabilities along each path. The expected reward is $J=pq$. How sensitive is $J$ to each choice? Its slopes with respect to $z$ and $w$ form the policy gradient.
 \[
  \frac{\partial J}{\partial z}=p(1-p)q,\qquad
  \frac{\partial J}{\partial w}=pq(1-q).

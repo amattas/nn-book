@@ -1,5 +1,7 @@
 \lesson{Diffusion and flow matching}{2015--2022}{How can a program that learns to remove static draw a picture starting from static alone?}
-Imagine a drawing app that stores the brightness of each pixel as a number. Take a pixel with brightness 90. To make a practice problem, halve its brightness and add 12 units of static. The program sees 57. You know the answer to the question \emph{How much static did I add?} because your code chose 12. The program also knows the noise level. Here the brightness was halved.
+Ask a drawing app for a house with a red door. Thousands of drawings would fit. How could you give the app a practice problem with an answer you can check?
+
+Start with a picture of a house. Each pixel has a number for brightness. Take one at 90, halve its brightness and add 12 units of static. The program sees 57. You know the answer to \emph{How much static did I add?} because your code chose 12. The program also knows the noise level. Here the brightness was halved.
 
 Could the program know for sure? A pixel that started at 100 with 7 units of static would also give 57. If you guess 12, subtract 12 from 57 and double the result. You recover 90, but you miss the second pixel by ten.
 
@@ -120,11 +122,11 @@ To get a formula for every input, switch to Gaussian data and multipliers $\sqrt
 \]
 Its zero is $w\approx0.20548$. At that weight the mean loss is still $\tfrac12(1-0.6^2/2.92)\approx0.438$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. On real images the best mapping is highly nonlinear.
 
-\checkit{The noisy value is 2. Should you subtract the predicted draw directly to recover the signal?}{The predictor returns about $2(0.20548)=0.411$. The noise term includes a factor of $0.6$. Undo both multipliers to get the clean estimate $(2-0.6\cdot0.411)/0.8\approx2.19$.}
+\checkit{The noisy value is 2. Should you subtract the predicted draw directly to recover the signal?}{No. The predictor returns about $2(0.20548)=0.411$. The noise term includes a factor of $0.6$. Undo both multipliers to get the clean estimate $(2-0.6\cdot0.411)/0.8\approx2.19$.}
 
 \section{From regression to generation}
 
-How can an estimate of the noise tell us where to move? The \textbf{score function}\index{score function} is the gradient of the log density. It gives a direction toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. \textcite{song2019generative}\index{Song, Yang} estimated scores at several noise levels and used them to guide random steps called Langevin dynamics\index{Langevin dynamics}.
+How can an estimate of the noise tell us where to move? The \textbf{score function}\index{score function} is the gradient of the log density. It gives a direction toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. \textcite{song2019generative}\index{Song, Yang}\index{Ermon, Stefano} estimated scores at several noise levels and used them to guide random steps called Langevin dynamics\index{Langevin dynamics}.
 
 For fixed $x_0$, differentiating the Gaussian log density gives
 \[
@@ -152,9 +154,11 @@ Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from
 \]
 where $z_t\sim\mathcal N(0,I_d)$ is fresh noise drawn at each step and $\bar\alpha_0=1$. Loop from $t=T$ down to one. The last step adds no noise.
 
-Try an illustrative schedule with $t=1$, $\beta_1=0.36$, $x_1=1$ and predicted noise $0.5$. What clean value results? You get $x_0=(1-0.36(0.5)/0.6)/0.8=0.875$. A network trained to predict the clean image or a velocity needs a converted formula.
+Try an illustrative schedule with $t=1$, $\beta_1=0.36$, $x_1=1$ and predicted noise $0.5$. What clean value results?
 
-The denoiser needs both the outline of a house and details such as the door handle. A \textbf{U-Net}\index{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections\index{skip connections!in U-Net} copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
+With $\alpha_1=\bar\alpha_1=0.64$, you get $x_0=(1-0.36(0.5)/0.6)/0.8=0.875$. A network trained to predict the clean image or a velocity needs a converted formula.
+
+The denoiser needs both the outline of a house and details such as the door handle. A \textbf{\mbox{U-Net}}\index{U-Net} shrinks the grid to collect broad context, then enlarges it again. Skip connections\index{skip connections!in U-Net} copy feature maps from each shrinking stage and join them to the expanding grid of the same size. Compare the residual shortcuts in Chapter~\ref{ch:13}. For instance, a $32\times32$ grid has 1,024 sites. Halving each side leaves just 256. Time embeddings turn $t$ into numbers that tell the blocks how much corruption to expect.
 
 In \textbf{latent diffusion}\index{diffusion!latent space} \parencite{rombach2022highresolution}, an autoencoder (Chapters~\ref{ch:12} and~\ref{ch:14}) first compresses the image. Denoising this compact code, the latent, costs less than denoising every pixel, and a decoder reconstructs pixels afterward. With cross-attention\index{attention!image conditioning} from Chapter~\ref{ch:20}, a region near the door can query the caption. The words supply keys and values, so changing \emph{red door} to \emph{blue door} can change the predicted noise there. An efficient denoiser cannot recover distinctions the encoder and decoder systematically discard.
 
@@ -170,9 +174,11 @@ For a continuous version of the earlier process, let $t$ run from data to noise 
  \bar\alpha(t)=\exp\left(-\int_0^t\beta(s)\,ds\right),\qquad
  \dot x=-\tfrac12\beta(t)\bigl(x+\nabla_x\log p_t(x)\bigr).
 \]
-Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree. \textcite{song2021denoising}\index{Song, Jiaming} first posted their DDIM sampler\index{DDIM} about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
+Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ even when the distributions agree.
 
-Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow\index{rectified flow} \parencite{liu2023flow}. \textcite{albergo2023building} studied a broader family of paths called stochastic interpolants\index{stochastic interpolants}. All three flow papers first appeared as preprints in late 2022.
+\textcite{song2021denoising}\index{Song, Jiaming} first posted their DDIM sampler\index{DDIM} about seven weeks before the probability-flow preprint. DDIM can run deterministically using a DDPM noise predictor in far fewer steps.
+
+Flow matching trains a network to predict velocities directly \parencite{lipman2023flow}. The straight paths below also appear in rectified flow\index{rectified flow} \parencite{liu2023flow}. \textcite{albergo2023building}\index{Albergo, Michael S.}\index{Vanden-Eijnden, Eric} studied a broader family of paths called stochastic interpolants\index{stochastic interpolants}. All three flow papers first appeared as preprints in late 2022.
 
 Here reset the clock so $t=0$ is noise and $t=1$ is data. Below, $Z$ plays the role of $\epsilon$ and $X$ the role of $x_0$. For one simple independent pairing of noise $Z$ and data $X$, take
 \[
@@ -216,7 +222,7 @@ At $t=0$ the coefficient is $-1$, pulling samples inward. At $t=0.5$ it is $1.5/
 
 \labsection{Separate network error from solver error}
 
-If the drawing loop misses its target, will more steps help? Run \texttt{python labs/25.py}. The script draws 50,000 pairs of independent Gaussian numbers, both centered at zero. The clean readings have standard deviation 2 and the noise has standard deviation 1.
+If the drawing loop misses its target, will more steps help? Run \texttt{python labs/25.py}. The lab uses one number per picture so you can work out the target spread by hand. The script draws 50,000 pairs of independent Gaussian numbers, both centered at zero. The clean readings have standard deviation 2 and the noise has standard deviation 1.
 
 Mix $0.8$ times the clean reading with $0.6$ times the noise. The program learns to predict the noise draw by multiplying the mixture by one number. Compare the fitted multiplier with the value $0.20548$ you would get with unlimited data.
 
