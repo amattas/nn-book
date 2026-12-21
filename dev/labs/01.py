@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Lab 01. Which questions survive when we throw away the times?
 
-Try: Change range(3) to range(4). Predict the order and gap scores for each
-encoding. Run the script and see which assertion fails. Then restore the
-three slots and try GAP = 1. Why do the best scores stay the same?
+Try: Change range(3) to range(4). Predict how many orders and gaps each
+encoding gets right. Run the script and see which assertion fails. Then
+restore the three slots and try GAP = 1. Why do the counts stay the same?
 """
 
 GAP = 2
@@ -69,7 +69,7 @@ if __name__ == "__main__":
     ]:
         order = ceiling(encode, click_first)
         gap = ceiling(encode, has_gap)
-        print(f"{name}: best score for click first {order}/{n}, {GAP}-step gap {gap}/{n}")
+        print(f"{name}: at best {order}/{n} orders right, {gap}/{n} right for a {GAP}-step gap")
         checks.append((name, order, gap, expected))
 
     for name, order, gap, expected in checks:
@@ -79,12 +79,16 @@ if __name__ == "__main__":
 
     for name, encode in [("Click time only", click_time),
                          ("Flash in slot 2 only", flash_in_slot_two)]:
-        score = ceiling(encode, click_first)
-        print(f"{name}: best score for click first {score}/{n}")
-        assert score == 5, f"{name}: got {score}/{n} orders right"
+        right = ceiling(encode, click_first)
+        print(f"{name}: at best {right}/{n} orders right")
+        assert right == 5, f"{name}: got {right}/{n} orders right"
 
     split = [click_first(c, f) for c, f in examples if c == 1]
     assert sorted(split) == [False, True], f"orders with click in slot 1: {split}"
+    last = [click_first(c, f) for c, f in examples if flash_in_slot_two(c, f)]
+    other = [click_first(c, f) for c, f in examples if not flash_in_slot_two(c, f)]
+    assert last == [True, True], f"orders with flash in slot 2: {last}"
+    assert sorted(other) == [False, False, False, True], f"other orders: {other}"
 
     assert not click_first(*examples[-1]), f"expected flash first in {examples[-1]}"
     unbalanced = ceiling(counts, click_first, examples[:-1])

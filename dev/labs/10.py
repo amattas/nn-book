@@ -7,14 +7,14 @@ Try: Raise the flag threshold from 0.01 to 0.1. Which headers can you read?
 import numpy as np
 
 
-def run(pulse, f, steps=100, close=False, feedback=False):
+def run(pulse, f, steps=100, close=False, feedback=False, retentions=None):
     c = 0.5 * np.tanh(pulse)
     h = 0.5 * np.tanh(c)
     for t in range(steps):
         if feedback:
             f = 1 / (1 + np.exp(-(np.log(99) + 2 * h)))
-            if close and t > 0:  # The previous output gate was nearly closed.
-                assert abs(f - 0.99) < 1e-6, f"retention at step {t + 1}: {f}"
+        if retentions is not None:
+            retentions.append(f)
         c = f * c  # candidate is tanh(0), input gate still 0.5
         o = 1e-6 if close and t < steps - 1 else 0.5
         h = o * np.tanh(c)
@@ -26,6 +26,22 @@ def run(pulse, f, steps=100, close=False, feedback=False):
                 expected = 0.5 * np.tanh(pulse) * f ** (t + 1)
                 assert np.isclose(c, expected, rtol=1e-10, atol=1e-12), f"stored {c} at step {t + 1}"
     return h
+
+
+def compare_feedback(pulse):
+    open_rates, closed_rates = [], []
+    opened = run(pulse, 0.99, feedback=True, retentions=open_rates)
+    closed = run(pulse, 0.99, close=True, feedback=True, retentions=closed_rates)
+    # The first step sees the same exposed pulse in both runs.
+    assert open_rates[0] == closed_rates[0]
+    # Hiding the output weakens the boost for Celsius and the drop for Fahrenheit.
+    for step, (f_open, f_closed) in enumerate(zip(open_rates[1:], closed_rates[1:]), 2):
+        if pulse > 0:
+            assert 0.99 < f_closed < f_open, f"{step=}, {f_open=}, {f_closed=}"
+        else:
+            assert f_open < f_closed < 0.99, f"{step=}, {f_open=}, {f_closed=}"
+        assert abs(f_closed - 0.99) < 1e-6, f"{step=}, {f_closed=}"
+    return opened, closed
 
 
 if __name__ == "__main__":
@@ -63,8 +79,7 @@ if __name__ == "__main__":
         assert np.array_equal(observed, [[0, 0], [1, -1]]), f"flags at threshold {threshold}: {observed}"
     elif threshold == 0.1:
         assert not np.any(observed), f"flags at threshold {threshold}: {observed}"
-    opened = run(a, 0.99, feedback=True)
-    closed = run(a, 0.99, close=True, feedback=True)
+    opened, closed = compare_feedback(a)
     print(f"Celsius with feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
     assert opened > closed, f"{opened=}"
     assert np.allclose(
@@ -72,8 +87,7 @@ if __name__ == "__main__":
     ), f"{[opened, closed]=}"
     if threshold == 0.01:
         assert closed > threshold, f"{closed=}"
-    opened = run(-a, 0.99, feedback=True)
-    closed = run(-a, 0.99, close=True, feedback=True)
+    opened, closed = compare_feedback(-a)
     print(f"Fahrenheit with feedback, open {opened:.5f}, closed then reopened {closed:.5f}")
     assert np.allclose([opened, closed], [-0.05692, -0.07236], atol=5e-6), f"{[opened, closed]=}"
 

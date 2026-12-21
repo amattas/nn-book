@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: MIT
 """Lab 08. Train an Elman-style RNN by full BPTT on a one-bit delay.
 
-Try: After the seed loop, print(compare(7, delay=2)) to see both accuracies
-for one start. Change the delay to 3. Does the full backward pass still
-reach 100% after 600 updates? How far does truncation fall?
+Try: At the end, compare the mean accuracies over the same 15 starts:
+    for delay in (2, 3):
+        runs = [compare(seed, delay) for seed in range(15)]
+        print(delay, np.mean(runs, axis=0))
+Does the full backward pass still reach 100% at delay 3? How does the
+mean change when you truncate the backward pass?
 """
 
 from itertools import product

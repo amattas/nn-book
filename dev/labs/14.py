@@ -21,6 +21,15 @@ def objective(a, ell, variance):
     return loss, np.array([da, dell])
 
 
+def posterior_gap(mu, v, observation, variance):
+    """KL divergence from an encoder with mean mu and variance v to the posterior."""
+    posterior_mu = observation / (1 + variance)
+    posterior_var = variance / (1 + variance)
+    return 0.5 * (
+        (v + (mu - posterior_mu) ** 2) / posterior_var - 1 + np.log(posterior_var / v)
+    )
+
+
 def fit(variance):
     theta = np.array([0.3, -0.4])
     delta = 1.0e-5 * np.eye(2)
@@ -55,16 +64,11 @@ def fit(variance):
     )
     evidence = -0.5 * (np.log(2 * np.pi * (1 + variance)) + x**2 / (1 + variance))
     print("ELBO", elbo.round(4), "log evidence", evidence.round(4))
-    posterior_var = variance / (1 + variance)
-    gap = 0.5 * (
-        (v + (mu - x / (1 + variance)) ** 2) / posterior_var
-        - 1
-        + np.log(posterior_var / v)
-    )
+    gap = posterior_gap(mu, v, x, variance)
     assert np.allclose(evidence - elbo, gap), (evidence - elbo, gap)
     if variance == 1:
         assert np.allclose(evidence[[1, 0]], [-1.5155, -2.2655], atol=5e-5), evidence
-        variance_penalty = 0.5 * (2 - 1 - np.log(2))
+        variance_penalty = posterior_gap(mu=1.0, v=1.0, observation=2.0, variance=variance)
         assert np.isclose(variance_penalty, 0.1534, atol=5e-5), f"{variance_penalty=}"
     if np.isclose(np.mean(noise**2), 1, rtol=1e-12):
         assert np.allclose(elbo, evidence), (elbo, evidence)

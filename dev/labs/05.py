@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Lab 05. Deterministic recall and an exact two-spin likelihood derivative.
 
-Try: Reverse the order of visits in recall and inspect the two-error cues.
+Try: Which two-error cues will visits in the order 2, 1, 4, 3 repair?
+In the loop over all 16 cues, add these lines just after computing distance:
+        if distance == 2:
+            print(cue, "->", recall(W, cue, order=[1, 0, 3, 2])[0])
 """
 
 from itertools import product

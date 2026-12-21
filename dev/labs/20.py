@@ -18,8 +18,8 @@ PERTURBATION = 10
 def forward(x, wq, wk=wk, wv=wv, wo=wo, *, causal=True, axis=1):
     y = np.empty_like(x)
     tape = []
-    for i in range(heads):
-        sl = slice(i * k, (i + 1) * k)
+    for head in range(heads):
+        sl = slice(head * k, (head + 1) * k)
         q, key, v = [x @ w[sl].T for w in (wq, wk, wv)]
         scores = q @ key.T / np.sqrt(k)
         if causal:
