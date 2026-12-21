@@ -5,6 +5,8 @@ Try: Set STEPS to 80. How far apart do the two reward runs end up?
 """
 from math import exp, log
 
+import numpy as np
+
 STEPS = 40
 
 def sigmoid(z):
@@ -22,6 +24,17 @@ for b in (-2., 0., .25, .75, 3.):
     print(f"baseline {b}, gradient {g:.4f}, variance {variance:.6f}")
     assert abs(variance - 3 / 16 * (b - 0.25) ** 2) < 1e-12, f"{variance=}, {b=}"
     assert abs(g - 3 / 16) < 1e-12, f"{g=}"
+
+# Sample REINFORCE with a fixed seed. Each draw gives (R - b) times the log
+# derivative: 1 - p = 0.25 for A, -p = -0.75 for B.
+rng = np.random.default_rng(27)
+drew_a = rng.random(20000) < 0.75
+for b in (0., .25, .75):
+    estimates = np.where(drew_a, (1 - b) * .25, (0 - b) * (-.75))
+    mean, var = estimates.mean(), estimates.var()
+    print(f"sampled baseline {b}, mean {mean:.4f}, variance {var:.4f}")
+    assert abs(mean - 3 / 16) < 0.005, f"{mean=}, {b=}"
+    assert abs(var - 3 / 16 * (b - 0.25) ** 2) < 0.002, f"{var=}, {b=}"
 
 # A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
 for method in ("exact", "flawed", "preference"):
@@ -44,12 +57,37 @@ for method in ("exact", "flawed", "preference"):
     if STEPS == 40:
         assert round(sigmoid(z), 3) == {'exact': 0.938, 'flawed': 0.062, 'preference': 0.949}[method], f"{z=}"
 
-# Two-token extension. Only AB pays. B as first token leads to a fair coin.
+# Soft preferences: A wins a fraction f = sigmoid(1) of the recorded pairs,
+# the rate that rewards 1 and 0 imply. DPO then stops at the KL optimum.
+f, z = sigmoid(1.), 0.
+for step in range(400):
+    z += .5 * (f - sigmoid(z))  # minus the slope of the soft DPO loss
+print(f"soft preference {f:.3f} gives probability {sigmoid(z):.3f}")
+assert abs(sigmoid(z) - exp(1) / (exp(1) + 1)) < 1e-9, f"{z=}"
+
+# Two-token extension. C first means "compare the numbers", S means skip it;
+# L after C means "return the larger", F "return the first". Only CL pays.
+# S as first token leads to a fair coin.
+def path_probs(z, w):
+    p, q = sigmoid(z), sigmoid(w)
+    return {"CF": p*(1-q), "CL": p*q, "SL": (1-p)/2, "SF": (1-p)/2}
+
+
+def score_function(z, w):
+    """Sequence REINFORCE: sum over paths of P(path) R(path) times the sum of
+    per-token log derivatives with respect to z and w."""
+    p, q = sigmoid(z), sigmoid(w)
+    dlog = {"CF": (1-p, -q), "CL": (1-p, 1-q), "SL": (-p, 0.), "SF": (-p, 0.)}
+    probs = path_probs(z, w)
+    reward = {"CF": 0., "CL": 1., "SL": 0., "SF": 0.}
+    return tuple(sum(probs[k]*reward[k]*dlog[k][i] for k in probs) for i in (0, 1))
+
+
 def expected(z, w):
     p, q = sigmoid(z), sigmoid(w)
-    paths = {"AA": p*(1-q), "AB": p*q, "BA": (1-p)/2, "BB": (1-p)/2}
+    paths = {"CF": p*(1-q), "CL": p*q, "SL": (1-p)/2, "SF": (1-p)/2}
     assert abs(sum(paths.values()) - 1) < 1e-12, f"{paths=}"
-    return paths["AB"]
+    return paths["CL"]
 
 for z, w in [(0., 0.), (-6., 0.)]:
     h = 1e-5
@@ -58,6 +96,8 @@ for z, w in [(0., 0.), (-6., 0.)]:
     p, q = sigmoid(z), sigmoid(w)
     assert abs(dz - p * (1 - p) * q) < 1e-09, f"{dz=}, {q=}"
     assert abs(dw - p * q * (1 - q)) < 1e-09, f"{dw=}, {p=}"
+    sz, sw = score_function(z, w)
+    assert abs(sz - dz) < 1e-9 and abs(sw - dw) < 1e-9, f"{sz=}, {sw=}"
     expected_dw = {0.: .125, -6.: 6.18e-4}[z]
     assert abs(dw - expected_dw) < 1e-6, f"{dw=}"
     if z == 0:
@@ -119,3 +159,5 @@ def flip_one(bits):
 
 assert climb((0, 0), flip_one, tests_passed.get) == [(0, 0)], f"{tests_passed=}"
 assert climb((0, 0), lambda bits: list(tests_passed), tests_passed.get) == [(0, 0), (1, 1)], f"{tests_passed=}"
+print("single edits stop at", climb((0, 0), flip_one, tests_passed.get)[-1],
+      "with 3 tests; pairs of edits reach (1, 1) with 4")

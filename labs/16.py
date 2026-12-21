@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 16. Fit a Gaussian denoiser, then integrate an exact flow velocity.
+"""Lab 16. Fit a Gaussian denoiser, run the DDPM sampler, then integrate flows.
 
 Try: Set DATA_SD to 3. How does the best noise coefficient change?
 """
@@ -25,7 +25,7 @@ def a(t):
 for t in (.25, .5):
     xt = (1-t)*noise + t*data
     fitted = (xt @ (data-noise))/(xt @ xt)
-    print(f"time {t}: fitted velocity slope {fitted:.4f}, exact {a(t):.4f}")
+    print(f"time {t}: fitted velocity multiplier {fitted:.4f}, exact {a(t):.4f}")
     if DATA_SD == 2.0:
         assert abs(fitted-a(t)) < .02, f"{t=}, {fitted=}"
 if DATA_SD == 2.0:
@@ -37,13 +37,13 @@ if DATA_SD == 2.0:
     assert round(population, 5) == .20548, f"{population=}"
 
 
-def scale(n, midpoint=False, multiplier=1.):
+def scale(n, midpoint=False, multiplier=1., field=a):
     y = 1.
     for i in range(n):
-        slope = y*a(i/n)*multiplier
+        slope = y*field(i/n)*multiplier
         if midpoint:
             half = y + slope/(2*n)
-            slope = half*a((i+.5)/n)*multiplier
+            slope = half*field((i+.5)/n)*multiplier
         y += slope/n
     return y
 
@@ -68,7 +68,7 @@ if DATA_SD == 2.0:
     assert errors[-1] < .02, f"{errors=}"
     assert np.all(np.diff(errors)<0), f"{errors=}"
 
-# A deliberately biased field, not the fitted noise predictor.
+# Stand-in for network error: a velocity that is 1 percent too high everywhere.
 for steps in (4, 16384):
     exact = scale(steps)
     biased = scale(steps, multiplier=1.01)
@@ -84,3 +84,40 @@ for steps in (4, 16384):
         assert np.isclose(biased, 2 ** 1.01, atol=0.001), f"{biased=}"
         assert round(biased, 3) == 2.014, f"{biased=}"
         assert round(exact, 3) == 2.0, f"{exact=}"
+
+
+# Reflow: pair each noise draw with the point the exact flow carries it to,
+# DATA_SD times the draw. The straight path (1-t)z + t*DATA_SD*z has velocity
+# (DATA_SD-1)z, which is (DATA_SD-1)x/(1+(DATA_SD-1)t) at position x.
+def reflow(t):
+    return (DATA_SD-1)/(1+(DATA_SD-1)*t)
+
+
+one_call = scale(1, field=reflow)
+print(f"1 call after reflow, Euler scale {one_call:.6f}")
+assert np.isclose(one_call, DATA_SD), f"{one_call=}"
+
+# DDPM sampler with the exact noise predictor for Gaussian data
+# (Ho et al. schedule, posterior variance, no noise on the last step).
+T = 1000
+betas = np.linspace(1e-4, .02, T)
+alphas = 1 - betas
+abar = np.cumprod(alphas)
+print(f"retained signal fraction after {T} steps {abar[-1]:.7f}")
+x = rng.normal(size=50000)
+variance = 1.
+for t in range(T-1, -1, -1):
+    eps = np.sqrt(1-abar[t])*x/(DATA_SD**2*abar[t] + 1-abar[t])
+    shrink = (1 - betas[t]/(DATA_SD**2*abar[t] + 1-abar[t]))/np.sqrt(alphas[t])
+    x = (x - betas[t]/np.sqrt(1-abar[t])*eps)/np.sqrt(alphas[t])
+    variance *= shrink**2
+    if t > 0:
+        fresh = (1-abar[t-1])/(1-abar[t])*betas[t]
+        x += np.sqrt(fresh)*rng.normal(size=x.size)
+        variance += fresh
+print(f"{T} DDPM calls from pure static: sample spread {x.std():.4f}, "
+      f"population spread {np.sqrt(variance):.4f}")
+assert abs(x.std()-np.sqrt(variance)) < 4*np.sqrt(variance/(2*x.size)), x.std()
+if DATA_SD == 2.0:
+    assert round(abar[-1]*1e7) == 404, f"{abar[-1]=}"
+    assert round(np.sqrt(variance), 3) == 1.994, f"{variance=}"
