@@ -77,7 +77,7 @@ $\operatorname{softmax}(s)_i$ & probability from scores & $e^{s_i}/\sum_j e^{s_j
 \end{center}
 A \textbf{model}\index{models} is a prediction rule. A \textbf{classifier} picks a category. A \textbf{logit} is a score before conversion to probability. A \textbf{distribution}\index{distribution} gives the chances of possible outcomes. A \textbf{sample} is a draw from it.
 
-A \textbf{matrix} is a table of numbers. A \textbf{layer} is one stage of calculation. A \textbf{token} is an input piece. Later chapters also write $\sigma(z)$ for a function. The letters $p,t,H,k$ and $e$ change meaning too. Check the definition nearby.
+A \textbf{matrix} is a rectangular table of numbers. A \textbf{layer} is one stage of calculation. A \textbf{token} is an input piece. Later chapters also write $\sigma(z)$ for a function. The letters $p,t,H,k$ and $e$ change meaning too. Check the definition nearby.
 
 A \textbf{shape}\index{arrays!shape} lists axis lengths. Shape \texttt{(4, 2)} means four rows and two columns. Shape \texttt{(2,)} has two entries with no row or column direction. NumPy uses \texttt{@} for matrix products and dot products. For C, check that \texttt{x @ w} gives $10+15=25$ and \texttt{x * w} gives $[10,15]$.
 \endgroup
@@ -129,7 +129,7 @@ The hat distinguishes the estimate $\hat y=25$ from the recorded time $y=32$.
 
 \section{Four estimates in one instruction}
 
-How can one instruction run the loop for all four evenings? Stack the assignments as rows of a rectangular table called a \textbf{matrix}\index{matrices}. Keep the recorded minutes in a separate column so the program can't use yesterday's answers as inputs.
+How can one instruction run the loop for all four evenings? Stack the assignments as rows of a matrix\index{matrices} $X$. Keep the recorded minutes in a separate column so the program can't use yesterday's answers as inputs.
 \[
  X=\begin{bmatrix}5&1\\10&1\\5&3\\10&3\end{bmatrix},
  \qquad y=\begin{bmatrix}12\\21\\32\\43\end{bmatrix}.
@@ -158,7 +158,7 @@ To find entry $(i,k)$, hold the assignment $i$ and person $k$ fixed. Move along 
 \[
  (XW^\top)_{ik}=\sum_{j=1}^d X_{ij}W_{kj}.
 \]
-A \textbf{layer} is one stage of a network. In a \textbf{dense layer}\index{dense layers} every input feeds every output. Here each row of $W$ supplies the weights for one output column.
+This stage of the calculation is a \textbf{dense layer}\index{dense layers} because every input feeds every output. Here each row of $W$ supplies the weights for one output column.
 
 \checkit{In NumPy, \texttt{X @ w} has shape \texttt{(4,)} for a one-dimensional \texttt{w}. What happens if you subtract a column with shape \texttt{(4,1)}?}{NumPy lines up shapes from the right, so the predictions act like a \texttt{(1,4)} row. \textbf{Broadcasting}\index{broadcasting} treats each length-one axis as if it matched the other array without copying the entries. You get a $4\times4$ table of every prediction minus every actual time. Match the shapes before subtracting.}
 
@@ -709,7 +709,7 @@ One way to limit variation is to charge for large weights. This form of \textbf{
 
 The predicted time tells you little about your odds when it lies close to thirty minutes. Use the larger log again and predict the chance of a late finish directly. We need a number between zero and one, even if a weighted sum produces $-6$ or $12$.
 
-Start with the odds. Thirty late proof days against ten on-time days give odds of three to one. The natural logarithm of the odds is a \textbf{logit}\index{logits}, a score that can run from large negative values to large positive ones.
+Start with the odds. Thirty late proof days against ten on-time days give odds of three to one. For this yes-or-no question, the logit\index{logits} is the natural logarithm of the odds. It can take any real value.
 \[
  s=\log\frac{p}{1-p},\qquad e^s=\frac{p}{1-p},\qquad
  p=\frac{1}{1+e^{-s}}.
@@ -844,14 +844,9 @@ The final lines switch to a separate log with 30 late finishes in 40 proof days.
 
 \subsection{Change one observation}
 
-Try this after the assertions. Keep the inputs fixed and add four minutes to the last recorded time.
-\begin{verbatim}
-later = y.copy()
-later[-1] += 4
-print(Z.T @ later / len(later))
-\end{verbatim}
+The script copies the recorded times into \texttt{later} and adds \texttt{EXTRA} minutes to D's time. With the default of four minutes, it checks the new weights and the change in D's prediction without printing either. Change \texttt{EXTRA} near the top of the script and rerun it to see both results.
 
-\checkit{Predict the three printed weights and how much of the four-minute increase reaches D's prediction. Run the snippet to check.}{The weights are $28,6,11.5$. The last row of $Z$ is $(1,1,1)$. Each dot product gains four before division by four. All three weights rise by one, so the prediction for D rises by three. The remaining minute is the part the three columns can't reproduce at D. The shortcut works because $Z^\top Z=4I$. For a general table, use \texttt{np.linalg.lstsq}.}
+\checkit{With \texttt{EXTRA = 4}, what are the three new weights? How much of the four-minute increase reaches D's prediction?}{The weights are $28,6,11.5$. The last row of $Z$ is $(1,1,1)$. In \texttt{Z.T @ later / len(later)}, each dot product gains four before division by four. All three weights rise by one, so the prediction for D rises by three minutes. The remaining minute is the part the three columns can't reproduce at D. The shortcut works because $Z^\top Z=4I$. For a general table, use \texttt{np.linalg.lstsq}.}
 
 Now suppose you lose the time log. You still have a mark beside each assignment that made you late. You know which lamps should have lit, but a late mark could mean a delay of one minute or twenty. How would you adjust the prices with so little information?
 

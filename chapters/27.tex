@@ -23,18 +23,18 @@ A move can put you in position to catch the ball without earning a point yet. To
 
 Let $s_t$ be a state, $a_t$ an action, and $r_t$ the reward after taking it. The \textbf{discounted return}\index{discounted return} is $G_t=\sum_{j\geq0}\gamma^j r_{t+j}$, where the sum stops at the end of the game. The discount factor $\gamma$ multiplies a reward once per step of delay. With $\gamma=0.9$, a catch worth one point at step 3 contributes $0.9^2(1)=0.81$ at step 1. An \textbf{action value}\index{action value} $Q^\pi(s,a)$ predicts the expected return after choosing $a$ and following policy $\pi$ thereafter.
 
-To choose the best move, aim for $Q^*$, the value when you play optimally after that move. This explains the maximum over next actions below. A fixed policy would average over its own choices instead.
+To choose the best move, aim for $Q^*$, the value when you play optimally after that move. If the game continues, the training target $y$ uses the highest estimated value among the next moves. A fixed policy would average over its own choices instead.
 
-Watkins introduced Q-learning in 1989. \textcite{watkins1992qlearning} proved convergence for a table of action values under conditions that include trying every action in every state infinitely often.
-
-How do you learn action values when the state is a screenful of pixels? \textcite{mnih2013playing}\index{Mnih, Volodymyr} combined convolutional features with Q-learning\index{Q-learning} to play Atari games. A \textbf{deep Q-network}\index{deep Q-network} (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$.
+How do you learn action values when the state is a screenful of pixels? \textcite{mnih2013playing}\index{Mnih, Volodymyr} used convolutional features to estimate action values in Atari games. A \textbf{deep Q-network}\index{deep Q-network} (DQN) maps a short stack of frames to one scalar per available action. If the final feature vector is $h\in\mathbb R^d$ and there are $m$ buttons, the last linear layer has $W\in\mathbb R^{m\times d}$.
 
 Store each step, or transition, as $(s,a,r,s',\mathrm{done})$. The next state is $s'$. Set $\mathrm{done}=1$ if the game ends there. A simple squared-error version uses
 \[
  y=r+\gamma(1-\mathrm{done})\max_{a'} Q_{\bar\theta}(s',a'),
  \qquad \mathcal L=\tfrac12(Q_\theta(s,a)-y)^2 .
 \]
-The 2013 system already used \textbf{replay}\index{experience replay}, sampling old transitions at random to reduce correlation between updates. The later design \parencite{mnih2015human} added a \textbf{target network}\index{target network} $\bar\theta$, a frozen copy used to compute $y$. The authors refreshed it from the current weights every 10,000 updates. Otherwise every step could move the target as well as the prediction.
+The \textbf{Q-learning}\index{Q-learning} update moves the predicted value $Q_\theta(s,a)$ toward the target $y$. Watkins introduced the method in 1989. \textcite{watkins1992qlearning} proved convergence for a table of action values under conditions that include trying every action in every state infinitely often.
+
+The 2013 Atari system already used \textbf{replay}\index{experience replay}, sampling old transitions at random to reduce correlation between updates. The later design \parencite{mnih2015human} added a \textbf{target network}\index{target network} $\bar\theta$, a frozen copy used to compute $y$. The authors refreshed it from the current weights every 10,000 updates. Otherwise every step could move the target as well as the prediction.
 
 With $r=1$, $\mathrm{done}=0$ and best next value $4$, take $\gamma=0.9$. The target is $4.6$. A prediction of $3$ gives derivative $-1.6$ with respect to the chosen output. Only row $a$ of the linear head receives a direct gradient, $-1.6h^\top$. Shared features can still alter other actions.
 

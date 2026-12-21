@@ -67,6 +67,9 @@ def check_record(key, number, pointer, row, bibliography):
     open_copy = entry.get("DOI", "").startswith("10.52202/") and key != "gu2024mamba"
     if (open_copy or key == "widrow1960adaptive") and entry.get("URL"):
         expected_url = entry["URL"]
+    # APA adds the given-name initial to distinguish authors with the same surname.
+    if first.get("given"):
+        author = author.removeprefix(f"{first['given'][0]}. ")
     if not author.startswith(family) or not re.search(r"\b" + year + r"[ab]?\b", author):
         raise ValueError(f"Chapter {number}, {key}: expected {family}, {year} in {author}")
     if words(expected_title) != words(title) or expected_url != url:
