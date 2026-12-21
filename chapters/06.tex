@@ -1,36 +1,38 @@
 \lesson{Multilayer networks and backpropagation}{1970--1986}{Two computers check a scanned label for smudges. How can a program learn to sound an alarm only when their answers disagree?}
-If just one computer sees a smudge, you need to inspect the label yourself. Treat each yes as a blocked beam in the narrow-package test from Chapter~\ref{ch:3}. To reject the empty belt but flag either beam alone, both beams need positive points above the cutoff. Together they'd earn even more. A single sum can't do the job.
+When both computers report a smudge, you reject the label, and when both call it clean, you pass it. Only a disagreement needs a person to look, so the alarm should sound for exactly one yes. This is the two-beam package from Chapter~\ref{ch:3} in a new setting. Give each yes a point and look for a cutoff. A single yes must clear the cutoff, so two yeses clear it as well, and the alarm sounds when the computers agree. No single weighted sum and cutoff can do the job.
 
-Write the left computer's answer first. Use one for yes and zero for no. Give one helper function the job of spotting the pair one, zero. Give another the opposite pair, zero, one. Each helper returns one if it spots its pair and zero otherwise. Add the results, subtract half a point and sound the alarm if the score is positive. For one, zero, the score is $1+0-0.5=0.5$. What do the helpers return for two yeses?
+In 1969 Marvin Minsky\index{Minsky, Marvin} and Seymour Papert\index{Papert, Seymour} published \emph{Perceptrons}, a mathematical study of what one layer of trainable weights can and cannot compute. Its expanded edition adds an epilogue on the multilayer work of the 1980s \parencite{minsky1987perceptrons}. A network with an extra layer in the middle can compute this alarm, but nobody had a practical way to train that middle layer, and interest in trainable networks waned during the 1970s. In 1986 David Rumelhart, Geoffrey Hinton and Ronald Williams showed that the middle layer could learn if each error was sent backward through the network \parencite{rumelhart1986learning}. This chapter follows their method on the alarm.
 
-Both return zero, so the score is $-0.5$ and the alarm stays quiet. Each helper is a hidden unit. Together they form a \textbf{hidden layer}\index{hidden layers}. We wrote these helpers by hand. A learning program sees the two answers and whether the alarm should have sounded. Nobody tells it what a helper should return.
+Write the left computer's answer first, with one for yes and zero for no. Instead of one sum, hand the job to two helpers. The first looks for the pair one, zero and the second for zero, one, and each returns one if it spots its pair and zero otherwise. Add their results, subtract half a point and sound the alarm if the score is positive. For one, zero the score is $1+0-0.5=0.5$, an alarm. Work out the score for two yeses before reading on.
 
-Give the first helper one point for a left yes and subtract one for a right yes. These points are the helper's weights. Clip negative totals to zero. Reverse the roles for the second helper. Which weight could you raise to give a stronger alarm for one, zero?
+Each helper is a hidden unit, like the product feature Chapter~\ref{ch:3} added by hand, and together the helpers form a \textbf{hidden layer}\index{hidden layers}. A learning program sees only the two answers and whether the alarm should have sounded. Nobody tells it what a helper should return, so the helpers have to be built from numbers it can adjust. Give the first helper one point for a left yes, take away one point for a right yes and clip a negative total to zero. Those points are its weights. The second helper reverses the roles. With two yeses both totals are $1-1=0$, both helpers return zero and the score of $-0.5$ keeps the alarm quiet.
 
-\textbf{Backpropagation}\index{backpropagation} works backward to find how much the score would change if you adjusted each weight a little. A separate update rule nudges the weights toward a better answer. Start at the alarm. Its score rises one point for each extra point from the first helper. On this input that helper gains one point for each extra point on its left weight. So adding a tenth to that weight raises the score by a tenth. Changing its right weight does nothing because that input is zero. The other helper's total is minus one. Small changes leave its clipped output at zero, so this example teaches it nothing.
+\textbf{Backpropagation}\index{backpropagation} starts at the score and works backward to find how much it would change if each weight moved a little. Take one, zero again. The score gains a point for every extra point from the first helper. That helper's total is $1\times1+(-1)\times0=1$, and it gains a point for every extra point on its left weight, so adding a tenth to that weight raises the score from $0.5$ to $0.6$. Its right weight multiplies the zero and changes nothing on this input. The second helper's total is $-1$. Small changes leave its clipped output at zero, so this example teaches it nothing.
 
-For two yeses we'd like the alarm more firmly quiet. Both helpers return zero, and multiplying zero by any weight still gives zero. Lowering either helper's points leaves its output at zero. Raising them could push toward an alarm. With these helpers, only subtracting more than half a point at the output can make the score lower.
+A learning program repeats that trace. It starts from random weights, runs an input forward, compares the result with the right answer and sends the error back along the same paths, so every weight gets a direction and a size for its nudge. The Boltzmann machine of Chapter~\ref{ch:5} needed two expensive averages for each update. Here one forward pass and one backward pass per example are enough. After every weight moves a little, the program cycles through the four inputs again. In the lab (Section~\ref{lab:6}) a network started from random weights does this 2,000 times, and two of its four helpers end up switching on for exactly the two disagreements, the same jobs as the hand-built pair.
 
-\historynote{geoffrey}{iris}{Geoffrey Hinton}{rumelhart1986learning}{With lead author David Rumelhart\index{Rumelhart, David E.} and Ronald Williams\index{Williams, Ronald J.}, Hinton trained\index{Hinton, Geoffrey E.} a network on family relationships. Given a person and a relationship such as aunt, the network had to identify the matching relatives. One hidden unit picked up which generation a person belonged to. Nobody had supplied those labels.}
+The method has blind spots. A clipped helper passes no credit back, as the second helper showed. With two yeses both helpers are clipped, so the only number that can push the score further below zero is the output's offset of $-0.5$. Training can also stall: from one unlucky starting draw, the lab's network spends more than 2,000 rounds unable to tell one, zero from two yeses before it finds a way out.
 
-\brush{A column of $d$ numbers is a vector in $\mathbb R^d$. Recall the outer product from Chapter~\ref{ch:5}. If the score rises by one per unit of helper output and that output rises by one per unit of weight, the chain rule gives $1\times1=1$. When paths meet, add their contributions. Appendix~\ref{ch:A} works through a backward pass.}
+\brush{The backward pass multiplies slopes along each path. If the score rises 3 points per unit of helper output and that output rises $0.5$ per unit of weight, the chain rule (Chapter~\ref{ch:2}) gives $3\times0.5=1.5$ points per unit of weight. Where two paths meet, add their contributions. For $m$ helpers reading $d$ inputs, the weights form an $m\times d$ matrix $W$. The product $Wx$ has $m$ entries, and the transpose $W^\top$, of shape $d\times m$, carries $m$ numbers back to $d$. The symbol $\odot$ multiplies two lists entry by entry, as in $(2,-1)\odot(1,0)=(2,0)$, and $\nabla_W\mathcal L$ collects the slope of the loss for every entry of $W$, so it has the shape of $W$. A clip has slope 1 for a positive total and 0 for a negative one. The smooth $\tanh z$ has slope $1-\tanh^2z$, which is 1 at $z=0$ and about $0.07$ at $z=2$. The outer product from Chapter~\ref{ch:5} returns in the weight gradients. Appendix~\ref{ch:A} works a backward pass in Section~\ref{sec:A-chain} and lists array shapes in Section~\ref{sec:A-shapes}.}
 
-\section{Four points that demand a change of coordinates}
+\section{Two helpers make one straight cut enough}
 \conceptanchor{6-1}
-Chapter~\ref{ch:3} showed that no single weighted sum separates the two cases. We added a product by hand. Why can one straight line separate the answers once we plot the two helper outputs?
+Chapter~\ref{ch:3} showed that no single weighted sum separates the alarms from the quiet cases and fixed that by adding the product of the two bits by hand. Here the helpers take the product's place. Why does one straight line separate the answers once you plot the helper outputs instead of the inputs? By the end of this section you can draw that line and say what the clipping adds.
 
-The alarm computes exclusive OR (XOR)\index{XOR!hidden units}. To implement the first helper, subtract the second bit from the first and replace any negative result with zero. Reverse the subtraction for the second helper. The two outputs are
+The alarm computes exclusive OR (XOR)\index{XOR!hidden units}. The two helpers are
 \[
  h_1=\max(0,x_1-x_2),\qquad h_2=\max(0,x_2-x_1).
 \]
-Each coordinate measures disagreement in one direction. Now $h_1+h_2>1/2$ solves the problem. For bits, testing for a positive sum gives the same answer. Half a point leaves a margin.
+Each coordinate measures disagreement in one direction. For bits, $h_1+h_2=|x_1-x_2|=x_1+x_2-2x_1x_2$, so the score $h_1+h_2-0.5$ is exactly Chapter~\ref{ch:3}'s product score $x_1+x_2-2x_1x_2-0.5$. Two clipped differences rebuild the hand-made feature.
 
-We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two \textbf{affine functions}\index{affine functions} (weighted sums plus offsets) and passes each through a \textbf{rectified linear unit} (ReLU)\index{ReLU}, the clipping rule above. The second adds the outputs and an offset of $-0.5$, the offset Chapter~\ref{ch:3} used with the product feature to flag narrow packages. A positive score sounds the alarm. We chose the weights by reasoning about the task.
+We just built a two-layer network, counting layers with adjustable parameters. The first layer computes two \textbf{affine functions}\index{affine functions} (weighted sums plus offsets) and passes each through a \textbf{rectified linear unit} (ReLU)\index{ReLU}, the clipping rule above. Networks of the 1980s used smooth S-shaped units instead. Rectifiers became standard around 2010 (Chapter~\ref{ch:13}), and they suit this chapter because the clip makes the change of coordinates easy to draw. The second layer adds the helper outputs and an offset of $-0.5$, and a positive score sounds the alarm.
 
-Without clipping, two steps can collapse into one, as in $2(3x+1)+1=6x+3$. If we omit the nonlinearity\index{activation functions!nonlinearity}, a stack of two affine functions reduces to $W_2W_1x+(W_2b_1+b_2)$. Another affine layer still leaves us with a single straight cut. Clipping lets the slope change from one input to another.
+Without the clip, two steps collapse into one, as in $2(3x+1)+1=6x+3$. Any stack of weighted sums plus offsets is again a weighted sum plus an offset, so it still makes a single straight cut. The clip bends the line at zero. Two straight pieces can then meet at a corner, and a sum of bent pieces can rise and fall.
+
+Bends go a long way. In 1989 George Cybenko\index{Cybenko, George} proved that one hidden layer of S-shaped units can approximate any continuous function on a bounded region as closely as you like, given enough units, and Kurt Hornik\index{Hornik, Kurt}, Maxwell Stinchcombe and Halbert White proved a general version the same year \parencite{cybenko1989approximation,hornik1989multilayer}\index{universal approximation}. Neither theorem says how many units that takes or whether training will find the weights.
 
 \Needspace{16\baselineskip}
-In the two plots, follow the hollow points as the helpers change the coordinates.
+In the two plots, follow the quiet cases (hollow points) as the helpers change the coordinates.
 
 \begin{visual}
 % figure-id: 06-1
@@ -46,34 +48,33 @@ In the two plots, follow the hollow points as the helpers change the coordinates
 \draw[very thick,rust,fill=white] (1,1) circle (3pt);
 \node[above left,font=\small] at (0,0) {$(0,0)$};
 \node[above,font=\small] at (1,1) {$(1,1)$};
-\node[below left,font=\small] at (3.5,0) {$(0,0)$};
+\node[below left,font=\small] at (3.5,0) {both quiet inputs: $(0,0)$};
 \draw[flow] (1.62,.5) -- node[above] {two ReLUs} (2.98,.5);
 \draw[dashed,thick,navy] (3.5,.5)--(4,0);
 \node[right,font=\small] at (3.85,.53) {$h_1+h_2=1/2$};
 \node[below] at (0.5,-.45) {input space};
 \node[below] at (4,-.45) {hidden space};
 \end{tikzpicture}
-\caption{Filled points are alarms. In hidden space we plot the helper outputs. Which two inputs share a hollow point?}
+\caption{Filled points sound the alarm and hollow points stay quiet. The two ReLUs send both quiet inputs to the origin of hidden space, below the dashed line, while the alarms stay above it.}
 \end{visual}
 
-Two yeses and two noes both land at the origin, so one cut separates them from both alarms.
-\checkit{Where would the two alarms land in the second panel if we skipped clipping?}{At $(1,-1)$ and $(-1,1)$. Both quiet pairs (two yeses or two noes) still map to the origin, now halfway between the alarms. No straight line can separate them.}
+\checkit{Where would the two alarms land in the second panel if you skipped clipping?}{At $(1,-1)$ and $(-1,1)$. Both quiet pairs (two yeses or two noes) still map to the origin, now halfway between the alarms. No straight line can separate them.}
 
 \Needspace{7\baselineskip}
 \section{The historical obstacle was assigning credit}
-\textbf{Credit assignment}\index{credit assignment} means deciding which weights in which layers contributed to a mistake. A programmer can write the two disagreement detectors in seconds. What features would distinguish thirty handwritten symbols? Giving every hidden unit its own desired output would require someone to design the representation in advance. Instead, trace how much each unit contributes to the final error.
+\textbf{Credit assignment}\index{credit assignment} means deciding which weights in which layers contributed to a mistake. You can write the two disagreement detectors in seconds, but nobody can write by hand the features that tell the ten handwritten digits apart. Giving every hidden unit its own desired output would mean designing the representation in advance. The alternative is to trace how much each unit contributed to the final error, and the method for that trace was found several times before it changed how networks were trained.
 
-Control engineers faced a similar question. How much would a change early in a flight affect where the plane ended up? \textcite{kelley1960gradient}\index{Kelley, Henry J.} worked backward from the end of a flight path. At a 1961 symposium, Bryson\index{Bryson, Arthur E.} described how to trace the effects of decisions made in stages \parencite{bryson1962gradient}.
+Control engineers met the question first, when they asked how far a change early in a flight would move the point where the plane ended up. \textcite{kelley1960gradient}\index{Kelley, Henry J.} and \textcite{bryson1962gradient}\index{Bryson, Arthur E.} worked backward from the end of a flight path or a sequence of decisions, and \textcite{dreyfus1962numerical}\index{Dreyfus, Stuart} derived the same backward recursion from the chain rule alone. In his 1970 master's thesis Seppo Linnainmaa\index{Linnainmaa, Seppo}\index{reverse-mode differentiation} recorded every step of a calculation and worked backward once to find how much each rounding error affected the result. Part of that work appeared in the journal \emph{BIT} \parencite{linnainmaa1976taylor}. His method, reverse-mode differentiation, is the general form of backpropagation.
 
-In his 1970 master's thesis, Seppo Linnainmaa\index{Linnainmaa, Seppo}\index{reverse-mode differentiation} recorded the steps of a calculation and worked backward to find how much each rounding error affected the result. He later published part of that work in the journal \emph{BIT} \parencite{linnainmaa1976taylor}. Paul Werbos\index{Werbos, Paul J.} proposed applying reverse derivatives to learning in his 1974 thesis. He applied the idea to multilayer networks in a paper for a 1981 conference. The proceedings appeared the following year \parencite{werbos1982applications}.
+Paul Werbos\index{Werbos, Paul J.} proposed using reverse derivatives for learning in his 1974 thesis. He applied them to multilayer networks in a paper for a 1981 conference, and the proceedings appeared the following year \parencite{werbos1982applications}. In 1985 David Parker\index{Parker, David B.} and Yann LeCun\index{LeCun, Yann} each published a version for networks of units \parencite{parker1985learning,lecun1985procedure}.
 
-\textcite{parker1985learning}\index{Parker, David B.} sent errors back from each unit to the units that fed it. \textcite{lecun1985procedure}\index{LeCun, Yann} used the transposed weights to compute target states for the preceding units.
+So why does this chapter's history end in 1986 and not 1970? In 1986 Rumelhart\index{Rumelhart, David E.}, Hinton\index{Hinton, Geoffrey E.} and Williams\index{Williams, Ronald J.} showed, in a short letter to \emph{Nature} and a longer chapter of the two-volume \emph{Parallel Distributed Processing}, that hidden units trained this way discover useful features nobody specified \parencite{rumelhart1986learning,rumelhart1986internal}. Their examples were problems psychologists and computer scientists cared about, and the volumes reached both groups at once. After 1986, backpropagation became the standard way to train hidden layers.
 
-Rumelhart\index{Rumelhart, David E.}, Hinton\index{Hinton, Geoffrey E.}, and Williams\index{Williams, Ronald J.} used smooth activation functions in their family network. Backpropagation can follow a single prediction without the two sampling phases of Chapter~\ref{ch:5}. We chose rectifiers here so we could draw the change of coordinates.
+\historynote{geoffrey}{iris}{Geoffrey Hinton}{rumelhart1986learning}{Hinton worked with lead author David Rumelhart and with Ronald Williams on a network that learned family relationships. Given a person and a relationship such as aunt, it had to name the matching relatives. One hidden unit came to encode which generation a person belonged to, although no label said so. Like the alarm's learned helpers, that feature came from training, not from a programmer.}
 
-A \textbf{multilayer perceptron}\index{multilayer perceptron} (MLP) stacks affine layers with a nonlinear function between them. In our alarm that function clips negative totals to zero. Backpropagation computes derivatives of a chosen scalar objective through that computation. For example, the score rises one point per unit increase in the active helper's left weight on input $(1,0)$. An \textbf{optimizer}\index{optimizers} decides what to do with the derivatives.
+A \textbf{multilayer perceptron}\index{multilayer perceptron} (MLP) stacks affine layers with a nonlinear function between them. In the alarm that function is the clip. Backpropagation computes derivatives of one chosen number through that computation, and an \textbf{optimizer}\index{optimizers} decides what to do with them. The number will be the loss of Section~\ref{sec:06-loss}. For now, trace the score itself.
 
-For input $(1,0)$, call the helper totals $z_1,z_2$, their clipped values $h_1,h_2$ and the score $s$. Follow the two paths back from $s$. A sensitivity of one passes an increase through unchanged.
+For input $(1,0)$, call the helper totals $z_1,z_2$, their clipped values $h_1,h_2$ and the score $s$. Each sensitivity below says how far the score moves per unit change in that quantity.
 \begin{center}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
@@ -84,24 +85,52 @@ Score sensitivity & 1 & 1 & 0 & 1 & 1\\
 \bottomrule
 \end{tabular}
 \end{center}
-Both helper outputs enter the sum with weight one. Clipping blocks the signal at the second helper's negative total. A helper stuck there passes no credit back to its inputs.
+Both helper outputs enter the sum with weight one, so each has sensitivity one. Clipping blocks the signal at the second helper's negative total. Its sensitivity is zero, and that helper passes no credit back to its inputs.
 
-\section{Differentiate a binary classifier}
+\checkit{Fill in the same two rows for input $(0,1)$. Which helper gets no credit now?}{The totals swap places: $z=(-1,1)$, $h=(0,1)$ and $s=0.5$. The sensitivities are 0 for $z_1$ and 1 for $h_1$, $z_2$, $h_2$ and $s$. The first helper is clipped and gets no credit, while the second helper's weights learn from this example.}
+
+\section{Differentiate a binary classifier}\label{sec:06-loss}
 \conceptanchor{6-3}
-The alarm scores $0.5$ for one yes followed by one no. That gets the decision right. How should we reward a more confident correct answer? Measure the probability assigned to the right bit.
+The alarm scores $0.5$ for one, zero. The decision is right but hesitant, and a score of 5 would be just as right and far more confident. A loss should tell the two apart and charge the hesitant answer more. Turn the score into a probability with the sigmoid of Chapter~\ref{ch:2}, then charge the negative log of the probability given to the right bit, which grows as that probability shrinks. This section derives every gradient of that loss and then works one update by hand.
 
-For one example $x\in\mathbb R^d$, take $m$ hidden units. Let $W\in\mathbb R^{m\times d}$, $b,v\in\mathbb R^m$, and $c\in\mathbb R$. As in Chapter~\ref{ch:2}, $s$ is the logit. The sigmoid maps it to a probability $p$.
+For one example $x\in\mathbb R^d$, take $m$ hidden units with weights $W\in\mathbb R^{m\times d}$, biases $b\in\mathbb R^m$, output weights $v\in\mathbb R^m$ and output bias $c\in\mathbb R$:
 \[
  z=Wx+b,\quad h=\phi(z),\quad s=v^\top h+c,\quad p=\sigma(s)=\frac{1}{1+e^{-s}}.
 \]
-Both $z$ and $h$ have $m$ entries. The activation function\index{activation functions} $\phi$ acts on each entry of $z$. The alarm uses the clip (ReLU). The lab uses $\tanh$, a smooth function that squeezes values into $(-1,1)$. For the alarm $d=m=2$, $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$ and $c=-0.5$. With the binary cross-entropy\index{cross-entropy} of Chapter~\ref{ch:2}, the score derivative is again $r=p-y$, where $y\in\{0,1\}$ is the correct bit (Chapter~\ref{ch:2} called it $t$). Compute the loss as $\log(1+e^s)-ys$ with \texttt{logaddexp(0,s)} for the first term to avoid overflow. The rest of the backward pass is
+Both $z$ and $h$ have $m$ entries. The activation function\index{activation functions} $\phi$ acts on each entry of $z$. The alarm uses the clip and the lab uses $\tanh$. The output score $s$ is a logit, which Chapter~\ref{ch:2} wrote as $z$. Here $z$ already names the hidden totals.
+
+For the alarm, $d=m=2$, $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$ and $c=-0.5$.
+
+With the binary cross-entropy\index{cross-entropy} of Chapter~\ref{ch:2} and the correct bit $y\in\{0,1\}$, one example's loss is
+\[
+ \mathcal L=-y\log p-(1-y)\log(1-p)=\log(1+e^s)-ys.
+\]
+The derivative of $\log(1+e^s)$ is $e^s/(1+e^s)=p$, so $\partial\mathcal L/\partial s=p-y=r$, the error of Chapter~\ref{ch:2}, prediction minus target. For the alarm on $(1,0)$, $p=\sigma(0.5)\approx0.6225$, $\mathcal L\approx0.4741$ and $r\approx-0.3775$.
+
+Now work backward one link at a time with the chain rule. Index hidden units by $k$ and inputs by $j$. The score depends on $v_k$ and $c$ directly and on $h_k$ through the product $v_kh_k$:
+\[
+ \frac{\partial\mathcal L}{\partial v_k}=rh_k,\qquad
+ \frac{\partial\mathcal L}{\partial c}=r,\qquad
+ \frac{\partial\mathcal L}{\partial h_k}=rv_k.
+\]
+Each $h_k$ depends only on its own total $z_k$, with slope $\phi'(z_k)$, so
+\[
+ \delta_k=\frac{\partial\mathcal L}{\partial z_k}=rv_k\,\phi'(z_k).
+\]
+The total $z_k=\sum_jW_{kj}x_j+b_k$ moves by $x_j$ per unit change in $W_{kj}$ and by 1 per unit change in $b_k$. An input $x_j$ feeds every total, so its slope adds one path per unit:
+\[
+ \frac{\partial\mathcal L}{\partial W_{kj}}=\delta_kx_j,\qquad
+ \frac{\partial\mathcal L}{\partial b_k}=\delta_k,\qquad
+ \frac{\partial\mathcal L}{\partial x_j}=\sum_kW_{kj}\delta_k.
+\]
+Collect the entries into vectors and matrices to get the backward pass:
 \begin{align*}
  \nabla_v\mathcal L&=rh, & \partial_c\mathcal L&=r,\\
  \nabla_h\mathcal L&=rv, & \delta=\nabla_z\mathcal L&=(rv)\odot\phi'(z),\\
  \nabla_W\mathcal L&=\delta x^\top, & \nabla_b\mathcal L&=\delta,\\
  \nabla_x\mathcal L&=W^\top\delta. &&
 \end{align*}
-The hidden sensitivity\index{backpropagation!hidden units} $\delta$ is the $g$ of Appendix~\ref{ch:A}. Chapter~\ref{ch:2} used $\Delta w$ for an actual change in weights. Here $\odot$ means elementwise multiplication. Read one entry of the weight derivative. Increasing $W_{ij}$ by a tiny amount changes $z_i$ in proportion to $x_j$. Each unit's local sensitivity $\delta_i$ therefore gets multiplied by the input that connection carried. In contrast, changing $x_j$ affects every unit. Summing $W_{ij}\delta_i$ over $i$ explains the transpose in the last line.
+The hidden sensitivity\index{backpropagation!hidden units} $\delta$ is Appendix~\ref{ch:A}'s $\delta=\nabla_z\mathcal L$, one layer deeper. The weight gradient $\delta x^\top$ is an outer product\index{outer products}, as in Chapter~\ref{ch:5}: row $k$ is unit $k$'s sensitivity times the input that unit saw. The sum over $k$ in the input slope is why the last line uses the transpose.
 
 \Needspace{17\baselineskip}
 The two downward arrows show where to collect the derivatives for the optimizer.
@@ -124,59 +153,70 @@ The two downward arrows show where to collect the derivatives for the optimizer.
 \caption{Values move right. Parentheses give their sizes. Gradients move left. The short branches collect the weight and bias gradients at each layer. Which saved forward value does each weight gradient reuse?}
 \end{visual}
 
-For a scalar objective this reverse traversal shares intermediate work across all \mbox{parameters}. Once we know $\delta_i$, every weight entering unit $i$ can use it. Perturbing each parameter separately would require a fresh evaluation per perturbation. Reverse mode\index{backpropagation!memory and computation} stores the forward values, which costs memory. Computing all gradients typically takes a small multiple of the forward arithmetic. In the lab's network with two inputs and four hidden units, $W$ contains eight weights, $b$ and $v$ contribute four each, and $c$ adds one. A centered difference check of all 17 parameters takes 34 forward evaluations. One backward pass after a single forward evaluation gives the analytic gradients.
+\subsection{One update, by hand}
+Take the alarm's weights and the input $x=(1,0)^\top$ with $y=1$. The forward pass gives $z=(1,-1)^\top$, $h=(1,0)^\top$ and $s=0.5$, and the loss above gave $r\approx-0.3775$. The clip slopes are $1$ and $0$. Hence
+\[
+ \delta\approx\begin{bmatrix}-0.3775\\0\end{bmatrix},\qquad
+ \nabla_W\mathcal L\approx\begin{bmatrix}-0.3775&0\\0&0\end{bmatrix}.
+\]
+For the output, $\nabla_v\mathcal L\approx(-0.3775,0)^\top$ and $\partial_c\mathcal L\approx-0.3775$. The gradient reaching the input is $W^\top\delta\approx(-0.3775,0.3775)^\top$. A full step would also change $b$, $v$ and $c$. Updating only $W$ by subtracting $0.1\nabla_W\mathcal L$ raises $W_{11}$ from 1 to about $1.0378$, and the score rises from $0.5$ to about $0.538$. The other three weights saw either a clipped helper or a zero input. Two yeses are a harder case. Before reading on, decide which of $W$, $b$, $v$ and $c$ get a nonzero gradient there.
+
+For two yeses both totals are exactly zero, where the clip bends at a sharp corner (a kink) with no single slope. Training code picks one, usually zero. With that convention $\delta=0$ and $\nabla_W\mathcal L=0$, and because $h=0$, $\nabla_v\mathcal L=rh=0$ as well. Yet $s=-0.5$ gives a false-alarm probability $\sigma(-0.5)\approx0.378$, so the loss is positive. Only the output bias $c$ can move, the blind spot the opening found.
 
 \subsection{More layers and more examples}
-A lower layer plays the role of $x$ for the layer above. For layer $\ell$, let $h^{(\ell-1)}$ be its input, with $h^{(0)}=x$. If layer $\ell$ has $m_\ell$ units, its weight matrix $W^{(\ell)}$ has shape $m_\ell\times m_{\ell-1}$. The bias, totals and outputs each have $m_\ell$ entries. The forward pass computes
+A lower layer plays the role of $x$ for the layer above. Layer $\ell$ reads $h^{(\ell-1)}$, with $h^{(0)}=x$. If layer $\ell$ has $m_\ell$ units, its weight matrix $W^{(\ell)}$ has shape $m_\ell\times m_{\ell-1}$, and its bias, totals and outputs each have $m_\ell$ entries:
 \[
  z^{(\ell)}=W^{(\ell)}h^{(\ell-1)}+b^{(\ell)},\qquad h^{(\ell)}=\phi(z^{(\ell)}).
 \]
-Going backward, multiply the error above by the transposed weights, then apply the local slopes.
+The derivation above never used the fact that the layer above was the output. Each entry of $h^{(\ell)}$ feeds every total in layer $\ell+1$, so its slope sums over those paths and gives $W^{(\ell+1)\top}\delta^{(\ell+1)}$, just as the input slope gave $W^\top\delta$. Multiplying by the local slopes gives the layer's own sensitivity, and the steps that gave $\delta x^\top$ and $\delta$ give its weight and bias gradients:
 \[
  \delta^{(\ell)}
  = (W^{(\ell+1)\top}\delta^{(\ell+1)})\odot\phi'(z^{(\ell)}),
  \qquad
- \nabla_{W^{(\ell)}}\mathcal L=\delta^{(\ell)}h^{(\ell-1)\top}.
+ \nabla_{W^{(\ell)}}\mathcal L=\delta^{(\ell)}h^{(\ell-1)\top},
+ \qquad
+ \nabla_{b^{(\ell)}}\mathcal L=\delta^{(\ell)}.
 \]
-The weight gradient is an outer product\index{outer products}, as in Chapter~\ref{ch:5}. When the next layer is the alarm's output layer, $W^{(\ell+1)}=v^\top$ and $\delta^{(\ell+1)}=r$, giving the same two lines as before. In the hand update below, $(rv)\odot\phi'(z)\approx(-0.3775,0)^\top$.
+The recursion starts at the output, where the sensitivity is $r$. For the alarm's hidden layer the layer above is the output, so $W^{(\ell+1)}=v^\top$ and $\delta^{(\ell+1)}=r$, which reproduces $\delta=(rv)\odot\phi'(z)$.
 
-Store $n$ examples as rows of $X\in\mathbb R^{n\times d}$. The lab uses $n=m=4$ and $d=2$. The expression \texttt{X @ W.T + b} gives $Z=XW^\top+\mathbf1b^\top$ of shape $n\times m$. Stack the hidden outputs in $H$ and the hidden sensitivities in $\Delta$, one row $\delta^\top$ per example. Both arrays have the same shape as $Z$. Here $\mathbf1\in\mathbb R^n$ is a column of ones. For the mean loss,
+For a batch, store $n$ examples as rows of $X\in\mathbb R^{n\times d}$ and let $\mathbf1\in\mathbb R^n$ be a column of ones. NumPy's \texttt{X @ W.T + b} computes $Z=XW^\top+\mathbf1b^\top$, with shapes $(n\times d)(d\times m)=n\times m$. Stack the hidden outputs in $H$ and the hidden sensitivities in $\Delta$, one row $\delta^\top$ per example. Both have the shape of $Z$. This capital $\Delta$ holds sensitivities, not the change $\Delta w$ of Chapter~\ref{ch:2}. For the mean loss $\bar{\mathcal L}$ over the $n$ examples,
 \[
  \nabla_W\bar{\mathcal L}=\Delta^\top X/n,\quad
  \nabla_b\bar{\mathcal L}=\Delta^\top\mathbf1/n,\quad
  \nabla_v\bar{\mathcal L}=H^\top(p-y)/n,\quad
  \partial_c\bar{\mathcal L}=\mathbf1^\top(p-y)/n.
 \]
-The code divides once\index{gradients!batch average} in \texttt{ds = (p - y) / len(y)}. Now \texttt{dz} holds $\Delta/n$, so \texttt{dz.T @ X} gives the $4\times2$ gradient. The column sums \texttt{dz.sum(axis=0)} give the four hidden bias derivatives. The product \texttt{h.T @ ds} gives the four output weight derivatives. The output bias derivative comes from \texttt{ds.sum()}. Dividing again would shrink every update fourfold.
+Deeper layers follow the same pattern with rows. The sensitivities are $\Delta^{(\ell)}=(\Delta^{(\ell+1)}W^{(\ell+1)})\odot\phi'(Z^{(\ell)})$, of shape $(n\times m_{\ell+1})(m_{\ell+1}\times m_\ell)=n\times m_\ell$, and the gradients are $\Delta^{(\ell)\top}H^{(\ell-1)}/n$ and $\Delta^{(\ell)\top}\mathbf1/n$. The lab has $n=4$ examples and $m=4$ hidden units. That coincidence can hide a transposed array, because a $4\times4$ shape check passes either way. Check the side with $d=2$, where $\Delta^\top X$ must be $m\times d=4\times2$.
 
-\subsection{One update, by hand}
-Reuse the two XOR detectors, so $W$ has rows $(1,-1)$ and $(-1,1)$, $b=0$, $v=(1,1)^\top$, and $c=-0.5$. For $x=(1,0)^\top$ with $y=1$, we find $z=(1,-1)^\top$, $h=(1,0)^\top$ and $s=0.5$. The decision is correct but tentative. Since $p\approx0.6225$, the loss is about $0.4741$ and $r\approx-0.3775$. The ReLU slopes are $1$ and $0$. Hence
-\[
- \delta\approx\begin{bmatrix}-0.3775\\0\end{bmatrix},\qquad
- \nabla_W\mathcal L\approx\begin{bmatrix}-0.3775&0\\0&0\end{bmatrix}.
-\]
-For the output, $\nabla_v\mathcal L\approx(-0.3775,0)^\top$ and $\partial_c\mathcal L\approx-0.3775$. The gradient reaching the input is $W^\top\delta\approx(-0.3775,0.3775)^\top$. A full step would also change $b$, $v$ and $c$. Updating just $W$ by subtracting $0.1\nabla_W\mathcal L$ raises $W_{11}$ to about $1.0378$. The score rises. The other three weights saw either an inactive detector or a zero input. At zero the clip has a sharp corner (a kink) with no single slope. Training code chooses one, usually zero.
+The code divides once\index{gradients!batch average} in \texttt{ds = (p - y) / len(y)}. Then \texttt{dz} holds $\Delta/n$, so \texttt{dz.T @ X} gives the $4\times2$ weight gradient, \texttt{dz.sum(axis=0)} the four hidden bias derivatives, \texttt{h.T @ ds} the four output weight derivatives and \texttt{ds.sum()} the output bias derivative. Dividing again would shrink every update fourfold. The loss uses the form $\log(1+e^s)-ys$ and computes the first term with \texttt{np.logaddexp(0, s)}. A plain $e^{800}$ overflows a float, but \texttt{np.logaddexp(0, 800)} returns 800.
 
-Try two yeses with that convention. Both differences vanish, so $\delta=0$ and $\nabla_W\mathcal L=0$. Yet $s=-0.5$ gives a false-alarm probability near $0.378$. The loss is positive and the output bias can still change.
+\subsection{What a backward pass costs}
+For a scalar loss the reverse traversal\index{backpropagation!memory and computation} shares intermediate work across all parameters. Once $\delta_k$ is known, every weight entering unit $k$ reuses it. A layer with $m_\ell\times m_{\ell-1}$ weights does about $2m_\ell m_{\ell-1}$ floating-point operations per example, a multiply and an add per weight, so the forward pass over $n$ examples costs about $2n\sum_\ell m_\ell m_{\ell-1}$. The backward pass does two products of the same size per layer, $W^\top\delta$ and $\delta h^\top$, so it costs about twice the forward pass. It also has to keep every layer's forward values until the backward pass reaches them, about $n\sum_\ell m_\ell$ saved numbers. For the lab's network, with 2 inputs, 4 hidden units and 1 output, one example costs $2(4\cdot2+1\cdot4)=24$ operations forward, and the four examples store $4(4+1)=20$ values.
+
+The alternative nudges parameters one at a time. The lab has 17 parameters: eight weights in $W$, four each in $b$ and $v$, and one in $c$. A centered difference check of all of them takes 34 forward evaluations. One forward and one backward pass, about three forward passes of work, give all 17 analytic gradients. With a million parameters the gap becomes two million forward evaluations against about three. Reverse mode wins whenever one number, the loss, depends on many parameters. When a few inputs drive many outputs, the forward mode of differentiation is cheaper.
 
 \labsection{Make the features learn themselves}
-For one yes and one no, which helper should turn on? Compare the hand-built pair with the four functions the program learns.
+In the hand-built network the first helper fires for one, zero and the second for zero, one. Will a network trained from random weights split the work the same way? Run \texttt{python labs/06.py} and read its table of learned helpers.
 
-Run \texttt{python labs/06.py}. Hidden units with identical incoming weights, biases and outgoing weights would keep getting identical gradients, the slopes that guide each update. To break this symmetry\index{weight initialization!symmetry breaking}, the script starts four hidden units with random weights from a normal distribution with standard deviation $0.6$ and seed 5.
+Hidden units with identical incoming weights, biases and outgoing weights would receive identical gradients, the slopes that guide each update, and would stay identical forever. To break this symmetry\index{weight initialization!symmetry breaking}, the script draws the four units' weights and the output weights from a normal distribution with standard deviation $0.6$, using seed 5, and starts the biases at zero. With bit inputs each starting total adds at most two such draws, so most totals start in the steep middle of $\tanh$, where its slope is large. Each update subtracts the learning rate $\eta=0.2$ times the gradient.
 
-Each helper uses $\tanh z$, a smooth function\index{hyperbolic tangent} that squeezes values between $-1$ and $1$. Its derivative is $1-\tanh^2 z$. That slope exists even at zero, so the tiny nudges in the gradient check below cannot cross a sharp corner. The output weights $v$ combine the helper values into a score, and the bias $c$ shifts it. The network turns this score into an alarm probability $p$ and pays a higher loss when it gives the right answer less probability.
+Each helper uses $\tanh z$, a smooth function\index{hyperbolic tangent} that squeezes values between $-1$ and $1$. Its derivative $1-\tanh^2 z$ exists even at zero, so the tiny nudges in the gradient check cannot cross a kink. The output weights $v$ combine the helper values into a score, the bias $c$ shifts it, and the network turns the score into an alarm probability $p$. The loss rises as the probability given to the right answer falls.
 
-Rows of the data matrix hold the four possible examples. Each iteration averages their losses and subtracts the learning rate $0.2$ times each gradient simultaneously. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
+Rows of the data matrix hold the four possible examples. Each step averages their losses and updates every parameter at once. Updating $v$ before computing the hidden gradient would silently mix two versions of the network.
 
 Before training, the program checks all 17 derivatives\index{gradient checking} through the hidden layer by nudging each parameter up and down and measuring the change in loss (the centered difference from Chapter~\ref{ch:2}). The largest absolute discrepancy should fall below $10^{-7}$.
 
-After 2,000 steps the mean loss is about $0.0063$. All four decisions are correct. Which unit takes which role depends on the seed. In this run the first two turn positive exactly where the hand-built helpers return one. The third turns positive only for two yeses and the fourth only for two noes. All four possible inputs went into training, so the test shows how well the network fits XOR. It tells us nothing about unseen inputs.
+After 2,000 steps the mean loss is about $0.0063$ and all four decisions are correct. The printed table of learned helpers answers the opening question. Units 1 and 2 turn positive exactly where the hand-built helpers return one, the first only for one, zero and the second only for zero, one. Unit 3 turns positive only for two yeses and unit 4 only for two noes. Which unit takes which role depends on the seed. The printed probabilities come from the four training rows, so they measure fit, not generalization. With only four possible inputs, nothing is left over to test.
 
-The second run replaces $\tanh$ by the identity\index{XOR!linear layers}, which returns its input unchanged. Without the nonlinearity, the layers collapse into one weighted sum, which can't separate XOR. The gradient check still passes. Training settles at $p=1/2$ on every row with loss $\log 2\approx0.6931$. Even with $\tanh$, the starting weights matter. With seed 4 the loss falls slowly. At step 2,000 it's $0.3509$ and two probabilities sit just across $1/2$ on the wrong side. By step 2,200 all four decisions are correct. By step 10,000 the loss reaches $0.0017$.
+The second run replaces $\tanh$ by the identity\index{XOR!linear layers}, which returns its input unchanged. The layers collapse into one weighted sum. The gradient check still passes, and training settles at $p=1/2$ on every row with loss $\log 2\approx0.6931$. XOR's symmetry explains the exact value: each bit is on in one alarm row and one quiet row, so the best weighted sum ignores the inputs. On other problems that no line separates, a linear model can still beat a coin flip.
 
-\checkit{Start the lab's $\tanh$ network with all 17 parameters at zero. Which parameter moves on the first update?}{None. Every helper returns zero, so changing its output weight has no effect. The zero output weights also block the error on its way back to the helpers. That leaves the output bias $c$. Before averaging, each alarm gives it a slope of $1/2-1=-1/2$ and each quiet case gives $1/2-0=1/2$. The four slopes cancel.}
+Even with $\tanh$ the starting weights matter. With seed 4 the run stalls on a \textbf{plateau}\index{plateaus}, a long flat stretch of the loss. At step 2,000 the loss is $0.3509$, and the rows one, zero and two yeses sit at $p=0.4986$ and $0.5018$, each a hair on the wrong side of $1/2$. Two rows at a coin flip contribute $2\log2/4\approx0.3466$ to the mean loss, so nearly all of the remaining loss is theirs. The printout shows why. Both rows land on almost the same hidden vector, about $(-1,1,-0.98,-1)$ and $(-1,1,-0.99,-1)$, so no choice of output weights can separate them. Every unit is saturated on these rows, with slope $1-h^2$ at most $0.04$, so the gradient that would pull the two vectors apart is tiny. The gradient's overall size has fallen from $0.0581$ at the start to $0.0060$.
 
-Our helpers read two bits. A helper that reads a whole $28\times28$ digit needs 784 weights, one per pixel. Count how many places it would have to learn to recognize the same stroke.
+The loss surface of a multilayer network is not convex. It can have flat stretches, saddles and local minima, places where every small step raises the loss. \textcite{rumelhart1986internal} took stalls like this one for local minima. Later analyses of the smallest XOR networks proved that their error surfaces have no true local minima and that the apparent traps are plateaus and saddle regions \parencite{sprinkhuizenkuyper1996error,hamey1998xor}\index{Sprinkhuizen-Kuyper, Ida G.}\index{Hamey, Leonard G. C.}. The lab's network is larger and uses a different loss, so it shows a plateau, not a proof. Here the third unit slowly pulls the two rows apart. The loss first falls below $0.1$ at step 2,466, and by step 10,000 it reaches $0.0017$ with all four decisions correct. The third unit then reads $0.94$ for one, zero and $-0.92$ for two yeses.
+
+\checkit{Start the lab's $\tanh$ network with all 17 parameters at zero. Which parameter moves on the first update?}{None, and training never starts. Every helper returns $\tanh 0=0$, so the output weights multiply zeros and get no gradient, and the zero output weights block the error on its way back to the helpers. The only candidate is the output bias $c$. Before averaging, each quiet row gives it a slope of $1/2-0=1/2$ and each alarm gives $1/2-1=-1/2$, and the four slopes cancel. Every gradient is zero, so the next step starts from the same place. That is why the lab draws random weights.}
+
+Our helpers read two bits. A helper that reads a whole $28\times28$ digit needs 784 weights, one per pixel. A short pen stroke that fits in a $3\times3$ window can sit at $26\times26=676$ positions in that digit. If a helper learns to spot a vertical stroke in the middle, will it recognize the same stroke in a corner?
 
 \primaryreading
 \paper{https://doi.org/10.1007/BF01931367}{Linnainmaa, 1976}{Taylor expansion of the accumulated rounding error}{Follow how the effect of a local perturbation is traced to the final result.}
@@ -187,10 +227,10 @@ Our helpers read two bits. A helper that reads a whole $28\times28$ digit needs 
 \further{griewank2012who}{Traces reverse-mode differentiation from Linnainmaa's 1970 thesis through its later rediscoveries and explains why a gradient costs only a small multiple of one function evaluation.}
 \further{werbos1990backpropagation}{Restates backpropagation as ordered derivatives over a fixed sequence of computations, then unrolls a recurrent network through time so the same rule trains it.}
 \further{lecun1998efficient}{Gives concrete rules for making gradient descent on a multilayer network converge: normalize the inputs, scale initial weights by fan-in, pick a symmetric sigmoid, and set learning rates per weight.}
-\further{hornik1989multilayer}{Proves that one hidden layer of squashing units can approximate any continuous function on a compact set to any accuracy, given enough units.}
+\further{hornik1989multilayer}{Proves that one hidden layer of squashing units can approximate any continuous function on a compact set to any accuracy, given enough units, without saying how many units or how to find their weights.}
 \further[Section 14.5]{stewart2020calculus}{Works the multivariable chain rule, the same sum over paths that the backward pass computes at each node.}
 \further[Sections 5.3--5.6]{deisenroth2020mathematics}{Derives gradients with respect to vectors and matrices, then covers backpropagation and automatic differentiation for deep networks.}
-\further{rumelhart1986internal}{Trains two different networks on XOR and shows how training can get stuck in a local minimum.}
+\further{rumelhart1986internal}{Trains two different networks on XOR and reports runs that stall in what the authors took to be local minima. Later analyses found plateaus and saddles instead.}
 
 \nocite{linnainmaa1976taylor,werbos1982applications,rumelhart1986learning}
 \Needspace{7\baselineskip}

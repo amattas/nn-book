@@ -1,87 +1,105 @@
-\lesson{Sequence translation and attention}{2014--2015}{How can a translation program read \emph{the red house} and write \emph{la maison rouge} when the words come out in a different order?}
-Word for word, \emph{the} becomes \emph{la}, \emph{red} becomes \emph{rouge} and \emph{house} becomes \emph{maison}. French usually puts color words after their nouns. A loop that translates each word in turn gives you \emph{la rouge maison}. To get the order you want, read the first English word, then the third, then the second.
+\lesson{Sequence translation and attention}{2014--2015}{A translator squeezes each English sentence into one list of numbers of fixed length. How can it still find \emph{red} when it writes \emph{rouge}?}
+Chapter~\ref{ch:16}'s denoiser let the region near a door lean on the word \emph{red}, because the whole caption sat beside it as a list of word vectors. Ask for that caption in French and the words must come out one at a time, in a new order. Word for word, \emph{the} becomes \emph{la}, \emph{red} becomes \emph{rouge} and \emph{house} becomes \emph{maison}. French usually puts color words after their nouns, so a loop that translates each word in turn writes \emph{la rouge maison}. To get \emph{la maison rouge}, read the first English word, then the third, then the second.
 
-Earlier translation programs\index{machine translation} could already reorder words. A reader network like the recurrent network in Chapter~\ref{ch:8} read the English, and a writer produced the French. The reader handed the writer a single state\index{machine translation!fixed summary}, a list of numbers summarizing the English sentence. The list had the same length whether the reader saw three words or thirty. What if it lost the word \emph{red}?
+\readerpair{I could move the color word to the end every time.}{Then where does the color go in \emph{the red house by the river}?}
 
-Imagine saving just two counts, color words and nouns. For \emph{the red house by the blue river}, you get $(2,2)$. Which color goes with which noun?
+The first neural translators\index{machine translation}, in 2013 and 2014, split the job between two networks. A reader network took in the English, and a writer network, a recurrent network like the ones in Chapter~\ref{ch:8}, produced the French one word at a time. Papers call the reader the \emph{encoder} and the writer the \emph{decoder}, so the pair is an encoder–decoder. The reader handed the writer one state\index{machine translation!fixed summary}, its final list of numbers. That list had the same length whether the reader saw three words or thirty, and every word had to survive in it until the writer needed it.
 
-Instead, keep a note for each English word, the numbers the reader produces as it passes that word. They can include clues from nearby words. Give the writer access to all the notes. Before writing a word, it scores each note against what it needs next. A higher score gives that note more influence. This is \textbf{attention}\index{attention}. When writing \emph{maison}, it can lean on the note for \emph{house}. Which note should it favor when it writes \emph{rouge}?
+A toy summary shows the risk. As the click-and-flash counts in Chapter~\ref{ch:1} showed, counts forget order. Keep just two counts, color words and nouns, and \emph{the red house by the blue river} becomes $(2,2)$. So does \emph{the blue house by the red river}. A learned summary keeps far more than two counts, but it still has a fixed number of slots, and a long sentence has to share them. In 2014 Kyunghyun Cho and his colleagues measured the cost. The quality of their encoder–decoder translations fell quickly as sentences grew longer \parencite{cho2014properties}.
 
-For \emph{rouge}, suppose the scores for \emph{the}, \emph{red}, and \emph{house} are 0, 3, and 0. A score can be zero or negative. To give every note a positive vote, raise $e\approx2.72$ to each score. Divide each vote by the total. This rule is called \textbf{softmax}\index{softmax!attention weights}. You get about 1, 20 and 1 out of 22, so \emph{red} gets about 91 of every 100 shares. The program learns how to score notes from examples of translations. If the sentence mentions a red house and a blue car, it might pick the wrong color.
+The fix keeps a note for each English word, the numbers the reader produces as it passes that word. A note can carry clues from nearby words too. The writer gets all the notes. Before writing a word, it scores each note against what it needs next, and a higher score gives that note more influence. This is \textbf{attention}\index{attention}. The writer can lean on the note for \emph{house} when it writes \emph{maison} and on the note for \emph{red} when it writes \emph{rouge}. The summary no longer has to remember \emph{red}, because the writer reads that word's own note.
 
-\readerpair{I could move the color word to the end every time.}{Try \emph{the red house by the river}. What would turn red?}
+Scores can be zero or negative, so the writer turns them into shares. For \emph{rouge}, let the scores for \emph{the}, \emph{red} and \emph{house} be 0, 3 and 0. Raise $e\approx2.72$ to the power of each score. Every result is positive, and each extra point of score multiplies that result by $e$. That gives about 1, 20 and 1. Divide each by their total, 22. This rule is called \textbf{softmax}\index{softmax!attention weights}. The note for \emph{red} gets $20/22\approx0.91$ of the weight, and \emph{the} and \emph{house} get about 0.05 each. Nobody hands the program these scores. It learns how to score notes from example translations.
 
-\brush{Multiply the chance of the first French word by the chance of the second given the first, and so on through the end symbol. That special word tells the writer to stop. A chance of $0.5$ for \emph{la}, then $0.8$ for \emph{maison} given \emph{la}, gives $0.4$ for the pair. This chain rule for probabilities differs from the chain rule for slopes. See Chapter~\ref{ch:2} for conditional probabilities. Softmax turns scores into shares by exponentiating each score and dividing by the sum. For scores $0,3,0$, the votes $1,e^3,1$ give shares near $1/22,20/22,1/22$. See Appendix~\ref{ch:A}.}
+\historynote{dzmitry}{iris}{Dzmitry Bahdanau}{bahdanau2014neural}{With Kyunghyun Cho\index{Cho, Kyunghyun} and Yoshua Bengio\index{Bengio, Yoshua}, Bahdanau\index{Bahdanau, Dzmitry} argued that the fixed-length vector was the bottleneck of the encoder–decoder. Their model let the decoder search the source sentence for the parts that mattered to each target word. It kept a note for every English word, read in both directions, and learned the scoring network together with the translator from English–French sentence pairs alone. Its alignments showed the reordering. Translating \emph{European Economic Area} as \emph{zone économique européenne}, it looked at \emph{Area} first, then back one word at a time. Our three-word example makes the same move with invented scores.}
 
-As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the input and a decoder writes the output. Here the output is in another language. \textcite{kalchbrenner2013recurrent}\index{Kalchbrenner, Nal}\index{Blunsom, Phil} used a sentence representation to guide a recurrent translation decoder. \textcite{graves2013generating} let a handwriting generator move a reading window along a string.
+Attention has a price. For a 40-word sentence that becomes 50 French words, the writer scores all 40 notes at each of its 50 steps, 2,000 scores in all. Double both lengths and the count grows to 8,000. The writer also still produces one word at a time, and each step waits for the one before.
 
-\textcite{cho2014learning}\index{Cho, Kyunghyun} used a summary in every decoder step and output to score English and French phrase pairs. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs (Chapter~\ref{ch:10}) and passed the summary to the decoder at the start.
+\brush{Multiply the chance of the first French word by the chance of the second given the first, and so on through the end symbol, a special word that tells the writer to stop. This is the probability chain rule from Chapter~\ref{ch:11}. If \emph{la}, \emph{maison} and \emph{rouge} each have chance $1/2$ given the words before them, and stopping after \emph{rouge} has chance $1/4$, the whole translation gets $(1/2)^3(1/4)=1/32$. Taking $-\log$ turns the product into a sum with one term per word, $3(0.693)+1.386=3.466$, and training lowers that sum. Section~\ref{sec:17-grad} asks how nudging one attention score changes such a loss. That needs the derivative of softmax, which Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax}, collects with the other softmax facts used here.}
 
-\section{One vector for a sentence}
+Before neural translators, the strongest systems were phrase-based statistical translators\index{machine translation!phrase-based} \parencite{koehn2003statistical}. They cut a sentence into short chunks, looked each chunk up in a table of translations counted from pairs of translated documents, and used separate models to score word order and fluency. Neural encoder–decoders\index{encoder–decoder models}, a reader and writer like the encoder and decoder of Chapter~\ref{ch:12}, tried to replace that pipeline with one trained network. \textcite{kalchbrenner2013recurrent}\index{Kalchbrenner, Nal}\index{Blunsom, Phil} built a convolutional sentence representation and decoded it with a recurrent network. The encoder–decoder of \textcite{cho2014learning}, met in Chapter~\ref{ch:10}, fed its summary to every decoder step and rescored phrase pairs inside a statistical translator. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs and handed the summary to the decoder once, at the start. Attention had a forerunner as well. \textcite{graves2013generating}\index{Graves, Alex} built a network that learned where to look in its input: a handwriting generator slid a soft window along the text it was writing.
+
+\section{One vector for a sentence}\label{sec:17-bottleneck}
 \conceptanchor{17-1}
-How long must one summary preserve the color? Count the steps between reading \emph{red} and writing \emph{rouge}. The English list has $S=3$ words. The French list has $T=4$ entries once we add an end symbol after \emph{rouge}. After \emph{red}, the encoder still has to read \emph{house}. The decoder needs three steps to reach \emph{rouge}.
+How long must one summary keep the color? The English list has $S=3$ words. The French list has $T=4$ entries once the end symbol follows \emph{rouge}. After \emph{red}, the encoder still reads \emph{house}. Its final state then becomes the writer's starting state, and the writer takes three steps to reach \emph{rouge}. In Figure~\ref{fig:17-1}, \emph{red} travels $h_2\to h_3\to s_0\to s_1\to s_2\to s_3$, five transitions, and each one can blur it. A longer sentence adds a transition for every English word after \emph{red} and every French word written before \emph{rouge}.
 
-Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings (Chapter~\ref{ch:11}) and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$. The encoder turns \emph{the} into $h_1$, combines it with \emph{red} to get $h_2$ and reads \emph{house} to get $h_3$. That last state starts the decoder.
+Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_T$ a target that ends with the end symbol. A recurrent encoder reads source embeddings (Chapter~\ref{ch:11}) and produces states $h_j$. In a simple fixed-context design, its final state starts the decoder through a learned map $A$. The encoder turns \emph{the} into $h_1$, combines it with \emph{red} to get $h_2$ and reads \emph{house} to get $h_3$, which starts the decoder.
 \begin{align*}
- h_j &= f(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
- s_t &= g(s_{t-1},E_y[y_{t-1}]),&
+ h_j &= f_{\text{enc}}(h_{j-1},E_x[x_j]), &s_0 &= \tanh(Ah_S+b),\\
+ s_t &= f_{\text{dec}}(s_{t-1},E_y[y_{t-1}]),&
  p(y_t\mid y_{<t},x)&=\operatorname{softmax}(Us_t+b_y)_{y_t}.
 \end{align*}
-The encoder starts at $h_0=0$. The decoder takes a special start symbol $y_0$ as its first input. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f$ and $g$ are recurrent updates as in Chapter~\ref{ch:8}, and $y_{<t}$ denotes earlier target tokens.
+Here $\tanh$ squashes each entry into the range $-1$ to $1$, and the bar in $p(y_t\mid y_{<t},x)$ reads as \emph{given}, so this is the chance of word $y_t$ given the earlier French words $y_{<t}$ and the English $x$. The encoder starts at $h_0=0$. The decoder takes a special start symbol $y_0$ as its first input. For source and target vocabulary sizes $V_x$ and $V$, use embedding tables $E_x$ and $E_y$ with $V_x$ and $V$ rows and a common width $d_e$. Each lookup returns a row transposed into a column. For encoder width $d_h$ and decoder width $d_s$, the maps have shapes $A\in\mathbb R^{d_s\times d_h}$ and $U\in\mathbb R^{V\times d_s}$. The biases $b$ and $b_y$ have lengths $d_s$ and $V$. The functions $f_{\text{enc}}$ and $f_{\text{dec}}$ are recurrent updates as in Chapter~\ref{ch:8}.
 
-The probability chain rule\index{probability chain rule} from Chapter~\ref{ch:11} gives a training objective with one loss per output token,
+The probability chain rule\index{probability chain rule} gives a training objective with one loss per output token,
 \[
  -\log p(y_{1:T}\mid x)=-\sum_{t=1}^T\log p(y_t\mid y_{<t},x).
 \]
-Count the end symbol too. If each French word has probability $1/2$ given the prefix and the chance of stopping after \emph{rouge} is $1/4$, the three words alone get $1/8$. The complete translation gets $1/32$.
+With the numbers from the refresher, the loss is $-\log(1/32)\approx3.47$, and the stop term $-\log(1/4)\approx1.39$ is the largest single piece. Leave the end symbol out and the same words would score $1/8$, but the model would never learn when to stop.
 
-Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}\index{teacher forcing}. Each step then has a known right answer. During generation the model sees its own previous outputs. One wrong choice can therefore create a prefix rarely seen in training. For this sentence, teacher forcing always supplied \emph{la} at step two, even when the writer predicted \emph{le} at step one. The writer never practiced continuing this translation from \emph{le}.
+Training commonly supplies the correct previous target token, a technique called \textbf{teacher forcing}\index{teacher forcing}. Each step then has a known right answer, and while the model is still poor an early mistake cannot derail the rest of the sentence. During generation the model sees its own previous outputs instead. If it writes \emph{le} at step one, it is in unfamiliar territory, because teacher forcing always supplied \emph{la} at step two and the writer never practiced continuing from \emph{le}. This mismatch between training and generation is called \textbf{exposure bias}\index{exposure bias}. \textcite{bengio2015scheduled}\index{Bengio, Samy} proposed scheduled sampling, which feeds the model its own guesses more and more often as training proceeds.
 
-Greedy decoding chooses\index{greedy decoding} the most probable next token. Beam search\index{beam search} keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. After \emph{la}, suppose the two highest probabilities are $0.5$ for \emph{maison} and $0.3$ for \emph{rouge}. Greedy decoding picks \emph{maison}. A beam of width two keeps both prefixes for the next step. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
+Greedy decoding\index{greedy decoding} picks the most probable next token at each step. Beam search\index{beam search} keeps a fixed number of prefixes, the beam width, and ranks them by summed log probability. Let the first word be \emph{le} with probability $0.5$ and \emph{la} with $0.3$. Greedy decoding commits to \emph{le}. Because \emph{maison} is feminine, the best word after \emph{le} has probability only $0.4$, while after \emph{la} the word \emph{maison} has $0.9$. Greedy ends with $0.5\times0.4=0.20$. A beam of width two also keeps \emph{la}, and $0.3\times0.9=0.27$ wins. In logs the totals are $-1.61$ and $-1.31$. Each extra word adds another negative term, so the summed log probability favors short outputs, and an end symbol written too early can win. Many systems divide the sum by the length before comparing. Either method also needs a maximum length in case the end symbol never wins.
 
 \begin{visual}
 % figure-id: 17-1
 \begin{tikzpicture}
+\foreach \i/\x in {1/0,2/1.9,3/3.8}{\coordinate (h\i c) at (\x,0);}
+\foreach \i/\x in {0/5.9,1/7.8,2/9.7,3/11.6,4/13.5}{\coordinate (s\i c) at (\x,0);}
+\draw[rust,line width=13.5pt,line cap=round] (h2c)--(h3c);
+\draw[rust,line width=7.5pt,line cap=round] (h3c)--(s3c);
+\draw[rust!35,line width=12pt,line cap=round] (h2c)--(h3c);
+\draw[rust!35,line width=6pt,line cap=round] (h3c)--(s3c);
+\node[anchor=base,rust!80!ink] at (2.85,.72) {path of \emph{red}};
 \foreach \i/\word in {1/the,2/red,3/house}{
-\node[statebox] (h\i) at (2.15*\i,0) {$h_{\i}$};
-\draw[flow] (2.15*\i,-1.05) node[below] {\word} -- (h\i.south);
+\node[statebox] (h\i) at (h\i c) {$h_{\i}$};
+\draw[flow] ($(h\i c)+(0,-1.05)$) node[below,text depth=.25ex] {\word} -- (h\i.south);
 }
-\foreach \i/\word in {1/la,2/maison,3/rouge}{
-\node[statebox] (s\i) at (7+2.15*\i,0) {$s_{\i}$};
-\node[anchor=base] at (7+2.15*\i,.72) {\word};
+\node[statebox] (s0) at (s0c) {$s_0$};
+\foreach \i/\word in {1/la,2/maison,3/rouge,4/end}{
+\node[statebox] (s\i) at (s\i c) {$s_{\i}$};
+\node[anchor=base] at ($(s\i c)+(0,.72)$) {\word};
 }
-\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3);
-\draw[flow] (h3)--node[below] {via $s_0$}(s1);
-\draw[flow] (s1)--(s2); \draw[flow] (s2)--(s3);
-\foreach \i/\prev in {1/start,2/la,3/maison}{
-\draw[flow] (7+2.15*\i,-1.05) node[below] {\prev} -- (s\i.south);}
-
-\draw[dashed,rust] (h3.north)--++(0,.6) node[above] {fixed summary};
+\draw[flow] (h1)--(h2); \draw[flow] (h2)--(h3); \draw[flow] (h3)--(s0);
+\foreach \a/\b in {0/1,1/2,2/3,3/4}{\draw[flow] (s\a)--(s\b);}
+\foreach \i/\prev in {1/start,2/la,3/maison,4/rouge}{
+\draw[flow] ($(s\i c)+(0,-1.05)$) node[below,text depth=.25ex] {\prev} -- (s\i.south);}
+\node[anchor=base,rust!80!ink] at ($(s0c)+(0,.72)$) {fixed summary};
 \end{tikzpicture}
-\caption{English words enter the encoder from below. Decoder states read the previous word from below and predict the word above. A fourth step reads \emph{rouge} and predicts the end symbol. Information about \emph{red} must survive the final encoder transition and the subsequent decoder transitions.}
+\caption{English words enter the encoder from below. Decoder states read the previous word from below and predict the word above, ending with the end symbol. The shaded band follows \emph{red} from $h_2$ to $s_3$, where \emph{rouge} is written. It narrows at $h_3$, where one fixed list must carry every word. Count the arrows the band crosses.}\label{fig:17-1}
 \end{visual}
 
-Sutskever and colleagues reversed the order\index{machine translation!source reversal} of source words in their experiments. This shortened some dependencies between corresponding early source and target words. They reported no loss of quality on sentences under 35 words and only a small drop on the longest ones. In smaller models, \textcite{cho2014properties} found quality fell with length. Even after reversal, every detail still passed through one fixed-width list. \textcite{bahdanau2014neural}\index{Bahdanau, Dzmitry} compared the fixed summary with attention. The gap favored attention most on longer sentences.
+Researchers attacked the length problem in several ways in September 2014. \textcite{cho2014properties} had found that quality fell quickly with sentence length in their smaller models. In the same month, \textcite{bahdanau2014neural} proposed attention, and \textcite{sutskever2014sequence} showed that a much larger LSTM could hide most of the problem. The two were concurrent alternatives, not one step after another.
 
-Try replacing the recurrent summary with a sum of word embeddings. Swap \emph{red} and \emph{blue} in \emph{the red house by the blue river}. The sum stays the same, though the house has changed color.
+Sutskever and colleagues reversed the order\index{machine translation!source reversal} of the source words. Reversed, \emph{the red house} is read as \emph{house red the}, so \emph{the} is read last, right before \emph{la} is written. The first words of the two sentences sit close together. The middle words gain nothing, since the average distance between matching words stays the same. Reversal raised one LSTM's test score from 25.9 to 30.6 on BLEU\index{BLEU}, a measure of word overlap with reference translations. Separately, their ensemble of reversed LSTMs showed no loss of quality on sentences under 35 words and only a small drop on the longest. Every detail still passed through one fixed-width list, though. Bahdanau's attention model, trained on sentences of up to 50 words, scored 26.75 BLEU on its test set against 17.82 for a fixed-summary model of the same size, and its quality did not fall even for sentences of 50 words or more.
 
-\section{A distinct read for each write}
+A sum of word embeddings does no better than a recurrent summary. Swap \emph{red} and \emph{blue} in \emph{the red house by the blue river} and the sum stays the same, though the house has changed color. Any fixed-width summary has to fold the words together somehow. The next section stops folding.
+
+\section{A distinct read for each write}\label{sec:17-read}
 \conceptanchor{17-2}
-How could the writer recover a detail missing from the final summary? Bahdanau and colleagues kept a note for every word. The writer could choose a different mix of these \textbf{source annotations}\index{attention!source annotations} for each French word.
+How could the writer recover a detail missing from the final summary? Bahdanau and colleagues kept every encoder state. They called each one an \textbf{annotation}\index{attention!source annotations}, and this chapter's notes are the same objects. Three words keep fixed meanings from here on. A note $h_j$ belongs to source position $j$, the state $s_t$ is the writer's memory after step $t$, and the read $c_t$ is the weighted mix of notes the writer uses at step $t$.
 
 Their bidirectional encoder\index{bidirectional encoders} ran one recurrent network in each direction and joined their states at each position, so $h_j$ could contain clues from both sides of word $j$. The width $d_h$ is twice one direction's width. The reader knows the whole English sentence and can look both ways. The writer can use only the French words already written.
 
-At target step $t$, compare the previous decoder state with every source annotation using a small feedforward scoring network (one hidden layer, no loop). A common additive form\index{additive attention} is
+At target step $t$, compare the previous decoder state with every note using a small feedforward scoring network (one hidden layer, no loop). A common additive form\index{additive attention} is
 \begin{align*}
- e_{tj}&=v^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
- \alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_{k=1}^S\exp(e_{tk})},
+ z_{tj}&=w_a^\top\tanh(W_s s_{t-1}+W_h h_j+b_a),\\
+ \alpha_{tj}&=\frac{\exp(z_{tj})}{\sum_{k=1}^S\exp(z_{tk})},
  &c_t&=\sum_{j=1}^S\alpha_{tj}h_j.
 \end{align*}
-For alignment width $a$, the number of hidden units in the scorer, $W_s$ has shape $a\times d_s$, $W_h$ has shape $a\times d_h$, and $v,b_a$ have length $a$. The context $c_t$ has length $d_h$ no matter how many source positions there are. The previous state $s_{t-1}$ acts as a \textbf{query}\index{queries!attention}\index{attention!queries, keys and values}, a description of what the writer needs. Each note $h_j$ has two roles. Its projection $W_hh_j$ is compared with the projected query, the role of a \textbf{key}\index{keys}. The note itself contributes to the average, the role of a \textbf{value}\index{values}. For \emph{rouge}, scores $(0,3,0)$ give the middle note weight $e^3/(2+e^3)\approx0.909$.
+For alignment width $d_a$, the number of hidden units in the scorer, $W_s$ has shape $d_a\times d_s$, $W_h$ has shape $d_a\times d_h$, and $w_a,b_a$ have length $d_a$. The read $c_t$ has length $d_h$ no matter how many source positions there are. The opening's scores $(0,3,0)$ are $z_{3j}$ for \emph{rouge}, and they give $\alpha_{32}=e^3/(2+e^3)\approx0.909$.
 
-Why put $\tanh$ inside the scorer? Without it the writer's state adds the same number to every score. Softmax cancels that common shift. With $\tanh$, a change in the writer's state can affect the score of \emph{red} differently from that of \emph{house}.
+The state $s_{t-1}$ describes what the writer needs. Each note plays two parts. Its projection $W_hh_j$ is matched against the projected state, and the note itself enters the average. Later work, including the Transformer of Chapter~\ref{ch:21}, names these three roles query, key and value\index{attention!queries, keys and values}.
 
-One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. Which English word gets the most weight for \emph{maison}? How far back does the writer reach for \emph{rouge}?
+This answers the question the chapter opened with. The translator no longer has to squeeze \emph{red} into one list. When it writes \emph{rouge}, it reads \emph{red}'s own note, with a weight its scorer computes from what the writer needs at that step.
+
+The scorer sees only the notes, not their order. Shuffle the notes and their weights shuffle with them, so the read stays the same. If the notes held nothing but each word's identity, attention could not tell which word came first. The notes must carry position or context. Here the recurrent encoder supplies both, because each $h_j$ summarizes the words around position $j$. Chapter~\ref{ch:21} adds explicit position codes once the recurrence is gone, and the lab removes the position code to show what goes wrong.
+
+Implementations process sentences in batches. With $B$ sentences padded to a common length $S$, the notes form a $B\times S\times d_h$ array, and the projected notes $W_hh_j$ form a $B\times S\times d_a$ array computed once and reused at every target step. Shorter sentences end in \textbf{padding}\index{attention!padding}, filler positions that make the lengths match. Before softmax, set the scores of padded positions to $-\infty$. Their weights become $e^{-\infty}=0$, so a padded position never enters a read. This is \textbf{masking}\index{attention!masking}. A row with every position masked has nothing to read, so code should reject it.
+
+\checkit{Remove the $\tanh$ from the scorer, so $z_{tj}=w_a^\top(W_s s_{t-1}+W_h h_j+b_a)$. Can a change in the writer's state $s_{t-1}$ change which note wins?}{No. Expand the score: $z_{tj}=w_a^\top W_s s_{t-1}+w_a^\top W_h h_j+w_a^\top b_a$. The first term is the same for every note $j$, and softmax cancels a shift shared by every score. Every step would read with the same weights. The $\tanh$ mixes the state and the note before $w_a$ adds them up, so a new state can raise \emph{red} more than \emph{house}. The dot-product scores later in this section reach the same goal by multiplying the state with each note. The lab checks both cases.}
+
+Bahdanau's decoder starts from $s_0=\tanh(W_0\overleftarrow h_1)$, where $\overleftarrow h_1$ is the backward network's state at the first word, the one that has read the whole sentence from the end. It then updates with $s_t=f_{\text{dec}}(s_{t-1},E_y[y_{t-1}],c_t)$. A simplified output layer predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$, so the output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. In Figure~\ref{fig:17-2}, find the English word that \emph{rouge} reads most and where it sits in the source.
 
 \begin{visual}
 % figure-id: 17-2
@@ -102,83 +120,94 @@ One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorn
 \node[hot,align=center] (a) at (10.5,-2.55) {read for \emph{rouge}\\$0.05 h_1+0.90 h_2+0.05 h_3$};
 \draw[flow] (7,-2.55)--(a);
 \end{tikzpicture}
-\caption{Illustrative attention weights, with each row normalized across the source. The noun and adjective switch order. This rounded teaching example uses 90 percent for red, close to the 91 percent computed above.}
+\caption{Illustrative attention weights rounded to whole percents, with each row summing to 100. The noun and adjective switch order. Why might \emph{la} put some weight on \emph{house}?}\label{fig:17-2}
 \end{visual}
 
-Attention gives each output a short differentiable path to distant notes. The decoder still works in sequence. \textcite{luong2015effective}\index{Luong, Thang} compared global attention\index{global attention}, which scores every note, with local attention\index{local attention}, which scores a window centered at position $t$ for step $t$ or at a position the model predicts.
+Attention gives each output a short, differentiable path to every note. \emph{Red} reaches \emph{rouge} through one weighted sum instead of five transitions. The decoder still works in sequence.
 
-Try a longer sentence. With $S=40$ notes and $T=50$ steps, global attention computes $ST=2{,}000$ scores and stores as many alignment weights. The additive scorer\index{attention!computational cost} has $a(d_s+d_h+2)$ parameters, or $256\times1{,}026=262{,}656$ for $d_s=d_h=512$ and $a=256$.
+Now take a longer sentence. With $S=40$ notes and $T=50$ steps, global attention computes $ST=2{,}000$ scores and stores as many alignment weights. The additive scorer\index{attention!computational cost} has $d_a(d_s+d_h+2)$ parameters, or $256\times1{,}026=262{,}656$ for $d_s=d_h=512$ and $d_a=256$. Compute $W_hh_j$ once per note and reuse it at every step for $O(Sd_ad_h)$ work. Projecting the queries costs $O(Td_ad_s)$. Across all pairs, $\tanh$ and dot products cost $O(STd_a)$, with $2{,}000\times256=512{,}000$ hidden activations. Forming reads adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds. In practice each French word costs a pass over all $S$ notes, the alignment table grows as $S\times T$, and the writer still waits for its previous word before it can score anything.
 
-Compute $W_hh_j$ once per note and reuse it at every step for $O(Sad_h)$ work. Projecting the queries costs $O(Tad_s)$. Across all pairs, $\tanh$ and dot products cost $O(STa)$, with $2{,}000\times256=512{,}000$ hidden activations. Forming contexts adds $O(STd_h)$ work, or $2{,}000\times512=1{,}024{,}000$ multiply-adds.
+\textcite{luong2015effective}\index{Luong, Thang}, with Hieu Pham\index{Pham, Hieu} and Christopher Manning\index{Manning, Christopher D.}, compared three ways to score a note. They used the current decoder state $s_t$ as the query.
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Name & Score $z_{tj}$ & Cost over all pairs\\
+\midrule
+dot & $s_t^\top h_j$ (needs $d_s=d_h$) & $O(STd_h)$\\
+general & $s_t^\top W h_j$, $W\in\mathbb R^{d_s\times d_h}$ & $O(Sd_sd_h+STd_s)$\\
+concat & $w_a^\top\tanh(W_a[s_t;h_j])$ & $O(STd_a)$ plus projections\\
+\bottomrule
+\end{tabular}
+\end{center}
+The concat score is Bahdanau's additive score. For the dot score, a query $(1,2)^\top$ for \emph{rouge} and a note $(1,1)^\top$ for \emph{red} give $1+2=3$. The general score projects the notes once, then takes a dot product per pair. The dot score has a catch. If query and note entries are independent with mean 0 and variance 1, the dot product has variance $d_h$, so with $d_h=512$ the scores spread over tens of units and softmax puts nearly all the weight on one note. Chapter~\ref{ch:21} divides by the square root of the width to undo that spread.
 
-For $d_s=d_h$, the dot product $e_{tj}=s_{t-1}^\top h_j$ skips the hidden layer and costs $O(STd_h)$ across all pairs. A query $(1,2)^\top$ for \emph{rouge} and a note $(1,1)^\top$ for \emph{red} give $1+2=3$.
+Global attention\index{global attention} scores every note. Local attention\index{local attention} reads only a window of $2D+1$ notes around a center $p_t$. Luong and colleagues used $D=10$. With $S=40$ and the center set to $p_t=t$, step 25 reads notes 15 through 35 and ignores the rest. A second variant predicts the center, $p_t=S\,\sigma(w_p^\top\tanh(W_ps_t))$, and favors notes near it with a Gaussian bump. Either way a step costs $O(D)$ scores instead of $O(S)$.
 
-To match different widths, learn a $d_s\times d_h$ matrix $W$ and use $e_{tj}=s_{t-1}^\top W h_j$. Projecting the notes once costs $O(Sd_sd_h)$ and the dot products cost $O(STd_s)$.
+Luong and colleagues also swapped the order of the read and the state update. Their decoder computes $s_t$ first, uses it as the query to get $c_t$, then combines the two into $\tilde s_t=\tanh(W_c[c_t;s_t])$ to predict $y_t$. With \textbf{input feeding}\index{input feeding}, $\tilde s_t$ also joins the next step's input, so the next read knows what the last one chose. An ensemble of eight such models reached 25.9 BLEU on the WMT 2015 English-to-German task, 1.0 above the best previous entry, a neural translator with an $n$-gram reranker.
 
-Luong and colleagues reversed the order of the read and the state update. Their decoder computes $s_t$ before it has the context $c_t$. It uses $s_t$ as the query to get $c_t$, then combines the two to predict the word $y_t$.
-
-\section{How a read learns to move}
+\section{How a read learns to move}\label{sec:17-grad}
 \conceptanchor{17-3}
-Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
+Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training example tells it the right French word, not which note to read. How can it tell which score to raise?
 
-Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian\index{softmax!Jacobian} has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. For this word's training loss $\mathcal L$, an incoming derivative $\delta=\nabla_c\mathcal L$ gives
+Start with numbers. Take two scalar notes, $1$ for \emph{the} and $5$ for \emph{red}, with scores $0$ and $\log3$. The weights are $1/4$ and $3/4$, so the read is $c=4$. Use the squared loss $\mathcal L=(c-5)^2/2$ as a stand-in for the translation loss, with 5 the read that would help most. Its slope with respect to the read is $c-5=-1$. Before reading the derivation, predict which score gradient descent will raise.
+
+In general, consider one output and drop the target index. Stack the notes as rows of $H\in\mathbb R^{S\times d_h}$, so $c=H^\top\alpha$. The softmax Jacobian\index{softmax!Jacobian} has entries $\partial\alpha_j/\partial z_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. Write $\nabla_c\mathcal L$ for the derivative arriving at the read from the rest of the network, and $\delta_k=\partial\mathcal L/\partial z_k$ for the slope at score $k$. Then
 \[
 \begin{aligned}
- \frac{\partial\mathcal L}{\partial e_k}
- &=\delta^\top\sum_j h_j\alpha_j(\mathbf 1[j=k]-\alpha_k)\\
- &=\alpha_k\delta^\top h_k-\alpha_k\delta^\top\sum_j\alpha_j h_j\\
- &=\alpha_k\delta^\top h_k-\alpha_k\delta^\top c
- =\alpha_k\delta^\top(h_k-c).
+ \delta_k
+ &=(\nabla_c\mathcal L)^\top\sum_j h_j\alpha_j(\mathbf 1[j=k]-\alpha_k)\\
+ &=\alpha_k(\nabla_c\mathcal L)^\top h_k-\alpha_k(\nabla_c\mathcal L)^\top\sum_j\alpha_j h_j
+ =\alpha_k(\nabla_c\mathcal L)^\top(h_k-c).
 \end{aligned}
 \]
-Increasing a score\index{attention!score gradients} shifts the context toward that annotation. This helps when the shift points downhill for the loss, $\delta^\top(h_k-c)<0$. Each annotation also receives a direct gradient $\alpha_k\delta$ from its role as a value, plus contributions through the scoring network.
-
-Take scalar annotations $1,5$ and scores $0,\log 3$. The weights are $1/4,3/4$, so $c=4$. For $\mathcal L=(c-5)^2/2$, $\delta=-1$. Which word's score will descent raise?
+Raising a score\index{attention!score gradients} shifts the read toward that note. That helps when the shift points downhill for the loss, $(\nabla_c\mathcal L)^\top(h_k-c)<0$. For the two scalar notes, $\nabla_c\mathcal L=-1$.
 \begin{center}
 \begin{tabular}{lrrr}
 \toprule
-Word & Note & Weight & Score derivative\\
+Word & Note & Weight & Score slope $\delta_k$\\
 \midrule
 the & 1 & $1/4$ & $0.75$\\
 red & 5 & $3/4$ & $-0.75$\\
 \bottomrule
 \end{tabular}
 \end{center}
+Gradient descent subtracts these slopes, so it raises the score for \emph{red} and lowers the score for \emph{the}. The slopes sum to zero because a common score shift leaves softmax unchanged.
 
-Descent raises the score for \emph{red} and lowers the score for \emph{the}. The derivatives sum to zero because a common score shift leaves softmax unchanged. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}. The note already contains clues from neighboring words.
+The lab uses a different loss, and the formula covers it. Let the notes be one-hot labels, so $c=\alpha$, and let the loss be the cross-entropy $-\log c_{k^*}$ for the desired position $k^*$. Then $\nabla_c\mathcal L=-e_{k^*}/\alpha_{k^*}$, where $e_{k^*}$ is the one-hot vector for $k^*$, and the formula gives $\delta_j=\alpha_j-\mathbf 1[j=k^*]$, the same $\alpha-\text{target}$ rule Appendix~\ref{ch:A} derives for softmax with cross-entropy.
 
-How do these slopes reach the shared weights\index{additive attention!weight gradients}? Write $s$ for the previous decoder state, $u_k=\tanh(W_s s+W_h h_k+b_a)$ for the scorer's hidden vector and $g_k=\partial\mathcal L/\partial e_k$ for the score slope. Backpropagating through $e_k=v^\top u_k$ and $\tanh$ gives $a$ slopes on the hidden inputs, $r_k=g_k v\odot(1-u_k^2)$. Sum the contributions from all notes for this read.
+A large weight is not proof of use. Even a 90 percent share for $h_2$ does not establish that the output used only \emph{red}, because the note already contains clues from neighboring words. Whether attention weights explain a model's decision at all is disputed\index{attention!as explanation} \parencite{jain2019attention,wiegreffe2019attention}.
+
+How do these slopes reach the shared weights\index{additive attention!weight gradients}? Write $s$ for the previous decoder state and $u_k=\tanh(W_s s+W_h h_k+b_a)$ for the scorer's hidden vector at note $k$, so $z_k=w_a^\top u_k$. Backpropagating through $\tanh$ gives $d_a$ slopes on the hidden inputs, $\rho_k=\delta_k\,w_a\odot(1-u_k^2)$. Sum the contributions from all notes for this read.
 \[
  \begin{aligned}
- \nabla_v\mathcal L&=\sum_k g_k u_k, & \nabla_{b_a}\mathcal L&=\sum_k r_k,\\
- \nabla_{W_h}\mathcal L&=\sum_k r_k h_k^\top, & \nabla_{W_s}\mathcal L&=\Big(\sum_k r_k\Big)s^\top .
+ \nabla_{w_a}\mathcal L&=\sum_k \delta_k u_k, & \nabla_{b_a}\mathcal L&=\sum_k \rho_k,\\
+ \nabla_{W_h}\mathcal L&=\sum_k \rho_k h_k^\top, & \nabla_{W_s}\mathcal L&=\Big(\sum_k \rho_k\Big)s^\top ,\\
+ \nabla_{h_k}\mathcal L&=\alpha_k\nabla_c\mathcal L+W_h^\top\rho_k, & \nabla_{s}\mathcal L&=W_s^\top\sum_k \rho_k .
  \end{aligned}
 \]
-For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Translation errors can train the scorer even when nobody labels the word pairs.
+Each $\rho_k$ has length $d_a$, so $\nabla_{W_h}\mathcal L$ has the shape of $W_h$, $d_a\times d_h$. A note receives two gradients, one for its part in the average and one through the scorer. The backward pass costs the same order as the forward pass, $O(Sd_ad_h)$ per read. If a scorer had produced the two-note scores $0$ and $\log3$ from hidden vectors $u_1$ and $u_2$, the update to $w_a$ would use $\nabla_{w_a}\mathcal L=0.75u_1-0.75u_2$. Translation errors train the scorer even though nobody labels which English word matches which French word.
 
-\checkit{Both notes now contain 5, and you want a context of 4. Should you change the scores or the notes?}{Change the notes. Every mix gives $c=5$, so $h_k-c=0$ for both notes. Each score derivative vanishes even though the loss is positive.}
+\checkit{Both notes now contain 5, and you want a read of 4, so the loss is $(c-4)^2/2$. Should you change the scores or the notes?}{Change the notes. Every mix gives $c=5$, so $h_k-c=0$ for both notes. Each score slope vanishes even though the loss is positive. The note gradients $\alpha_k\nabla_c\mathcal L=\alpha_k$ are not zero.}
 
-\labsection{Learn a reverse read}
-To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/17.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
+\labsection{Reorder with a table, then with a scorer}
+Run \texttt{python labs/17.py}. The task needs no French: read $5,-2,9,3$ backward. The first part shows that a soft read can express any reordering. The second shows a scorer that computes the reordering from the notes themselves.
 
-Softmax turns each row into shares $\alpha$ that sum to one. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a 1 at its position and zeros elsewhere. A read averages the labels with weights $\alpha$, giving back the shares themselves. The cross-entropy loss is the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
+The first part learns a free $4\times4$ table of scores, one row per output and one column per input position. Before running it, predict where the first row puts its weight. Softmax turns each row into shares $\alpha$ that sum to one. Each input is labeled with a one-hot vector (Chapter~\ref{ch:4}), a 1 at its position and zeros elsewhere, so a read of the labels gives back the shares themselves. The loss is the cross-entropy of the desired position, and Section~\ref{sec:17-grad} showed that its score slope is $\alpha-\text{target}$ per row. After 100 updates at step size one, the first row gives about $0.9924$ of its weight to the last position, which holds 3, and every row gives the same weight to its own target. Read the values $5,-2,9,3$ with these shares and you get about $3.01,8.95,-1.94,4.99$.
 
-Replace the one-hot labels with $5,-2,9,3$. The same shares give about $3.01,8.95,-1.94,4.99$. The first output is close to 3, the last input.
+Mask the last position as in Section~\ref{sec:17-read} and the other three positions get $1/3$ each in the first row. They started equal at zero and received identical updates, so softmax splits the weight evenly among them. Mask a whole row and the script rejects it.
 
-Short sentences in a batch may end in \textbf{padding}, filler tokens that make the lengths match. To ignore a position, set its score to minus infinity before softmax. This \textbf{masking}\index{attention!masking} gives it zero weight. Mask the last position and the other three positions each get $1/3$ in the first row. Mask the whole row and the script rejects it. There is nothing left to read.
+The second fit swaps only the middle positions, as \emph{la maison rouge} swaps \emph{house} and \emph{red}. The toy pads the source with an end marker so the table is square. The values $(1,2,3,4)$ stand for \emph{the}, \emph{red}, \emph{house} and the end symbol, and the script reads $(1.02,2.99,2.01,3.98)$. One fixed table can't learn both orders. Its first row must favor the last position for reversal and the first for the swap. It has exactly four columns, so it fixes the length too, and it never looks at the notes.
 
-The second fit swaps only the middle positions, as in the French translation. Let $(1,2,3,4)$ stand for \emph{the}, \emph{red}, \emph{house} and the end symbol. Predict the result. The script gives $(1.02,2.99,2.01,3.98)$. Why can't one fixed table learn both orders? Its first row must favor the last word for reversal and the first for this swap. The table fixes the length too. A shared scorer could use the actual notes to choose which word to read at each step.
+The second part replaces the table with the additive scorer of Section~\ref{sec:17-read}, with hand-set weights and $d_a=4$. Each note is the value followed by a one-hot code of its position, so $d_h=5$, and the query at each output step is a one-hot code of that step. $W_h$ reads only the position code, $W_s$ points each output step at the mirror position, $b_a$ subtracts 6 from every hidden input and $w_a=(3,3,3,3)$. A hidden unit receives 4 when the query asks for its position and another 4 when the note sits there, so its input is $+2$, $-2$ or $-6$. Since $\tanh 2\approx0.964$ and $\tanh(-6)\approx-1$, the last note scores $3(0.964-3)=-6.108$ for the first output and each other note scores $3(-2\times0.964-2)=-11.784$. The gap of $5.676$ gives the last note $e^{5.676}/(e^{5.676}+3)\approx0.9898$ of the weight. The same weights read $5,-2,9,3$ as about $3.01,8.93,-1.92,4.98$ and $1,2,3,4$ as $3.98,2.99,2.01,1.02$. The scorer reverses any four inputs because it scores positions, not values.
 
-The script also checks the squared-loss derivatives $0.75,-0.75$ from Section 16.3. Look for \texttt{read(scores + 2)} to test your next prediction.
+Remove the position code and the scorer sees four notes that look alike to it. The script finds every weight equal to $1/4$ and every read equal to the mean, $3.75$, the failure Section~\ref{sec:17-read} warned about. With random weights, it also confirms the Check in that section: a scorer without $\tanh$ gives the same weights for two different queries, and the $\tanh$ scorer does not. Finally it compares every gradient formula of Section~\ref{sec:17-grad}, for $w_a$, $W_h$, $W_s$, $b_a$ and the notes, with centered differences (Chapter~\ref{ch:2}), and checks the two-note slopes $0.75$ and $-0.75$.
 
-\checkit{The first row favors the last position for reversal. You add two to every score in that row for the swap task. Can that make the first position win?}{Adding two multiplies each vote by $e^2$, which cancels when you divide by the total. The last position still wins. To change the order, the scorer has to change the gap between positions.}
-
-On paper you can point to the five letters of \emph{house}. In a recording, how would you decide where one sound ends and the next begins?
+Here each note was a word you could point to, and attention learned the alignment without anyone labeling it. In a recording of someone spelling AA, which stretch of sound is one note?
 
 \primaryreading
 \paper{https://doi.org/10.3115/v1/D14-1179}{Cho, van Merriënboer, Gülçehre, et al., 2014}{Learning phrase representations using RNN encoder–decoder for statistical machine translation}{Locate the phrase score in the larger translation system.}
 \paper{https://proceedings.neurips.cc/paper_files/paper/2014/hash/5a18e133cbf9f257297f410bb7eca942-Abstract.html}{Sutskever et al., 2014}{Sequence to sequence learning with neural networks}{Read the source reversal experiment.}
-\paper{https://doi.org/10.48550/arXiv.1409.0473}{Bahdanau et al., 2014 preprint}{Neural machine translation by jointly learning to align and translate}{Trace one alignment and find how translation quality changes with sentence length.}
+\paper{https://doi.org/10.48550/arXiv.1409.0473}{Bahdanau et al., 2014; ICLR 2015}{Neural machine translation by jointly learning to align and translate}{Trace one alignment and find how translation quality changes with sentence length.}
 \paper{https://doi.org/10.18653/v1/D15-1166}{Luong et al., 2015}{Effective approaches to attention-based neural machine translation}{Compare the score functions and local attention windows.}
 
 \furtherreading
@@ -186,6 +215,8 @@ On paper you can point to the five letters of \emph{house}. In a recording, how 
 \further{chaudhari2021attentive}{Classifies attention models by how many sequences, positions, representations and abstraction levels they attend over, and follows the idea from translation into vision, speech and recommendation.}
 \further{koehn2017six}{Measures where attention-based translation still failed in 2017: long sentences, rare words, attention weights that drift from word alignments, and beam search that gets worse as the beam widens.}
 \further{sennrich2016neural}{Splits rare words into byte-pair subword units, which lets a translator like Bahdanau's copy or transliterate names it never saw whole in training.}
+\further{jain2019attention}{Tests whether attention weights explain a model's decisions by finding different weightings that leave the prediction unchanged.}
+\further{wiegreffe2019attention}{Replies to Jain and Wallace with tests that ask when attention weights can serve as an explanation and when they cannot.}
 \further[Sections 24.3--24.4]{russell2021artificial}{Presents sequence-to-sequence models, attention and beam-search decoding in textbook notation, then the transformer that replaced the recurrent parts.}
 
 \nocite{cho2014learning,sutskever2014sequence,bahdanau2014neural,luong2015effective}

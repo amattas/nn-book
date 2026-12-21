@@ -8,7 +8,7 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 
-def bars(centers, dense=False):
+def bars(centers, dense=False, pad=0):
     images, labels = [], []
     for i, j in centers:
         for cls in (0, 1):
@@ -21,8 +21,11 @@ def bars(centers, dense=False):
             labels.append(cls)
     if dense:
         return np.array(images).reshape(len(images), 1, 81), np.array(labels)
-    return sliding_window_view(np.array(images), (3, 3), axis=(1, 2)).reshape(
-        len(images), 49, 9
+    # A ring of zeros lets a window start one square outside the picture.
+    images = np.pad(np.array(images), ((0, 0), (pad, pad), (pad, pad)))
+    sites = (9 + 2 * pad - 3 + 1) ** 2
+    return sliding_window_view(images, (3, 3), axis=(1, 2)).reshape(
+        len(images), sites, 9
     ), np.array(labels)
 
 
@@ -42,7 +45,29 @@ def forward_backward(P, y, K):
     return prob, grad
 
 
+def worked_example():
+    # The chapter's hand-worked filter: rows of K subtract left from right.
+    X = np.array([[1.0, 3, 3], [0, 2, 2], [1, 1, 1]])
+    K = np.array([[-1.0, 1], [-1, 1]])
+    windows = sliding_window_view(X, (2, 2))  # (2, 2) sites, each 2 by 2
+    z = np.einsum("ijuv,uv->ij", windows, K)
+    delta = z  # Loss 0.5 * sum(z**2) has slope z at each score.
+    grad_K = np.einsum("ij,ijuv->uv", delta, windows)
+    grad_X = np.zeros_like(X)
+    for i, j in np.ndindex(z.shape):
+        grad_X[i : i + 2, j : j + 2] += delta[i, j] * K
+    print("Worked scores", z.tolist(), "loss", 0.5 * (z**2).sum())
+    print("Filter gradient", grad_K.tolist(), "bias gradient", delta.sum())
+    print("Center-pixel gradient", grad_X[1, 1])
+    assert z.tolist() == [[4, 0], [2, 0]], f"{z=}"
+    assert 0.5 * (z**2).sum() == 10, f"{z=}"
+    assert grad_K.tolist() == [[4, 16], [2, 10]], f"{grad_K=}"
+    assert delta.sum() == 6, f"{delta.sum()=}"
+    assert grad_X[1, 1] == 6, f"{grad_X=}"
+
+
 if __name__ == "__main__":
+    worked_example()
     train = bars([(4, 4)])
     centers = [(i, j) for i in range(2, 7) for j in range(2, 7) if (i, j) != (4, 4)]
     test = bars(centers)
@@ -53,6 +78,9 @@ if __name__ == "__main__":
         probs, _ = forward_backward(*train, filters)
         return -np.log(probs.diagonal()).mean()
 
+    # The centered difference is valid here because no two windows tie.
+    start = np.sort(train[0] @ K.T, axis=1)
+    assert (start[:, -1] - start[:, -2]).min() > 1e-4, "tied windows at start"
     _, grad = forward_backward(*train, K)
     for idx in np.ndindex(K.shape):
         delta = np.zeros_like(K)
@@ -99,8 +127,10 @@ if __name__ == "__main__":
     print("Vertical-class filter", vertical.round(2), sep="\n")
     print("Horizontal-class filter", horizontal.round(2), sep="\n")
     assert np.allclose(vertical[:, 2], 1.70, atol=0.005), f"{vertical[:, 2]=}"
+    assert np.abs(vertical[:, :2]).max() < 0.04, f"{vertical[:, :2]=}"
     assert vertical.sum(axis=0).argmax() == 2, f"{vertical.sum(axis=0).argmax()=}"
     assert horizontal.sum(axis=1).argmax() == 1, f"{horizontal.sum(axis=1).argmax()=}"
+    assert np.allclose(horizontal[1], 1.8, atol=0.015), f"{horizontal[1]=}"
     print("Held-out translations", correct, "/", len(prob))
     assert correct == 48, f"{correct=}"
     reference = np.tile(forward_backward(*train, K)[0], (24, 1))
@@ -120,6 +150,15 @@ if __name__ == "__main__":
         assert index % 2 == 0, f"Unexpected horizontal miss at {ring[index // 2]}"
         assert ring[index // 2][1] == 1, f"Unexpected missed center {ring[index // 2]}"
     assert np.isclose(prob[0, 1], 0.80, atol=0.01), f"{prob[0, 1]=}"
+    horizontal_at_corner = float(prob[0, 1])
+
+    # One ring of zeros: the window may start at column -1.
+    padded = bars(ring, pad=1)
+    assert padded[0].shape == (48, 81, 9), f"{padded[0].shape=}"
+    prob, _ = forward_backward(*padded, K)
+    padded_correct = (prob.argmax(axis=1) == padded[1]).sum()
+    print("Border translations with padding", padded_correct, "/", len(prob))
+    assert padded_correct == 48, f"{padded_correct=}"
 
     # Baseline with independent weights at all 81 positions.
     dense_train = bars([(4, 4)], dense=True)
@@ -131,5 +170,5 @@ if __name__ == "__main__":
     probs, _ = forward_backward(*dense_test, dense)
     dense_correct = (probs.argmax(axis=1) == dense_test[1]).sum()
     print("Independent pixel weights", dense_correct, "/", len(probs))
-    print("Horizontal confidence at (1, 1)", round(float(prob[0, 1]), 3))
+    print("Horizontal confidence at (1, 1)", round(horizontal_at_corner, 3))
     assert dense_correct == 19, f"{dense_correct=}"

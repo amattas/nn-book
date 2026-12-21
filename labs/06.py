@@ -43,6 +43,10 @@ def check(linear=False):
     assert worst < 1e-7, f"{worst=}"
 
 
+def grad_norm(linear=False):
+    return np.sqrt(sum(np.sum(grad**2) for grad in evaluate(linear)[2]))
+
+
 if __name__ == "__main__":
     initial = [param.copy() for param in params]
 
@@ -82,14 +86,40 @@ if __name__ == "__main__":
     b.fill(0)
     c.fill(0)
     print("New initialization, seed 4")
+    start_norm = grad_norm()
     loss, p = train()
+    # The run stalls on a plateau: rows (1, 0) and (1, 1) sit near p = 1/2,
+    # so the loss is near 2 log 2 / 4 from those two rows alone.
     assert np.isclose(loss, 0.3509, atol=5e-5), f"{loss=}"
     assert np.sum((p > 0.5) != y) == 2, f"{np.sum((p > 0.5) != y)=}"
-    assert np.all(np.abs(p[2:] - 0.5) < 0.01), f"{np.abs(p[2:] - 0.5) < 0.01=}"
-    print("Seed 4 after 2,200 steps")
-    loss, p = train(steps=200)
-    assert np.array_equal(p > 0.5, y), f"{p=}"
-    print("Seed 4 after 10,000 steps")
-    loss, p = train(steps=7800)
+    assert abs(loss - np.log(2) / 2) < 0.01, f"{loss=}"
+    assert np.all(np.abs(p[2:] - 0.5) < 0.01), f"{p[2:]=}"
+    h = np.tanh(X @ W.T + b)
+    stalled_norm = grad_norm()
+    print(f"Plateau value 2 log 2 / 4 = {np.log(2) / 2:.4f}")
+    print(f"Gradient size {start_norm:.4f} at the start, {stalled_norm:.4f} at step 2,000")
+    print("Hidden values for (1, 0):", h[2].round(2))
+    print("Hidden values for (1, 1):", h[3].round(2))
+    print(f"Largest tanh slope 1 - h^2 on these rows: {np.max(1 - h[2:] ** 2):.2f}")
+    # Both rows land on nearly the same saturated hidden vector.
+    assert np.max(np.abs(h[2] - h[3])) < 0.05, f"{h[2:]=}"
+    assert np.max(1 - h[2:] ** 2) < 0.05, f"{1 - h[2:] ** 2=}"
+    assert stalled_norm < start_norm / 5, f"{stalled_norm=}, {start_norm=}"
+    escape = None
+    for step in range(2000, 10000):
+        loss, _, grads = evaluate()
+        if escape is None and loss < 0.1:
+            escape = step
+        for param, grad in zip(params, grads):
+            param -= 0.2 * grad
+    loss, p, _ = evaluate()
+    print(f"Loss first falls below 0.1 at step {escape:,}")
+    print(f"Seed 4 after 10,000 steps, mean loss {loss:.4f}")
+    h = np.tanh(X @ W.T + b)
+    print("Hidden values for (1, 0):", h[2].round(2))
+    print("Hidden values for (1, 1):", h[3].round(2))
+    # The third unit now separates the two rows that shared a hidden vector.
+    assert h[2, 2] - h[3, 2] > 1, f"{h[2:, 2]=}"
+    assert 2000 < escape < 3000, f"{escape=}"
     assert np.array_equal(p > 0.5, y), f"{p=}"
     assert np.isclose(loss, 0.0017, atol=5e-5), f"{loss=}"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 08. Train an Elman-style RNN by full BPTT on a one-bit delay.
+"""Lab 08. Train a simple RNN by full BPTT to recall the previous bit.
 
 Try: At the end, compare the mean accuracies over the same 15 starts:
     for delay in (2, 3):
@@ -91,7 +91,7 @@ if __name__ == "__main__":
     for reset in (False, True):
         loss, p, _ = evaluate(reset)
         acc = np.mean((p >= 0.5) == Y)
-        print(f"Reset each step {reset}, loss {loss:.5f}, accuracy {acc:.4f}")
+        print(f"Memory wiped at every step {reset}, loss {loss:.5f}, accuracy {acc:.4f}")
         assert acc == (0.5 if reset else 1.0), f"{acc=}"
 
     longer = np.random.default_rng(8).choice([-1.0, 1.0], size=(500, 50))
@@ -100,10 +100,38 @@ if __name__ == "__main__":
     print("Longer sequences:", correct, "correct out of", p.size)
     assert correct == p.size, f"only {correct} correct out of {p.size}"
 
+    # Count packages: a rise is a +1 whose predicted previous sign is -1.
+    counted = int(np.sum((longer[:, 1:] > 0) & (p < 0.5)))
+    rises = int(np.sum((longer[:, 1:] > 0) & (longer[:, :-1] < 0)))
+    print("Rises counted from the predictions:", counted, "of", rises)
+    assert counted == rises, f"{counted=} {rises=}"
+
+    # How much of a nudge to the state survives k steps later?
+    states = [np.zeros((len(longer), len(v)))]
+    for x in longer.T:
+        states.append(np.tanh(x[:, None] @ U.T + states[-1] @ W.T))
+    survive = {}
+    for k in (1, 2, 5, 10):
+        norms = []
+        for i in range(len(longer)):
+            J = np.eye(len(v))
+            for t in range(30, 30 - k, -1):
+                J = J @ ((1 - states[t][i] ** 2)[:, None] * W)
+            norms.append(np.linalg.norm(J, 2))
+        survive[k] = np.mean(norms)
+        print(f"Nudge kept after {k} steps (mean largest stretch): {survive[k]:.2e}")
+    largest = np.linalg.svd(W, compute_uv=False)[0]
+    print(f"Largest singular value of W: {largest:.2f}")
+    assert largest > 2 and 0.3 < survive[1] < 0.4, f"{largest=} {survive[1]=}"
+    assert survive[10] < 1e-6, f"{survive[10]=}"
+
     full, truncated = np.array([compare(seed, delay=2) for seed in range(15)]).T
     assert np.all(full == 1.0), f"full accuracies {full}"
-    # Rounding differences can change which predictions cross 0.5 after 600 updates.
-    assert truncated.min() < 0.75, f"{truncated.min()=}"
-    assert 0.75 < truncated.mean() < 0.9, f"{truncated.mean()=}"
+    # Float rounding can move a few predictions across 0.5, so check ranges.
+    assert 0.8 < truncated.mean() < 0.9, f"{truncated.mean()=}"
+    assert truncated.min() < 0.7 and truncated.max() == 1.0, f"{truncated}"
     print(f"Delay 2, {len(full)} starts: full accuracy {full.min():.0%} on every start")
-    print("Truncated: mean accuracy between 75% and 90%, at least one start below 75%")
+    print(
+        f"Truncated: mean {truncated.mean():.1%}, lowest {truncated.min():.1%},"
+        f" highest {truncated.max():.0%}"
+    )
