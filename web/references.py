@@ -27,6 +27,15 @@ def words(value):
     return "".join(c for c in value.casefold() if c.isalnum())
 
 
+def family_name(author):
+    # Pandoc 3.1 splits "van den Oord" across two CSL fields. Newer versions
+    # preserve the braced surname in the family field.
+    if "family" not in author:
+        return author.get("literal", "")
+    particle = author.get("non-dropping-particle", "")
+    return f"{particle} {author['family']}".strip()
+
+
 def registry_differences(bibliography):
     """Report catalog differences for editorial review. Some records omit fields."""
     records = json.loads(Path("web/doi-records.json").read_text())
@@ -38,7 +47,7 @@ def registry_differences(bibliography):
         if doi not in records:
             raise ValueError(f"{key}: refresh web/doi-records.json for {doi}")
         authors, title, year, venue = records[doi]
-        actual = [a.get("family", a.get("literal", "")) for a in entry["author"]]
+        actual = [family_name(a) for a in entry["author"]]
         fields = {
             "authors": (authors, actual),
             "title": (title, entry["title"]),
@@ -57,7 +66,7 @@ def check_record(key, number, pointer, row, bibliography):
     entry = bibliography[key]
     _, author, title, url, _ = row
     first = entry["author"][0]
-    family = first.get("family", first.get("literal"))
+    family = family_name(first)
     year = str(entry["issued"]["date-parts"][0][0])
     if "original-date" in entry:
         year = f'{entry["original-date"]["date-parts"][0][0]}/{year}'
@@ -72,7 +81,7 @@ def check_record(key, number, pointer, row, bibliography):
     # APA adds the given-name initial to distinguish authors with the same surname.
     if first.get("given"):
         author = author.removeprefix(f"{first['given'][0]}. ")
-    if not author.startswith(family) or not re.search(r"\b" + year + r"[ab]?\b", author):
+    if not family or not author.startswith(family) or not re.search(r"\b" + year + r"[ab]?\b", author):
         raise ValueError(f"Chapter {number}, {key}: expected {family}, {year} in {author}")
     if words(expected_title) != words(title) or expected_url != url:
         raise ValueError(f"Chapter {number}, {key}: title or link differs from bibliography")
