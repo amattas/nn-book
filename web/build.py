@@ -152,7 +152,9 @@ def main():
         bundle.write("LICENSES/MIT.txt", "LICENSE.txt")
         for lab in sorted(Path("labs").glob("*.py")):
             bundle.write(SITE / lab, lab)
-    for person in ["mina", "leo", "karen", "frank", "geoffrey", "fei"]:
+    # Ship every portrait the TeX export approved.
+    approved = re.findall(r"portrait@([a-z]+)", Path("manuscript/style/characters.tex").read_text())
+    for person in dict.fromkeys(p for p in approved if p not in ("speech", "thought")):
         shutil.copy(Path("preview/character-proposal") / (person + ".svg"), ASSETS)
     colors = dict(
         re.findall(

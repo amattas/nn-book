@@ -2,6 +2,7 @@
 """Lab 11. Expected negative-sampling objective on a tiny weighted corpus.
 
 Try: Predict which word will be closest to cat after the dog and bus counts swap.
+Then predict the dog-sleeps score after that pair is hidden from training.
 """
 
 import numpy as np
@@ -11,32 +12,43 @@ contexts = ["eats", "sleeps", "stops", "parks"]
 counts = np.array([[9, 7, 1, 1], [7, 9, 1, 1], [1, 1, 9, 7], [1, 1, 7, 9.0]])
 
 
-def fit(width, counts):
+def fit(width, counts, keep=None):
+    """Return the loss before and after training, the cosines and the scores.
+
+    keep is a 0/1 mask; a 0 removes that (word, context) cell from both the
+    real and the noise term, so training never sees the pair at all.
+    """
+    if keep is None:
+        keep = np.ones_like(counts)
     # One uniformly sampled negative per positive, averaged analytically.
-    neg = counts.sum(axis=1, keepdims=True) / len(contexts)
+    # A hidden cell also leaves the word's total, so it cannot set the noise rate.
+    neg = (keep * counts).sum(axis=1, keepdims=True) / len(contexts)
     rng = np.random.default_rng(42)
-    # E and U have one row per word and context respectively.
+    # E holds one row per word (the center vectors v), U one row per context
+    # (the context vectors u). This U is not the chapter's output matrix.
     E = rng.normal(0, 0.1, (len(words), width))
     U = rng.normal(0, 0.1, (len(contexts), width))
+    total = (keep * counts).sum()
 
     def objective():
         scores = E @ U.T
         return (
-            counts * np.logaddexp(0, -scores) + neg * np.logaddexp(0, scores)
-        ).sum() / counts.sum()
+            keep * (counts * np.logaddexp(0, -scores) + neg * np.logaddexp(0, scores))
+        ).sum() / total
 
     before = objective()
     for _ in range(1000):
         scores = E @ U.T
-        gradient = ((counts + neg) / (1 + np.exp(-scores)) - counts) / counts.sum()
+        gradient = keep * ((counts + neg) / (1 + np.exp(-scores)) - counts) / total
         E, U = E - 0.5 * (gradient @ U), U - 0.5 * (gradient.T @ E)
+    # Gradient descent from small random values keeps the two tables balanced.
     assert np.allclose(E.T @ E, U.T @ U, atol=0.1), (E.T @ E, U.T @ U)
     unit = E / np.linalg.norm(E, axis=1, keepdims=True)
-    return before, objective(), unit @ unit.T
+    return before, objective(), unit @ unit.T, E @ U.T
 
 
 if __name__ == "__main__":
-    before, after, similarity = fit(2, counts)
+    before, after, similarity, scores = fit(2, counts)
     print(f"loss before {before:.6f}, after {after:.6f}")
     print("cosines", words)
     print(similarity.round(3))
@@ -46,9 +58,32 @@ if __name__ == "__main__":
     assert np.allclose([before, after], [1.386, 1.197], atol=0.0005), [before, after]
     assert similarity[0, 1] > 0.99, similarity[0]
     assert np.isclose(similarity[0, 2], -0.386, atol=0.001), similarity[0, 2]
+
+    # Best possible score for each cell on its own: log(real / expected noise).
+    target = np.log(counts / (counts.sum(axis=1, keepdims=True) / len(contexts)))
+    print("targets for cat", target[0].round(3), "width 2 scores", scores[0].round(3))
+    assert np.allclose(target[0], [0.693, 0.442, -1.504, -1.504], atol=0.001)
+    strengths = np.linalg.svd(target, compute_uv=False)
+    print("pattern strengths (singular values)", strengths.round(2))
+    assert np.allclose(strengths, [4.14, 1.87, 0.25, 0.25], atol=0.005), strengths
+    # Width 2 keeps the animal-vehicle split but averages the 9-versus-7 cells.
+    assert np.allclose(scores[0], [0.575, 0.575, -1.504, -1.504], atol=0.001), scores[0]
+
     wider = fit(3, counts)[2]
     print(f"cat and dog, width 3: {wider[0, 1]:.4f}")
     assert np.isclose(wider[0, 1], 0.884, atol=0.001), wider[0, 1]
+
+    # Hide dog-sleeps completely, then ask how the model scores it.
+    keep = np.ones_like(counts)
+    keep[1, 1] = 0
+    hidden = fit(2, counts, keep)[3]
+    print("dog scores with dog-sleeps hidden", hidden[1].round(3))
+    print(f"bus-sleeps {hidden[2, 1]:.3f}, cat-sleeps {hidden[0, 1]:.3f}")
+    assert np.allclose(hidden[1], [1.135, 1.059, -0.811, -0.811], atol=0.001), hidden[1]
+    assert np.isclose(hidden[2, 1], -1.504, atol=0.001), hidden[2, 1]
+    assert np.isclose(hidden[0, 1], 0.442, atol=0.001), hidden[0, 1]
+    # Sleeps ranks second for dog, far above the vehicle contexts.
+    assert hidden[1, 1] > hidden[1, 2:].max() + 1.5, hidden[1]
 
     swapped = counts.copy()
     swapped[[1, 2]] = swapped[[2, 1]]

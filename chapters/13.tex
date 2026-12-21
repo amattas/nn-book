@@ -1,49 +1,55 @@
 \lesson{Making depth trainable}{2010--2018}{Your program reads a scoreboard on camera. You add ten layers to help it handle glare. How can it keep the scores it already reads correctly?}
-In a clear picture the scoreboard shows 80 points and your program reads 80. Why should extra layers hurt? In early experiments, deeper networks sometimes made more mistakes even on the examples used to train them.
+Chapter~\ref{ch:12} gave a deep network a head start. It trained each layer on its own, then stacked the layers and trained the whole network. That cost one extra training run per layer, and the chapter's lab got stuck when its weights started at zero. Two sensors needed one small layer. A camera fighting glare needs many. Can a deep stack learn from random starting weights, with no pretraining at all?
 
-Each new layer is a function. Suppose the first one receives 80. If the function replaces the score with its own guess and returns zero, the score drops to zero. Ask the function how much to \emph{add} instead. A return value of zero now preserves 80. A return value of three raises it to 83.
+In a clear picture the scoreboard shows 80 points and your program reads 80. Inside the network that 80 is one feature value among many. Follow just this one through the new layers. Each layer starts with random weights. If every weight started at zero instead, all the units in a layer would compute the same thing and receive the same update, so they could never take on different jobs. The size of the random weights decides what happens to 80. If each layer happens to halve what it receives, 80 becomes 40, then 20, and after ten layers about $0.08$. Chapter~\ref{ch:8}'s signal halved at every step and was down to a millionth after twenty. Extra layers can erase what the program already knew.
 
-In a \textbf{residual block}\index{residual blocks}, a group of layers computes a correction. The residual is what's left to add to reach the right answer. A shortcut, or \textbf{skip connection}\index{skip connections!residual shortcuts}, carries the original numbers around the group so the program can add the correction to them. This gives a deep network, one with many layers in a row, a way to keep useful work from earlier layers.
+Change what each layer is asked to do. A layer that replaces what it receives loses the score whenever it outputs 0. Ask the layer how much to \emph{add} instead. A shortcut carries 80 around the layer, and the layer's output is added to it. An output of 0 now keeps 80, and an output of 3 gives 83. In a \textbf{residual block}\index{residual blocks}, a group of layers computes such a correction. The residual is what's left to add to reach the right answer. The shortcut is a \textbf{skip connection}\index{skip connections!residual shortcuts}.
 
-Ten blocks each add three to a correct score of 80. What comes out, and is it still correct?
+The shortcut also keeps every correction. Ten blocks that each add 3 to a correct 80 give $80+10\times3=110$, already 30 too high. Untrained blocks produce corrections nobody asked for. A trained block learns to add about 0 once the answer is right, so start each block's correction at 0, or close to it. The stack then begins as an exact copy of 80, and training adds only what glare requires.
 
-Each shortcut preserves the score it receives, including every earlier correction. After ten blocks you have $80+10\times3=110$, already 30 too high.
+Three more tools from these years keep the numbers at a workable size. Careful \emph{initialization}\index{weight initialization} picks the size of the random weights so that a typical value neither halves nor doubles from layer to layer, though training later moves the weights away from that size. \emph{Normalization} rescales each layer's outputs during training, which makes one example's result depend on the others processed with it. Per-weight step sizes give each weight a step suited to its own slope, but they can't move a weight whose slope is exactly zero. These tools let deep networks train from random weights, and layer-by-layer pretraining became optional.
 
-You can choose the size of the random starting weights (initialization)\index{weight initialization} or rescale each layer's outputs (normalization). Suppose each layer halves its input. After one layer 80 becomes 40, after two it becomes 20 and after ten it's about $0.08$. The squares fall to a quarter at each step. How can you keep the signal from disappearing?
+The shortcut answered a puzzle reported in 2015. Even with careful starting weights and normalization, a deeper network could make more mistakes than a shallower one on its own training images.
 
-\brush{Inside the network, scores can be negative. The scores $80$ and $-60$ average 10. Their squares, $6{,}400$ and $3{,}600$, average $5{,}000$. This average square is the second moment. Add three to both scores and it becomes $(6{,}889+3{,}249)/2=5{,}069$. For a zero-mean variable it equals the variance. The Jacobian from Chapter~\ref{ch:8} lists the slopes of the outputs with respect to the inputs. Backpropagation multiplies an incoming gradient by the transpose of the Jacobian. See Appendix~\ref{ch:A}.}
+\historynote{kaiming}{plum}{Kaiming He}{he2016deep}{With Xiangyu Zhang\index{Zhang, Xiangyu}, Shaoqing Ren\index{Ren, Shaoqing} and Jian Sun\index{Sun, Jian} at Microsoft Research, He\index{He, Kaiming} trained plain networks of 18 and 34 layers on ImageNet. The deeper one had higher training error, though it could in principle copy the shorter one and pass values unchanged through its extra layers. Their residual networks reached 152 layers. An ensemble of them won the 2015 ImageNet classification challenge with 3.57\% error when five guesses were allowed. Their blocks added corrections to whole stacks of feature maps, not to one score.}
 
-\section{A budget for signal power}
-One layer may produce dozens of scores for each example. After each layer, record the average of the squared outputs across both scores and examples. Squaring keeps positive and negative scores from canceling. If that average halves at every layer, twenty layers leave less than one millionth of the original \textbf{signal power}\index{signal power}. Chapter~\ref{ch:8} traced the same effect across time steps. During training you can run the same check backward on the gradients that tell each layer how to change.
+\brush{Inside the network, values can be negative. The values $80$ and $-60$ average 10. Their squares, $6{,}400$ and $3{,}600$, average $5{,}000$. This average square is the \emph{second moment}, and this chapter calls it the signal's \emph{power}. Add the opening's correction of 3 to both. The squares become $6{,}889$ and $3{,}249$, which average $5{,}069$. The variance, the average square minus the squared mean, stays put: $5{,}000-10^2=5{,}069-13^2=4{,}900$. A constant correction changes the power without changing the spread. For a variable with mean zero the two agree. The symbol $\mathbb E$ is an expectation, the average over random draws, and independent draws don't affect each other (Chapter~\ref{ch:2}). A Bernoulli draw is 1 with probability $p$ and 0 otherwise. The Jacobian from Chapter~\ref{ch:8} lists the slope of each output with respect to each input. For outputs $2x_1$ and $x_1+3x_2$ its rows are $(2,0)$ and $(1,3)$. Backpropagation multiplies an incoming gradient such as $(1,1)$ by the transposed Jacobian and gets $(3,3)$. See Appendix~\ref{ch:A}, Sections~\ref{sec:A-chain} and~\ref{sec:A-expect}.}
 
-\textcite{glorot2010understanding}\index{Glorot, Xavier} studied how the initial weights affect that trace. We can predict the first few averages before training. Chapter~\ref{ch:12} used layer-by-layer pretraining to give each layer a useful starting point. Could random weights work if we chose their scale carefully?
+\section{A budget for signal power}\label{sec:13-power}
+The opening halved a value at each layer. Halving a value quarters its square, and squares are easier to budget, so from here on we track power. After each layer, record the average of the squared outputs across all features and examples. Squaring keeps positive and negative values from canceling. If power halves at each of twenty layers, $2^{-20}$ of it survives, about one millionth. The same check works backward on the gradients that tell each layer how to change. By the end of this section you can choose a weight scale that keeps power level at the start of training.
 
-Take one row of a weight matrix $W\in\mathbb R^{m\times n}$. With zero bias, the weighted sum before the activation is the \textbf{preactivation}\index{preactivation} $z_i=\sum_{j=1}^n W_{ij}x_j$. Suppose the newly drawn weights are mutually independent, symmetric about zero, independent of the input, and have variance $v$. If each input has second moment $q$, then
+Xavier Glorot\index{Glorot, Xavier} and Yoshua Bengio\index{Bengio, Yoshua} \parencite{glorot2010understanding} studied how the initial weights affect that trace. Start with numbers. A unit adds 64 inputs, each with power 1, using weights drawn with mean zero and variance $1/64$. Each product has average square $1/64$. On average the products neither reinforce nor cancel one another, so the sum has power $64\times1/64=1$.
+
+In general, a layer has a weight matrix $W\in\mathbb R^{d_{\text{out}}\times d_{\text{in}}}$ with $d_{\text{in}}$ inputs, its fan-in\index{fan-in}, and $d_{\text{out}}$ outputs, its fan-out. With zero bias, output $i$ before the activation is the \textbf{preactivation}\index{preactivation} $z_i=\sum_{j=1}^{d_{\text{in}}} W_{ij}x_j$. Draw the weights independently of one another and of the input, symmetric about zero, with variance $\sigma_w^2$. Write $\overline{x^2}=d_{\text{in}}^{-1}\sum_j\mathbb E[x_j^2]$ for the input power. Then
 \[
- \mathbb E[z_i^2]=\sum_j\mathbb E[W_{ij}^2 x_j^2]
- +\sum_{j\ne k}\mathbb E[W_{ij}W_{ik}x_jx_k]=nvq.
+ \mathbb E[z_i^2]=\sum_j\mathbb E[W_{ij}^2]\,\mathbb E[x_j^2]
+ +\sum_{j\ne k}\mathbb E[W_{ij}]\,\mathbb E[W_{ik}]\,\mathbb E[x_jx_k]=d_{\text{in}}\sigma_w^2\,\overline{x^2}.
 \]
-The cross terms cancel because distinct weights have zero expected product. The inputs themselves may be correlated. For a linear layer, $v=1/n$ preserves forward power. The analogous backward calculation under an independence approximation suggests $1/m$. Glorot initialization\index{Glorot initialization} compromises with $2/(n+m)$ for approximately linear activations.
+Each cross term is zero because each weight has mean zero and is independent of the other weight and of both inputs. The inputs themselves may be correlated. For a linear layer, $\sigma_w^2=1/d_{\text{in}}$ preserves forward power. Going backward, each input's gradient collects $d_{\text{out}}$ terms, and the same argument, treating weights and incoming gradients as independent, asks for $1/d_{\text{out}}$. \textbf{Glorot initialization}\index{Glorot initialization} compromises at $2/(d_{\text{in}}+d_{\text{out}})$. For a layer from 64 features to 128, forward wants $1/64$, backward wants $1/128$, and Glorot takes $2/192=1/96$. The argument treats the activation as roughly linear near zero. For a convolution, count the fan-in over the whole filter (Chapter~\ref{ch:7}). A $3\times3$ filter over 64 input channels sees $9\times64=576$ inputs.
 
-Return to the rectified linear unit\index{ReLU!signal power} from Chapter~\ref{ch:6}, $\operatorname{ReLU}(z)=\max(0,z)$. Symmetry puts half the expected squared signal on each side of zero. Therefore $\mathbb E[\operatorname{ReLU}(z_i)^2]=nvq/2$. \textcite{he2015delving}\index{He, Kaiming}\index{He initialization} chose $v=2/n$ to compensate. Rectifier outputs are nonnegative. Whenever some are positive, the mean is positive and the variance falls below the second moment. That's why we track the second moment $q$. Training changes the weight distribution, so initialization alone cannot guarantee stable signals.
-
-\textcite{nair2010rectified}\index{Nair, Vinod} tested rectifiers in restricted Boltzmann machines. \textcite{glorot2011deep} trained deep rectifier networks on large labeled datasets without unsupervised pretraining. The $2/n$ rule came later. It preserves expected power at initialization, though one random stack can still shrink or amplify the signal.
-
-With 64 inputs of power one and weight variance $1/64$, the weighted sum has power one. The rectifier leaves half. Doubling the variance to $2/64$ restores power one. In Figure~\ref{fig:13-1}, the left plot shows how the rectifier treats negative inputs. On the right, which rule keeps log power level?
+Rectifiers broke that assumption. A cortex-inspired silicon circuit already used rectifying units \parencite{hahnloser2000digital}\index{Hahnloser, Richard H. R.}, and \textcite{jarrett2009best}\index{Jarrett, Kevin} found that rectifying each stage's outputs helped object recognition. \textcite{nair2010rectified}\index{Nair, Vinod} used rectified linear units in restricted Boltzmann machines. \textcite{glorot2011deep} trained deep rectifier networks on large labeled datasets without unsupervised pretraining. The rectified linear unit\index{ReLU!signal power} from Chapter~\ref{ch:6}, $\operatorname{ReLU}(z)=\max(0,z)$, zeros the negative half of its input. If $z_i$ is symmetric about zero, half of its power lies on each side, so
+\[
+ \mathbb E[\operatorname{ReLU}(z_i)^2]=d_{\text{in}}\sigma_w^2\,\overline{x^2}/2 .
+\]
+The same 64 inputs with variance $1/64$ now leave power $1/2$. \textcite{he2015delving}\index{He, Kaiming}\index{He initialization} doubled the variance to $\sigma_w^2=2/d_{\text{in}}$. Variance $2/64$ restores power 1. Rectifier outputs are nonnegative, so their mean is positive whenever any of them is, and their variance is smaller than their power. That's why this chapter tracks power instead of variance. The $2/d_{\text{in}}$ rule preserves expected power at the start. One random stack can still shrink or amplify it, and training changes the weights. Figure~\ref{fig:13-1} shows the halving on the left and its effect over twenty layers on the right.
 
 \begin{visual}
 % figure-id: 13-1
 \begin{tikzpicture}
+\fill[sky!35] (0,0) -- plot[domain=0:1.7,samples=40] (\x,{0.9*exp(-2*\x*\x)}) -- (1.7,0) -- cycle;
+\draw[ink,dashed] plot[domain=-1.7:0,samples=40] (\x,{0.9*exp(-2*\x*\x)});
+\draw[ink] plot[domain=0:1.7,samples=40] (\x,{0.9*exp(-2*\x*\x)});
 \draw[->,ink] (-1.8,0)--(2,0) node[right] {$z$};
 \draw[->,ink] (0,-.5)--(0,2) node[above] {$\operatorname{ReLU}(z)$};
 \draw[signal] (-1.6,0)--(0,0)--(1.6,1.6);
-\node[below] at (-1,.0) {slope 0};
-\node[right] at (.95,.71) {slope 1};
+\node[note,below] at (-.9,-.05) {zeroed half};
+\node[note,below] at (.95,-.05) {kept half};
+\node[note] at (-1,1.1) {power $\times\tfrac12$};
 \begin{scope}[shift={(4.2,1.75)}]
-\draw[->,ink] (0,-2.3)--(0,.5) node[above] {$\log_{10}(q_\ell/q_0)$};
+\draw[->,ink] (0,-2.3)--(0,.5) node[above] {$\log_{10}$ power ratio};
 \draw[->,ink] (0,0)--(6,0) node[right] {layer};
-\draw[signal] (0,0)--(5.4,0) node[pos=.9,above,ink] {$2/n$};
-\draw[comparison,dashed] (0,0)--(5.4,-2.1) node[above right,ink] {$1/n$};
+\draw[signal] (0,0)--(5.4,0) node[pos=.9,above,ink] {$2/d_{\text{in}}$};
+\draw[comparison,dashed] (0,0)--(5.4,-2.1) node[above right,ink] {$1/d_{\text{in}}$};
 \node[left] at (0,-2.1) {$-6$};
 \draw[dashed,ink] (0,-2.1)--(5.4,-2.1)--(5.4,0);
 \draw[ink] (0,0)--(-.1,0) node[left] {$0$};
@@ -52,66 +58,70 @@ With 64 inputs of power one and weight variance $1/64$, the weighted sum has pow
 \node[below=3pt] at (5.4,-2.1) {20};
 \end{scope}
 \end{tikzpicture}
-\caption{The rectifier zeros negative inputs. At layer $\ell$, $q_\ell$ denotes mean squared output. A log ratio of $-6$ means one millionth of the original power. The idealized expected power after twenty layers with weight variance $1/n$ is $2^{-20}$ of its starting value. At about which layer does the $1/n$ line reach $-3$?}\label{fig:13-1}
+\caption{Left: a rectifier passes the positive half of a symmetric input and zeros the rest, keeping half the power. Right: the expected power after each layer, divided by the starting power, on a log scale. With weight variance $2/d_{\text{in}}$ the line stays level. With $1/d_{\text{in}}$ it falls by $\log_{10}2\approx0.3$ per layer. Where would a line for $1.5/d_{\text{in}}$ end at layer 20?}\label{fig:13-1}
 \end{visual}
 
-A unit can switch off for good\index{ReLU!dead units}. Take $x=(2,-1)^\top$, $w=(1,1)^\top$, $\hat y=\operatorname{ReLU}(w^\top x)$ and loss $(\hat y-3)^2/2$. The score is one and the upstream derivative is $-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the weighted sum falls to $-1$, so the rectifier returns zero. The loss rises from $2$ to $4.5$, but the gradient is $(0,0)$, so descent cannot move the weights back on this example. A unit on the negative side for every example can stay dead. At the kink, use the zero-slope convention of Chapter~\ref{ch:6}.
+A unit can switch off for good\index{ReLU!dead units}. Take $x=(2,-1)^\top$, $w=(1,1)^\top$, $\hat y=\operatorname{ReLU}(w^\top x)$ and loss $(\hat y-3)^2/2$. The output is one, and the slope of the loss with respect to that output is $1-3=-2$. The gate is open, so $\nabla_w\mathcal L=-2x=(-4,2)^\top$. Flip both weights and the weighted sum falls to $-1$, so the rectifier returns zero. The loss rises from $2$ to $4.5$, but the gradient is $(0,0)$, so descent cannot move the weights back on this example. A unit on the negative side for every example can stay dead. At the kink, use the zero-slope convention of Chapter~\ref{ch:6}.
 
-For a batch with one column per unit, print \texttt{(z > 0).mean(axis=0)}. Look for a unit whose active fraction stays at zero across batches.
+To catch dead units, store a batch's preactivations with one column per unit and print \texttt{(z > 0).mean(axis=0)}. Each entry is the fraction of examples on which that unit is active. Look for a unit whose fraction stays at zero across batches.
 
-\section{Dropout, batch normalization and Adam, one at a time}
+\section{Keeping power steady while training}\label{sec:13-training}
 \conceptanchor{13-2}
-Training changes the power you just measured. Masking can raise it, normalization can reset it, and the size of each weight update affects the next pass. Track these three changes separately.
+Section~\ref{sec:13-power} set the starting scale once. In the lab's plain stack at gain one, the gradient reaching the input has about $6\times10^{-7}$ of the power it had at the output, so its typical size is about $1/1{,}300$ as large (Section~\ref{lab:13}). The weights feel this differently. A layer's weight gradient multiplies its backward signal by its input, and in this stack the inputs fade going forward as fast as the backward signal fades going back. The first and last layers' weight gradients differ by a factor of only about $1.55$, a balance \textcite{glorot2010understanding} also observed. Every one of them, though, is about 724 times smaller than in the same stack at gain two. A learning rate tuned for one scale is off by that factor for the other. Training then moves the weights, and the level line in Figure~\ref{fig:13-1} need not stay level. Three tools from 2012 to 2015 each handle one part of this. After this section you can say which failure each one repairs and which it leaves alone.
 
 \subsection{Regularizing by omission}
-A large network can memorize its training examples. Regularization aims to discourage memorization and reduce overfitting (Chapter~\ref{ch:2}). What if a feature it relies on sometimes disappears?
+More layers mean more weights, and a large network can memorize its training examples. Regularization aims to discourage memorization and reduce overfitting (Chapter~\ref{ch:2}). One way is to make any feature the network relies on disappear now and then.
 
-\textcite{hinton2012improving}\index{Hinton, Geoffrey E.} described \textbf{dropout}\index{dropout}. AlexNet used it that year (Chapter~\ref{ch:7}). \textcite{srivastava2014dropout}\index{Srivastava, Nitish} published a fuller study. In the common inverted-dropout convention\index{dropout!inverted scaling}, draw a mask $d_i$ independently from a Bernoulli distribution with keep probability $p>0$ and use $\tilde x_i=d_ix_i/p$. With $p=0.5$, a mask of $(1,0)$ turns $(4,6)$ into $(8,0)$. For fixed $x_i$,
+\textcite{hinton2012improving}\index{Hinton, Geoffrey E.} described \textbf{dropout}\index{dropout}. AlexNet used it that year (Chapter~\ref{ch:7}). \textcite{srivastava2014dropout}\index{Srivastava, Nitish} published a fuller study. In the common inverted-dropout convention\index{dropout!inverted scaling}, draw a mask entry $d_i$ independently as a Bernoulli draw with keep probability $p>0$ and use $\tilde x_i=d_ix_i/p$. With $p=0.5$, a mask of $(1,0)$ turns $(4,6)$ into $(8,0)$. For fixed $x_i$,
 \[
  \mathbb E[\tilde x_i]=x_i,\qquad
  \mathbb E[\tilde x_i^2]=x_i^2/p,\qquad
  \frac{\partial\tilde x_i}{\partial x_i}=d_i/p.
 \]
-Averaging over masks gives back $(4,6)$, but the expected squares double from $(16,36)$ to $(32,72)$. At evaluation, disable masking and use $x$ unchanged. The expected input to a subsequent linear layer is preserved. After a nonlinear operation, the unmasked prediction may only approximate the average over masks. Watch the second moment when mixing dropout with initialization rules.
+Averaging over masks gives back $(4,6)$, but the expected squares double from $(16,36)$ to $(32,72)$. At evaluation, disable masking and use $x$ unchanged. The expected input to a subsequent linear layer is preserved. After a nonlinear operation, the unmasked prediction may only approximate the average over masks. Dropout at $p=0.5$ doubles the power that the next layer receives during training, so account for it when you apply the initialization rules of Section~\ref{sec:13-power}.
 
 \subsection{Normalizing a batch}
-How can we bring the scores back to a common scale during training? Section 13.1 chose the starting scale once. \textcite{ioffe2015batch}\index{Ioffe, Sergey}\index{Szegedy, Christian} introduced \textbf{batch normalization}\index{batch normalization}\index{normalization!batch}. After a chosen layer, subtract each feature's mini-batch mean, divide by its spread and apply a learned scale and offset. For one feature and $B$ examples, let $\mu=B^{-1}\sum_i x_i$ and $s^2=B^{-1}\sum_i(x_i-\mu)^2$. Compute
+Sergey Ioffe\index{Ioffe, Sergey} and Christian Szegedy\index{Szegedy, Christian} \parencite{ioffe2015batch} introduced \textbf{batch normalization}\index{batch normalization}\index{normalization!batch} to bring each layer's outputs back to a common scale during training. After a chosen layer, subtract each feature's mini-batch mean, divide by its spread and apply a learned scale $\gamma$ and offset $\beta$. For one feature and $B$ examples, let $\mu=B^{-1}\sum_i x_i$ and $s^2=B^{-1}\sum_i(x_i-\mu)^2$. Compute
 \[
  \hat x_i=(x_i-\mu)/\sqrt{s^2+\epsilon},\qquad
  y_i=\gamma\hat x_i+\beta .
 \]
-An array of shape $B\times D$ takes $O(BD)$ work. Running means, running variances, scales and offsets each need $D$ entries. The inputs $1,3$ become approximately $-1,1$ before the affine transform. Replace $3$ by $1$ and both normalized values become zero. One example now affects the other's output and gradient.
+Here $\epsilon$ is a small positive constant that keeps the division safe when a feature has no spread in the batch. The inputs $1,3$ become approximately $-1,1$ before the scale and offset. Replace $3$ by $1$ and both normalized values become zero. One example now affects the other's output and gradient.
 
-Write $g_i=\partial\mathcal L/\partial y_i$ and use bars for batch averages. Raising $x_i$ changes the mean at rate $1/B$ and the variance at rate $2(x_i-\mu)/B$, since the centered values sum to zero. The numerator contributes $(\mathbf 1[i=j]-1/B)/\sqrt{s^2+\epsilon}$ to the derivative of $\hat x_j$. The change in the denominator contributes $-\hat x_i\hat x_j/(B\sqrt{s^2+\epsilon})$ to the derivative of $\hat x_j$. Multiply by $\gamma g_j$ and sum over $j$ to obtain
+This is what batch normalization buys for depth. At the start, with $\gamma=1$ and $\beta=0$, every normalized feature has power close to 1 in every batch, whatever the earlier weights did. A stack with batch normalization after each layer cannot drift down the $1/d_{\text{in}}$ line of Figure~\ref{fig:13-1}. An array of shape $B\times d$ takes $O(Bd)$ work. Running means, running variances, scales and offsets each need $d$ entries. The backward pass also needs $\hat x$, so training stores one more $B\times d$ array per normalized layer. For a convolutional layer, each channel gets one mean and one variance taken over the batch and all positions, $B\times H\times W$ numbers. With very small batches the statistics become noisy.
+
+Write $g_i=\partial\mathcal L/\partial y_i$ and use bars for batch averages. Let $\sigma=\sqrt{s^2+\epsilon}$. Raising $x_i$ changes the mean at rate $1/B$ and $s^2$ at rate $2(x_i-\mu)/B$, since the centered values sum to zero. So $\partial\sigma/\partial x_i=(x_i-\mu)/(B\sigma)$ and $\partial(1/\sigma)/\partial x_i=-(x_i-\mu)/(B\sigma^3)$. The numerator contributes $(\mathbf 1[i=j]-1/B)/\sigma$ to the derivative of $\hat x_j$. The denominator contributes $(x_j-\mu)\cdot\partial(1/\sigma)/\partial x_i=-\hat x_i\hat x_j/(B\sigma)$. Multiply by $\gamma g_j$ and sum over $j$ to obtain
 \[
  \frac{\partial\mathcal L}{\partial x_i}=
- \frac{\gamma}{\sqrt{s^2+\epsilon}}
+ \frac{\gamma}{\sigma}
  \big(g_i-\bar g-\hat x_i\,\overline{g\hat x}\big).
 \]
-Check the gradient\index{batch normalization!gradients} on $1,3,5$. The mean is 3 and the variance is $8/3$. With unit scale, negligible $\epsilon$, and incoming derivatives $(1,0,0)$, the input derivatives are approximately $(0.102,-0.204,0.102)$. Why did the last two inputs get a signal? Both helped set the mean and variance.
+Check the gradient\index{batch normalization!gradients} on the batch $1,3,5$, with unit scale and negligible $\epsilon$. Let the incoming derivatives be $(1,0,0)$, so the loss cares only about the first output. Predict whether the second and third inputs receive any gradient before you compute. The mean is 3 and the variance is $8/3$. The input derivatives are approximately $(0.102,-0.204,0.102)$. The last two inputs helped set the mean and variance that shaped the first output, so they share its gradient.
 
 The derivatives sum to zero, as they must because adding a constant to every input leaves the normalized batch unchanged. At evaluation, running averages\index{batch normalization!evaluation} of each feature's training mean and variance replace the batch statistics. An example gets the same prediction alone or in any batch. Poorly estimated statistics or a shift in population can hurt deployment.
 
-\checkit{A layer computes $\max(0,2x+4)$. You move the factor of two to the next layer and get $2\max(0,x+4)$. Find an input that exposes the bug. How would you fix it?}{At $x=-3$ the original gives zero and the new version gives two. Divide the offset by two as well. For $\gamma>0$, $\max(0,\gamma x+\beta)=\gamma\max(0,x+\beta/\gamma)$. A negative scale reverses which side switches on.}
+With fixed statistics, batch normalization is just a scale and offset, so deployed models often fold it into a neighboring layer. Moving a scale across a rectifier needs care.
 
-\textbf{Layer normalization}\index{layer normalization}\index{normalization!layer} \parencite{ba2016layer} takes the mean $\mu$ and variance $s^2$ across the $D$ features of one example. For feature $j$, compute $\hat x_j=(x_j-\mu)/\sqrt{s^2+\epsilon}$, then return $\gamma_j\hat x_j+\beta_j$. A single example $(1,3)$ gives approximately $(-1,1)$ before scaling and shifting, regardless of its neighbors. The same rule works at evaluation time without running averages. It suits one-at-a-time processing. The Transformer in Chapter~\ref{ch:21} uses it in every block.
+\checkit{A layer computes $\max(0,2x+4)$. To fold the factor of two into the next layer, you rewrite it as $2\max(0,x+4)$. Find an input that exposes the bug. How would you fix it?}{At $x=-3$ the original gives zero and the new version gives two. Divide the offset by two as well. For $a>0$, $\max(0,ax+c)=a\max(0,x+c/a)$. A negative scale reverses which side switches on, so it can't move across the rectifier.}
 
-\Needspace{8\baselineskip}
-Compare what happens to $(1,3,5)$ before any learned scale and offset. Which numbers contribute to each average?
+\textbf{Layer normalization}\index{layer normalization}\index{normalization!layer} \parencite{ba2016layer} takes the mean $\mu$ and variance $s^2$ across the $d$ features of one example. For feature $j$, compute $\hat x_j=(x_j-\mu)/\sqrt{s^2+\epsilon}$, then return $\gamma_j\hat x_j+\beta_j$. A single example $(1,3)$ gives approximately $(-1,1)$ before scaling and shifting, regardless of its neighbors. The same rule works at evaluation time without running averages, so it suits processing one example at a time. The Transformer in Chapter~\ref{ch:21} uses it in every block.
+
+\Needspace{9\baselineskip}
+The table applies each operation to the same batch of two examples with two features, rows $(1,3)$ and $(3,7)$, before any learned scale and offset. Batch normalization averages down each column. Layer normalization averages across each row.
 \begin{center}
 \begin{tabular}{lll}
 \toprule
-Operation & Input grouping & Result\\
+Operation & Numbers in each average & Result rows\\
 \midrule
-Dropout, $p=0.5$ & Mask $(1,0,1)$ & $(2,0,10)$\\
-Batch normalization & Three examples, one feature & $(-1.22,0,1.22)$\\
-Layer normalization & One example, three features & $(-1.22,0,1.22)$\\
+Dropout, $p=0.5$, mask rows $(1,0)$, $(1,1)$ & none & $(2,0)$, $(6,14)$\\
+Batch normalization & one feature, both examples & $(-1,-1)$, $(1,1)$\\
+Layer normalization & one example, both features & $(-1,1)$, $(-1,1)$\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \subsection{Rescaling an update}
-With the gradient $(-4,2)$ from Section 13.1, ordinary descent moves the first weight twice as far as the second. \textbf{Adam}\index{Adam} \parencite{kingma2014adam} divides each step by a running estimate of the typical gradient size in that coordinate. A moving average blends old and new values in a fixed ratio such as $0.9$ to $0.1$. Adam tracks moving averages of gradients $g_t$ and their coordinatewise squares. Call these averages $m_t$ and $v_t$, separate from the output count $m$ and the weight variance $v$. Start both averages at zero and count steps from one.
+With the gradient $(-4,2)$ from the dead-unit example in Section~\ref{sec:13-power}, ordinary descent moves the first weight twice as far as the second. \textbf{Adam}\index{Adam} \parencite{kingma2014adam}\index{Kingma, Diederik P.} divides each step by a running estimate of the typical gradient size in that coordinate. It combines two earlier ideas. AdaGrad \parencite{duchi2011adaptive}\index{AdaGrad}\index{Duchi, John} divided each coordinate's step by the square root of its summed squared gradients, so steps kept shrinking. RMSProp\index{RMSProp}, which Tijmen Tieleman and Geoffrey Hinton presented in a 2012 lecture course, replaced the sum with a moving average. A moving average blends old and new values in a fixed ratio such as $0.9$ to $0.1$. Adam keeps moving averages $m_t$ of the gradients $g_t$ and $v_t$ of their coordinatewise squares. Start both at zero and count steps from one.
 \begin{align*}
  m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,&
  v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2,\\
@@ -119,64 +129,77 @@ With the gradient $(-4,2)$ from Section 13.1, ordinary descent moves the first w
  \hat v_t&=v_t/(1-\beta_2^t),\\
  \theta_t&=\theta_{t-1}-\eta\,\hat m_t/(\sqrt{\hat v_t}+\epsilon).
 \end{align*}
-The suggested settings are $\beta_1=0.9$, $\beta_2=0.999$, and $\epsilon=10^{-8}$. These constants belong to Adam, separate from the offset and stabilizer in normalization. All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero\index{Adam!bias correction}. On the first step, $m_1=0.1g_1$ and $v_1=0.001g_1^2$. For $g_1=(-4,2)$, skipping the correction would move each weight by $0.1\eta/\sqrt{0.001}\approx3.16\eta$. With the correction, the change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$. Adam still needs a suitable learning rate and cannot revive an identically zero gradient from a cold start.
+The suggested settings are $\beta_1=0.9$, $\beta_2=0.999$, and $\epsilon=10^{-8}$, again a small constant that keeps the division safe. All operations on coordinates are elementwise. The denominators in the second line correct the initial pull toward zero\index{Adam!bias correction}. On the first step, $m_1=0.1g_1$ and $v_1=0.001g_1^2$. For $g_1=(-4,2)$, skipping the correction would move each weight by $0.1\eta/\sqrt{0.001}\approx3.16\eta$. With the correction, the change is approximately $(\eta,-\eta)$. Ordinary gradient descent would move by $(4\eta,-2\eta)$.
+
+Here is the link to depth. Divide that gradient by 724, the gap between the gain-one and gain-two stacks at the start of this section, and the corrected first step is still about $(\eta,-\eta)$. The division cancels each weight's overall gradient scale, so a badly scaled stack and a well-scaled one take steps of similar size until gradients approach $\epsilon$. The same holds for layers whose gradients drift apart during training. Adam still needs a suitable learning rate and cannot revive an identically zero gradient, such as a dead unit's. \textcite{reddi2018convergence}\index{Reddi, Sashank J.} built simple problems on which Adam fails to converge. \textcite{loshchilov2019decoupled}\index{Loshchilov, Ilya}\index{AdamW} showed that weight decay works better applied to the weights directly than added to the gradient, where Adam's division rescales it. Their variant is called AdamW.
 
 Each of $m_t$ and $v_t$ stores one number per weight. For a million weights, budget two million extra numbers for Adam.
 
-\section{Give the signal a short path}
+Dropout limits memorization but adds power the next layer must absorb. Batch normalization holds each feature's power steady during training but ties examples together and needs batch statistics. Adam evens out step sizes when gradient scales differ but cannot move a weight whose gradient is zero. None of them lets a new block start as an exact copy of its input.
+
+\section{Give the signal a short path}\label{sec:13-shortcut}
 \conceptanchor{13-3}
-Rescaling the updates still leaves us with the opening problem. How can a new layer pass the original score of 80 straight through?
+The opening built the shortcut from one score. This section traces where it came from, the evidence that made it standard, and the path it gives gradients. Why did a shortcut fix deeper networks that already had good starting weights and normalization? By the end you can write a residual block's backward pass and say when its identity term fails to help.
 
-\textbf{Highway networks}\index{highway networks} used a learned gate $T$ to mix a transformation with the input \parencite{srivastava2015highway}. The output is $TF(x)+(1-T)x$ with $T$ between zero and one. For $T=0.25$, $F(x)=8$ and $x=4$ at one coordinate, you get $2+3=5$. What if we let the entire input through while learning how much to add?
+\textbf{Highway networks}\index{highway networks}\index{Srivastava, Rupesh Kumar}\index{Greff, Klaus}\index{Schmidhuber, Jürgen} came first. Rupesh Srivastava, Klaus Greff and Jürgen Schmidhuber used a learned gate to mix a transformation with the input \parencite{srivastava2015highway}. The output is $T(x)F(x)+(1-T(x))x$, where the gate $T(x)=\sigma(W_Tx+b_T)$ lies between zero and one. They borrowed the idea from the LSTM's gates (Chapter~\ref{ch:10}) and started the gate bias $b_T$ at a negative value so each layer begins by mostly carrying its input. With $b_T=-3$ and small $W_T$, $T\approx\sigma(-3)\approx0.05$. For $F(x)=8$ and $x=4$ at one coordinate you get about $0.05\times8+0.95\times4\approx4.2$, close to the input.
 
-In a paper first posted in 2015, \textcite{he2016deep}\index{He, Kaiming} reported higher training error in some deeper plain networks without shortcuts on the ImageNet task of Chapter~\ref{ch:7}. Their residual block learns a correction $F$ to an existing state. For matching dimensions and no activation after addition,
+In a paper first posted in 2015, \textcite{he2016deep}\index{He, Kaiming} trained plain networks of 18 and 34 layers on the ImageNet task of Chapter~\ref{ch:7}. Both used batch normalization and the $2/d_{\text{in}}$ starting weights. The authors checked that forward signals and backward gradients kept healthy sizes, so the deeper network's higher training error was not the vanishing signal of Section~\ref{sec:13-power}. They called it an optimization difficulty. The solver failed to find even the solution that copies the shorter network and passes values through the extra layers. A residual block\index{ResNet} makes that copy the default, because a zero correction gives the identity. In their trained networks the learned corrections were generally small. For matching dimensions and no activation after addition,
 \[
  y=x+F(x),\qquad \nabla_x\mathcal L=g+J_F(x)^\top g,\qquad g=\nabla_y\mathcal L.
 \]
-In a plain stack the gradient passes through twenty Jacobian transposes. If each halves its power, only $0.5^{20}$, about one millionth, arrives. With shortcuts, the product of the transposed $I+J_i$ terms always includes an identity term\index{residual blocks!gradient paths}, a direct route back through the stack. Match each term in the output and gradient to a path below.
+Across two blocks, with $J_i$ the Jacobian of correction $i$, the backward map is
+\[
+ (I+J_1)^\top(I+J_2)^\top=I+J_1^\top+J_2^\top+J_1^\top J_2^\top .
+\]
+The gradient can skip both corrections, pass through either one, or pass through both. Across $L$ blocks the expansion has $2^L$ terms, one for each subset of blocks, and the identity term\index{residual blocks!gradient paths} skips them all. A plain stack keeps only the product of all twenty Jacobians, which Section~\ref{sec:13-power} showed can shrink power to a millionth. Figure~\ref{fig:13-2} shows both directions through one block.
+
 \begin{visual}
 % figure-id: 13-2
 \begin{tikzpicture}
-\node[box] (x) at (0,0) {$x\in\mathbb R^n$};
-\node[hot] (f) at (4,0) {$F(x)\in\mathbb R^n$};
+\node[box] (x) at (0,0) {$x\in\mathbb R^d$};
+\node[hot] (f) at (4,0) {$F(x)\in\mathbb R^d$};
 \node[hot,circle] (a) at (7.4,0) {$+$};
-\node[box] (y) at (10,0) {$y\in\mathbb R^n$};
+\node[box] (y) at (10,0) {$y\in\mathbb R^d$};
 \draw[flow] (x)--(f); \draw[flow] (f)--(a); \draw[flow] (a)--(y);
 \draw[flow] (x.north) .. controls (0,2) and (7.4,2) .. (a.north);
 \node[above] at (3.7,1.68) {identity path};
+\draw[->,rust,thick,dashed] ([yshift=-4mm]y.west)--([yshift=-4mm]a.east) node[midway,below] {$g$};
+\draw[->,rust,thick,dashed] ([yshift=-4mm]a.west)--([yshift=-4mm]f.east) node[midway,below] {$g$};
+\draw[->,rust,thick,dashed] ([yshift=-4mm]f.west)--([yshift=-4mm]x.east) node[midway,below] {$J_F^\top g$};
+\draw[->,rust,thick,dashed] (a.south) .. controls (7.4,-2.2) and (0,-2.2) .. (x.south);
+\node[below] at (3.7,-1.68) {identity path back: $g$};
 \end{tikzpicture}
-\caption{The identity path is the shortcut. The lab uses $n=64$. If $F$ is identically zero, what reaches $y$? Which path carries the gradient back to $x$?}
+\caption{Solid arrows carry values forward and dashed arrows carry gradients back. The identity path delivers $g$ to $x$ unchanged, and the path through $F$ adds $J_F^\top g$. The lab uses $d=64$.}\label{fig:13-2}
 \end{visual}
+
+The identity term is built into the structure, but it does not guarantee a nonzero gradient, because the other terms can cancel it. For a scalar input, let the correction be $F(x)=-x$. The output $x+F(x)$ is zero everywhere, and its derivative is $1-1=0$. The shortcut carries a gradient term of one, and the correction cancels it exactly. The original ResNet also applied a rectifier after the addition, which gates the whole sum. \textcite{he2016identity} removed it so the shortcut stays a pure identity.
 
 A shortcut from 64 features to 128 needs matching dimensions before addition. A dense projection adds $64\times128=8{,}192$ weights. With unchanged width, the identity path needs none.
 
-Setting the correction to zero now implements identity directly. The original ResNet\index{ResNet} also used a rectifier after the addition, which gates the entire expression. Even in the ungated equation the two gradient terms can cancel. For a scalar input, let the correction be $F(x)=-x$. The output $x+F(x)$ is zero everywhere, and its derivative is $1-1=0$. A shortcut carries a gradient term of one even here, but the correction cancels it exactly.
+\subsection{Starting each correction small}\label{sec:13-start}
+The opening's pile-up, 80 to 110, has a mechanism you can see in the lab. Its branch computes $\operatorname{ReLU}(Wx)$, so every correction is nonnegative. Each correction is nonnegative and grows with the features that produced it, so it tends to point the same way as the stream it joins. Adding it raises the power by more than the correction's own power, because the cross term between stream and correction is positive. That excess repeats in every block and compounds. At gain one the forward power ratio passes a million. At gain $0.1$ it is still 51 (Section~\ref{lab:13}).
 
-Across two blocks the backward map is $(I+J_1)^\top(I+J_2)^\top$, where $J_i$ differentiates correction $i$. Expanding gives an identity term, two single corrections, and their product. A stack retains that identity term, but other paths can still cancel it.
+Real branches end differently. The original ResNet branch ends in a convolution followed by batch normalization, before the addition. The pre-activation block of \textcite{he2016identity} applies batch normalization and the rectifier before each weight layer, so the branch ends in a weight layer, $W\operatorname{ReLU}(x)$. With zero-mean weights, its corrections have mean zero. Two published recipes then start each correction at or near zero. \textcite{goyal2017accurate}\index{Goyal, Priya} set the scale $\gamma$ of the last batch normalization in each block to zero, so signals and gradients first pass only through the shortcuts. Fixup \parencite{zhang2019fixup}\index{Fixup initialization} starts the last layer of each branch at zero and shrinks the other branch weights by a factor that depends on the number of blocks. It trains deep residual networks without normalization.
 
-\subsection{How many corrections should you take?}
-Ten corrections of $0.3$ take the opening score from 80 to 83. Ten corrections of 3 took it to 110. How does step size matter when each correction depends on the current score?
+Zero-mean corrections add power instead of drifting. If each of $L$ blocks adds an independent correction whose power is a fraction $c$ of its input's, power grows by $1+c$ per block and by $(1+c)^L$ overall. With $c=1$ and $L=20$ that's $2^{20}$, a millionfold again. With $c=1/L$ the total is $(1+1/L)^L$, which is $2.65$ for $L=20$ and stays below $e\approx2.718$ at any depth. The lab's pre-activation branch uses weight variance $0.1/d$. The rectifier keeps about half the power, so $c\approx0.05=1/20$. It measures $2.77$ forward and $2.88$ backward.
 
-Suppose each block subtracts a fraction $h$ of its input. Start at $x=1$. One step with $h=1$ wipes out the signal. Two half steps give $1\to0.5\to0.25$. Four quarter steps leave $0.75^4\approx0.316$. Split one unit of time into $N$ blocks, so $h=1/N$. As $N$ grows, the answer approaches $e^{-1}\approx0.368$.
+\subsection{Many small corrections}
+The last calculation used corrections that grow with the current state, a different model from the opening's fixed correction of 3. The simplest such rule subtracts a fraction $h$ of the current value at each block. Start at $x=1$. One step with $h=1$ wipes out the signal. Two half steps give $1\to0.5\to0.25$. Four quarter steps leave $0.75^4\approx0.316$. Split one unit of time into $N$ blocks, so $h=1/N$. As $N$ grows, the answer approaches $e^{-1}\approx0.368$. A step larger than 2 multiplies $x$ by $1-h<-1$, so the value flips sign and grows.
 
-An Euler step\index{Euler method} adds the current rate of change times the step size $h$. Here $x$ becomes $x-hx$ because $dx/dt=-x$. \textcite{e2017proposal}\index{E, Weinan} and \textcite{haber2018stable}\index{Haber, Eldad}\index{Ruthotto, Lars} interpreted residual blocks as steps of a dynamical system. A \textbf{neural ordinary differential equation}\index{neural ordinary differential equations} learns the rate $dx/dt=f_\theta(x,t)$ and lets a numerical solver advance the state \parencite{chen2018neural}. The familiar residual update $x\gets x+h f_\theta(x,t)$ is one choice of step. The solver is the program that takes these steps. Each Euler step costs one network call. An adaptive solver can reject a step and try a smaller one if the estimated error exceeds your tolerance.
+An \textbf{Euler step}\index{Euler method} adds the current rate of change times the step size $h$. Here the rate, written $dx/dt$ for how fast $x$ changes per unit of time $t$, is $-x$, so $x$ becomes $x-hx$. \textcite{e2017proposal}\index{E, Weinan} and \textcite{haber2018stable}\index{Haber, Eldad}\index{Ruthotto, Lars} interpreted residual blocks as Euler steps of a dynamical system. A \textbf{neural ordinary differential equation}\index{neural ordinary differential equations} learns the rate $dx/dt=f_\theta(x,t)$ and lets a numerical solver advance the state \parencite{chen2018neural}. The residual update $x\gets x+h f_\theta(x,t)$ is one choice of step, and the solver is the program that takes these steps. Each Euler step costs one network call. An adaptive solver can reject a step and try a smaller one if the estimated error exceeds your tolerance.
 
-To compare ten Euler steps with twenty, keep the simulated time fixed. Ten steps of $0.1$ cover one unit. Twenty of that size would cover two. Use $0.05$ for the longer run and budget twice as many network calls.
+To compare ten Euler steps with twenty, keep the simulated time fixed. Ten steps of $0.1$ cover one unit and give $0.9^{10}\approx0.349$. Will twenty steps land closer to $e^{-1}$ or farther from it? The twenty-step run uses steps of $0.05$ to cover the same unit and gives $0.95^{20}\approx0.358$, closer to $0.368$, for twice the network calls. For a network designer, many small corrections trace a smooth path from input to output. Start each block with a small correction, as with $c=1/L$ above, and the stack behaves like this smooth path instead of overshooting.
 
 \labsection{Track a signal through twenty layers}
-If every correction returns zero, what happens to the starting score? Run \texttt{python labs/13.py} to compare runs with and without shortcuts. The script feeds 32 random examples through twenty layers, each with $n=64$ scores. A rectifier replaces negative weighted sums with zero. With shortcuts, each layer adds those rectified values to its input.
+Run \texttt{python labs/13.py}. The script feeds 32 random examples through twenty layers, each with $d=64$ features, and draws weights with variance $\text{gain}/d$. A plain layer computes $\operatorname{ReLU}(Wx)$. With shortcuts, each layer adds a correction to its input instead. The script saves a mask showing which values were positive. It uses those masks to trace the gradient of a fixed random weighted sum of the final features back to the input. The forward ratio divides the output power by the input power. The backward ratio divides the gradient power at the input by the gradient power at the output. A ratio of one means power held steady.
 
-The script saves a mask showing which sums were positive. It uses those masks to trace the slopes (gradients) of a random weighted sum of the final scores back to the input. For each pass, divide the final average square by the starting average square. A power ratio of one means that the average square held steady overall.
+First try the layers without shortcuts\index{weight initialization!power ratios}. Gain one gives variance $1/d$, and gain two gives the He initialization of Section~\ref{sec:13-power}. With identical random draws, switching from $1/d$ to $2/d$ multiplies both ratios by exactly $2^{20}$, up to rounding, because positive rescaling preserves every mask. Gain four multiplies them by $2^{20}$ again. With gain one the forward ratio is about $1.29\times10^{-6}$ and the backward ratio $5.73\times10^{-7}$. With gain two they are about $1.35$ and $0.60$. The weight gradients behave differently. At either gain the last layer's is only $1.55$ times the first layer's, and every layer's is $2^{9.5}\approx724$ times smaller at gain one. Each layer multiplies the previous power by a random factor, so seeds 0 through 19 at gain two give forward ratios from $0.11$ to $1.87$ and backward ratios from $0.25$ to $1.50$.
 
-First try the layers without shortcuts. The starting weights\index{weight initialization!power ratios} have variance $\text{gain}/n$. Gain one gives $1/n$, and gain two gives $2/n$, the He initialization from Section 13.1. With identical random draws, switching variance from $1/n$ to $2/n$ multiplies both measured power ratios by exactly $2^{20}$ up to rounding. Positive rescaling preserves every mask. With gain one the forward ratio is about $1.29\times10^{-6}$ and the backward ratio $5.73\times10^{-7}$. With gain two they are about $1.35$ and $0.60$.
+Now turn on the shortcuts. With every correction set to zero\index{residual blocks!zero corrections}, each layer passes its input through unchanged and both ratios are exactly one. That is the starting point the recipes of Section~\ref{sec:13-start} aim for. A branch ending in a rectifier at gain one gives a forward ratio of about $2.55\times10^6$, roughly doubling per block. That's well above the factor of $1.5$ per block, $1.5^{20}\approx3{,}300$ overall, expected for independent corrections with mean zero and half the input power. The backward ratio reaches about $1.03\times10^5$, a factor of $1.8$ per block. Shrinking the gain to $0.1$ still gives $51$ forward and $4.23$ backward, the opening's pile-up in miniature. The pre-activation branch $W\operatorname{ReLU}(x)$ at gain $0.1$ gives $2.77$ forward and $2.88$ backward, near the predicted $2.65$. Over seeds 0 through 19 its ratios stay between $2.15$ and $3.06$.
 
-Each layer multiplies the previous power by a random factor. At gain two, seeds 0 through 19 give forward ratios from $0.11$ to $1.87$ and backward ratios from $0.25$ to $1.50$.
+\checkit{Keep the pre-activation branch but raise its gain from $0.1$ to 2, full He scale inside every branch. Predict the forward ratio over twenty blocks, then set \texttt{BRANCH\_GAIN} in the script and check.}{The rectifier keeps about half the input power and variance $2/d$ doubles it back, so each correction carries about as much power as its input. Then $c\approx1$ and power roughly doubles per block, $2^{20}\approx1.05\times10^6$ over twenty blocks. The lab measures $7.83\times10^5$, about $1.97$ per block, and a backward ratio of $1.03\times10^6$. Mean zero stops the drift, but only a small starting correction keeps the total near one.}
 
-With shortcuts on, one test sets every correction to zero\index{residual blocks!zero corrections}. Each layer passes its input through unchanged. Both ratios are one. At gain one with the shortcut enabled, the forward ratio exceeds a million. Each correction clips negative numbers to zero. Corrections pile up in one direction and forward power roughly doubles per block, well above the factor of $1.5$ for independent corrections with mean zero and half the input power. The backward ratio reaches about $10^5$, a factor of $1.8$ per block.
-
-\checkit{Without shortcuts, gain two gives a forward power ratio of about $1.35$. Predict the ratio at gain four with the same seed. Would your argument work with shortcuts?}{Multiplying each weight by $\sqrt2$ keeps every mask. The ratio between runs doubles at each layer. You get $1.35\times2^{20}$, roughly 1.4 million. A shortcut adds an input that skipped the rescaling, so the factor no longer applies.}
-
-These tools let you train deep encoders and decoders end to end. Even a well-trained decoder can fail on a code far from any it saw during training.
+So the program can keep the 80 it already reads. Shortcuts carry the score past the ten new blocks, and each block starts with a correction at or near zero, so training adds only what glare requires. The same tools let Chapter~\ref{ch:12}'s autoencoder train end to end from random weights, without layer-by-layer pretraining. A trained decoder redraws the codes it has seen. What does it draw for a code far from all of them?
 
 \primaryreading
 \paper{https://proceedings.mlr.press/v9/glorot10a.html}{Glorot and Bengio, 2010}{Understanding the difficulty of training deep feedforward neural networks}{Start here. Compare the scales needed for the forward and backward passes.}
@@ -184,12 +207,14 @@ These tools let you train deep encoders and decoders end to end. Even a well-tra
 \paper{https://jmlr.org/papers/v15/srivastava14a.html}{N. Srivastava et al., 2014}{Dropout: A simple way to prevent neural networks from overfitting}{Compare test-time scaling conventions.}
 \paper{https://doi.org/10.48550/arXiv.1412.6980}{Kingma and Ba, 2014 preprint}{Adam: A method for stochastic optimization}{Trace Algorithm 1 for one coordinate.}
 \paper{https://doi.org/10.1109/ICCV.2015.123}{He et al., 2015}{Delving deep into rectifiers: Surpassing human-level performance on ImageNet classification}{Find the factor of two in the initialization derivation.}
-\paper{https://proceedings.mlr.press/v37/ioffe15.html}{Ioffe and Szegedy, 2015}{Batch normalization: Accelerating deep network training by reducing internal covariate shift}{Compare training and inference statistics.}
+\paper{https://proceedings.mlr.press/v37/ioffe15.html}{Ioffe and Szegedy, 2015}{Batch normalization: Accelerating deep network training by reducing internal covariate shift}{Compare training and inference statistics, then weigh the title's covariate-shift claim against Santurkar et al. (2018) in Further reading.}
 \paper{https://doi.org/10.1109/CVPR.2016.90}{He et al., 2016a}{Deep residual learning for image recognition}{Compare plain and residual training curves.}
 
 \furtherreading
 \further{lecun1998efficient}{Explains why you should center and scale the inputs and draw initial weights with variance tied to fan-in, advice that Glorot and He later derived layer by layer.}
 \further{he2016identity}{Moves batch normalization and the rectifier before each weight layer in the branch and removes the rectifier after addition so the shortcut stays a pure identity, then traces the gradient through a stack of such blocks.}
+\further{srivastava2015training}{The full conference paper on highway networks, which extends the workshop preprint with experiments on networks up to hundreds of layers deep.}
+\further{santurkar2018batch}{Tests the internal-covariate-shift explanation for batch normalization and argues instead that it smooths the loss surface, so larger steps stay safe.}
 \further{huang2023normalization}{Compares batch, layer, group, and weight normalization by which axes each one averages over, and covers the gap between training and inference statistics.}
 \further{bottou2018optimization}{Proves convergence results for stochastic gradient descent and discusses diagonal scaling, citing Adam as one proposed improvement.}
 \further[Sections 5.3 and 5.6]{deisenroth2020mathematics}{Works through Jacobians and backpropagation on a computation graph, the tools behind this chapter's batch-normalization and residual gradients.}

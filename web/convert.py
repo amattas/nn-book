@@ -307,8 +307,21 @@ def convert(key, tex, next_page, bibliography, subject_index):
             r"\\newlabel\{((?:fig|sec):[\w-]+)\}\{\{([\dA.]+)\}",
             Path("build/book.aux").read_text(),
         ))
+        def target(label):
+            # Labels carry their chapter: sec:13-x, fig:13-x, sec:A-x.
+            owner = re.match(r"(?:fig|sec):(\d+|A)-", label)
+            page = None if not owner else ("reference" if owner[1] == "A" else owner[1].zfill(2))
+            return f"#{label}" if page in (None, key) else f"{page}.html#{label}"
         tex = re.sub(local_ref, lambda m: mark(
-            f'<a href="#{m[1]}">{numbers[m[1]]}</a>'
+            f'<a href="{target(m[1])}">{numbers[m[1]]}</a>'
+        ), tex)
+    # Each chapter's lab section is the page's "lab" anchor.
+    if re.search(r"\\ref\{lab:\d+\}", tex):
+        lab_numbers = dict(re.findall(
+            r"\\newlabel\{(lab:\d+)\}\{\{([\dA.]+)\}", Path("build/book.aux").read_text()
+        ))
+        tex = re.sub(r"\\ref\{(lab:(\d+))\}", lambda m: mark(
+            f'<a href="{"" if m[2].zfill(2) == key else m[2].zfill(2) + ".html"}#lab">{lab_numbers[m[1]]}</a>'
         ), tex)
     tex = re.sub(
         r"\\ref\{ch:(\d+|A)\}",
