@@ -56,8 +56,8 @@ def document(title, body, accent, sidebar):
 <a download href="labs.zip">All labs</a><a download href="book.pdf">Download PDF</a></nav></header>
 <div class="layout"><nav id="sidebar" aria-label="Book contents">{sidebar}</nav>
 <main id="main">{body}</main></div>
-<footer>By Anthony Mattas, Agents, and Friends · Version {escape(VERSION)} · <a href="errata.html">Errata and change log</a>
-<br><a href="LICENSE.txt">Licensing</a> · Book and art <a rel="license" href="LICENSES/CC-BY-SA-4.0.txt">CC BY-SA 4.0</a> · Code <a href="LICENSES/MIT.txt">MIT</a> · <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a></footer>
+<footer>By Anthony Mattas · Version {escape(VERSION)} · <a href="errata.html">Errata and change log</a>
+<br><a href="LICENSE.txt">Licensing</a> · Book and art <a rel="license" href="LICENSES/CC-BY-NC-SA-4.0.txt">CC BY-NC-SA 4.0</a> · Code <a href="LICENSES/MIT.txt">MIT</a> · <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a></footer>
 </body></html>"""
 
 
@@ -192,7 +192,7 @@ def main():
 
     home = f"""<section class="shelf"><img alt="" src="assets/cover.png">
     <div><h1>{TITLE}</h1><p>From the perceptron to multimodal mixtures of experts</p>
-    <p>By Anthony Mattas, Agents, and Friends · Version {escape(VERSION)}</p>
+    <p>By Anthony Mattas · Version {escape(VERSION)}</p>
     <a class="start" href="01.html">Start reading →</a></div></section>
     <h2 id="contents">Contents</h2><nav class="list" aria-label="Contents">"""
     last = None

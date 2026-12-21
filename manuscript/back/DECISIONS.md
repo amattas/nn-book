@@ -14,3 +14,10 @@ The six-persona review (stored locally in `preview/local/persona-review/`) produ
 - **Git.** Work on `dev/persona-review-fixes`, commit locally after each batch passes the gates, and push only when the author asks.
 - **Figure IDs after the move.** `web/figures.py` requires each `figure-id` to start with its chapter file's number, so the moved chapters' figure IDs, labels and web keys were renumbered with the chapters. IDs remain permanent when a figure moves within its chapter.
 - **Author voice.** Chapters gain short first-person asides only where the author writes them. Agents propose spots and prompts; they never invent the author's views or anecdotes.
+
+## License, byline and credits (2026-12-21)
+
+- The book and original artwork move from CC BY-SA 4.0 to CC BY-NC-SA 4.0. Code stays MIT. The author keeps the right to sell the book or license a commercial edition. No earlier CC BY-SA copy has been used by anyone.
+- Contributions come with a permission-to-publish grant (LICENSE, both GitHub templates): the author may publish a contribution under any license, including in a paid edition, and the contributor keeps the copyright.
+- The byline is "Anthony Mattas" on the cover, in PDF metadata, the README and the reader.
+- The book lists no agent or model credits. The Contributors page becomes "License and contributing" and keeps how to contribute, the license terms and third-party credits. A Contributors section returns when the first outside contributor who opts in is merged. The notes above on Astra, Opus, Mythos and GPT-6 are kept as history only.

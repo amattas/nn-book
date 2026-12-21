@@ -16,9 +16,9 @@ The current release is **Version 2027.0 Beta**. See Finalizing a release below. 
 
 ## Credits and publication
 
-- Apply CC BY-SA 4.0 to the book and original artwork and MIT to the software, including labs. See `LICENSE` for scope. Review `THIRD-PARTY-NOTICES.txt` when changing fonts, citation styles, artwork or published browser assets. Preserve third-party notices, the Contributors page terms, both license texts in the reader and the MIT notice in standalone lab downloads.
+- Apply CC BY-NC-SA 4.0 to the book and original artwork and MIT to the software, including labs. See `LICENSE` for scope. Review `THIRD-PARTY-NOTICES.txt` when changing fonts, citation styles, artwork or published browser assets. Preserve third-party notices, the License and contributing page terms, both license texts in the reader and the MIT notice in standalone lab downloads.
 
-- Keep the byline “Anthony Mattas, Agents, and Friends” on the cover, in PDF metadata and in the reader. Keep “How to contribute” focused on opening issues and submitting pull requests. Ask about book credit and preferred spelling in both GitHub templates. When incorporating an issue or PR, credit each contributor who opts in once under Humans in `manuscript/back/contributors.tex`, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed. List verified model names and versions under Agents. Never infer a version from a model family.
+- Keep the byline “Anthony Mattas” on the cover, in PDF metadata and in the reader. The book lists no agent or model credits. Keep “How to contribute” focused on opening issues and submitting pull requests, and keep the permission-to-publish clause in both GitHub templates and `LICENSE`. Ask about book credit and preferred spelling in both templates. When the first outside contribution from someone who opts in is merged, add a Contributors section to `manuscript/back/contributors.tex` and credit each such person once, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed.
 - The same LaTeX sources feed the web reader. Map new macros in `web/convert.py`. Update `web/alt.json` when adding, editing or reordering diagrams. Keep the timeline tables, MathML, keyboard navigation, lab downloads, version-specific PDF and citation links available.
 - After the PDF build, run `python web/build.py` and `zensical build --clean --strict`. Compare the generated web references with Biber using the built-in check. Check phone and desktop layouts and local fragment links. Keep `build/`, `site/`, `.web-build/` and `preview/local/` out of Git.
 - See README.md for Checks, Docs and Release. Pushes to main update dev. Only full releases update stable Pages versions. Run the Release dry run before tagging. Keep publication permissions out of PR builds.
@@ -78,7 +78,7 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 | `manuscript/back/reference.tex` | Appendix A, the working math reference and debugging checklist. |
 | `manuscript/back/concepts.tex` | Concept index linking openings, methods and labs. |
 | `manuscript/back/subject-index.tex` | Alphabetical Index and alternate names. Keep `\index{term}` or `\index{term!subentry}` next to the explanation in running text. Use plain text for both levels. |
-| `manuscript/back/contributors.tex` | Human and agent credits after the index. |
+| `manuscript/back/contributors.tex` | License and contributing page after the index: how to contribute, license terms, third-party credits. |
 | `manuscript/back/DECISIONS.md` | Notes on verifying contributor credits. |
 | `manuscript/back/errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
 | `manuscript/style/design.tex` | Shared template for page geometry, fonts, colors, TikZ styles and custom commands. |

@@ -420,7 +420,7 @@ def convert(key, tex, next_page, bibliography, subject_index):
         html = html.replace("<code>timeline-sources.csv</code>", '<a href="timeline-sources.csv">timeline-sources.csv</a>')
     if key == "contributors":
         for url, local in {
-            "https://creativecommons.org/licenses/by-sa/4.0/": "LICENSES/CC-BY-SA-4.0.txt",
+            "https://creativecommons.org/licenses/by-nc-sa/4.0/": "LICENSES/CC-BY-NC-SA-4.0.txt",
             "https://opensource.org/license/mit": "LICENSES/MIT.txt",
         }.items():
             html = html.replace(f'href="{url}"', f'href="{local}"')
