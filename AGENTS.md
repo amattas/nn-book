@@ -4,7 +4,7 @@ Instructions for any coding agent working on this repository. `CLAUDE.md` import
 
 ## What this is
 
-*A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The five groups in `manuscript/front/navigation.tex` are “Decisions and representations”, “Sharing weights, routing and learning features”, “Generation, speech and attention”, “Training and adapting large models”, and “Multimodal systems, reasoning and research”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
+*A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The six groups in `manuscript/front/navigation.tex` are “Decisions and representations”, “Sharing weights, routing and learning features”, “Generating data”, “Sequences, structure and attention”, “Training and adapting large models”, and “Multimodal systems, reasoning and research”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
 
 The current release is **Version 2027.0 Beta**. See Finalizing a release below. Preserve the author's first-person voice and biographical details in `manuscript/front/foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
 
@@ -113,7 +113,7 @@ Every chapter uses the commands defined in `manuscript/style/design.tex`. Do not
 8. `\furtherreading`: one `\further[Chapter N]{bibkey}{what the reader gets}` per entry; see below. The optional argument is for shelf-book chapter pointers.
 9. `\nocite{...}` listing the keys of the Primary reading papers, then `\chapterrefs`, which prints the chapter's numbered References section in APA style.
 
-Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 2 is a worked introduction to math and statistics. Keep its notation sheet on one page and use the same notation in Appendix A. Chapter 18 compares text, image, audio and video tokenization using the same recording. Chapter 31 separates published work from hypotheses and proposes ways to test them.
+Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 2 is a worked introduction to math and statistics. Keep its notation sheet on one page and use the same notation in Appendix A. Chapter 19 compares text, image, audio and video tokenization using the same recording. Chapter 31 separates published work from hypotheses and proposes ways to test them.
 
 ## Further reading
 
@@ -207,10 +207,10 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 | `coral` | #FF7A33 | Part I and tinted operation boxes | Circle, main path |
 | `jade` | #2DD4BF | Solutions and tinted data boxes | Up triangle, vision |
 | `sky` | #4DA8FF | Part II and math refresher | Square, text |
-| `sun` | #FFC233 | Part IV and Try it | Hexagon, generation |
-| `iris` | #B197FC | Part III and sequence models | Diamond, memory and sequences |
-| `rose` | #F77FB4 | Part V and expert routing | Pentagon, experts |
-| `lime` | #9BD63F | Learning from outcomes | Down triangle, feedback |
+| `sun` | #FFC233 | Part V and Try it | Hexagon, generation |
+| `iris` | #B197FC | Part IV and sequence models | Diamond, memory and sequences |
+| `rose` | #F77FB4 | Part VI and expert routing | Pentagon, experts |
+| `lime` | #9BD63F | Part III and learning from outcomes | Down triangle, feedback |
 | `slate` | #9AA8BC | Graph models | Wide rectangle, graphs |
 | `plum` | #7A5C9E | Repeated blocks | Star, loops |
 | `mist` | #E2F2EF | Light background | |

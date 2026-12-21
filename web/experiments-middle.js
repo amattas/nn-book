@@ -1,5 +1,7 @@
 // These small examples use the same values as the chapter diagrams.
 (() => {
+  const fixed = (x, digits = 2) => Number(x).toFixed(digits);
+
   experiment('11-1', 'Where do the two slopes go at a learning rate of 0.1?',
     [['History', ['the cat', 'the the']]], history => {
       const repeated = history === 'the the';
@@ -85,7 +87,49 @@
       ? 'Update D. Treat generated images as fixed inputs. Stop at the image, leaving G unchanged.'
       : 'Update G. Pass the derivative through D to the generated image and back to G. Keep D frozen.');
 
-  experiment('16-2', 'Which English word gets the most weight?',
+  // Use one reproducible noise field so the level is the only thing that changes.
+  const house = document.createElement('canvas');
+  house.width = house.height = 210;
+  house.style.cssText = 'display:block;max-width:100%;height:auto;margin:.75rem auto';
+  house.setAttribute('role', 'img');
+  const doorway = experiment('16-1', 'When does the doorway disappear on this fixed noise pattern?',
+    [['Noise (%)', [0, 20, 40, 60, 80, 100]]], percent => {
+      const signal = 1 - percent / 100;
+      const ctx = house.getContext('2d');
+      let seed = 1409;
+      let contrast = 0;
+      for (let y = 0; y < 14; y++) {
+        for (let x = 0; x < 14; x++) {
+          seed = (1664525 * seed + 1013904223) >>> 0;
+          const wall = (y < 6 && y > 0 && x > 2 && x < 11) || (y >= 6 && Math.abs(x - 6.5) < 12 - y);
+          const door = x >= 6 && x <= 7 && y <= 4;
+          const noise = (seed / 4294967296 - 0.5) * 1.2;
+          const tone = Math.min(1, Math.max(0, 0.5 + signal * (wall && !door ? -0.4 : 0.4) + (1 - signal) * noise));
+          const rgb = [255, 194, 51].map((sun, i) => Math.round(sun + tone * ([16, 39, 60][i] - sun)));
+          ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
+          ctx.fillRect(15 * x, 15 * (13 - y), 15, 15);
+          if (y >= 1 && y <= 4 && x >= 5 && x <= 8) contrast += (door ? 1 : -1) * tone / 8;
+        }
+      }
+      const summary = 'Mean door darkness minus adjacent wall darkness is ' + fixed(contrast) + ' on a 0–1 scale.';
+      house.setAttribute('aria-label', displayNumbers(percent + '% noise on a house. ' + summary));
+      return summary;
+    });
+  if (doorway) doorway.append(house);
+
+  experiment('16-3', 'Do the two training paths agree on a velocity?',
+    [['Time', [0, 0.25, '1/3', 0.5, 1], '1/3'], revealControl],
+    (time, show) => {
+      if (show === 'Hidden') return 'Predict the positions and velocities of both paths, then choose Reveal.';
+      const t = time === '1/3' ? 1 / 3 : +time;
+      const x = 1 - 3 * t;
+      const field = x * (5 * t - 1) / ((1 - t) ** 2 + 4 * t * t);
+      return 'Positions ' + fixed(x) + ' and ' + fixed(-x) + '. Path velocities −3 and +3. ' +
+        (x === 0 ? 'They cross here. Their mean and the Gaussian flow velocity are both 0.' :
+          'The Gaussian flow gives ' + fixed(field) + ' and ' + fixed(-field) + ' at these two positions.');
+    });
+
+  experiment('17-2', 'Which English word gets the most weight?',
     [['French output', ['la', 'maison', 'rouge'], 'maison']], word => {
       const row = {la: [80, 10, 10], maison: [10, 15, 75], rouge: [5, 90, 5]}[word];
       const words = ['the', 'red', 'house'];
@@ -93,7 +137,7 @@
         ' = 100%. Strongest match: ' + words[row.indexOf(Math.max(...row))] + '.';
     });
 
-  experiment('17-1', 'Can the order of two operations change the letter count?',
+  experiment('18-1', 'Can the order of two operations change the letter count?',
     [['Middle frame', ['Blank', 'A']], ['First operation', ['Merge repeats', 'Erase blanks']]],
     (middle, first) => {
       const input = middle === 'Blank' ? 'A_A' : 'AAA';
@@ -104,7 +148,7 @@
       return input + ' → ' + a(input) + ' → ' + b(a(input)) + '. CTC gives ' + erase(merge(input)) + '.';
     });
 
-  experiment('17-2', 'How much probability reaches this cell?',
+  experiment('18-2', 'How much probability reaches this cell?',
     [['Frame', [1, 2, 3], 3], ['Column', ['Before A', 'Writing A', 'After A'], 'Writing A']],
     (frame, column) => {
       const cell = ['Before A', 'Writing A', 'After A'].indexOf(column);
@@ -124,7 +168,7 @@
         row[2].toFixed(3) + ' = ' + (row[1] + row[2]).toFixed(3) + '.';
     });
 
-  experiment('18-1', 'How many embedding rows does lower need?',
+  experiment('19-1', 'How many embedding rows does lower need?',
     [['Merges applied', [0, 1, 2]]], count => {
       const ids = {l: 1, o: 2, w: 3, e: 5, r: 9, lo: 11, low: 12};
       const pieces = [...'lower'];
@@ -133,19 +177,19 @@
         pieces.map(piece => ids[piece]).join(', ') + '.';
     });
 
-  experiment('18-2', 'How much of the total weight comes from this path?',
+  experiment('19-2', 'How much of the total weight comes from this path?',
     [['Pieces', ['ab', 'a + b']]], path => {
       const weight = path === 'ab' ? 0.2 : 0.4 * 0.4;
       return (path === 'ab' ? '0.20' : '0.40 × 0.40 = 0.16') + ' out of 0.36, or ' +
         (100 * weight / 0.36).toFixed(1) + '% of the weight for ab.';
     });
 
-  experiment('19-1', 'Which starting values can reach node zero by this round?',
+  experiment('20-1', 'Which starting values can reach node zero by this round?',
     [['Rounds', [0, 1, 2, 3, 4]]], rounds =>
       [0, 1, 2, 3, 4].map(node => node + (node <= rounds ? ' ✓' : ' ×')).join('   ') +
       '. ✓ can influence node zero. × still too far away.');
 
-  experiment('19-2', 'Do self-loops matter if the center value is zero?',
+  experiment('20-2', 'Do self-loops matter if the center value is zero?',
     [['Self-loops', ['On', 'Off']]], loops => {
       const extra = loops === 'On' ? 1 : 0;
       const edge = 1 + extra, center = 2 + extra;
@@ -154,14 +198,14 @@
         '. The center contributes zero, but its degree changes the other weights.';
     });
 
-  experiment('20-1', 'Which words may the decoder consult?',
+  experiment('21-1', 'Which words may the decoder consult?',
     [['Predict', ['la', 'maison', 'rouge']]], word => {
       const target = ['begin', 'la', 'maison', 'rouge'];
       return 'Source: the red house. Allowed target prefix: ' + target.slice(0, target.indexOf(word)).join(' ') +
         '. Next word: ' + word + '.';
     });
 
-  experiment('20-2', 'Can changing the last word affect earlier outputs?',
+  experiment('21-2', 'Can changing the last word affect earlier outputs?',
     [['Mask', ['Causal', 'Off']], ['Last word', ['the (1)', 'a (5)']]], (mask, last) => {
       // Equal scores give a uniform average over all visible scalar values.
       function earlier(end) {

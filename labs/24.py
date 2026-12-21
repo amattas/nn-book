@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 23. Can a rank-one correction restore the route for a lost bag?
+"""Lab 24. Can a rank-one correction restore the route for a lost bag?
 
 Try: Set RANK to 16. What happens to adapter storage for the large layer?
 """

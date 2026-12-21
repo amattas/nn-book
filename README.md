@@ -8,7 +8,7 @@ By Anthony Mattas, Agents, and Friends · Version 2027.0 Beta
 The book and original artwork use [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The labs, code examples, and tooling use [MIT](LICENSES/MIT.txt). See [LICENSE](LICENSE) for scope and [third-party notices](THIRD-PARTY-NOTICES.txt) for external credits and licenses.
 
 ## Reading paths
-Start with the opening example of each chapter. At Going deeper, follow the math, jump to the lab or continue to the next chapter. Chapter 2 has a one-page notation sheet. Chapter 18 compares text, image, audio and video tokens using the same one-second recording.
+Start with the opening example of each chapter. At Going deeper, follow the math, jump to the lab or continue to the next chapter. Chapter 2 has a one-page notation sheet. Chapter 19 compares text, image, audio and video tokens using the same one-second recording.
 
 Look up a name or term in the alphabetical Index. The Concept index links each topic to the chapter opening, the section that explains the method, and the chapter's lab.
 
@@ -49,7 +49,7 @@ The first command refreshes the SVG and PNG artwork for video. The second genera
 Use Python 3.10 or later with NumPy 1.24 or later. CI runs every lab on Python 3.10 with NumPy 1.24 on Linux and Windows and checks the reference output on Python 3.12 with NumPy 2.5.4 on Linux. No dataset downloads, GPU or API keys required.
 
     python -m pip install -r requirements.txt
-    python labs/18.py
+    python labs/19.py
     python run_labs.py
 
 The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. A successful run ends with `All 31 labs passed.` The comparison is exact. Even a rounding difference in the last digit can fail it when every assertion passes. Below the first `@@` line, `-` marks the saved output and `+` marks your run. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.

@@ -23,7 +23,7 @@ If the router always favors experts one and three, how will the others ever lear
 
 \textcite{shazeer2017outrageous}\index{Shazeer, Noam} skipped unselected experts between recurrent layers. During training they added small random numbers, called noise\index{expert routing!noisy scores}, to the scores. That let an expert who usually lost a close contest win some words to learn from.
 
-Each Transformer block (Chapter~\ref{ch:20}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
+Each Transformer block (Chapter~\ref{ch:21}) has a feed-forward network that transforms each token separately. Replace it with several experts and let each token use just the winners. How many of the stored weights does one token use?
 
 A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, as in Chapter~\ref{ch:13}. Apply layer normalization to those features and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
 
@@ -45,7 +45,7 @@ The block adds $\hat y$ back to the residual stream. Attention has already allow
 Which two outputs contribute to $1.25$ in the diagram?
 
 \begin{visual}
-% figure-id: 24-1
+% figure-id: 25-1
 \begin{tikzpicture}
 \node[box] (x) at (0,0) {$x$};
 \node[hot] (g) at (2.5,0) {Score\\and select};
@@ -60,17 +60,17 @@ Which two outputs contribute to $1.25$ in the diagram?
 \draw[flow,line width=2.4pt] (a.east) to[out=0,in=135] node[note,above,pos=0.6,yshift=8pt] {$\times\,0.75$}(y.west);
 \draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$\times\,0.25$}(y.west);
 \end{tikzpicture}
-\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}\label{fig:24-1}
+\caption{Softmax over the two winning scores gives shares of $3/4$ and $1/4$. Here $d=1$, so each expert returns one number. Which single score can you lower without changing the result?}\label{fig:25-1}
 \end{visual}
 
 \subsection{What does one token cost?}
 
-Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches\index{mixture of experts!active weights} $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. Counting all stored weights as active in Chapter~\ref{ch:22}'s dense compute estimate would overstate the expert work fourfold.
+Count the weights in this simplified layer. With $E=8$, $d=512$, $h=2048$, the experts store $2Edh=16{,}777{,}216$ scalars. Top-two routing touches\index{mixture of experts!active weights} $4{,}194{,}304$ expert weights per token plus $4{,}096$ router weights. Counting all stored weights as active in Chapter~\ref{ch:23}'s dense compute estimate would overstate the expert work fourfold.
 
 A long batch may visit all eight experts. You still store the whole model, run attention for every token, read earlier keys and values, and move data between devices. The ratio $8/2$ alone promises no particular speedup.
 
 \section{How a discrete choice learns}
-\conceptanchor{24-2}
+\conceptanchor{25-2}
 
 How can a score improve if the selected experts stay the same? A small change can still shift their shares. Work out which way to move the first score to bring the mixture closer to 1.
 
@@ -114,7 +114,7 @@ If too many assignments land on one device, the others may wait. GShard capped t
 Trace the five calls to the busiest expert below. How many slots stand empty elsewhere?
 
 \begin{visual}
-% figure-id: 24-2
+% figure-id: 25-2
 \begin{tikzpicture}[x=1.15cm,y=.62cm]
 \foreach \i/\n in {1/5,2/1,3/1,4/1}{
 \node[anchor=east] at (0,-\i) {Expert \i};
@@ -137,7 +137,7 @@ Shazeer and colleagues gave less popular experts a chance to train by adding noi
 \]
 Use $H$ in place of $z$ in Section 24.1. Select the $k$ highest noisy scores and apply softmax to those same scores to get the gate weights.
 
-The logarithm here is the softplus function\index{softplus} applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$. Suppose only the second score in Figure~\ref{fig:24-1} changes, from $0$ to $\log 2$. The winners stay the same, but the second expert's gate weight rises from $1/4$ to $2/(3+2)=0.4$.
+The logarithm here is the softplus function\index{softplus} applied to $(W_nx)_i$. If that input is zero, a noise draw of one raises the score by $\log 2$. Suppose only the second score in Figure~\ref{fig:25-1} changes, from $0$ to $\log 2$. The winners stay the same, but the second expert's gate weight rises from $1/4$ to $2/(3+2)=0.4$.
 
 \subsection{Importance, load and balance}
 An expert's \textbf{importance}\index{mixture of experts!importance and load} sums its gate weights across the batch. Its expected \textbf{load} sums the probabilities, one per token, that it lands in the top $k$ when only its own noise is redrawn. This count ignores capacity. If an expert always gets ten calls with weight $0.1$ each, its importance is one and its load is ten. As in Chapter~\ref{ch:9}, shares and call counts can tell different stories. Shazeer and colleagues added auxiliary losses to penalize variation across experts in both quantities.
@@ -155,7 +155,7 @@ In each MoE layer of DeepSeek-V3\index{DeepSeek-V3}, every token uses the same s
 
 \labsection{Catch a silent router}
 
-Can the router learn if you let only one expert vote? Run \texttt{python labs/24.py}. Three experts would return $2$, $-1$, and $4$. The router chooses the $k$ highest scores. The loss is half the squared difference between the weighted answer and the target of 1.
+Can the router learn if you let only one expert vote? Run \texttt{python labs/25.py}. Three experts would return $2$, $-1$, and $4$. The router chooses the $k$ highest scores. The loss is half the squared difference between the weighted answer and the target of 1.
 
 Here the scores are $(\log 3,0,\log 0.5)$. Exponentiating gives $3,1,0.5$. Before selection the first expert has a router probability of $3/4.5=2/3$. Keep the top two and divide by their total of 4. Their gate weights become $3/4$ and $1/4$, so the answer is $1.25$.
 

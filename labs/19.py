@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 18. Learn byte merges, then differentiate a two-path unigram lattice.
+"""Lab 19. Learn byte merges, then differentiate a two-path unigram lattice.
 
 Try: Change the pair tie break in min. Does lo still become one piece? Inspect rules.
 """

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 22. Two fixed-context probes trained on a balanced disambiguation task.
+"""Lab 23. Two fixed-context probes trained on a balanced disambiguation task.
 
 Try: Change STEPS to 300. How does the loss on swapped verbs change?
 """

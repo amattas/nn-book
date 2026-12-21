@@ -2,7 +2,7 @@
 
 Several towns want to share one message sorter on small laptops. A passenger writes, \emph{I left my bag on the coach.} The lost property office has three desks, one each for trains, buses, and ferries. A coach could be a train carriage or a bus. In this town, the bus desk usually gets these calls.
 
-The towns want a classifier like the news sorter in Chapter~\ref{ch:22}. The full model won't fit on their laptops. To see what rounding can change, try just nine weights, one per desk for each of three words. Each desk multiplies the word counts by its weights and adds the results. The highest score wins.
+The towns want a classifier like the news sorter in Chapter~\ref{ch:23}. The full model won't fit on their laptops. To see what rounding can change, try just nine weights, one per desk for each of three words. Each desk multiplies the word counts by its weights and adds the results. The highest score wins.
 
 Save space by giving each weight fewer possible values. Suppose the sorter starts with sixteen bits per weight. Each bit doubles the number of possible values, so four bits give you sixteen choices. Try rounding each weight to the nearest quarter between $-2$ and $1.75$.
 
@@ -16,7 +16,7 @@ You could keep a short list of corrections. When you see \emph{coach}, take 0.01
 
 \Needspace{9\baselineskip}
 \section{What does four-bit rounding save, and what can it break?}
-\conceptanchor{23-1}
+\conceptanchor{24-1}
 Rounding erased a lead of just 0.02. How large a lead would be safe, and how many bytes would you save?
 
 Count the words \emph{coach}, \emph{platform}, and \emph{dock} in a column vector $x$. \emph{Platform} favors trains and \emph{dock} favors ferries. The rows of the weight table follow the order train, bus, ferry. A superscript $\top$ turns a row of counts into a column. For this example the original weights $W$ and the rounded weights $\widehat W$ are
@@ -28,7 +28,7 @@ Count the words \emph{coach}, \emph{platform}, and \emph{dock} in a column vecto
 For \emph{coach at the platform}, $x=(1,1,0)^\top$. Adding the first two columns gives rounded scores $(1.5,0.5,0)^\top$. The extra word makes the decision much less sensitive to rounding. The diagram shows why the \emph{coach} column alone lost its lead. The train and bus weights share a code.
 
 \begin{visual}
-% figure-id: 23-1
+% figure-id: 24-1
 \begin{tikzpicture}
 \node[statebox] (w) at (0,0) {One column\\$0.49,\ 0.51,\ 0$};
 \node[hot] (q) at (4.3,.65) {Four-bit codes\\$2,\ 2,\ 0$};
@@ -57,7 +57,7 @@ Here each weight can move by $0.125$. The counts sum to two, so each desk can mo
 A byte holds eight bits. With one 16-bit step per 64 weights\index{quantization!storage cost}, the packed values and step cost $64\cdot4+16=272$ bits instead of $64\cdot16=1024$. Packing saves $128-34=94$ bytes per group. The laptop still needs memory for intermediate results, and unpacking the codes takes time.
 
 \section{Can the laptop do less work?}
-\conceptanchor{23-2}
+\conceptanchor{24-2}
 Four-bit codes still leave one multiplication per weight. Can you skip some altogether? \textbf{Pruning}\index{pruning} removes connections. A simple rule drops weights whose absolute values fall below a threshold.
 
 Go back to the unrounded sorter. At a threshold of $0.50$, the train desk loses its connection to \emph{coach}. Try \emph{coach, coach, platform}. Which desk loses the message? To judge a connection, you also need to know how often its input fires.
@@ -77,15 +77,15 @@ The train desk loses the message to the bus desk.
 
 In \emph{Optimal Brain Damage}\index{Optimal Brain Damage}, \textcite{lecun1989optimal}\index{LeCun, Yann} estimated how much removing a weight would hurt. \textcite{han2015learning}\index{Han, Song} trained a network, pruned connections and trained the survivors again.
 
-A dense array stores even the zeros. Multiplying it by a vector still costs one multiplication per weight. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. Keep 32 of 64 weights and give each survivor a 16-bit index and a 16-bit value. The pairs take $32\times32=1{,}024$ bits, as much as the original row, even before counting row boundaries. You have to remove more than half the entries to save space. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:20}) can leave smaller dense operations that ordinary hardware already runs well.
+A dense array stores even the zeros. Multiplying it by a vector still costs one multiplication per weight. A sparse array\index{sparse arrays} can store only the nonzero entries as (position, value) pairs. Row boundaries mark where each row starts. Keep 32 of 64 weights and give each survivor a 16-bit index and a 16-bit value. The pairs take $32\times32=1{,}024$ bits, as much as the original row, even before counting row boundaries. You have to remove more than half the entries to save space. Removing entire rows or attention heads (the parallel attention operations in Chapter~\ref{ch:21}) can leave smaller dense operations that ordinary hardware already runs well.
 
 \section{What could a smaller sorter learn from a larger one?}
-\conceptanchor{23-3}
+\conceptanchor{24-3}
 A second way to cut work is to train a smaller network, the \emph{student}, to copy the predictions of a larger \emph{teacher}. This is \textbf{distillation}\index{distillation}. \textcite{bucila2006model}\index{Buciluǎ, Cristian} had already trained small networks to imitate a collection of models. What does the student gain by seeing the teacher's probability for every desk?
 
 For \emph{coach}, imagine the teacher assigns probabilities $(0.45,0.54,0.01)$ to the three desks. The earlier $0.49$ and $0.51$ were raw scores. The label \emph{bus} alone gives no hint that the train desk was a close second.
 
-Let $z$ and $u$ hold the student's and teacher's raw scores, one per desk. As in Chapter~\ref{ch:21}, a positive temperature\index{temperature!distillation} $\tau$ controls how strongly the scores favor one choice. Divide both sets of scores by $\tau$ before applying softmax. If one desk leads another by two points, it gets $e^2\approx7.39$ times the probability at $\tau=1$ and $e\approx2.72$ times at $\tau=2$. Raising the temperature brings those odds closer to even. Write $p=\mathrm{softmax}(z/\tau)$ and $q=\mathrm{softmax}(u/\tau)$. The softened teacher probabilities $q$ are \textbf{soft targets}\index{soft targets}.
+Let $z$ and $u$ hold the student's and teacher's raw scores, one per desk. As in Chapter~\ref{ch:22}, a positive temperature\index{temperature!distillation} $\tau$ controls how strongly the scores favor one choice. Divide both sets of scores by $\tau$ before applying softmax. If one desk leads another by two points, it gets $e^2\approx7.39$ times the probability at $\tau=1$ and $e\approx2.72$ times at $\tau=2$. Raising the temperature brings those odds closer to even. Write $p=\mathrm{softmax}(z/\tau)$ and $q=\mathrm{softmax}(u/\tau)$. The softened teacher probabilities $q$ are \textbf{soft targets}\index{soft targets}.
 
 You can also start with the probabilities at $\tau=1$. Raise each to the power $1/\tau$ and divide by their new sum. At $\tau=2$ the ferry gets $0.1/(0.671+0.735+0.1)\approx0.066$. How much does it get if you double the temperature again?
 
@@ -116,7 +116,7 @@ For large $\tau$, center each set of logits by subtracting its mean. Softmax ign
 The gradient shrinks like $1/\tau^2$, so \textcite{hinton2015distilling}\index{Hinton, Geoffrey E.} multiply the soft-target loss by $\tau^2$ to compensate. Doubling $\tau$ from 4 to 8 takes the multiplier from 16 to 64. You can mix this loss with the true-label loss at temperature one. Check the results against actual destinations. The teacher can pass on a routing mistake.
 
 \section{One correction shared across messages}
-\conceptanchor{23-4}
+\conceptanchor{24-4}
 Suppose each town wants its own sorter. A full copy would store all nine weights again for each town. \textbf{Low-rank adaptation}\index{low-rank adaptation} (LoRA) keeps a shared matrix fixed (frozen) and trains two small matrices alongside it \parencite{hu2022lora}. The two matrices together form an \textbf{adapter}\index{adapter}. It can repair rounding damage or adjust the sorter to one town. Earlier adapters added trainable layers between frozen ones \parencite{houlsby2019parameter}. LoRA lets you fold the correction into the original matrix.
 
 How can a single count change two scores?
@@ -130,7 +130,7 @@ Start with the correction from the opening. The row $A$ picks out the count of \
 For two occurrences, $Ax=2$ and the correction is $(-.02,.02,0)^\top$. Training $A$ lets other words trigger a fraction or a multiple of that same correction. Compare the two paths below for just one occurrence.
 
 \begin{visual}
-% figure-id: 23-2
+% figure-id: 24-2
 \begin{tikzpicture}
 \node[box] (x) at (0,0) {$x$\\$3\times1$};
 \node[statebox] (w) at (4,.95) {Frozen $\widehat W$\\$3\times3$};
@@ -181,7 +181,7 @@ The system decodes the weights at higher precision for multiplication. Gradients
 \checkit{How much does double quantization save per weight?}{Include the shared constant. The cost drops from $32/64=0.5$ bits to $8/64+32/(64\cdot256)\approx0.127$ bits, a saving of about $0.373$ bits. With the four-bit code, each frozen weight now costs about $4.127$ bits.}
 
 \labsection{A close decision after rounding}
-Will fixing \emph{coach} also fix \emph{dock}? Run \texttt{python labs/23.py}. Three words (\emph{coach}, \emph{platform}, and \emph{dock}) each have a weight for each desk. The script stores each four-bit code in a byte (eight bits) so you can inspect it.
+Will fixing \emph{coach} also fix \emph{dock}? Run \texttt{python labs/24.py}. Three words (\emph{coach}, \emph{platform}, and \emph{dock}) each have a weight for each desk. The script stores each four-bit code in a byte (eight bits) so you can inspect it.
 
 For \emph{coach}, rounding ties the train and bus scores\index{quantization!ties after rounding} at $0.50$. The first-maximum rule sends the message to the train desk. The script adds a correction without changing the stored weights. Three numbers in a row $A$ tell the program how much each word counts toward the correction. Three more in a column $B$ tell it how to adjust the desk scores. Together they form an adapter. Changing just two entries in $B$ recovers all nine weights because only the \emph{coach} column needed repair.
 

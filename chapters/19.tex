@@ -1,7 +1,7 @@
 \lesson{Tokenization across text, images, audio and video}{1990s--2022}{Your log reader knows the computer names \texttt{lab7} and \texttt{lab8}. What should it do the first time it sees \texttt{lab9}?}
 A log records events one line at a time. Yours lists crash reports from a school computer lab, one machine name per line. If the program replaces every unfamiliar name with \texttt{unknown}, a crash on \texttt{lab9} looks just like one on \texttt{lab10}. Try keeping a dictionary of pieces instead. Suppose it assigns the number 42 to \texttt{lab}, 6 to \texttt{9}, and 7 to \texttt{8}. It can write \texttt{lab9} as the list \texttt{[42, 6]}. Which computer does \texttt{[42, 7]} name?
 
-Chapter~\ref{ch:17}'s recognizer needs a blank between repeated letters. To spell BOOK it writes B, O, blank, O, K in five steps. With a dictionary entry for OO it can write B, OO, K in just three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}\index{tokens}. A \textbf{tokenizer}\index{tokenization} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
+Chapter~\ref{ch:18}'s recognizer needs a blank between repeated letters. To spell BOOK it writes B, O, blank, O, K in five steps. With a dictionary entry for OO it can write B, OO, K in just three steps. How should a program decide which pieces deserve entries? Each piece is a \textbf{token}\index{tokens}. A \textbf{tokenizer}\index{tokenization} splits the text and looks up the numbers. Common pieces save space, and shorter pieces let you spell new names.
 
 With only \texttt{lab}, \texttt{8} and \texttt{9} in the dictionary, \texttt{lab10} still fails. Nothing spells 1 or 0. Computers usually store text as bytes using UTF-8\index{UTF-8}. Each byte has 256 possible values. The letter \texttt{l} takes one byte and \texttt{é} takes two. A dictionary with all 256 values can spell any name, though it may need many pieces.
 
@@ -58,18 +58,18 @@ The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{wor
 \checkit{You swap the IDs for \texttt{lab} and \texttt{9} in the tokenizer. Your program can still spell \texttt{lab9}, but the model now reads it as \texttt{9lab}. What did you miss?}{The tokenizer sends \texttt{[6, 42]}. The old table still has \texttt{9} in row 6 and \texttt{lab} in row 42. Swap those rows too. If the model predicts tokens, swap the corresponding entries in its output layer.}
 
 \section{Three ways to pick the pieces}
-\conceptanchor{18-3}
+\conceptanchor{19-3}
 A dictionary can allow several splits of the same word. Which one does a tokenizer use? Compare three rules. One follows a list of merges, another takes the longest piece it can, and the third scores entire splits.
 
 \subsection{BPE remembers a priority order}
-Lab 18 uses one stem with several endings in an example adapted from Sennrich and colleagues. Start with \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order.
+Lab 19 uses one stem with several endings in an example adapted from Sennrich and colleagues. Start with \texttt{low}, \texttt{low}, \texttt{lower}, \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break ties lexicographically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order.
 
 When you receive a new word, apply the highest-priority available merge\index{byte pair encoding!merge order} repeatedly within each allowed span. The rule order comes from training. Recounting the pairs in the new text would define a different algorithm.
 
 Follow the two merges on \texttt{lower}. The final numbers are illustrative addresses.
 
 \begin{visual}
-% figure-id: 18-1
+% figure-id: 19-1
 \begin{tikzpicture}
 \node[wordbox] (a) at (0,0) {\texttt{l o w e r}};
 \node[wordbox] (b) at (3.6,0) {\texttt{lo w e r}};
@@ -100,7 +100,7 @@ A common BERT-style \textbf{WordPiece}\index{WordPiece} encoder \parencite{song2
 Vocabulary training and runtime segmentation are separate choices. Knowing that a system uses greedy lookup does not uniquely identify how it scored candidate pieces during training.
 
 \subsection{Unigram segmentation scores complete paths}
-\textcite{kudo2018subword}\index{Kudo, Taku} used a \textbf{unigram model}\index{unigram segmentation} that assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Use the path sum from Chapter~\ref{ch:17}, with character boundaries in place of audio frames. Store each prefix total so later prefixes can reuse it. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. For the set $P$ of pieces, with zero-based, half-open slices,
+\textcite{kudo2018subword}\index{Kudo, Taku} used a \textbf{unigram model}\index{unigram segmentation} that assigns each piece $u$ a probability $p_u$. A segmentation has weight equal to the product of its piece probabilities. Use the path sum from Chapter~\ref{ch:18}, with character boundaries in place of audio frames. Store each prefix total so later prefixes can reuse it. Let $F(j)$ sum path weights over the first $j$ characters of a string $s$. For the set $P$ of pieces, with zero-based, half-open slices,
 \[
  F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in P}
  F(i)\,p_{s[i:j]}.
@@ -109,12 +109,12 @@ Suppose the input has $N$ characters and the longest piece has $L$. With a dicti
 
 In \texttt{lab9}, you could keep \texttt{lab} whole or split it into \texttt{la} and \texttt{b}. Try the same choice with just two letters, \texttt{ab}. Give \texttt{a}, \texttt{b}, and \texttt{ab} probabilities $0.4,0.4,0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins because $0.2>0.16$.
 
-A long product of small probabilities can round to zero. To prevent this \textbf{underflow}\index{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$. Combine those sums with the stable log-sum-exp from Chapter~\ref{ch:17}.
+A long product of small probabilities can round to zero. To prevent this \textbf{underflow}\index{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$. Combine those sums with the stable log-sum-exp from Chapter~\ref{ch:18}.
 
 Every complete path has one final edge. Grouping paths by that edge explains the recurrence. Replacing the sum by a maximum and remembering the winning predecessor yields the best segmentation. Sampling paths during training exposes a model to different ways of spelling the same string. SentencePiece\index{SentencePiece}, a tokenizer library \parencite{kudo2018sentencepiece}, supports several segmentation models, including unigram and BPE. In the diagram, compare the weight of the curved edge with the product along the two straight edges.
 
 \begin{visual}
-% figure-id: 18-2
+% figure-id: 19-2
 \begin{tikzpicture}
 \foreach \i in {0,1,2}{\node[wordbox] (n\i) at (4*\i,0) {\i};}
 \draw[flow] (n0)--node[above]{\texttt{a} \quad $0.4$}(n1);
@@ -148,7 +148,7 @@ Gradient descent increases the logit for \texttt{ab}. For \texttt{a} the derivat
 Return to the lab door. We counted pieces of text. Every position costs work. A layer comparing all pairs pays for the square of the position count. How much room will one second of sound and video take in the same list? Use these invented settings. Keep eight video frames from that second, each 64 pixels high and 64 wide, with three color channels. Record one second of mono sound at 16,000 samples per second. Ignore separators and any extra tokens a model adds. Compare the square above the door in the still picture with the same square across two frames.
 
 \begin{visual}
-% figure-id: 18-3
+% figure-id: 19-3
 \begin{tikzpicture}
 \foreach \x/\title in {0/Text,3.4/Image,6.8/Audio,10.2/Video}{
 \node[paneltitle] at (\x+1.4,3.18) {\title};}
@@ -192,9 +192,9 @@ Eight video frames give $8\cdot16=128$ patch positions. ViViT\index{ViViT}, a vi
 Averaging loses which frame came first. A timestamp for the pair cannot recover that order. Chapter~\ref{ch:29} takes up a related timing problem when camera and microphone clocks disagree.
 
 \subsection{Audio}
-Divide the sound into nonoverlapping windows\index{tokenization!audio windows}\index{audio!window and hop} of 320 samples. Each lasts $320/16000=0.020$ seconds, matching the 20 ms spacing of the audio frames in Chapter~\ref{ch:17}. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
+Divide the sound into nonoverlapping windows\index{tokenization!audio windows}\index{audio!window and hop} of 320 samples. Each lasts $320/16000=0.020$ seconds, matching the 20 ms spacing of the audio frames in Chapter~\ref{ch:18}. That gives 50 positions. If you keep the window size and advance by 160 samples each time, you get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows. A 20 ms window can catch the end of one sound and the start of the next.
 
-An audio encoder can pass on continuous features. A codec such as SoundStream\index{SoundStream} can instead select entries from several learned dictionaries, called codebooks, as in Chapter~\ref{ch:17}. Each successive choice describes part of the error the earlier choices left behind \parencite{zeghidour2022soundstream}. With an illustrative four codebooks per window, you get 200 IDs for the 50 windows. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
+An audio encoder can pass on continuous features. A codec such as SoundStream\index{SoundStream} can instead select entries from several learned dictionaries, called codebooks, as in Chapter~\ref{ch:18}. Each successive choice describes part of the error the earlier choices left behind \parencite{zeghidour2022soundstream}. With an illustrative four codebooks per window, you get 200 IDs for the 50 windows. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
 
 \subsection{Putting the streams together}
 Use two text positions, 50 audio positions, and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array\index{tokenization!multimodal sequence length} has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares each row with every row, including itself, computes $116^2=13{,}456$ or $180^2=32{,}400$ scores. Halving the video count saves about 58 percent of those comparisons.
@@ -204,7 +204,7 @@ The projection costs more parameters. Including one bias per output, patches nee
 \checkit{You switch from patches to tubelets but also halve the audio step to 160 samples. How much shorter is the sequence?}{You save $128-64=64$ video positions and add $99-50=49$ audio positions. The new sequence has $2+99+64=165$ positions, just 15 fewer than the original 180.}
 
 \labsection{Inspect the input contract}
-Both merge orders led to \texttt{lab}. Will they agree on a new word? Run \texttt{python labs/18.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}. Would both orders shorten \texttt{lo}?
+Both merge orders led to \texttt{lab}. Will they agree on a new word? Run \texttt{python labs/19.py}. The training words are \texttt{low}, \texttt{low}, \texttt{lower}, and \texttt{lowest}. The pairs \texttt{l o} and \texttt{o w} tie at four occurrences each. Breaking the tie alphabetically, the script merges \texttt{l} with \texttt{o}, then \texttt{lo} with \texttt{w}. Would both orders shorten \texttt{lo}?
 
 Reverse the tie break\index{byte pair encoding!tie breaking} and the rule check fails. If you run the \texttt{lo} check separately, it fails too. The first learned piece changes even if the second merge still produces \texttt{low}.
 

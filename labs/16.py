@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 25. Fit a Gaussian denoiser, then integrate an exact flow velocity.
+"""Lab 16. Fit a Gaussian denoiser, then integrate an exact flow velocity.
 
 Try: Set DATA_SD to 3. How does the best noise coefficient change?
 """

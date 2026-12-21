@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 17. Learning from sound and speech. Column zero holds the CTC blank.
+"""Lab 18. Learning from sound and speech. Column zero holds the CTC blank.
 
 Try: Change PAUSES. Which transcript wins? Compare A with AA.
 """

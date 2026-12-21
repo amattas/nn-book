@@ -1,9 +1,9 @@
 \lesson{The Transformer}{2017--2025}{The keys to the cabinet by the window \ldots\ Should the next word be \emph{is} or \emph{are}?}
 Suppose you're writing the code that suggests the next word on a phone. Try a simple rule. Walk backward until you find a noun. The first one is \emph{window}, so the rule picks \emph{is}. The subject is \emph{keys}, so you want \emph{are}. Change \emph{keys} to \emph{key} and the answer changes, even though the last six words stay the same.
 
-A Transformer\index{Transformer} can look back at every word at once. Give each word one position, its slot in the sentence. Each word scores every word so far, itself included, and mixes the information they carry. Each word arrives as an embedding, a list of numbers (Chapter~\ref{ch:11}). Mixing means taking a weighted sum of those lists. Think of the messages in Chapter~\ref{ch:19}, with every word connected to every other word. The network learns how much weight to give each message. This operation is called \textbf{self-attention}\index{self-attention}.
+A Transformer\index{Transformer} can look back at every word at once. Give each word one position, its slot in the sentence. Each word scores every word so far, itself included, and mixes the information they carry. Each word arrives as an embedding, a list of numbers (Chapter~\ref{ch:11}). Mixing means taking a weighted sum of those lists. Think of the messages in Chapter~\ref{ch:20}, with every word connected to every other word. The network learns how much weight to give each message. This operation is called \textbf{self-attention}\index{self-attention}.
 
-Give each word a row in a table with one score for each word it can consult. To predict what follows \emph{window}, use its row. Softmax (Chapter~\ref{ch:16}) turns scores into shares. Suppose only two words contribute clues about whether the subject is plural. Give \emph{keys} three votes for plural and \emph{window} one for singular. What should the phone suggest?
+Give each word a row in a table with one score for each word it can consult. To predict what follows \emph{window}, use its row. Softmax (Chapter~\ref{ch:17}) turns scores into shares. Suppose only two words contribute clues about whether the subject is plural. Give \emph{keys} three votes for plural and \emph{window} one for singular. What should the phone suggest?
 
 Three of the four votes give \emph{keys} a weight of $0.75$. Use one number to signal a plural, 1 for \emph{keys} and 0 for \emph{window}. The mix is $0.75\times1+0.25\times0=0.75$, a strong hint for \emph{are}. Reversing the votes gives $0.25$. For longer lists, multiply each list by its weight and add matching entries. The network learns to produce the scores.
 
@@ -11,7 +11,7 @@ Why build a whole table to predict one word? During training, every word in a se
 
 Doubling the length takes you from 100 comparisons to 400. The work grows with the square of the length, so long inputs get expensive.
 
-Earlier translators used attention to look up words in a source sentence (Chapter~\ref{ch:16}). By 2016, reading models had used self-attention within a sentence \parencite{cheng2016long}. \textcite{vaswani2017attention}\index{Vaswani, Ashish} built a translator from attention and feed-forward networks, ordinary layered networks like those in Chapter~\ref{ch:6} applied to each word separately. They needed no recurrent layers.
+Earlier translators used attention to look up words in a source sentence (Chapter~\ref{ch:17}). By 2016, reading models had used self-attention within a sentence \parencite{cheng2016long}. \textcite{vaswani2017attention}\index{Vaswani, Ashish} built a translator from attention and feed-forward networks, ordinary layered networks like those in Chapter~\ref{ch:6} applied to each word separately. They needed no recurrent layers.
 
 The scores alone say nothing about which word came first. We'll add positions later. During training the program sees the whole correct translation at once. The table includes words the translator hasn't written yet. If the row for the third word could read the fourth word's column, it could copy the next answer. Which cells should we block?
 
@@ -30,7 +30,7 @@ Decoder-only language models\index{Transformer!decoder-only models} keep the mas
 Could the last source word influence the very first word of the translation? Trace the keys and values ($K,V$) from the $m$ source positions to cross-attention. All $n$ target positions can query them, including the first.
 
 \begin{visual}
-% figure-id: 20-1
+% figure-id: 21-1
 \begin{tikzpicture}
 \node[wordbox,minimum width=4.4cm] (s) at (0,0) {Source $m\times512$};
 \node[box,minimum width=4.4cm] (sa) at (0,1.3) {Self-attention};
@@ -53,7 +53,7 @@ Could the last source word influence the very first word of the translation? Tra
 
 \Needspace{7\baselineskip}
 \section{One head, with dimensions}
-\conceptanchor{20-2}
+\conceptanchor{21-2}
 How can a head give \emph{keys} three times the weight of \emph{window}? Work out which dot products produce that vote and what the head returns.
 
 Stack $n$ input positions as rows of $X\in\mathbb R^{n\times d}$. The model width $d$ is the length of each position's list, 512 in the base model. For query and key width $d_k$ and value width $d_v$, use separate learned projections
@@ -72,12 +72,12 @@ Why divide by $\sqrt{d_k}$? Suppose query and key coordinates\index{scaled dot-p
 At $d_k=64$, a score gap of 8 gives weights near $(0.9997,0.0003)$. Dividing by 8 gives a gap of 1 and weights near $(0.731,0.269)$. Large unscaled logits can push softmax near a one-hot output, leaving very small derivatives. Learned coordinates need not obey those assumptions, but the calculation motivates a useful default.
 
 \subsection{A two-key lookup by hand}
-The first key vector belongs to the word \emph{keys} and the second to \emph{window}. Take $d_k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and scalar values 2 and 6. The scaled scores are $(\log 3,0)$, so the weights are $(3/4,1/4)$. In Chapter~\ref{ch:16}, the scores were $0,\log 3$ and the values 1 and 5. Here we reversed the scores and used 2 and 6, so the head returns $0.75\times2+0.25\times6=3$. We chose the vectors to give the opening votes. Trained keys rarely look this tidy. A stronger match to the first key would push that result toward $2$.
+The first key vector belongs to the word \emph{keys} and the second to \emph{window}. Take $d_k=2$, $q=(\sqrt 2,0)^\top$, keys $(\log 3,0)^\top$ and $(0,1)^\top$, and scalar values 2 and 6. The scaled scores are $(\log 3,0)$, so the weights are $(3/4,1/4)$. In Chapter~\ref{ch:17}, the scores were $0,\log 3$ and the values 1 and 5. Here we reversed the scores and used 2 and 6, so the head returns $0.75\times2+0.25\times6=3$. We chose the vectors to give the opening votes. Trained keys rarely look this tidy. A stronger match to the first key would push that result toward $2$.
 
 Try using the votes 3 and 1 as scores. Softmax would give a ratio of $e^{3-1}\approx7.39$. A three-to-one vote needs a score difference of $\log 3$.
 
 \section{The mask is part of the model}
-\conceptanchor{20-3}
+\conceptanchor{21-3}
 A decoder can cheat if a later input contains the answer. Which connections would let that answer through? Think of self-attention as message passing on a complete graph. The mask determines which edges remain, just as an adjacency matrix does.
 
 Use $M_{ij}=0$ for permitted positions and $-\infty$ for forbidden ones. A \textbf{causal mask}\index{causal mask} excludes future positions $j>i$. A special begin token starts the input. For a short example, the model reads \emph{begin, the, keys} and predicts \emph{the, keys, are} at the corresponding positions. This target shift\index{teacher forcing!shifted targets} pairs each position with the word that follows it. Without the mask, the next input would give away that answer.
@@ -89,10 +89,10 @@ A padded query may have no allowed keys at all. Skip softmax for that row becaus
 \checkit{You train with a causal mask. The input is \emph{begin, the, keys}, and your targets are also \emph{begin, the, keys}. Why might a low loss be misleading?}{The diagonal lets each position read its own answer. The residual path can copy it too. Shift the targets one place ahead to \emph{the, keys, are}.}
 
 \Needspace{19\baselineskip}
-Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A probability of $0.75$ for \emph{are} contributes $-\log 0.75\approx0.288$ nats, the units for natural logarithms (Chapter~\ref{ch:2}). Teacher forcing (Chapter~\ref{ch:16}) supplies the correct prefix. The mask lets one parallel pass compute every term. In Figure~\ref{fig:20-2}, which words can \emph{keys} consult in each grid?
+Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A probability of $0.75$ for \emph{are} contributes $-\log 0.75\approx0.288$ nats, the units for natural logarithms (Chapter~\ref{ch:2}). Teacher forcing (Chapter~\ref{ch:17}) supplies the correct prefix. The mask lets one parallel pass compute every term. In Figure~\ref{fig:21-2}, which words can \emph{keys} consult in each grid?
 
 \begin{visual}
-% figure-id: 20-2
+% figure-id: 21-2
 \begin{tikzpicture}
 \foreach \off/\lab in {0/Bidirectional,6.8/Causal}{
 \node at (\off+1.5,1.7) {\lab};
@@ -112,12 +112,12 @@ Train on $\mathcal L=-\sum_i\log p(y_{i+1}\mid y_{\le i},\text{source})$. A prob
 \node[rotate=90] at (-1.95,-1.5) {Query position};
 \node at (4.9,-3.95) {Key position};
 \end{tikzpicture}
-\caption{Allowed edges before softmax. Both grids start with the opening sentence, \emph{The keys to the} \ldots{} In the causal grid, \emph{keys} can read only \emph{begin}, \emph{the} and itself. The diagonal is safe when the target is shifted by one.}\label{fig:20-2}
+\caption{Allowed edges before softmax. Both grids start with the opening sentence, \emph{The keys to the} \ldots{} In the causal grid, \emph{keys} can read only \emph{begin}, \emph{the} and itself. The diagonal is safe when the target is shifted by one.}\label{fig:21-2}
 \end{visual}
 
 \section{Where order and depth enter}
-\conceptanchor{20-4}
-How does a head tell which word came first? Try shuffling the words and watching what moves. Without positional features or an order-dependent mask, self-attention is equivariant to shuffling\index{equivariance!permutation} positions. Shuffle the inputs and the outputs shuffle the same way, as in the graph layer in Chapter~\ref{ch:19}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$.
+\conceptanchor{21-4}
+How does a head tell which word came first? Try shuffling the words and watching what moves. Without positional features or an order-dependent mask, self-attention is equivariant to shuffling\index{equivariance!permutation} positions. Shuffle the inputs and the outputs shuffle the same way, as in the graph layer in Chapter~\ref{ch:20}. A permutation $P$ sends $QK^\top$ to $P QK^\top P^\top$. Row softmax shuffles correspondingly, so the output is $PY$.
 
 \Needspace{14\baselineskip}
 The original model added sine and cosine features\index{positional encoding!sinusoidal} to embeddings, using pairs
@@ -150,7 +150,7 @@ For a feature vector $x\in\mathbb R^d$ at one position, the original feed-forwar
 \[
  f(x)=W_2\max(0,W_1x+b_1)+b_2 .
 \]
-Attention moves information between positions. This network transforms the resulting features independently at each position. At hidden width $4d$, its two matrices contain $8d^2$ weights, twice the count of the attention projections. This is the expensive sublayer often replaced by a routed set of experts (Chapters~\ref{ch:9} and~\ref{ch:24}).
+Attention moves information between positions. This network transforms the resulting features independently at each position. At hidden width $4d$, its two matrices contain $8d^2$ weights, twice the count of the attention projections. This is the expensive sublayer often replaced by a routed set of experts (Chapters~\ref{ch:9} and~\ref{ch:25}).
 
 Apply layer normalization separately at each position. Compute the mean $\mu$ and variance $s^2$ across its $d$ features ($D$ in Chapter~\ref{ch:13}). The layer returns $\gamma\odot(x-\mu)/\sqrt{s^2+\epsilon}+\beta$.
 
@@ -164,7 +164,7 @@ Suppose the block has a million weights. Four separate copies with independent w
 \section{Differentiate a retrieval decision}
 The two-key lookup returned 3. If the target were 4, should the head change where it looks, what it retrieves, or both? Trace both paths back through the head.
 
-Chapter~\ref{ch:16} gave the derivatives of softmax weights $\alpha$ with respect to scores $e$. Here call one row of weights $a$ and its scores $s$. For incoming weight derivatives $g_a$, the vector form is
+Chapter~\ref{ch:17} gave the derivatives of softmax weights $\alpha$ with respect to scores $e$. Here call one row of weights $a$ and its scores $s$. For incoming weight derivatives $g_a$, the vector form is
 \[
  g_s=a\odot(g_a-a^\top g_a).
 \]
@@ -186,7 +186,7 @@ To check the transpose in the weight update, vary one entry of $W_Q$. Since $Q_{
 \checkit{A causal mask leaves just one key for the first query. Which parts of the head can learn from that row's loss?}{The key gets weight one regardless of its score. The row gives zero gradient to the query and key projections, but it can still train the value and output projections. Later rows can train the shared query and key projections.}
 
 \section{Training and serving have different costs}
-\conceptanchor{20-6}
+\conceptanchor{21-6}
 Training processes many known words together. Writing a sentence one word at a time means returning to the same words over and over. Which work can you save?
 
 For fixed width, the two pairwise products cost order $n^2d$ across heads. Projections cost order $nd^2$. At short lengths the dense projections and feed-forward network can dominate. \textbf{FlashAttention}\index{FlashAttention} \parencite{dao2022flashattention} computes exact attention in tiles and keeps running normalization statistics to reduce memory traffic. The dense pair count remains quadratic.
@@ -228,7 +228,7 @@ For two choices A and B, take $q=(0.8,0.2)$ and $p=(0.5,0.5)$. A passes with pro
 \checkit{You replace a rejected draft by sampling directly from the larger model. What fraction of the final tokens would be A?}{The accepted drafts already give A its full $0.5$. Half the rejected $0.3$ would go back to A, raising its probability to $0.65$. Sending all replacements to B fills the gap without changing A's share.}
 
 \labsection{Catch a look-ahead bug}
-Change only the last word of a sentence. Should any earlier prediction change if each word can look only backward? Run \texttt{python labs/20.py}. Five lists of four numbers each stand in for five words. Two heads make separate lookups. Each compares what a word seeks (its query) with the clues each word offers (its key), then mixes the retrieved information (the values). An output projection combines both results. A residual connection adds the original input back in. This isolates the attention sublayer.
+Change only the last word of a sentence. Should any earlier prediction change if each word can look only backward? Run \texttt{python labs/21.py}. Five lists of four numbers each stand in for five words. Two heads make separate lookups. Each compares what a word seeks (its query) with the clues each word offers (its key), then mixes the retrieved information (the values). An output projection combines both results. A residual connection adds the original input back in. This isolates the attention sublayer.
 
 The first test measures how the squared loss against a fixed random target changes with each weight and input. The script nudges each of 48 query, key and value weights, 16 output weights and 20 input entries up and down. It estimates the slope from the two losses (a central difference) and compares it with the formula. It allows absolute errors up to $10^{-8}$ and verifies that one small descent step on the query, key and value projections lowers the loss.
 

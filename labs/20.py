@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 19. Shared graph convolution, finite differences and a relabeling test.
+"""Lab 20. Shared graph convolution, finite differences and a relabeling test.
 
 Try: Mark another node by changing marked[0]. How many nodes receive the signal in two rounds?
 """

@@ -32,10 +32,10 @@ $M$ and $U$ can be small multilayer networks shared across nodes. For a molecule
 
 In round one $M$ returns one per bond and $U$ keeps the sum, giving $(1,2,1)$. In round two $M$ returns the neighbor's old count $h_j$, giving oxygen $1+1=2$ and each hydrogen two. To implement a learned version, gather source states along an edge list, apply $M$, and add each message to the destination's buffer. After $k$ synchronous local rounds\index{message passing!receptive field}, a node can use evidence from at most $k$ edges away.
 
-Water spans only two bonds. Figure~\ref{fig:19-1} shows a longer chain with nodes 0 through 4. How far from node 0 can a message start and still reach it in two rounds? Trace the path from node 2, then try starting at node 4.
+Water spans only two bonds. Figure~\ref{fig:20-1} shows a longer chain with nodes 0 through 4. How far from node 0 can a message start and still reach it in two rounds? Trace the path from node 2, then try starting at node 4.
 
 \begin{visual}
-% figure-id: 19-1
+% figure-id: 20-1
 \begin{tikzpicture}
 \foreach \t/\name in {0/Input,1/One round,2/Two rounds}{
 \node at (5*\t,1.6) {\name};
@@ -50,11 +50,11 @@ Water spans only two bonds. Figure~\ref{fig:19-1} shows a longer chain with node
 \draw[flow,rust] (5*\t-1.74,1.1)--(v\t0);
 }
 \end{tikzpicture}
-\caption{The arrow marks node 0. Filled circles mark the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}\label{fig:19-1}
+\caption{The arrow marks node 0. Filled circles mark the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}\label{fig:20-1}
 \end{visual}
 
 \section{From a filter to a sparse multiply}
-\conceptanchor{19-2}
+\conceptanchor{20-2}
 A smoothing filter should keep patterns that change slowly across bonds and damp those that flip sign. How can a local sum distinguish them?
 
 For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A_{ij}$, the \textbf{normalized Laplacian}\index{normalized Laplacian} is $L=I-D^{-1/2}AD^{-1/2}$. A real symmetric matrix has an orthonormal eigenbasis, so $L=Q\Lambda Q^\top$. Each column of $Q$ describes a pattern of values on the nodes called a \textbf{mode}. Its eigenvalue measures how sharply that pattern varies across edges. In particular,
@@ -86,7 +86,7 @@ The row sums give the output for $(1,1,1)$. It keeps about $99.5\%$ of its lengt
 For a sparse graph\index{graph convolutional networks!computational cost} with edge set $E$, propagating $d$ features costs order $(n+|E|)d$ operations, apart from the learned projection. Associativity lets you project first when $r$ is much smaller than $d$. In the three-node path below, compare the weight of the center loop with the weight of either incoming edge.
 
 \begin{visual}
-% figure-id: 19-2
+% figure-id: 20-2
 \begin{tikzpicture}
 \node[box] (a) at (0,0) {$x_0=1$};
 \node[hot] (b) at (3.9,0) {$x_1=0$};
@@ -140,7 +140,7 @@ Start the six-node ring and the two triangles with a single color. Every node se
 Can a network match 1-WL? The \textbf{graph isomorphism network} (GIN)\index{graph isomorphism networks} of \textcite{xu2019powerful} feeds $(1+\epsilon)h_i+\sum_{j\in\mathcal N(i)}h_j$ to a multilayer network. The sum can preserve repeat counts that a mean loses. The scalar $\epsilon$ sets how much the node's own state contributes. To match 1-WL, the update must distinguish different combinations of a node and its neighbor list. The final graph summary must also distinguish different collections of node states. With these one-to-one (injective) maps and enough rounds, GIN can match the test.
 
 \subsection{Can attention tell a ring from two triangles?}
-\textbf{Graph attention}\index{graph attention} \parencite{velickovic2018graph} uses the weighted read from Chapter~\ref{ch:16} within a neighborhood. Project $d$ features to $r$ with an $r\times d$ matrix $W$. For each neighbor and the node itself, join two projections and score them with a vector $a$ of length $2r$,
+\textbf{Graph attention}\index{graph attention} \parencite{velickovic2018graph} uses the weighted read from Chapter~\ref{ch:17} within a neighborhood. Project $d$ features to $r$ with an $r\times d$ matrix $W$. For each neighbor and the node itself, join two projections and score them with a vector $a$ of length $2r$,
 \[
  s_{ij}=\operatorname{LeakyReLU}(a^\top[Wh_i;Wh_j]),\quad
  \alpha_{ij}=\frac{\exp(s_{ij})}{\sum_{k\in\mathcal N(i)\cup\{i\}}\exp(s_{ik})}.
@@ -150,7 +150,7 @@ The update is $h'_i=\sigma(\sum_j\alpha_{ij}Wh_j)$ over the same set. One set of
 In the drawing, give every node the same feature. Each sees two identical neighbors. Those neighbors get equal shares, and even changing the shares would mix identical vectors. By induction every node receives the same update in both graphs forever under the shared message rule above. Even a sum readout sees six copies of the same vector.
 
 \begin{visual}
-% figure-id: 19-rings
+% figure-id: 20-rings
 \begin{tikzpicture}
 \foreach \x/\step in {0/60,5/120,8.5/120}{
 \begin{scope}[xshift=\x cm]
@@ -173,7 +173,7 @@ Repeated smoothing can erase a distinction even when the first round preserves i
 One round can be enough. Connect a buyer with feature $+1$ to a seller with $-1$. With self-loops and unit weight, each gets half of each feature, hence zero. If neighbors tend to take opposite roles, compare your graph model with a model that uses each node's own features alone.
 
 \labsection{Test the relabeling guarantee}
-Should reordering three atoms change the sum of their outputs? Run \texttt{python labs/19.py}. For water, H1--O--H2, the lab invents readings $X=(1,0,2)^\top$ and a target of 1 for oxygen alone. It reorders the rows of $X$ and both axes of the bond matrix $A$ together. The outputs follow their atoms and the sum stays fixed.
+Should reordering three atoms change the sum of their outputs? Run \texttt{python labs/20.py}. For water, H1--O--H2, the lab invents readings $X=(1,0,2)^\top$ and a target of 1 for oxygen alone. It reorders the rows of $X$ and both axes of the bond matrix $A$ together. The outputs follow their atoms and the sum stays fixed.
 
 \checkit{Reorder the readings to H1, H2, O but leave the bond table alone. Which atom now has two bonds? Would checking the total catch the error?}{H2 now occupies the middle row, which still has two bonds. The counts still add to four. Check each atom's count to catch the swap.}
 

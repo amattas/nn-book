@@ -5,8 +5,8 @@ const cases = require("./experiment-cases.json");
 const fullAlt = require("./alt.json");
 const clues = {
   "15-1": "One generated face with a smile and a yellow shirt.",
-  "21-1": "A yellow head crop, a dimmed yellow bird, a grey wing crop and a flipped grey bird.",
-  "22-1": "Both models see “the” before a missing noun.",
+  "22-1": "A yellow head crop, a dimmed yellow bird, a grey wing crop and a flipped grey bird.",
+  "23-1": "Both models see “the” before a missing noun.",
   "26-1": "A shows black and white dog heads. B reverses them.",
 };
 
@@ -44,12 +44,12 @@ async function checkCrop(page, image, id, state) {
     let changed = 0;
     for (let i = 0; i < b.data.length; i += 4) {
       // Small regions of text can leak an answer below the overall tolerance.
-      // In particular, the verb in 22-1 starts at 483/900 of the width.
+      // In particular, the verb in 23-1 starts at 483/900 of the width.
       const x = ((i / 4) % b.width) / b.width;
       const y = Math.floor(i / 4 / b.width) / b.height;
       if (b.data[i] < 240 &&
-          ((name === "21-1-hidden" && y < 0.16) ||
-           (name === "22-1-hidden" && x >= 483 / 900))) return 1;
+          ((name === "22-1-hidden" && y < 0.16) ||
+           (name === "23-1-hidden" && x >= 483 / 900))) return 1;
       if (Math.abs(a.data[i] - b.data[i]) > 32 ||
           Math.abs(a.data[i + 1] - b.data[i + 1]) > 32 ||
           Math.abs(a.data[i + 2] - b.data[i + 2]) > 32) changed++;
@@ -206,12 +206,12 @@ async function checkClue(page, id) {
           return problems;
         }, cases);
         errors.push(...bad);
-        if (["01", "03", "06", "18", "29", "31"].includes(k)) {
+        if (["01", "03", "06", "19", "29", "31"].includes(k)) {
           const id = {
             "01": "01-1",
             "03": "03-2",
             "06": "06-1",
-            18: "18-3",
+            19: "19-3",
             29: "29-1",
             31: "31-1",
           }[k];
@@ -227,7 +227,7 @@ async function checkClue(page, id) {
             await select.selectOption("7");
             assert.match(await o.textContent(), /82\.9%/);
           }
-          if (k === "18") {
+          if (k === "19") {
             await select.selectOption("2");
             assert.match(await o.textContent(), /13456/);
           }
@@ -299,7 +299,7 @@ async function checkClue(page, id) {
       javaScriptEnabled: false,
       viewport: { width: 360, height: 800 },
     });
-    for (const k of ["01", "03", "06", "15", "18", "21", "22", "26", "29", "31"]) {
+    for (const k of ["01", "03", "06", "15", "19", "22", "23", "26", "29", "31"]) {
       await noScripts.goto(
         require("node:url").pathToFileURL("site/" + k + ".html").href,
       );

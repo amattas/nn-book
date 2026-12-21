@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 21. Contrastive pairing with an intentionally misleading photo tag.
+"""Lab 22. Contrastive pairing with an intentionally misleading photo tag.
 
 Try: Set TEMPERATURE to 1. How much does the swapped tag cost now?
 """

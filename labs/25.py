@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 24. Sparse gate gradients and capacity.
+"""Lab 25. Sparse gate gradients and capacity.
 
 Try: Set LARGE_STEP to .0005. Does the second score still cross the boundary?
 """

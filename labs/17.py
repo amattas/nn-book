@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 16. Learn a reverse-position alignment without recurrent states.
+"""Lab 17. Learn a reverse-position alignment without recurrent states.
 
 Try: Change the order in the second fit. Which input will the second row read? Compare the two maps.
 """

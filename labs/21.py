@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 20. Two causal heads, explicit backward pass and a prefix-invariance test.
+"""Lab 21. Two causal heads, explicit backward pass and a prefix-invariance test.
 
 Try: Change PERTURBATION, the amount added to each entry of the last token.
 Do earlier outputs stay fixed with row normalization? What changes with columns?

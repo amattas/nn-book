@@ -150,7 +150,7 @@ for (const id of ['03-2', '06-1']) {
 }
 const recording = document.createElement('code');
 recording.textContent = 'lab9';
-experiment('18-3', ['How many position pairs does a layer score for the ', recording,
+experiment('19-3', ['How many position pairs does a layer score for the ', recording,
   ' recording? Change the video grouping or audio hop and compare with 180 positions and 32,400 pairs.'],
   [['Frames per group', [1,2,4,8]], ['Audio hop in samples', [160,320], 320], ['Frame order', ['Original','Swap first two']]],
   (frames, hop, order) => {

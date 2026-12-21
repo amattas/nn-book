@@ -1,7 +1,7 @@
 \lesson{Pretraining, transfer and scale}{2018--2022}{What could a program learn about news stories before anyone gives it a list of categories?}
 A teacher wants to sort thousands of news stories for two classes, finance and environment. She has time to label only a few dozen. Can the program practice on the rest?
 
-For self-supervised learning in Chapter~\ref{ch:21}, you made two copies of a photo and asked the program to match them. Try hiding a word instead. You know the answer to \emph{The \_\_\_ approved the loan} because you took out \emph{bank}. The program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
+For self-supervised learning in Chapter~\ref{ch:22}, you made two copies of a photo and asked the program to match them. Try hiding a word instead. You know the answer to \emph{The \_\_\_ approved the loan} because you took out \emph{bank}. The program assigns a chance to each word it knows. When it gives \emph{bank} too little, training nudges its weights to raise that chance. Now try \emph{We sat on the \_\_\_ of the river}.
 
 This practice before the final task is \textbf{pretraining}\index{pretraining}. In Chapter~\ref{ch:12} each layer practiced rebuilding its input. Here the whole model learns at once.
 
@@ -16,7 +16,7 @@ Your training budget limits the total computing you can spend. Would you buy mor
 \brush{By the probability chain rule (Appendix~\ref{ch:A}), multiply the chance of \emph{the} by that of \emph{bank} given \emph{the}. With $0.1(0.5)=0.05$, the negative natural logs add to $2.303+0.693\approx-\log 0.05$. For a power law, $d(x^{-a})/dx=-ax^{-a-1}$. A loss term $N^{-1/2}$ falls from $0.1$ to $0.05$ as $N$ grows from 100 to 400. See Chapter~\ref{ch:11} and Appendix~\ref{ch:A} for softmax and its gradient.}
 
 \section{One text, two prediction problems}
-\conceptanchor{22-1}
+\conceptanchor{23-1}
 Return to the missing word. To compare two ways of guessing it, keep the target fixed and change which clues the model sees. A \textbf{causal language model}\index{language models!causal prediction} assigns a probability to an ordered sequence. Condition the first token on a start symbol. For a complete document, let $x_T$ be an end symbol. Here $x_{<t}$ means all tokens before position $t$. Write
 \[
  p_\theta(x_{1:T})=\prod_{t=1}^{T}p_\theta(x_t\mid x_{<t}),
@@ -24,13 +24,13 @@ Return to the missing word. To compare two ways of guessing it, keep the target 
 \]
 For the prefix \emph{the bank lent}, suppose the probabilities of each successive word given its predecessors are $0.1$, $0.5$ and $0.2$. The prefix has probability $0.1(0.5)(0.2)=0.01$. Its loss is $-\log(0.01)\approx4.61$ nats.
 
-During training, the causal mask\index{causal mask!next-token prediction} from Chapter~\ref{ch:20} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
+During training, the causal mask\index{causal mask!next-token prediction} from Chapter~\ref{ch:21} hides future words. Since we know every prefix, one forward pass evaluates all the terms. Generation samples a token, appends it and repeats. A mistaken sample changes the context for every subsequent prediction.
 
 For \textbf{masked language modeling}\index{masked language modeling}, choose a subset $M$ of target positions and form a corrupted sequence $\tilde x$. A bidirectional encoder produces a state at every position. The reconstruction loss is
 \[
  \mathcal L_{\mathrm{mask}}=-\sum_{t\in M}\log p_\theta(x_t\mid\tilde x).
 \]
-The BERT paper appeared as a preprint in 2018 and a conference paper in 2019. Original BERT\index{BERT!masking rules} selected about 15 percent of WordPiece positions (Chapter~\ref{ch:18}). Roughly $0.15T$ positions supply targets instead of $T$, although the encoder processes the whole sequence. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. The last two cases give the model practice without the special mask symbol, which ordinary text lacks. Targets always referred to the original tokens.
+The BERT paper appeared as a preprint in 2018 and a conference paper in 2019. Original BERT\index{BERT!masking rules} selected about 15 percent of WordPiece positions (Chapter~\ref{ch:19}). Roughly $0.15T$ positions supply targets instead of $T$, although the encoder processes the whole sequence. Of those selected, 80 percent were replaced by a mask, 10 percent by a random token and 10 percent were retained. The last two cases give the model practice without the special mask symbol, which ordinary text lacks. Targets always referred to the original tokens.
 
 BERT also used a next-sentence prediction task\index{next-sentence prediction}. Did a second sentence really follow the first in the source text? The masked objective alone does not give the left-to-right factorization above.
 
@@ -38,7 +38,7 @@ BERT also used a next-sentence prediction task\index{next-sentence prediction}. 
 The lab allows just two nouns after \emph{the}, either \emph{bat} or \emph{bank}. Which row can use the next verb to decide between them?
 
 \begin{visual}
-% figure-id: 22-1
+% figure-id: 23-1
 \begin{tikzpicture}
 \node[anchor=east] at (-1.3,0) {Causal};
 \node[wordbox] (a) at (0,0) {the};
@@ -89,7 +89,7 @@ A descent step changes both rows of $W$. The \emph{bank} row moves toward $h$ an
 \section{Three ways to reuse the work}
 The model has practiced predicting missing words. To sort news stories, do you need to change its weights?
 
-In Chapter~\ref{ch:21} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction}\index{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}\index{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
+In Chapter~\ref{ch:22} you discarded the projection head, froze the bird encoder and trained one layer to name species. For \textbf{feature extraction}\index{feature extraction} on text, average the token states into one vector (pooling) or use the state at a special classification position. Train only a small linear layer, the \textbf{output head}\index{output head}, to turn the vector into class logits. Keep this head to classify new stories. A good result establishes that the features are useful for that readout. It does not tell us which features the original model uses in generation.
 
 ELMo\index{ELMo} (Embeddings from Language Models) ran one network left to right and another right to left. Each task could choose a weighted blend of the numbers each layer produced for a word \parencite{peters2018deep}.
 
@@ -117,7 +117,7 @@ Prompt examples & None & 0 & 200 \\
 \end{center}
 
 \section{How much model can the data support?}
-\conceptanchor{22-4}
+\conceptanchor{23-4}
 In a dense layer, training an extra weight costs work on every token. With a fixed budget, how many tokens would you give up for a larger model?
 
 \textcite{kaplan2020scaling}\index{Kaplan, Jared} measured smooth empirical trends\index{scaling laws!language models} in language-model loss as model size, training data and computation varied. Their fit favored growing the parameter count (learned weights and biases outside the embedding tables) roughly as $C^{0.73}$ with training compute $C$ and the count of tokens (words or word pieces) as $C^{0.27}$.
@@ -145,7 +145,7 @@ At fixed $C$, setting the derivative to zero gives model size $N_*$ and token co
 With equal exponents, both $N_*$ and $D_*$ grow in proportion to $\sqrt K$. Quadrupling compute doubles both, whatever the coefficients. But how many tokens should each weight get? With $\alpha=\beta$, the derivative vanishes when $A N_*^{-\alpha}=B D_*^{-\alpha}$, so $D_*/N_*=(B/A)^{1/\alpha}$. A larger data coefficient $B$ favors more tokens per weight. For $A=B$, the toy fit gives just one, since $N_*=D_*=\sqrt K$ in the chosen units. Compare the loss at the best size and at four times that size.
 
 \begin{visual}
-% figure-id: 22-2
+% figure-id: 23-2
 \begin{tikzpicture}[x=1.5cm,y=1.1cm]
 \draw[flow] (-3,0)--(3.35,0) node[right] {$\log_2(N/N_*)$};
 \draw[flow] (-3,0)--(-3,3.5) node[above right]{Loss above $E$ (illustrative units)};
@@ -168,7 +168,7 @@ Take the lab's $A=B=1$, $\alpha=\beta=0.5$ and $C=6\times10^{18}$. At $N=D=10^9$
 Grow weights and tokens together as the budget rises. For deployment, a smaller model trained longer can be attractive if inference dominates total cost. A loss fit also cannot certify factual accuracy or reliable behavior on a specific workload. Those claims require separate evaluations.
 
 \labsection{Measure the value of one clue}
-The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/22.py}. A \textbf{probe}\index{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
+The data repeat \emph{the bat flew} and \emph{the bank lent} equally often. Can you guess the missing word from \emph{the} alone? Run \texttt{python labs/23.py}. A \textbf{probe}\index{probe} is a small classifier that tests how much a given clue reveals. Here each probe turns weighted sums of its clues into probabilities for the two words. The prefix probe gets only the number 1 for \emph{the}. The \texttt{both\_sides} probe also gets $+1$ for \emph{lent} or $-1$ for \emph{flew}. This isolates the information available to each objective without training a Transformer.
 
 The loss averages the negative log probability of the correct word. Natural logs give units called nats (Chapter~\ref{ch:2}). The prefix probe starts with scores of 1 for \emph{bat} and 0 for \emph{bank}. That bias costs it on a balanced sample. After 200 steps at learning rate 0.5, its loss drops from about 0.813 to $\log 2\approx0.69$ nats, the cost of an even guess. It gets half right. Longer training can't beat that limit.
 

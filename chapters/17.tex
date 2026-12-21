@@ -18,7 +18,7 @@ As in Chapter~\ref{ch:12}, an encoder\index{encoder–decoder models} reads the 
 \textcite{cho2014learning}\index{Cho, Kyunghyun} used a summary in every decoder step and output to score English and French phrase pairs. \textcite{sutskever2014sequence}\index{Sutskever, Ilya} used stacked LSTMs (Chapter~\ref{ch:10}) and passed the summary to the decoder at the start.
 
 \section{One vector for a sentence}
-\conceptanchor{16-1}
+\conceptanchor{17-1}
 How long must one summary preserve the color? Count the steps between reading \emph{red} and writing \emph{rouge}. The English list has $S=3$ words. The French list has $T=4$ entries once we add an end symbol after \emph{rouge}. After \emph{red}, the encoder still has to read \emph{house}. The decoder needs three steps to reach \emph{rouge}.
 
 Let $x_1,\ldots,x_S$ be source token IDs (Chapter~\ref{ch:4}) and $y_1,\ldots,y_T$ a target including a special end symbol. A recurrent encoder reads source embeddings (Chapter~\ref{ch:11}) and produces states $h_j$. In a simple fixed-context design, its final state initializes the decoder through a learned map $A$. The encoder turns \emph{the} into $h_1$, combines it with \emph{red} to get $h_2$ and reads \emph{house} to get $h_3$. That last state starts the decoder.
@@ -40,7 +40,7 @@ Training commonly supplies the correct previous target token, a technique called
 Greedy decoding chooses\index{greedy decoding} the most probable next token. Beam search\index{beam search} keeps several candidate prefixes, trading more computation for a broader search. Either method needs a stopping rule in case the end symbol never wins. After \emph{la}, suppose the two highest probabilities are $0.5$ for \emph{maison} and $0.3$ for \emph{rouge}. Greedy decoding picks \emph{maison}. A beam of width two keeps both prefixes for the next step. In the diagram, trace the color from $h_2$ through the fixed summary to $s_3$.
 
 \begin{visual}
-% figure-id: 16-1
+% figure-id: 17-1
 \begin{tikzpicture}
 \foreach \i/\word in {1/the,2/red,3/house}{
 \node[statebox] (h\i) at (2.15*\i,0) {$h_{\i}$};
@@ -66,7 +66,7 @@ Sutskever and colleagues reversed the order\index{machine translation!source rev
 Try replacing the recurrent summary with a sum of word embeddings. Swap \emph{red} and \emph{blue} in \emph{the red house by the blue river}. The sum stays the same, though the house has changed color.
 
 \section{A distinct read for each write}
-\conceptanchor{16-2}
+\conceptanchor{17-2}
 How could the writer recover a detail missing from the final summary? Bahdanau and colleagues kept a note for every word. The writer could choose a different mix of these \textbf{source annotations}\index{attention!source annotations} for each French word.
 
 Their bidirectional encoder\index{bidirectional encoders} ran one recurrent network in each direction and joined their states at each position, so $h_j$ could contain clues from both sides of word $j$. The width $d_h$ is twice one direction's width. The reader knows the whole English sentence and can look both ways. The writer can use only the French words already written.
@@ -84,7 +84,7 @@ Why put $\tanh$ inside the scorer? Without it the writer's state adds the same n
 One decoder uses $s_t=g(s_{t-1},E_y[y_{t-1}],c_t)$ and predicts with $\operatorname{softmax}(U[s_t;c_t]+b_y)$. The output matrix now has $V$ rows and $d_s+d_h$ columns. The table of weights is an \textbf{alignment}\index{alignment (machine translation)}. It shows which English notes contributed to each French word. Which English word gets the most weight for \emph{maison}? How far back does the writer reach for \emph{rouge}?
 
 \begin{visual}
-% figure-id: 16-2
+% figure-id: 17-2
 \begin{tikzpicture}
 \foreach \j/\w in {1/the,2/red,3/house}{
 \node at (2*\j,0) {\w};
@@ -118,7 +118,7 @@ To match different widths, learn a $d_s\times d_h$ matrix $W$ and use $e_{tj}=s_
 Luong and colleagues reversed the order of the read and the state update. Their decoder computes $s_t$ before it has the context $c_t$. It uses $s_t$ as the query to get $c_t$, then combines the two to predict the word $y_t$.
 
 \section{How a read learns to move}
-\conceptanchor{16-3}
+\conceptanchor{17-3}
 Suppose the writer needed \emph{red} but gave too much weight to \emph{the}. The training examples tell it the right French word. How can it tell which score to raise? Compare each note with the current weighted average.
 
 Consider one output and drop the target index. Stack source annotations as columns of $H\in\mathbb R^{d_h\times S}$ so $c=H\alpha$. The softmax Jacobian\index{softmax!Jacobian} has entries $\partial\alpha_j/\partial e_k=\alpha_j(\mathbf 1[j=k]-\alpha_k)$, where $\mathbf 1[j=k]$ is one if the indices match and zero otherwise. For this word's training loss $\mathcal L$, an incoming derivative $\delta=\nabla_c\mathcal L$ gives
@@ -159,7 +159,7 @@ For the two notes above, the update to $v$ uses the gradient $0.75(u_1-u_2)$. Tr
 \checkit{Both notes now contain 5, and you want a context of 4. Should you change the scores or the notes?}{Change the notes. Every mix gives $c=5$, so $h_k-c=0$ for both notes. Each score derivative vanishes even though the loss is positive.}
 
 \labsection{Learn a reverse read}
-To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/16.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
+To test whether attention can reorder words, give the writer a job that needs no French. Read $5,-2,9,3$ backward. Which number comes first? Run \texttt{python labs/17.py}. It learns a $4\times4$ table of scores, one row per output. The first row should favor 3.
 
 Softmax turns each row into shares $\alpha$ that sum to one. Label each input with a one-hot vector (Chapter~\ref{ch:4}), a 1 at its position and zeros elsewhere. A read averages the labels with weights $\alpha$, giving back the shares themselves. The cross-entropy loss is the negative log of the desired position's share. Its score gradient is $\alpha-\text{target}$ per row. After 100 updates at step size one, the intended positions receive about $0.9924$ each.
 
