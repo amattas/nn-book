@@ -1,24 +1,12 @@
-\lesson{Learning from sound and speech}{2012--2023}{You spell the initials AA into a microphone. How can a program tell two A's from one long A?}
+\lesson{Learning to recognize speech}{2012--2023}{You spell the initials AA into a microphone. How can a program tell two A's from one long A?}
 
-To teach a phone to take dictation, you record people speaking and type what you hear. That text is the \textbf{transcript}. Hold the first A for a second and say the second one quickly. You type AA. The transcript gives no times. How will the phone learn where the first letter ends?
+Chapter~\ref{ch:17} ended with a translator that learned where to look in an English sentence. Every English word was a note it could point to. A recording has no such notes. To teach a phone to take dictation, you record people speaking and type what you hear, the transcript. Hold the first A for a second, say the second one quickly, and you type AA. The transcript gives no times, so nothing in it says where the first letter ends.
 
-A recording gives you a list of numbers, each measuring the microphone signal at one instant. Each number is a \textbf{sample}\index{audio!samples}. One second might contain 16,000 samples.
+A recording is a list of numbers, each measuring the microphone signal at one instant. Each number is an audio sample\index{audio!samples}, a different use of the word from a random sample. One second holds 16,000 of them. A speech recognizer\index{speech recognition} groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames} and makes one decision per frame. At 50 decisions per second, a new frame starts every 320 samples, or 20 milliseconds. A one-second A spans 50 frames, so the recognizer writes A fifty times in a row.
 
-A speech recognizer\index{speech recognition} groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames}. It might make 50 decisions per second. A new frame then starts every 320 samples, or 20 milliseconds. Even the first A would fill 50 steps.
-
-To work through the choices by hand, shrink the example to three frames. At each step our toy recognizer can write an A or leave a blank\index{connectionist temporal classification!blank symbol}. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add.
-
-Make two passes over the symbols the recognizer writes. First, squeeze each run of identical symbols into one copy. Then erase the blanks. A long run of A's leaves one A. If you want two, where could you put a blank?
-
-A recognizer can give both choices a chance at each frame. Suppose it assigns six chances in ten to a blank and four to A. Would choosing the winner three times necessarily give the most likely text?
-
-A frame-by-frame training rule would need an answer for every step. How could you train with just the two letters? The three choices in a row form a \textbf{path}\index{connectionist temporal classification!paths}. Many paths spell A. Even a blank followed by two A's will do. With 0.6 for a blank each time, the best single path writes nothing. Six different paths spell A, and together they're more likely than the empty text.
-
-\textcite{graves2006connectionist}\index{Graves, Alex} showed how to train a network by rewarding the total probability of \emph{every} path that spells the transcript. They called the method \textbf{connectionist temporal classification} (CTC)\index{connectionist temporal classification}. A person could supply the text and leave the timing to the network.
+To keep the arithmetic small, shrink the recording to three frames. At each frame our toy recognizer writes either an A or a blank\index{connectionist temporal classification!blank symbol}, drawn as an underscore. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add. To read off the text, make two passes. First squeeze each run of identical symbols into one copy, then erase the blanks. A long run of A's leaves one A. Only a blank between them keeps two.
 
 \Needspace{14\baselineskip}
-Compare the middle frame in these two paths.
-
 \begin{visual}
 % figure-id: 18-1
 \begin{tikzpicture}[x=1cm,y=1cm]
@@ -38,40 +26,68 @@ Compare the middle frame in these two paths.
 \node[hot] at (10,0) {A};
 \node[hot] at (10,-1.15) {AA};
 \end{tikzpicture}
-\caption{The underscore marks a blank. Squeezing leaves A \_ A unchanged because the blank separates the A's. Erasing the blank then gives AA. The upper row squeezes to one A. What would the lower row give if you erased blanks first?}
+\caption{The underscore marks a blank. Squeezing leaves A \_ A unchanged because the blank separates the A's. Erasing the blank then gives AA. The upper row squeezes to one A. What would the lower row give if you erased blanks first?}\label{fig:18-1}
 \end{visual}
 
-After 2012 deep speech recognizers became common. Later systems such as wav2vec 2.0 (2020) and Whisper (2022) learned from vast collections of recordings, many without careful transcripts.
+Start with a single A as the target. Let the recognizer give a blank six chances in ten and A four, at every frame. Would picking the likelier symbol at each frame give the most likely text?
 
-With only two frames, even a perfect microphone can't help CTC spell AA. You need room for the blank. The number of steps you need also depends on what you ask the program to write. What if it could write a whole word in one step, or give a pair such as OO its own dictionary entry?
+The three choices in a row form a \textbf{path}\index{connectionist temporal classification!paths}. Picking the winner each time gives blank, blank, blank, with probability $0.6\times0.6\times0.6=0.216$. No single path does better, and it writes nothing. The table sorts all eight paths by the text they spell.
 
-\brush{Two choices are independent when knowing one leaves the chances of the other unchanged. Multiply along a path. A blank then A gives $0.6\times0.4=0.24$. Different paths can't both occur, so add the probabilities of those with the same transcript. See Chapter~\ref{ch:2} for independence and conditional probability and Appendix~\ref{ch:A} for softmax, logarithms and derivatives.}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Text & Paths and their probabilities & Total\\
+\midrule
+(empty) & \_\ \_\ \_\quad $0.216$ & $0.216$\\
+A & A\ \_\ \_, \ \_\ A\ \_, \ \_\ \_\ A\quad $0.144$ each & $0.688$\\
+ & A\ A\ \_, \ \_\ A\ A\quad $0.096$ each & \\
+ & A\ A\ A\quad $0.064$ & \\
+AA & A\ \_\ A\quad $0.096$ & $0.096$\\
+\bottomrule
+\end{tabular}
+\end{center}
 
-Around 2012 deep networks took over a job with roots in the early 1990s \parencite{bourlard1994connectionist}. A neural network scored speech frames inside a hidden Markov model\index{hidden Markov models}, a system that tracks likely sequences of sound states. The network replaced mixtures of bell curves but still trained on frame alignments \parencite{hinton2012deep}. \textcite{graves2013speech} showed how well deep LSTMs trained with CTC could recognize individual speech sounds without those labels.
+Six paths spell A, and together they make A more than three times as likely as the empty text. The best single path picked the wrong transcript.
 
-\section{When the best path loses}
+A training rule that grades the recognizer frame by frame would need the right symbol for every frame, a timing label nobody typed. Reward the total instead: raise the $0.688$ shared by all paths that spell the transcript, and let the network settle the timing.
 
-Suppose our recognizer gives a blank probability $0.6$ and A probability $0.4$ at each of the three steps. Picking the winner each time gives three blanks. The probability of that empty transcript is $0.6^3=0.216$. There's also just one way to spell AA, with probability $0.4\times0.6\times0.4=0.096$. Where did the rest go?
+This chapter's story starts a quarter century before the last one. Networks had classified short speech sounds since the late 1980s \parencite{waibel1989phoneme}, and \textcite{bourlard1990links}\index{Bourlard, H.} showed how a network's outputs could serve inside a hidden Markov model\index{hidden Markov models}, a system that tracks the likely sequence of sounds \parencite{bourlard1994connectionist}. Those hybrids trained the network on a frame alignment\index{frame alignment}: a label for every 20-millisecond frame saying which sound it belongs to, usually produced by an older recognizer. In 2012, groups at the University of Toronto, Microsoft, Google and IBM reported that deeper networks inside the same hybrid cut recognition errors \parencite{hinton2012deep}. They still trained on alignments. Alex Graves\index{Graves, Alex}, Santiago Fernández\index{Fernández, Santiago}, Faustino Gomez\index{Gomez, Faustino} and Jürgen Schmidhuber\index{Schmidhuber, Jürgen} had already shown in 2006 how to drop them \parencite{graves2006connectionist}. Their \textbf{connectionist temporal classification} (CTC)\index{connectionist temporal classification} trains on the path total, and they tested it on TIMIT, a standard set of recordings whose speech-sound labels come with times. CTC never used the times.
 
-The eight paths cover every outcome, so their probabilities sum to one. All six remaining paths\index{connectionist temporal classification!transcript probability} spell A. Together they get $1-0.216-0.096=0.688$. A program that picks the best symbol at every step misses the most likely transcript.
+Later systems needed fewer typed transcripts. In 2020 wav2vec~2.0 hid short stretches of unlabeled recordings and learned by picking each hidden stretch out of others from the same recording. In 2022 Whisper learned from 680,000 hours of audio paired with imperfect text from the web.
 
-During recognition we don't know the answer, so one practical search keeps several promising prefixes\index{prefix search}, the strings written so far. It pools paths that spell the same prefix. How much of each path can it safely forget?
+CTC still has limits you can see in the toy. The blank that separates two A's needs a frame of its own, so AA needs at least three frames. With two, no path spells it, however clear the recording. And given the audio, CTC chooses each frame's symbol independently of the others, so it can't use the word it just wrote to decide whether the next one is \emph{right} or \emph{write}.
 
-During training we \emph{do} know the answer. Let $x$ be the recording and $y$ its transcript. An encoder produces $T$ rows of $d$ features. Multiplying this $T\times d$ array by a $d\times K$ weight matrix and adding a bias gives one score per frame and symbol, including the blank. A softmax across each row gives the probabilities $p_t(k)$. Our toy output has shape $3\times2$.
+\brush{Two choices are independent, in the sense of Chapter~\ref{ch:2}, when knowing one leaves the chances of the other unchanged. Then you multiply along a path: blank, A, blank gives $0.6\times0.4\times0.6=0.144$. Two different paths can't both happen, so you add the probabilities of paths that spell the same text. The technical sections also use softmax (Chapter~\ref{ch:17}), logarithms and the slope of a log probability, collected in Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax}.}
 
-Write $\mathcal B$ for the two passes in the figure. CTC assumes that once we know the recording, the draws at individual frames are independent. The encoder itself can listen to neighboring frames. For a path $\pi$ the model gives
+\section{When the best path loses}\label{sec:18-best}
+
+The opening's best single path, three blanks at $0.216$, lost to the transcript A at $0.688$. This section writes that comparison as a formula and builds a search that finds A without listing all eight paths.
+
+Let $x$ be the recording and $y$ its transcript, $U$ symbols long. The alphabet has $K$ symbols, counting the blank. An encoder turns the recording into a $T\times d$ array $H$, one row of $d$ features per frame. Graves used a bidirectional LSTM, the two-direction reader of Chapter~\ref{ch:17} built from the LSTMs of Chapter~\ref{ch:10}, so each row can hear frames on both sides. A weight matrix $W$ of shape $K\times d$ and a bias $b$ give $HW^\top+b^\top$, a $T\times K$ array of logits with one score $z_{t,k}$ per frame and symbol. Softmax across each row gives the probabilities $p_t(k)$. Our toy has $T=3$ and $K=2$, so its output is a $3\times2$ array whose rows all read $(0.6,0.4)$.
+
+Write $\mathcal B$ for the squeeze-then-erase passes of Figure~\ref{fig:18-1}. CTC assumes that once the recording is known, the symbols at different frames are drawn independently. The encoder can still listen to neighboring frames before it scores each one. For a path $\pi=(\pi_1,\dots,\pi_T)$ the model gives
 \[
  P(\pi\mid x)=\prod_{t=1}^T p_t(\pi_t),\qquad
  P(y\mid x)=\sum_{\pi:\mathcal B(\pi)=y}P(\pi\mid x).
 \]
-Even our two choices per step give $2^{100}$ paths in 100 frames. We can add their contributions without storing the paths.
+For our toy, $P(\mathrm A\mid x)=0.688$\index{connectionist temporal classification!transcript probability}. The sum has $K^T$ terms before grouping, and even two symbols give $2^{100}$ paths in 100 frames.
 
-\checkit{Two paths, A followed by A and A followed by a blank, both spell A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{The first path still spells A. The second spells AA. Keep separate totals for paths ending in A and paths ending in a blank.}
+\subsection{Searching for the best transcript}
 
-\section{One row at a time}
+Recognition wants the transcript with the largest $P(y\mid x)$. Picking the best symbol at each frame, called best-path decoding, returned the empty text. Graves and his coauthors also described a prefix search\index{prefix search}, and \textcite{hannun2014first}\index{Hannun, Awni} made it practical as a prefix beam search\index{prefix beam search}. Like the beam search of Chapter~\ref{ch:17}, it grows several candidate transcripts one symbol at a time and keeps only the best few. Unlike that search, many paths spell the same prefix, so it pools their probabilities. The Check below asks what the pooled total must remember.
+
+\checkit{The paths A\,A and A\,\_ both spell the prefix A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{A\,A\,A still spells A, but A\,\_\,A spells AA. A prefix must keep two totals, one for paths ending in a blank and one for paths ending in its last letter. That split reappears as the middle and right columns of Figure~\ref{fig:18-2}.}
+
+With two totals per prefix, the search runs on the toy. After frame 1 the empty prefix holds $0.6$, all ending in a blank, and A holds $0.4$, ending in its letter. At frame 2 the empty prefix falls to $0.36$. A blank keeps the prefix A and moves all of its $0.4$ into the blank-ending total, $0.4\times0.6=0.24$. Another A either repeats the letter, $0.4\times0.4=0.16$, or starts it from the empty prefix, $0.6\times0.4=0.24$, so A's letter-ending total is $0.40$. The prefix AA gets nothing, because only a blank-ending A can start a second A. At frame 3 the same rules give A a blank-ending total of $(0.24+0.40)\times0.6=0.384$ and a letter-ending total of $0.40\times0.4+0.36\times0.4=0.304$, together $0.688$.
+
+A beam of width two keeps the empty prefix and A at every frame and finds A at $0.688$. A beam of width one drops A after frame 1, because $0.6$ beats $0.4$. An A rebuilt from the empty prefix collects only $0.24$ at frame 2 and $0.144$ at frame 3, so the search returns the empty text at $0.216$, the same mistake as best-path decoding. The lab checks both widths. A real recognizer also adds a language-model score to each prefix, the extra knowledge CTC's independent frames lack.
+
+\section{One row at a time}\label{sec:18-rows}
 \conceptanchor{18-2}
 
-You can sum the paths for A without listing them. Keep just enough information to tell whether the next A would start a new letter. Set up three columns. The first tracks paths that haven't reached A. The middle tracks those still writing A. The last tracks those that have finished it. Store the total probability in each column. Which columns can feed the middle box at frame 3?
+Training knows the transcript, so it needs only one prefix, the target itself, and its exact probability rather than a beam's estimate. The two totals of the prefix search become a small table that walks through the frames once. By the end of this section you can fill in that table and say how many frames a transcript needs.
+
+For the target A, set up three columns: the blank before A, A itself and the blank after it. Each cell holds the total probability of the paths that end there after that frame. Staying in a column multiplies by that column's symbol probability, $0.6$, $0.4$ and $0.6$. Moving one column right multiplies by the probability of the destination's symbol.
 
 \begin{visual}
 % figure-id: 18-2
@@ -92,44 +108,55 @@ You can sum the paths for A without listing them. Keep just enough information t
 \draw[draw=navy,thick,rounded corners] (3.12,-3.32) rectangle (8.88,-2.36);
 \node at (6,-3.74) {Accept either ending};
 \end{tikzpicture}
-\caption{Stay in a column or advance one. Solid curves start the letter. Dashed arrows finish it with a blank. Add the probabilities arriving from the previous row and multiply by the destination symbol's probability. The last two boxes give $0.304+0.384=0.688$.}
+\caption{Rows are frames and columns are the positions in blank, A, blank. Straight arrows stay in a column. Thick rust curves start the letter, and dashed curves finish it with a blank. Each box adds what arrives from the row above and multiplies by its own symbol's probability. The last two boxes give $0.304+0.384=0.688$.}\label{fig:18-2}
 \end{visual}
 
-At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$. A path in the last column can't come back. Another A there would spell AA.
+At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$, the same letter-ending total the prefix search found. A path in the last column can't come back, since another A there would spell AA.
 
-For a target of length $U$, put a blank before, between, and after the symbols. Call this list $z$, with positions $1$ through $2U+1$. For A the list $(\_,\mathrm{A},\_)$ gives the three columns in the diagram. For AB the list is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. A can go straight to B because squeezing runs leaves AB intact. For AA that same jump would lose a letter.
+For a target of length $U$, put a blank before, between and after its symbols. Call this extended target $y'$, with positions $s=1,\dots,2U+1$. For A it is $(\_,\mathrm{A},\_)$, the three columns in the figure. For AB it is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. Both A\,\_\,B and A\,B squeeze to AB, so a path may skip the blank between different letters. Between two A's the blank is required.
 
-This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}. Each row reuses the sums stored in the previous row. Let $f_{t,s}$ hold the probability mass at position $s$ after frame $t$. Start the first row with $p_1(z_1)$ and, if the target has a letter, $p_1(z_2)$. Set all other first-row entries and out-of-range predecessors to zero. Let $J_s$ be 1 if $s>2$, $z_s$ is a letter, and $z_s\ne z_{s-2}$. Otherwise set it to zero. Then
+This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}: each row reuses the sums stored in the row before. Let $f_{t,s}$ hold the probability of all path beginnings that are at position $s$ after frame $t$. Start with $f_{1,1}=p_1(\_)$ and, if the target has a letter, $f_{1,2}=p_1(y'_2)$. Set every other first-row entry, and every predecessor outside the table, to zero. Then
 \[
- f_{t,s}=p_t(z_s)
- \left(f_{t-1,s}+f_{t-1,s-1}+J_sf_{t-1,s-2}\right).
+ f_{t,s}=p_t(y'_s)
+ \Bigl(f_{t-1,s}+f_{t-1,s-1}+\mathbf 1\bigl[y'_s\ne\_\ \text{and}\ y'_s\ne y'_{s-2}\bigr]\,f_{t-1,s-2}\Bigr).
 \]
-For AB, frame 1 gives A probability $0.5$, so $f_{1,2}=0.5$ while positions 3 and 4 are empty. If frame 2 gives B probability $0.6$, then $f_{2,4}=0.6(0+0+0.5)=0.30$, all from the jump. For AA, $J_4=0$ and the same cell stays empty.
+The indicator allows the skip only into a letter that differs from the letter two places back. For AB, let frame 1 give A probability $0.5$, so $f_{1,2}=0.5$ while positions 3 and 4 are empty. If frame 2 gives B probability $0.6$, then $f_{2,4}=0.6(0+0+0.5)=0.30$, all from the skip. For AA the indicator is zero at $s=4$ and the same cell stays empty. The transcript probability is $P(y\mid x)=f_{T,2U+1}+f_{T,2U}$, the final blank plus the final letter. For A that leaves out the $0.216$ in the first column, paths that never wrote a letter. An empty target has only the blank column.
 
-Sum the final letter and trailing blank in the last row. For A, leave out the $0.216$ in the first column. Those paths still haven't written a letter. An empty target has just the blank column. Each cell reads at most three predecessors, so the sum costs $O(T(U+1))$ operations and two rows of $O(U+1)$ storage.
+Each cell reads at most three cells of the row above, so the table costs $O(T(U+1))$ operations on top of the $O(TK)$ softmax. Recognition that scores a known transcript can keep just two rows of $2U+1$ entries. Training keeps the whole $T\times(2U+1)$ table, because Section~\ref{sec:18-grad} reads it again.
 
-Count the places where a letter immediately follows the same letter. Call that count $r$. Each such place needs a blank, so the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. AAA needs $3+2=5$ frames, while ABAB needs just $4+0=4$. With fewer frames the target probability is zero.
+Count the places where a letter immediately follows the same letter, and call that count $r$. Each such place needs a blank of its own, so the shortest path\index{connectionist temporal classification!minimum frames} needs $U+r$ frames. AAA needs $3+2=5$ frames, while ABAB needs just $4+0=4$. With fewer frames than that, the target's probability is exactly zero.
 
 \subsection{Can rounding erase a path?}
-\textbf{Common pitfall.} Even a legal path can appear impossible after rounding. For example, $0.4^{1000}\approx10^{-398}$ lies below the smallest positive double. Store log probabilities\index{log-sum-exp}. For two finite entries $a,b$, take $m=\max(a,b)$ and compute $m+\log(e^{a-m}+e^{b-m})$. Subtracting the larger value keeps one exponential at one. Combining $\log 0.304$ and $\log 0.384$ gives $\log 0.688\approx-0.374$. Keep an impossible cell at $-\infty$ when no path reaches it.
+Rounding can wreck a long product. The product $0.4^{1000}\approx10^{-398}$ lies below the smallest positive double, about $5\times10^{-324}$, so it rounds to zero. The lab runs the toy's probabilities for one minute of speech, 3000 frames. The plain table sinks to the bottom of the double range and reports about $1.5\times10^{-323}$. The true probability is near $e^{-1523.8}\approx10^{-662}$, so the plain answer is off by more than 300 powers of ten. The fix is to store log probabilities\index{log-sum-exp}. To add two probabilities whose logs are $a$ and $b$, take $m=\max(a,b)$ and compute $m+\log(e^{a-m}+e^{b-m})$. Subtracting the larger value keeps one exponential at one. Combining $\log 0.304$ and $\log 0.384$ gives $\log 0.688\approx-0.374$. A cell that no path reaches holds $-\infty$, and if both inputs are $-\infty$ the sum must return $-\infty$ directly, since $a-m$ would be undefined.
 
-\section{Which scores should change?}
+\section{Which scores should change?}\label{sec:18-grad}
 
-The transcript tells us to reward A, but which frames deserve the credit? Compare the chance of an A at the middle frame with its chance among paths that spell the target.
+The transcript tells us to reward A, but not which frames deserve the credit. Training has to turn the single total $0.688$ into a slope for each of the six scores. This section derives those slopes and the backward table that computes them for long transcripts.
 
-The training loss\index{connectionist temporal classification!loss gradient} is $\mathcal L=-\log P(y\mid x)$, about $0.374$ for A. Assume the target has positive probability. Call the score before softmax $a_{t,k}$. Differentiating the log of a path probability cancels every other frame's contribution and gives
+The training loss\index{connectionist temporal classification!loss gradient} is $\mathcal L=-\log P(y\mid x)$, about $0.374$ for A. Assume the target has positive probability. Write $z_{t,k}$ for the logit, the score before softmax, of symbol $k$ at frame $t$. Softmax gives
 \[
- \frac{\partial\log P(\pi\mid x)}{\partial a_{t,k}}
+ \log p_t(j)=z_{t,j}-\log\sum_{i}e^{z_{t,i}},\qquad
+ \frac{\partial\log p_t(j)}{\partial z_{t,k}}=\mathbf 1[j=k]-p_t(k),
+\]
+the log-derivative derived in Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax}. The log of a path probability is the sum $\sum_t\log p_t(\pi_t)$, and only frame $t$'s term depends on $z_{t,k}$. So
+\[
+ \frac{\partial\log P(\pi\mid x)}{\partial z_{t,k}}
  =\mathbf 1[\pi_t=k]-p_t(k).
 \]
-For a path with A in the middle this gives $1-0.4=0.6$ for the middle A score. Differentiating the log of the sum weights each matching path by its share of the total,
+For a path with A in the middle, the middle A score gets $1-0.4=0.6$. Differentiating the log of the sum weights each matching path by its share of the total,
 \[
- \frac{\partial\mathcal L}{\partial a_{t,k}}
+ \frac{\partial\mathcal L}{\partial z_{t,k}}
  =-\sum_{\pi:\mathcal B(\pi)=y}\frac{P(\pi\mid x)}{P(y\mid x)}
    \bigl(\mathbf 1[\pi_t=k]-p_t(k)\bigr)
  =p_t(k)-P(\pi_t=k\mid x,y).
 \]
-Every path with A in the middle spells A in our example. Their combined mass is $0.4$, so the derivative is $0.4-0.4/0.688\approx-0.1814$. A gradient step raises that score. The table gives the loss slopes for all six scores. Why does the middle A get the strongest push?
+The weights sum to one over the matching paths, so $p_t(k)$ comes out whole. The indicator terms add up to the posterior
+\[
+ P(\pi_t=k\mid x,y)=\frac{1}{P(y\mid x)}\sum_{\pi:\mathcal B(\pi)=y,\ \pi_t=k}P(\pi\mid x),
+\]
+the share of the transcript's probability carried by paths that write $k$ at frame $t$.
+
+In our example every path with A in the middle spells A: \_\,A\,\_, A\,A\,\_, \_\,A\,A and A\,A\,A, whose probabilities add to $0.4$. The posterior is $0.4/0.688\approx0.581$, and the derivative is $0.4-0.581\approx-0.1814$. A negative entry means that raising the score lowers the loss, so a gradient step raises the middle A score. The table gives all six slopes.
 \begin{center}
 \begin{tabular}{rrr}
 \toprule
@@ -141,68 +168,127 @@ Frame & Blank & A\\
 \bottomrule
 \end{tabular}
 \end{center}
+Each row sums to zero, because both $p_t$ and the posterior sum to one over the symbols. With only blank and A, the two entries are mirror images. The middle A gets the strongest push because $58\%$ of the matching paths' probability carries A there, while the model gives it $40\%$. At either end, the only path with A there that fails to spell the target is A\,\_\,A, so the posterior is $(0.400-0.096)/0.688\approx0.442$, much closer to the model's $0.4$.
 
-Among paths that spell A, the middle frame carries A with probability $0.400/0.688\approx0.581$. At either end the only path with A that fails to spell the target is A, blank, A. That leaves $(0.400-0.096)/0.688\approx0.442$, much closer to the model's $0.4$.
+\subsection{The backward table}
 
-For longer targets, run the table backward\index{forward-backward algorithm} too. Each entry now records the chance of finishing the transcript from that cell. Start with 1 at accepting positions in the last row and 0 elsewhere. For an empty transcript the only cell in that row is the blank, which starts at one. At each earlier cell, add the next cells' backward values times their emission probabilities along legal moves.
+For longer targets, listing paths is hopeless, so run a second table backward\index{forward-backward algorithm}. Let $\beta_{t,s}$ be the probability that the frames after $t$ finish the transcript from position $s$. It counts only later frames, because $f_{t,s}$ already includes frame $t$. In the last row, $\beta_{T,s}=1$ at the two accepting positions $s=2U$ and $s=2U+1$, and zero elsewhere. For an empty transcript only the single blank position accepts. Moving backward mirrors the forward moves:
+\[
+ \beta_{t,s}=p_{t+1}(y'_s)\beta_{t+1,s}+p_{t+1}(y'_{s+1})\beta_{t+1,s+1}
+ +\mathbf 1\bigl[y'_{s+2}\ne\_\ \text{and}\ y'_{s+2}\ne y'_s\bigr]\,p_{t+1}(y'_{s+2})\beta_{t+1,s+2},
+\]
+with terms outside the table set to zero. The product $f_{t,s}\beta_{t,s}$ is the probability of all complete matching paths that pass through position $s$ at frame $t$. Summing over the positions that bear symbol $k$ gives the posterior,
+\[
+ P(\pi_t=k\mid x,y)=\frac{1}{P(y\mid x)}\sum_{s:\,y'_s=k}f_{t,s}\,\beta_{t,s}.
+\]
 
-For A, the backward row at frame 2 is $(0.4,1,0.6)$. Before A, you must draw A next. While writing A, either choice works. After A, only a blank works. The forward value already includes the current frame, so the backward value counts only later frames. Multiply the two values to get the mass of complete paths through each cell. The middle cell gives $0.4\times1=0.4$.
+For A, the backward row at frame 2 is $(0.4,1,0.6)$. Before A, the last frame must bring the A. While writing A, either symbol finishes the job. After A, only a blank does. The products with the forward row $(0.36,0.4,0.24)$ are $0.144$, $0.4$ and $0.144$. Their sum is $0.688$, as it must be at every frame, and the middle cell gives the posterior $0.4/0.688$ found above.
 
-For any symbol $k$, sum these products over positions bearing $k$ and divide by the transcript probability to get $P(\pi_t=k\mid x,y)$. Keeping the forward table for this pass costs $O(T(U+1))$ space. At a given frame, a symbol's score gets an upward push when its share of the probability among matching paths exceeds the model's probability for that symbol.
+Both tables cost $O(T(U+1))$ time and memory, and spreading the posteriors over the $T\times K$ gradient adds $O(TK)$. The practical rule is short. At each frame, a symbol's score rises when its share among the paths that spell the transcript exceeds the model's own probability for it, and falls when the share is smaller.
 
-\checkit{Change the target from A to AA. What happens to the middle A derivative?}{The only valid path is A, blank, A. Given that target, the chance of A in the middle is zero. The derivative changes from $-0.1814$ to $0.4-0=0.4$, so descent now lowers the middle A score.}
+\checkit{Change the target from A to AA. What happens to the middle A derivative?}{The only valid path is A\,\_\,A. Given that target, the chance of A in the middle is zero. The derivative changes from $-0.1814$ to $0.4-0=0.4$, so descent now lowers the middle A score.}
 
 \Needspace{8\baselineskip}
-\section{How much can you learn without careful transcripts?}
+\section{How much can you learn without careful transcripts?}\label{sec:18-hide}
 
 \subsection{Hide part of the recording}
 
-Suppose you have a thousand hours of recordings but typed transcripts for only one hour. CTC needs the text to choose the columns. \textcite{baevski2020wav2vec}\index{Baevski, Alexei} used the sound itself to supply a different training target in \emph{wav2vec 2.0}\index{wav2vec 2.0}.
+Imagine a thousand hours of recordings with typed transcripts for only one hour. CTC needs the text to choose the columns of Figure~\ref{fig:18-2}, so 999 hours sit idle. This section shows how a network can learn from those hours anyway, by inventing its own question about each recording, and how that question can be gamed.
 
-A series of learned filters slides along the waveform, producing a vector for each short stretch. The vectors arrive about 20 milliseconds apart. The context network is a Transformer (Chapter~\ref{ch:21}). It reads the sequence with some stretches hidden. A separate branch converts each original vector into a discrete code. This \textbf{quantization}\index{quantization!speech} step picks entries from learned lists of representative vectors called \textbf{codebooks}\index{codebooks}.
+Alexei Baevski\index{Baevski, Alexei}, Yuhao Zhou\index{Zhou, Yuhao}, Abdelrahman Mohamed\index{Mohamed, Abdelrahman} and Michael Auli\index{Auli, Michael} built \emph{wav2vec~2.0}\index{wav2vec 2.0} \parencite{baevski2020wav2vec} around one task. Cover some stretches of the recording with a learned placeholder. For each covered stretch, the network must pick that stretch's own coded version out of 101 candidates, 100 of them taken from other covered stretches of the same recording.
 
-How can a gradient change a discrete choice? The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. The forward pass picks one entry per list. The backward pass uses the slopes of the soft probabilities behind those picks.
+Learned filters slide along the waveform and produce one vector per stretch, about 20 milliseconds apart, the same spacing as our frames. To hide stretches, the authors chose about $6.5\%$ of positions as starting points and covered each start and the nine positions after it. The spans overlap, and about half of all positions end up hidden. Every hidden position receives the same learned mask vector. A context network then applies attention (Chapter~\ref{ch:17}) from every position to every other, the design Chapter~\ref{ch:21} names the Transformer, and outputs a context vector $c$ of width $d$ at each position. It has to infer a hidden stretch from the sound around it.
 
-For each hidden position the context network must pick its codebook representation from a group of candidates that includes 100 distractors from other hidden positions in the same recording. The authors used two codebooks with 320 entries each.
+A separate branch reads the original, uncovered vectors and turns each into a code. This \textbf{quantization}\index{quantization!speech} step picks one entry from each of two learned lists of 320 representative vectors called \textbf{codebooks}\index{codebooks}, joins the two entries and maps them linearly to width $d$. The result $q$ is a vector, not the second distribution $q$ of other chapters. Two lists of 320 give $320^2=102{,}400$ possible codes. Picking an entry is a discrete choice with no slope. The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. Adding random noise from a Gumbel distribution to each entry's score and taking the largest picks entries in proportion to their softmax probabilities. The forward pass uses that hard pick, and the backward pass uses the slopes of the softmax probabilities as if the pick had been soft. Figure~\ref{fig:18-3} follows one hidden stretch through both branches.
 
-At width $d$, each hidden position has a $101\times d$ candidate array. Compare its context vector $c$ with each candidate $q_j$ of the same width. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$ to get a score $s_j$. As in Chapter~\ref{ch:5}, raising $\tau$ makes the probabilities more even. If candidate 1 is correct, its loss is $-\log(e^{s_1}/\sum_j e^{s_j})$. For a smaller example with just two scores, $\log 3$ and zero, the correct candidate gets probability $3/4$ and loss $0.288$.
+\begin{visual}
+% figure-id: 18-3
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \i in {1,...,6}
+  \node[box,minimum width=8mm] (s\i) at ({1.1*(\i-1)},0) {\i};
+\node[anchor=east] at (-0.6,0) {Stretches};
+\node[statebox,minimum width=67mm,minimum height=7mm] (ctx) at (2.75,2.1) {Context network: every position reads every other};
+\foreach \i in {1,3,6} \draw[flow] (s\i.north) -- (s\i.north |- ctx.south);
+\foreach \i in {2,4,5}{
+  \node[hot,minimum width=8mm,inner sep=2pt] (m\i) at ({1.1*(\i-1)},1.0) {mask};
+  \draw[flow,dashed] (s\i.north) -- (m\i.south);
+  \draw[flow] (m\i.north) -- (m\i.north |- ctx.south);
+}
+\node[statebox,minimum width=8mm] (c) at (1.1,3.2) {$c$};
+\draw[flow] (ctx.north -| c) -- (c.south);
+\node[hot,minimum width=46mm,minimum height=6mm] (quant) at (2.75,-1.1) {Quantize: one entry per codebook};
+\foreach \i in {2,4,5} \draw[flow] (s\i.south) -- (s\i.south |- quant.north);
+\node[box,draw=rust,very thick,minimum width=8mm] (q2) at (1.1,-2.2) {$q$};
+\node[box,minimum width=8mm] (q4) at (3.3,-2.2) {$q'$};
+\node[box,minimum width=8mm] (q5) at (4.4,-2.2) {$q''$};
+\foreach \i in {2,4,5} \draw[flow] (quant.south -| q\i) -- (q\i.north);
+\node[left=1mm of q2,font=\sffamily\footnotesize] {target};
+\node[right=1mm of q5,font=\sffamily\footnotesize] {distractors};
+\node[hot,align=center,minimum width=30mm] (pick) at (8.3,-0.9) {Score $\cos(c,\cdot)/\tau$\\softmax over candidates\\loss $-\log$ share of $q$};
+\draw[flow] (c.east) to[out=0,in=90] (pick.north);
+\draw[flow,dashed] (q5.south) .. controls (4.4,-3.0) and (7.4,-3.0) .. (7.4,-1.8 |- pick.south);
+\draw[flow,dashed] (q4.south) .. controls (3.3,-3.6) and (8.0,-3.6) .. (8.0,-1.8 |- pick.south);
+\draw[flow,draw=rust,very thick] (q2.south) .. controls (1.1,-4.0) and (8.6,-4.0) .. (8.6,-1.8 |- pick.south);
+\end{tikzpicture}
+\caption{Stretch 2 is hidden from the context network by the shared mask vector, but the quantizer sees its original sound. Its code $q$ is the target. The codes of stretches 4 and 5, also hidden, are distractors; the real model draws 100 of them. Only the context around stretch 2 can tell $q$ apart from $q'$ and $q''$.}\label{fig:18-3}
+\end{visual}
 
-Training rewards clues that distinguish the missing sound from its neighbors. This contest between one correct choice and distractors is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. The objective $\mathcal L_m+\alpha\mathcal L_d$ adds a diversity penalty\index{wav2vec 2.0!codebook diversity} to the matching loss. The weight $\alpha$ controls the incentive to use more codebook entries. Without it, the network may map many stretches to the same few entries. A distractor with the correct code becomes indistinguishable from the target. If all 101 candidates share a code, their scores tie and the loss stays at $\log101\approx4.6$ regardless of the context. Check how often the model uses each code.
+At each hidden position the candidates form a $101\times d$ array. Compare the context vector $c$ with each candidate $q_j$. Divide their cosine similarity (the dot product divided by both lengths, as in Chapter~\ref{ch:4}) by a positive temperature $\tau$, which the paper set to $0.1$, to get a logit $z_j$. As in Chapter~\ref{ch:5}, raising $\tau$ makes the probabilities more even. If candidate 1 is the target, its matching loss is
+\[
+ \mathcal L_m=-\log\frac{e^{z_1}}{\sum_{j=1}^{101}e^{z_j}}.
+\]
+For a smaller example with just two logits, $\log 3$ and zero, the target gets probability $3/4$ and loss $\log(4/3)\approx0.288$. A contest between one correct choice and distractors like this is a \textbf{contrastive loss}\index{contrastive loss} \parencite{oord2018representation}. It rewards context vectors that carry clues distinguishing the hidden sound from its neighbors.
 
-After pretraining, the authors attached a character classifier and used CTC to fine-tune the network on transcribed speech. With about 53,000 hours of unlabeled sound, ten minutes of labeled speech, and a separate language model scoring candidate transcripts during beam search, they reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the easier clean and harder other test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. These rates count substitutions, deletions, and insertions per hundred reference words.
+The quantizer could cheat the contest from the other side. If it sent every stretch to the same code, all 101 candidates would tie and the loss would stay at $\log101\approx4.6$ whatever the context said, so total collapse doesn't help $\mathcal L_m$. Partial collapse is the real risk. A quantizer that uses only a few dozen of the 320 entries per codebook makes many distractors share the target's code, so they become indistinguishable from it, and the codes record little about the sound. The authors added a diversity term\index{wav2vec 2.0!codebook diversity}. Let $\bar p_{g,v}$ be the softmax probability of entry $v$ in codebook $g$, averaged over a batch, with $G=2$ codebooks and $V=320$ entries each. Then
+\[
+ \mathcal L_d=\frac{1}{GV}\sum_{g=1}^{G}\sum_{v=1}^{V}\bar p_{g,v}\log\bar p_{g,v}
+\]
+is the negative entropy of the average choices. It is lowest when every entry is used equally. For one codebook with two entries used equally, the sum is $2\times0.5\log0.5\approx-0.693$; for one entry used every time it is $0$. Training minimizes $\mathcal L_m+\alpha\mathcal L_d$, and the weight $\alpha$ sets how hard the model is pushed to spread its choices. A run whose average probabilities pile onto a few entries has lost that push.
+
+The paper went further than our imagined thousand hours. After pretraining on about 53,000 hours of unlabeled audiobook speech, the authors attached a character classifier and fine-tuned the network with CTC on just ten minutes of transcribed speech. A beam search added a separate language model's score to each candidate, the role it played in Section~\ref{sec:18-best}. They reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the clean and harder ``other'' test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. A word error rate counts substitutions, deletions and insertions per hundred reference words.
 
 \subsection{What changes when the audio comes with text?}
-Whisper\index{Whisper}, released in 2022, used about 680,000 hours of audio paired with text from the web. Its encoder reads a 30-second log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels by time and frequency band. Special symbols tell the decoder whether to transcribe, translate, or include timestamps. The text can be an imperfect match for the recording. This is \textbf{weak supervision}\index{weak supervision}.
+Whisper\index{Whisper} \parencite{radford2023robust}, released in September 2022 and published at ICML in 2023, took the opposite route. It trained on about 680,000 hours of audio paired with text from the web. The text can match the recording imperfectly, a kind of training called \textbf{weak supervision}\index{weak supervision}. Special symbols at the start of the output tell the decoder whether to transcribe, translate or include timestamps.
 
-As in Chapter~\ref{ch:17}, a decoder reads the encoded recording and the text it has already written. Its training loss $-\sum_u\log P(y_u\mid y_{<u},x)$ scores the next symbol given previous text and audio. CTC sums over alignments and makes each frame choice independently given the recording. The Whisper decoder can use previous words to choose between \emph{right} and \emph{write}. Its model card warns that it can write words nobody spoke \parencite{openai2024whisper}. Play a recognizer a long pause or background noise alone and check what it writes.
+The shapes follow one 30-second clip. At 16,000 samples per second it holds 480,000 samples. The encoder reads a log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels in 80 frequency bands measured every 10 milliseconds, so the grid is $80\times3000$. Two convolutions, the second with stride two, turn it into 1500 rows of width $d$, which is 1280 in the largest model. A decoder, as in Chapter~\ref{ch:17}, reads those rows and the text it has already written. Its training loss $-\sum_u\log P(y_u\mid y_{<u},x)$ scores each next token given the earlier text and the audio.
+
+That loss has no blank and no sum over alignments. CTC makes each frame's choice independently given the recording, so it can use the previous word only through an external language model during search, as wav2vec~2.0 did. Whisper's decoder conditions on its own earlier words and can choose between \emph{right} and \emph{write} from the sentence so far.
+
+\checkit{Whisper's decoder writes A, A as two tokens. Does it need a blank between them, or at least three frames? What failure takes the place of that limit?}{No blank and no frame count. Each token is a new decoder step that reads all 1500 encoder rows through attention, so the output length is not tied to the number of frames. That freedom is also the failure. Nothing forces the text to follow the audio, and a decoder trained to continue text can keep writing during a long pause or background noise. Whisper's model card warns that it can write words nobody spoke \parencite{openai2024whisper}.}
+
+\subsection{Three ways to line up sound and text}
+Between CTC and Whisper sits a third design. \textcite{graves2012sequence} kept the blank but added a prediction network that reads the labels written so far. His \textbf{transducer}\index{RNN transducer} combines the encoder row for frame $t$ with the prediction network's state after $u$ labels and gives a distribution over the $K$ symbols. A blank moves on to the next frame, and a letter advances $u$ while staying on the same frame. The sums run over a $T\times(U+1)$ grid with forward and backward tables like CTC's, but every grid cell needs its own $K$-way softmax, so training holds a $T\times(U+1)\times K$ array. In exchange, one frame can emit several letters, so AA no longer needs a separator frame, and each letter sees the ones before it. \textcite{graves2013speech}\index{Mohamed, Abdelrahman}\index{Hinton, Geoffrey E.} trained deep LSTMs both ways on TIMIT, and their lowest error came from the transducer. Attention encoder-decoders such as Listen, Attend and Spell \parencite{chan2016listen} drop the alignment entirely, as Whisper later did.
+
+The three designs trade the same things. CTC is the simplest and can emit text as audio arrives if its encoder reads only one direction, but each frame ignores the others' choices. The transducer also streams and conditions on earlier labels, at a cost of $K$ scores per grid cell. An encoder-decoder conditions on everything written so far, but usually reads the whole clip first and can invent text when the audio gives out.
 
 \labsection{One letter or two?}
-Suppose the first and last frames each give A a probability of $0.9$. Which transcript wins, A or AA, if the middle frame gives a blank probability of $0.5$? What if it rises to $0.9$?
+Give A a probability of $0.9$ at the first and last frames. Which transcript wins, A or AA, if the middle frame gives a blank probability of $0.5$? What if it rises to $0.9$?
 
-Run \texttt{python labs/18.py}. Multiply the three probabilities along each path, then add the results for paths that spell the same text\index{connectionist temporal classification!repeated letters}. With the lower blank probability, AA gets $0.9\times0.5\times0.9=0.405$, while A gets $0.590$. Raising the blank probability flips the winner. AA gets $0.729$ and A gets $0.262$. Only the path A, blank, A can produce two letters.
+Run \texttt{python labs/18.py}. It totals the probability of every path that spells the same text\index{connectionist temporal classification!repeated letters}. With the lower blank probability, AA gets $0.9\times0.5\times0.9=0.405$, while A gets $0.590$. Raising the blank probability flips the winner. AA gets $0.729$ and A gets $0.262$. Only the path A\,\_\,A can produce two letters. That answers the opening question: a pause the network marks with a blank is what separates AA from one long A.
 
-The first number printed for each setting is the chance of empty text. That takes three blanks, so at the lower setting it is $0.1\times0.5\times0.1=0.005$. Change \texttt{PAUSES} to try other middle-frame blank probabilities.
+Each setting prints three probabilities, for the empty text, A and AA. The first of them takes three blanks, so at the lower setting it is $0.1\times0.5\times0.1=0.005$. Change \texttt{PAUSES} to try other middle-frame blank probabilities.
 
-The script tracks the probability of reaching each position in the transcript with blanks inserted. It checks that table by listing every path on a tiny alphabet. For the original three identical frames it checks the probabilities $0.216$, $0.688$, and $0.096$ for the empty string, A, and AA. For A, taking the negative log of $0.688$ gives a loss of $0.374$.
+The script fills the forward table $f$ of Section~\ref{sec:18-rows} and checks it against a list of every path on a three-symbol alphabet. For the original three identical frames it checks $0.216$, $0.688$ and $0.096$ for the empty text, A and AA, and the loss $-\log0.688\approx0.374$. Its prefix beam search prints the empty text at $0.216$ for width one and A at $0.688$ for width two. A log-space version of the table agrees with the plain one on every short transcript. On 3000 frames the plain table prints about $1.5\times10^{-323}$ and the log-space table prints $-1523.8$.
 
-A second table works backward to find the chance of finishing the transcript. The script uses both tables to predict how the loss changes with each score. It checks those predictions for A, AB and AA by nudging each score up and down. Look for the middle A derivative $-0.1814$. The minus sign tells you that raising this score a little lowers the loss for A by about $0.18$ times the increase.
+The backward table $\beta$ and the forward table together predict how the loss changes with each score. The script checks those predictions for A, AB and AA by nudging each score up and down. Look for the middle A derivative $-0.1814$. The minus sign means that raising this score a little lowers the loss for A by about $0.18$ times the increase. For the target AA the same derivative prints $0.4000$, the answer to the Check in Section~\ref{sec:18-grad}.
 
-\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Find a path that works if you give OO its own dictionary entry.}{Separate O's need a blank between them. That makes five frames for B, O, blank, O, K. With the new entry, B, OO, K, blank fits in four.}
+\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Now let the recognizer's dictionary, the list of symbols it may write, include OO as a single entry. Find a path that works.}{No. The two O's need a blank between them, so B, O, blank, O, K takes five frames. With OO as one symbol, B, OO, K needs only three frames. The fourth can be a blank at either end or a repeat of any symbol, such as B, OO, K, blank.}
 
 Who decides whether a pair like OO deserves its own dictionary entry?
 
 \primaryreading
 \paper{https://doi.org/10.1145/1143844.1143891}{Graves et al., 2006}{Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks}{Trace the two ways a path can finish a transcript.}
+\paper{https://doi.org/10.1109/MSP.2012.2205597}{Hinton et al., 2012}{Deep neural networks for acoustic modeling in speech recognition: The shared views of four research groups}{What did the network replace inside the hidden Markov model? What alignment did it still need?}
 \paper{https://proceedings.neurips.cc/paper/2020/hash/92d1e1eb1cd6f9fba3227870bb6d7f07-Abstract.html}{Baevski et al., 2020}{wav2vec 2.0: A framework for self-supervised learning of speech representations}{Find which features the codebooks quantize and which ones the Transformer sees with stretches hidden.}
 \paper{https://proceedings.mlr.press/v202/radford23a.html}{Radford et al., 2023}{Robust speech recognition via large-scale weak supervision}{Look for how the decoder learns which task to perform.}
-\paper{https://doi.org/10.1109/MSP.2012.2205597}{Hinton et al., 2012}{Deep neural networks for acoustic modeling in speech recognition: The shared views of four research groups}{What did the network replace inside the hidden Markov model? What alignment did it still need?}
 
 \furtherreading
 \further{graves2005framewise}{Trains bidirectional LSTMs on TIMIT with a phoneme label for each frame, the supervision CTC later removed.}
-\further{hsu2021hubert}{Uses cluster assignments as targets for predicting hidden stretches of speech.}
-\further{graves2013speech}{Trains deep recurrent networks to recognize speech from a sequence of acoustic measurements.}
+\further{graves2013speech}{Trains deep recurrent networks to recognize speech from a sequence of acoustic measurements, with CTC and with a transducer.}
 \further{hannun2017sequence}{Traces how CTC adds the probabilities of different paths through the same transcript.}
+\further{chan2016listen}{An attention encoder-decoder that spells the transcript one character at a time, with no CTC independence assumption; compare it with the CTC decoder in this chapter.}
+\further{hsu2021hubert}{Uses cluster assignments as targets for predicting hidden stretches of speech.}
 \further[Sections 14.2--14.3]{russell2021artificial}{Works through the forward recursion and the search for the most likely sequence in hidden Markov models. CTC adds up alignments with a similar table, yet its single best path can still spell the wrong transcript.}
 
-\nocite{graves2006connectionist,baevski2020wav2vec,radford2023robust,hinton2012deep}
+\nocite{graves2006connectionist,hinton2012deep,baevski2020wav2vec,radford2023robust}
 \chapterrefs

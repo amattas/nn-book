@@ -62,7 +62,7 @@
   backward('02-5', {
     'Error': [1, -16, 'the saved error 27 − 43'],
     'Prediction': [-16, 1, 'subtracting the target'],
-    'Difficulty weight': [-16, 1, 'the saved difficulty code q']
+    'Difficulty weight': [-16, 1, 'the saved coded difficulty x̃2']
   });
   experiment('02-6', 'Where does a one-point change matter most?',
     [['Center score', [-4, -3, -2, -1, 0, 1, 2, 3, 4], 0]], center => {
@@ -107,7 +107,7 @@
       }
       return trace.join('\n');
     });
-  experiment('05-2', 'In the two-spin example at the end of “A gradient with two expectations”, what correlation drives the update?',
+  experiment('05-2', 'In the two-spin example in “A gradient with two expectations”, what correlation drives the update?',
     [['Observation', ['++', '+−', '−+', '−−']], ['Mode', ['Clamped', 'Free']]],
     (obs, mode) => {
       const product = obs[0] === obs[1] ? 1 : -1;

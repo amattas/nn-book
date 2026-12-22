@@ -20,17 +20,28 @@ assert np.isclose(np.mean((X @ w - y) ** 2), 34.5), f"{np.mean((X @ w - y) ** 2)
 assert np.isclose(y.mean(), 27), f"{y.mean()=}"
 assert np.isclose(y.var(), 135.5), f"{y.var()=}"
 
-p, q = ((X - X.mean(axis=0)) / X.std(axis=0)).T
+
+# The start-up rule from the opening: 2 minutes to start, 2 per problem,
+# 10.5 per difficulty point above 1.
+def startup(problems, difficulty):
+    return 2 + 2 * problems + 10.5 * (difficulty - 1)
+
+
+assert np.array_equal(startup(X[:, 0], X[:, 1]) - y, [0, 1, 1, 0]), f"{startup(X[:, 0], X[:, 1])=}"
+assert startup(8, 3) == 39, f"{startup(8, 3)=}"
+
+# Coded features: x1 and x2 with tildes in the chapter.
+xt1, xt2 = ((X - X.mean(axis=0)) / X.std(axis=0)).T
 assert np.allclose(X.std(axis=0), [2.5, 1]), f"{X.std(axis=0)=}"
-assert np.array_equal(p, [-1, 1, -1, 1]), f"{p=}"
-assert np.array_equal(q, [-1, -1, 1, 1]), f"{q=}"
-Z = np.column_stack((np.ones(len(y)), p, q))
+assert np.array_equal(xt1, [-1, 1, -1, 1]), f"{xt1=}"
+assert np.array_equal(xt2, [-1, -1, 1, 1]), f"{xt2=}"
+Z = np.column_stack((np.ones(len(y)), xt1, xt2))
 assert np.array_equal(Z.T @ Z, 4 * np.eye(3)), f"{Z.T @ Z=}"
 
 
 def loss(theta):
-    residual = Z @ theta - y
-    return 0.5 * np.mean(residual**2)
+    error = Z @ theta - y  # r = prediction minus target
+    return 0.5 * np.mean(error**2)
 
 
 def gradient(theta):
@@ -73,7 +84,9 @@ if __name__ == "__main__":
     overshoot = start - 2 * g
     assert np.array_equal(overshoot - 2 * gradient(overshoot), start), f"{overshoot - 2 * gradient(overshoot)=}"
 
-    extra = np.column_stack((Z, p * q))
+    # A fourth column, the interaction. Four weights on four rows fit exactly.
+    extra = np.column_stack((Z, xt1 * xt2))
+    assert np.linalg.matrix_rank(extra) == 4, f"{np.linalg.matrix_rank(extra)=}"
     full = np.linalg.lstsq(extra, y, rcond=None)[0]
     alpha = 1.0
     penalty = np.diag([0, 0, 0, alpha])
@@ -81,7 +94,15 @@ if __name__ == "__main__":
     assert np.allclose(shrunk, [27, 5, 10.5, 0.25]), f"{shrunk=}"
     assert np.allclose(full, [27, 5, 10.5, 0.5]), f"{full=}"
     assert np.allclose(extra @ full, y), f"{extra @ full=}"
+    # The penalized weight is the unpenalized one divided by 1 + alpha.
+    for a in (0.5, 1.0, 3.0):
+        fit = np.linalg.solve(extra.T @ extra / len(y) + np.diag([0, 0, 0, a]), extra.T @ y / len(y))
+        assert np.isclose(fit[3], full[3] / (1 + a)), f"{a=}, {fit=}"
+    shrunk_train = np.mean((extra @ shrunk - y) ** 2)
+    assert np.isclose(shrunk_train, 0.0625), f"{shrunk_train=}"
     valid = np.array([11.0, 22.0, 33.0, 42.0])
+    # Fit to the held-out evenings, the interaction weight flips sign.
+    assert np.allclose(np.linalg.lstsq(extra, valid, rcond=None)[0], [27, 5, 10.5, -0.5])
     shrunk_mse = np.mean((extra @ shrunk - valid) ** 2)
     assert np.isclose(shrunk_mse, 0.5625), f"{shrunk_mse=}"
     training = [np.mean((pred - y) ** 2) for pred in (Z @ opt, extra @ full)]
@@ -91,14 +112,34 @@ if __name__ == "__main__":
     assert np.allclose(scores, [0.25, 1.0]), f"{scores=}"
 
     # A separate group of 40 proof days, with 30 late finishes.
-    t = 30 / 40
-    entropy = -t * np.log(t) - (1 - t) * np.log(1 - t)
+    ybar = 30 / 40
+    entropy = -ybar * np.log(ybar) - (1 - ybar) * np.log(1 - ybar)
     pred = 0.5
-    cross = -t * np.log(pred) - (1 - t) * np.log(1 - pred)
-    excess = t * np.log(t / pred) + (1 - t) * np.log((1 - t) / (1 - pred))
+    cross = -ybar * np.log(pred) - (1 - ybar) * np.log(1 - pred)
+    excess = ybar * np.log(ybar / pred) + (1 - ybar) * np.log((1 - ybar) / (1 - pred))
     assert np.isclose(excess, cross - entropy), f"{excess=}"
     assert np.isclose(entropy, 0.562335, atol=1e-6), f"{entropy=}"
     assert np.isclose(excess, 0.130812, atol=1e-6), f"{excess=}"
+
+    # Logistic regression on the homework table: the two proofs ran late.
+    late = np.array([0.0, 0.0, 1.0, 1.0])
+
+    def log_loss(theta):
+        z = Z @ theta  # logits
+        # -log sigma(z) on late rows, -log(1 - sigma(z)) on on-time rows
+        return np.mean(late * np.logaddexp(0, -z) + (1 - late) * np.logaddexp(0, z))
+
+    def log_gradient(theta):
+        prob = 1 / (1 + np.exp(-(Z @ theta)))
+        return Z.T @ (prob - late) / len(late)
+
+    zero = np.zeros(3)
+    log_numeric = np.array(
+        [(log_loss(zero + h * e) - log_loss(zero - h * e)) / (2 * h) for e in np.eye(3)]
+    )
+    assert np.allclose(log_gradient(zero), [0.0, 0.0, -0.5]), f"{log_gradient(zero)=}"
+    assert np.allclose(log_gradient(zero), log_numeric, rtol=0, atol=1e-5), f"{log_numeric=}"
+
     print("Gradient:", g.tolist())
     print("Loss at start, half step, full step:", loss(start), loss(half), loss(opt))
     print("Fitted weights:", opt.tolist())

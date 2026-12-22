@@ -15,6 +15,7 @@ wq, wk, wv, wo = rng.normal(size=(4, d, d)) / np.sqrt(d)
 target = rng.normal(size=(n, d))
 PERTURBATION = 10
 
+
 def forward(x, wq, wk=wk, wv=wv, wo=wo, *, causal=True, axis=1):
     y = np.empty_like(x)
     tape = []
@@ -49,7 +50,9 @@ def check_projection(index, analytic, *, causal):
         lower = loss(*weights, causal=causal)
         weights[index] += delta
         numeric[idx] = (upper - lower) / 2e-5
-    assert np.allclose(analytic, numeric, atol=1e-8, rtol=0), np.max(np.abs(analytic - numeric))
+    assert np.allclose(analytic, numeric, atol=1e-8, rtol=0), np.max(
+        np.abs(analytic - numeric)
+    )
 
 
 def checked_pass(causal):
@@ -78,7 +81,34 @@ def checked_pass(causal):
     return out, dwq, dwk, dwv
 
 
+def two_key_lookup():
+    """The chapter's hand-worked row: books (plural, 1) and window (singular, 0)."""
+    q = np.array([np.sqrt(2), 0.0])
+    keys = np.array([[np.log(3), 0.0], [0.0, 1.0]])
+    values = np.array([1.0, 0.0])
+    z = keys @ q / np.sqrt(2)
+    a = np.exp(z - z.max())
+    a /= a.sum()
+    y_hat = a @ values
+    assert np.allclose(a, [0.75, 0.25]) and np.isclose(y_hat, 0.75), (a, y_hat)
+    # Squared loss against the target 1 ("certain plural").
+    dy = y_hat - 1.0
+    da = dy * values
+    delta = a * (da - a @ da)  # Gradient with respect to the scores z.
+    dvalues = dy * a
+    assert np.allclose(delta, [-0.046875, 0.046875]), delta
+    assert np.allclose(dvalues, [-0.1875, -0.0625]), dvalues
+    # Masking window and renormalizing returns 1; zeroing its share without
+    # renormalizing leaves 0.75.
+    masked = np.exp(z[:1] - z[:1].max())
+    assert np.isclose((masked / masked.sum()) @ values[:1], 1.0)
+    assert np.isclose(a[0] * values[0], 0.75)
+    print("two-key lookup: weights", a.round(4), "output", round(float(y_hat), 4))
+    print("score gradients", delta.round(6), "value gradients", dvalues.round(4))
+
+
 if __name__ == "__main__":
+    two_key_lookup()
     out, dwq, dwk, dwv = checked_pass(causal=True)
     print("projection and input gradient errors at most 1e-8")
     after = loss(wq - 0.001 * dwq, wk - 0.001 * dwk, wv - 0.001 * dwv)
@@ -86,7 +116,9 @@ if __name__ == "__main__":
     changed = x.copy()
     changed[-1] += PERTURBATION
     changed_prefix = forward(changed, wq)[0][:-1]
-    assert np.allclose(out[:-1], changed_prefix), f"Prefix change: {changed_prefix - out[:-1]}"
+    assert np.allclose(
+        out[:-1], changed_prefix
+    ), f"Prefix change: {changed_prefix - out[:-1]}"
     unmasked = checked_pass(causal=False)[0]
     delta = unmasked - forward(changed, wq, causal=False)[0]
     if PERTURBATION:
@@ -96,7 +128,9 @@ if __name__ == "__main__":
         "largest earlier change without mask", round(float(np.abs(delta[:-1]).max()), 6)
     )
     if PERTURBATION == 10:
-        assert np.isclose(np.abs(delta[:-1]).max(), 2.45, atol=0.005), f"{np.abs(delta[:-1]).max()=}"
+        assert np.isclose(
+            np.abs(delta[:-1]).max(), 2.45, atol=0.005
+        ), f"{np.abs(delta[:-1]).max()=}"
     # A column denominator lets future queries affect earlier rows.
     column_out, tape, _ = forward(x, wq, axis=0)
     for _, _, _, _, a in tape:
@@ -109,4 +143,6 @@ if __name__ == "__main__":
         round(float(np.abs(leak[:-1]).max()), 6),
     )
     if PERTURBATION == 10:
-        assert np.isclose(np.abs(leak[:-1]).max(), 0.10, atol=0.005), f"{np.abs(leak[:-1]).max()=}"
+        assert np.isclose(
+            np.abs(leak[:-1]).max(), 0.10, atol=0.005
+        ), f"{np.abs(leak[:-1]).max()=}"

@@ -1,29 +1,33 @@
 \lesson{Turning text into geometry}{1957--1990}{How do you find reports of a disk failure when every report says \emph{event} and some writers call a disk a \emph{drive}?}
-Your computer has stopped saving files. Its error log lists thousands of problems, one per line. Which lines should you check first? Try four reports shortened to their keywords, \emph{event disk disk}, \emph{event disk cache}, \emph{event cache} and \emph{event tape}. A disk, a cache and a tape all store data.
+Chapter~\ref{ch:3}'s perceptron read one number per light beam. A line of an error log has no beams. The simplest choice gives each word its own number, the count of how often it appears. Say your computer has stopped saving files, and its error log lists thousands of problems, one per line. Call each line a report. Four reports, shortened to their keywords, read \emph{event disk disk}, \emph{event disk cache}, \emph{event cache} and \emph{event tape}. Name them $D_1$ to $D_4$ in that order.
 
-Chapter~\ref{ch:3} gave the program one number per beam. For each report, start one counter per word at zero. Every time you read a word, add one to its counter. The words you type into the search box are the \textbf{query}\index{queries}. For the query \emph{disk}, each report scores its disk count. The four scores are two, one, zero, and zero. The first report wins.
+For each report, start one counter per word at zero. Every time you read a word, add one to its counter. The words you type into the search box are the \textbf{query}\index{queries}. For the query \emph{disk}, each report scores its disk count. The four scores are two, one, zero and zero, and $D_1$ wins.
 
-\readerpair{What if I type the same word twice?}{Try searching for \emph{disk disk}. Does the ranking change?}
+\readerpair{What if I type the same word twice?}{My guess: every score doubles, so the order can't change. Will the lab agree?}
 
-\historynote{karen}{coral}{Karen Spärck Jones}{sparckjones1972statistical}{How specific is a word? Spärck Jones counted\index{Spärck Jones, Karen} the documents (here, reports) that contain it. Here \emph{disk} narrows the search to two reports. The word \emph{event} leaves you with all four.}
+\historynote{karen}{coral}{Karen Spärck Jones}{sparckjones1972statistical}{In 1972 Spärck Jones\index{Spärck Jones, Karen} proposed that a word should count for more when fewer documents contain it. Its value rose by one point each time the share of documents containing it halved. In the 200-document Cranfield collection, a word found in 90 documents was worth 2 and one found in 3 was worth 7. On three test collections, ranking by these summed values found relevant documents considerably better than counting shared words.}
 
-Use the counters as coordinates on a graph, disk across and cache up. The first three reports sit at $(2,0)$, $(1,1)$ and $(0,1)$. Event and tape need two more directions. Reports with identical counts land at the same point, whatever the word order. The search program can give less weight to words that appear everywhere. Length matters too. Repeat \emph{event disk disk} three times and it scores six for disk without telling you anything new.
+Use the counters as coordinates on a graph, disk across and cache up. $D_1$, $D_2$ and $D_3$ sit at $(2,0)$, $(1,1)$ and $(0,1)$. Event and tape need two more directions. Reports with identical counts land at the same point, whatever the word order.
 
-What happens if you type \emph{drive}? None of these four reports uses that word. To connect the two words, add a fifth report, \emph{disk drive failed}. Now both words point to that report. A program that groups words by the reports they share can use that overlap. Would one shared report convince you they mean the same thing?
+Draw an arrow from the corner of the graph to each report. Paste \emph{event disk disk} three times into one report and its arrow grows to $(6,0)$. It points the same way as before and says nothing new. So compare the directions the arrows point, not how far they reach. The word \emph{event} is a different problem. It appears in all four reports, so it can't help you choose among them. A search program can give it no weight at all.
 
-\brush{The natural logarithm grows slowly. A word in all four reports gets weight $\log(4/4)=\log 1=0$. A word in two gets $\log(4/2)=\log 2\approx0.69$. List counts in the order cache, disk, event, tape. For \emph{event disk disk} the vector $(0,2,1,0)^\top$ has length $\sqrt{0+4+1+0}=\sqrt5$. Matrix $C$ has one column per report. Multiplying $C$ by $x$ adds the columns, scaling column $j$ by $x_j$. For columns $(1,0)$ and $(0,2)$ and weights $(3,1)$, we get $3(1,0)+1(0,2)=(3,2)$. Appendix~\ref{ch:A} shows how to multiply a matrix by a vector.}
+Now type \emph{drive}. Every score is zero, because none of these four reports uses that word. Counting ranks reports by the words you typed, and it fails when a writer chose a different word for the same part. Later in the chapter a smaller collection of three reports, \emph{disk}, \emph{disk drive failed} and \emph{drive}, lets a program link the two words through the middle report. That link rests on a single report.
+
+\brush{Three tools carry the rest of the chapter. The natural logarithm $\log x$ grows slowly: $\log 1=0$, $\log 2\approx0.69$, $\log 1000\approx6.9$ and $\log 1{,}000{,}000\approx13.8$. Each halving of a ratio takes $0.69$ off its logarithm. A word in all four reports gets weight $\log(4/4)=0$, and a word in two gets $\log(4/2)\approx0.69$. Next, list counts in the order cache, disk, event, tape. For \emph{event disk disk} the vector $(0,2,1,0)^\top$ has length $\sqrt{0+4+1+0}=\sqrt5$. Last, stack the reports' count vectors as the columns of a matrix $C$. Its transpose $C^\top$ swaps rows and columns, so each report gets a row. Multiplying $C^\top$ by the query takes one dot product per row: $C^\top(0,1,0,0)^\top=(2,1,0,0)^\top$, the opening scores. Writing $\operatorname{diag}(d)C$ multiplies row $i$ of $C$ by the number $d_i$. Appendix~\ref{ch:A}, Section~\ref{sec:A-shapes}, reviews these operations.}
 
 \section{How does a list of counts score a query?}
-How can the search program tell which counters to compare? Put the counters in a list, always in the same order. The first report and the query now have a number for \emph{disk} in the same slot. We can multiply matching slots and add the products, just as we did for the weighted beam score in Chapter~\ref{ch:3}. Here the query supplies the weights. The retrieval program\index{information retrieval} needs no training examples.
+\label{sec:04-score}
+The opening scored each report by looking up one counter by name. A program needs something more mechanical. Put the counters in a list, always in the same order, so the query and every report keep the count for \emph{disk} in the same slot. Multiply matching slots and add the products, as Chapter~\ref{ch:3} did for the weighted beam score. Here the query supplies the weights. The retrieval program\index{information retrieval} needs no training examples.
 
-In the order cache, disk, event, tape, the query \emph{disk} is $(0,1,0,0)^\top$. Against $D_1=(0,2,1,0)^\top$ the products are 0, 2, 0 and 0. They add to 2. $D_2$ gives 1. Both $D_3$ and $D_4$ give 0, just as in the opening.
+In the order cache, disk, event, tape, the query \emph{disk} is $(0,1,0,0)^\top$. Against $D_1=(0,2,1,0)^\top$ the products are 0, 2, 0 and 0, which add to 2. $D_2$ gives 1. Both $D_3$ and $D_4$ give 0. The dot product reproduces the opening's lookup, and it works for a query of several words without any new rule.
 
-\textcite{luhn1957statistical}\index{Luhn, H. P.} investigated using statistical evidence from text to automate indexing and search. Indexing chooses the terms under which a report can later be found. In the 1960s Gerard Salton's\index{Salton, Gerard} SMART system\index{SMART system}, an experimental search program, compared lists of numbers for queries and reports. Using this \textbf{vector space model}\index{vector space model}, \textcite{salton1975vector} asked which index terms spread the documents apart among these points. Later neural systems kept the same steps. Encode the query and each candidate report as lists of numbers, compare the lists and rank the results. We follow this branch through 1990 before returning to 1980s memory networks that repair damaged patterns.
+The people who built this method wanted to replace a human indexer, the person who reads each document and chooses the subject headings under which it can later be found. \textcite{luhn1957statistical}\index{Luhn, H. P.}, an engineer at IBM, proposed letting the frequencies of a document's own words do that job. In the 1960s Gerard Salton's\index{Salton, Gerard} SMART system\index{SMART system} turned the proposal into experiments. It stored queries and documents as lists of numbers, compared them and measured which choices retrieved more of the relevant documents in test collections. \textcite{salton1975vector} described the result as a \textbf{vector space model}\index{vector space model} and asked which index terms spread the documents apart from one another. Later neural systems kept the same three steps. Encode the query and each candidate report as lists of numbers, compare the lists and rank the results.
 
 \checkit{You search for \emph{disk}. The program gives a point to \emph{event cache} and none to \emph{event disk disk}. The query is $(1,0,0,0)^\top$. What went wrong?}{The index puts \emph{cache} first and \emph{disk} second. The query used the first slot. Match the index's word order and \emph{disk} becomes $(0,1,0,0)^\top$.}
 
 \section{From strings to a sparse matrix}
-Which step throws away word order? Follow the first report through the search program. Split each report at spaces. This \textbf{tokenizer}\index{tokenization} produces an ordered list of strings. Each distinct string is a term. Here every term is a word. A vocabulary\index{vocabulary} assigns each distinct string a stable integer ID. The \textbf{vectorizer}\index{vectorization} counts occurrences at those IDs. A term ID of 300 is no more similar to 301 than to 17. The ID is an address.
+\label{sec:04-sparse}
+One step between the raw text and the list of counts throws away word order. Follow the first report through the program to find it. Split each report at spaces. This \textbf{tokenizer}\index{tokenization} produces an ordered list of strings. Each distinct string is a term, and here every term is a word. A vocabulary\index{vocabulary} assigns each term a stable integer ID: cache 0, disk 1, event 2, tape 3. The ID is the slot where that term's count lives. A term ID of 300 is no more similar to 301 than to 17, just as a house number says nothing about the people inside. The \textbf{vectorizer}\index{vectorization} adds one to the slot of each ID it reads.
 
 \Needspace{14\baselineskip}
 In the diagram, watch what happens to ID 2 when you move \emph{event}.
@@ -49,7 +53,9 @@ In the diagram, watch what happens to ID 2 when you move \emph{event}.
 \caption{Move \emph{event} to the end. Its ID moves with it, but the counters still give $(0,2,1,0)^\top$. Which order did the report use? The bars alone cannot tell you.}
 \end{visual}
 
-Search researchers call each report a document. Write $e_i$ for the column with a one at address $i$ and zeros elsewhere. This is a \textbf{one-hot} vector\index{one-hot vectors}. The count vector\index{bag of words} of a document with token IDs $i_1,\ldots,i_m$ is $\sum_{t=1}^m e_{i_t}$. In code, increment the corresponding counters directly. Constructing thousands of one-hot vectors would waste memory. Stack the reports as columns of an $M\times N$ matrix $C$, with $M$ vocabulary entries and $N$ documents. The table shows $C^\top$, with one report per row. Which counter is never zero? How many reports would a search for that word find?
+The vectorizer is the step that forgets order. It keeps how many times each ID appeared and drops where. Trace \emph{event disk disk}. The tokenizer gives the IDs $[2,1,1]$. The vectorizer starts at $(0,0,0,0)$, reads ID 2 and adds one to slot 2, then adds one to slot 1 twice. It ends at $(0,2,1,0)$.
+
+Write $e_i$ for the column with a one in slot $i$ and zeros elsewhere. This is a \textbf{one-hot} vector\index{one-hot vectors}. Reading ID 2 adds $e_2$, so the trace above computes $e_2+e_1+e_1$. In general, a report with IDs $i_1,\ldots,i_m$ has the count vector\index{bag of words} $\sum_{t=1}^m e_{i_t}$. Code increments the counters directly, because building thousands of one-hot vectors would waste memory. Stack the reports' count vectors as the columns of the matrix $C$. With $M$ terms in the vocabulary and $N$ reports, $C$ has shape $M\times N$, here $4\times4$. Search researchers call each report a document. The table shows $C^\top$, the transpose, so each report gets a row. Which count is never zero? How many reports would a search for that word find?
 
 \begin{center}
 \begin{tabular}{lrrrr}
@@ -63,22 +69,23 @@ $D_4$ \quad event tape &0&0&1&1\\
 \bottomrule
 \end{tabular}
 \end{center}
-In a large collection of documents, or \textbf{corpus}\index{corpus}, most entries are zero. We call such a matrix \textbf{sparse}\index{sparse matrices}. An \textbf{inverted index}\index{inverted index} lists the reports containing each term, with a weight for each match. For a single term in $n$ reports we visit $n$ entries to accumulate scores, assuming we have already computed the length of each weighted vector. With raw counts, \emph{disk} costs two visits and \emph{event} costs four. After weighting, event gets zero weight. Indexes often drop such words.
+In a large collection of documents, or \textbf{corpus}\index{corpus}, most entries of $C$ are zero. We call such a matrix \textbf{sparse}\index{sparse matrices}. An \textbf{inverted index}\index{inverted index} turns the table around. For each term it lists the reports that contain it and the count in each. To score the query \emph{disk}, the program reads the two entries for disk, $D_1$ with 2 and $D_2$ with 1, and never touches $D_3$ or $D_4$. A query for \emph{event} reads all four.
 
-Our four reports don't show how changing word order changes meaning. The strings \emph{server blocks client} and \emph{client blocks server} have identical counts. No program that sees only the counts can tell which sentence they came from. Would counting adjacent word pairs help? Only the first string contains the pair \emph{server blocks}. The price is a larger vocabulary.
+Our four reports don't show how changing word order changes meaning. The strings \emph{server blocks client} and \emph{client blocks server} have identical counts. No program that sees only the counts can tell which sentence they came from. Counting adjacent word pairs would separate them, since only the first string contains the pair \emph{server blocks}. The price is a larger vocabulary, with one slot for every pair that ever occurs.
 
-Even if a program learns a table $E$ with one row per word, adding the rows still loses word order. Each $E^\top e_{i_t}$ picks the row for word $i_t$. The sum $E^\top\sum_t e_{i_t}=\sum_t E^\top e_{i_t}$ stays the same when the client and server switch places.
+Learned word vectors don't restore the order either. Chapter~\ref{ch:11} trains a table $E$ with $M$ rows, one learned vector for each vocabulary term. The product $E^\top e_{i_t}$ picks out the row for term $i_t$. Adding those rows gives $\sum_t E^\top e_{i_t}=E^\top\sum_t e_{i_t}$, which depends only on the count vector. The sum stays the same when the client and server switch places.
 
 \section{Separate repetition from specificity}
+\label{sec:04-tfidf}
 \conceptanchor{4-3}
-A repeated word may identify a document's subject. A word in every document contributes little to choosing among them. How can we reward the two occurrences of \emph{disk} in the first report while ignoring \emph{event}?
+Raw counts treat every word alike. A word repeated in one report may identify that report's subject, as the two occurrences of \emph{disk} in $D_1$ do. A word in every report, like \emph{event}, adds to every score and separates nothing. The weighting in this section keeps the first signal and removes the second.
 
-One version of \textbf{term frequency times inverse document frequency} (TF--IDF)\index{TF-IDF} multiplies the count by a weight that falls as more reports use the word. For term $i$, count the reports $n_i$ that contain it, compute its weight $d_i$ and form the weighted matrix $A$.
+One version of \textbf{term frequency times inverse document frequency} (TF--IDF)\index{TF-IDF}\index{inverse document frequency} multiplies each count by a weight that falls as more reports use the word. For term $i$, count the reports $n_i$ that contain it, compute its weight $d_i$ and form the weighted matrix $A$ of shape $M\times N$.
 \[
  n_i=\sum_{j=1}^N\mathbf{1}[C_{ij}>0],\qquad
  d_i=\log(N/n_i),\qquad A=\operatorname{diag}(d)C.
 \]
-Term frequency\index{term frequency} here is the raw count. Diagonal multiplication scales row $i$ by $d_i$. The two occurrences of \emph{disk} in $D_1$ contribute only one to $n_{\mathrm{disk}}$. Which word gets more weight, \emph{disk} or \emph{tape}? Why?
+\textbf{Term frequency}\index{term frequency} here is the raw count, the quantity Luhn proposed as a measure of a word's importance to its document. Multiplying by $\operatorname{diag}(d)$ scales row $i$ by $d_i$. The two occurrences of \emph{disk} in $D_1$ contribute only one to $n_{\mathrm{disk}}$. Which word gets more weight, \emph{disk} or \emph{tape}? Why?
 \begin{center}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
@@ -89,21 +96,26 @@ Weight $d_i$ & $\log 2$ & $\log 2$ & 0 & $\log 4$\\
 \bottomrule
 \end{tabular}
 \end{center}
-In units of $\log 2$, the weighted columns are $(0,2,0,0)$, $(1,1,0,0)$, $(1,0,0,0)$ and $(0,0,0,2)$. A rare misspelling would also get a large weight.
+Tape appears in one report, so its weight is $\log 4=2\log 2\approx1.39$, twice that of disk. In units of $\log 2$, the weighted columns of $A$ are $(0,2,0,0)$, $(1,1,0,0)$, $(1,0,0,0)$ and $(0,0,0,2)$. Event has vanished from every report.
 
-In a million reports, a word found once gets a ratio of a million and one found in a thousand gets a ratio of a thousand. The logarithm\index{inverse document frequency} compresses those numbers to 13.8 and 6.9. Spärck Jones's\index{Spärck Jones, Karen} 1972 weight counted roughly how many halvings it took to get from $N$ to $n_i$ \parencite{robertson2004understanding}. Changing the base of our logarithm rescales every weight by the same factor.
+Rare words win big, and so do mistakes. A typo such as \emph{dsik} in one report gets $\log 4\approx1.39$, twice the weight of \emph{disk}. Production indexes usually drop terms that appear in fewer than some minimum number of documents.
 
-Compute the vocabulary and weights from the indexed collection, save both, and apply the same transformation to queries. A library may add one to the logarithm, smooth its ratio, or compress repeated counts. \textcite{salton1988termweighting}\index{Buckley, Christopher} compare weighting choices. Check your weight for \emph{event}. Our formula gives $\log(4/4)=0$. Adding one would let the word back into every score.
+The logarithm keeps the weights in a usable range. In a million reports, a word found once has a ratio of a million and one found in a thousand reports has a ratio of a thousand. Their weights are only 13.8 and 6.9. Spärck Jones's 1972 weight was an integer version of this idea in base 2 \parencite{robertson2004understanding}. For $N$ documents and a term in $n$ of them she used $f(N)-f(n)+1$, where $f(x)$ rounds $\log_2 x$ up to a whole number \parencite{sparckjones1972statistical}. The added one was deliberate, because she wanted matches on frequent terms to count for something. In our collection her weights are 2 for disk and cache, 3 for tape and 1 for event. Our formula drops event to zero instead. Changing the base of the logarithm rescales every weight by the same factor, which leaves every cosine score below unchanged. Adding a constant changes the weights' ratios and can reorder results.
+
+Compute the vocabulary and weights from the indexed collection, save both, and apply the same transformation to queries. Because the query is weighted too, a shared term contributes $d_i^2$ times the two counts to the dot product. Disk against $D_1$ gives $(\log 2)(2\log 2)=2(\log 2)^2$. Some systems weight only one side. Libraries also differ in the details. A common variant adds one to the logarithm, which gives \emph{event} weight 1 and lets it back into every score. \textcite{salton1988termweighting}\index{Buckley, Christopher} compare such choices on test collections.
+
+A second line of work derived the weight from probability. \textcite{robertson1976relevance}\index{Robertson, Stephen} weighted a term by how much more often it appears in relevant documents than in the rest. With no relevance information at all, that weight becomes $\log((N-n_i)/n_i)$ plus a constant, close to $\log(N/n_i)$ for a rare term \parencite{robertson2004understanding}. The same family of probabilistic models later produced BM25 \parencite{robertson2009probabilistic}, still the standard word-matching baseline that neural search systems are measured against.
 
 \checkit{Add an extra report that says only \emph{event}. Does the weight for \emph{disk} change?}{Yes. Disk still appears in two reports, but its weight rises from $\log(4/2)$ to $\log(5/2)$. Recompute the document weights before using the new scale for queries.}
 
 \section{The direction of a query}
-Copy a report twice into one file and every count doubles. Should it rank higher? Dividing by length removes the head start of a long report. Compare the directions of the weighted query $q$ and report $x$. The cosine of the angle between two arrows is 1 if they point the same way and 0 at right angles. For nonzero vectors the \textbf{cosine score}\index{cosine similarity} is
+\label{sec:04-cosine}
+Paste a report twice into one file and every count doubles. A dot product would rank the copy twice as high, though it says nothing new. The opening's fix was to compare directions. Divide each weighted vector by its length, so the copy and the original become the same arrow, and compare the weighted query $q$ with a report $x$. The cosine of the angle between two arrows is 1 if they point the same way and 0 at right angles. For nonzero vectors the \textbf{cosine score}\index{cosine similarity} is
 \[
  c(q,x)=\frac{q^\top x}{\|q\|\|x\|}=\hat q^\top\hat x,
  \qquad \hat x=x/\|x\|.
 \]
-For the query \emph{disk}, $D_1$ points along the query after removing \emph{event}. The vector for $D_2$ is halfway in angle between disk and cache. The scores in order are $(1,1/\sqrt2,0,0)$. For $D_2$, $\cos 45^\circ=1/\sqrt2\approx0.71$. A zero query has no direction. Our index rejects a query made up entirely of \emph{event}, words outside the vocabulary such as \emph{ssd}, or both. In the diagram, find the point where the $D_2$ arrow meets the unit arc. Its horizontal coordinate gives the score.
+After weighting, $D_1$ is $(0,2\log 2,0,0)$. It lies exactly along the query \emph{disk}, so its cosine is 1. $D_2$ is $(\log2,\log2,0,0)$, halfway in angle between disk and cache, and $\cos 45^\circ=1/\sqrt2\approx0.71$. The raw-count scores $(2,1,0,0)$ have become $(1,0.71,0,0)$. The ranking survived, but $D_1$ no longer wins by its length. A zero query has no direction. Our index rejects a query made up entirely of \emph{event}, words outside the vocabulary such as \emph{ssd}, or both. In the diagram, find the point where the $D_2$ arrow meets the unit arc. Its horizontal coordinate gives the score.
 
 \begin{visual}
 % figure-id: 04-2
@@ -118,47 +130,37 @@ For the query \emph{disk}, $D_1$ points along the query after removing \emph{eve
 \draw[pointmark] (.707,.707) circle (2pt);
 \draw[flow,rust,dashed,thick] (1,1)--(1.5,.5) node[right] {steepest local increase};
 \end{tikzpicture}
-\caption{The coordinates are weighted counts divided by $\log 2$. Which report is closest in angle to the query?}
+\caption{The coordinates are weighted counts divided by $\log 2$. $D_2$ meets the unit arc at $1/\sqrt2$ on the disk axis. The dashed arrow at its tip is the direction that raises its score fastest, and it is perpendicular to $D_2$: stretching $D_2$ along itself would not change its angle.}
 \end{visual}
 
 \subsection{Differentiate the ranking signal}
-Classical retrieval can compute these scores without calculus. Later chapters let a neural network (an encoder) compute $x$ for each report. Training it requires the gradient\index{cosine similarity!gradient} from Chapter~\ref{ch:2}. Hold $q$ fixed. Differentiating $(x^\top x)^{1/2}$ gives $x/\|x\|$. The chain rule gives $-x/\|x\|^3$ for the gradient of $\|x\|^{-1}$. Applying the product rule to $(\hat q^\top x)\|x\|^{-1}$ then gives
+\label{sec:04-gradient}
+The result first: the gradient of the cosine with respect to the report vector is perpendicular to that vector, so a small step along it turns the vector without lengthening it. Classical retrieval can compute these scores without calculus. Later chapters let an \textbf{encoder}\index{encoders}, a neural network that turns a text or an image into a vector, compute $x$ for each report. Training it requires the gradient\index{cosine similarity!gradient} from Chapter~\ref{ch:2}. Hold $q$ fixed. Differentiating $(x^\top x)^{1/2}$ gives $x/\|x\|$. The chain rule gives $-x/\|x\|^3$ for the gradient of $\|x\|^{-1}$. Applying the product rule to $(\hat q^\top x)\|x\|^{-1}$ then gives
 \[
  \nabla_x c=\frac{\hat q}{\|x\|}
  -\frac{(\hat q^\top x)x}{\|x\|^3}
  =\frac{\hat q-c\hat x}{\|x\|}.
 \]
-The second term simplifies because $c=\hat q^\top x/\|x\|$ and $\hat x=x/\|x\|$. Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top$. The gradient is $(1,-1)^\top/(2\sqrt2)$. To first order, a small increase in \emph{disk} raises the score by as much as an equal increase in \emph{cache} lowers it. Check $x^\top\nabla_x c=0$. In the diagram, the gradient at $D_2$ is perpendicular to the report vector. Doubling both counts leaves the angle alone but halves the gradient because $\|x\|$ doubles.
+The second term simplifies because $c=\hat q^\top x/\|x\|$ and $\hat x=x/\|x\|$. Use the figure's coordinate order and units, so $q=(1,0)^\top$ and $x=(1,1)^\top$. The gradient is $(1,-1)^\top/(2\sqrt2)\approx(0.354,-0.354)^\top$. To first order, a small increase in \emph{disk} raises the score by as much as an equal increase in \emph{cache} lowers it. Check $x^\top\nabla_x c=(1-1)/(2\sqrt2)=0$. Scaling $x$ along itself leaves the angle unchanged, so the score has zero slope in that direction. Doubling both counts also halves the gradient, because $\|x\|$ doubles.
+
+An objective that only raises cosines fails. If an encoder only raises the cosine between each query and its relevant report, it can map every text to the same vector and score 1 on every pair. Training therefore also lowers the cosine for wrong pairs, for example with a softmax over the cosines of one right report and several wrong ones. Chapters~\ref{ch:22} and~\ref{ch:26} train encoders that way.
 
 \section{Inventing coordinates from a corpus}
-A query for \emph{disk} still misses a report that says only \emph{drive}. Could a report containing both words help? What do we lose if we keep just the strongest shared pattern?
+\label{sec:04-lsi}
+A query for \emph{disk} still misses a report that says only \emph{drive}. People rarely agree on words. \textcite{furnas1987vocabulary}\index{Furnas, George W.} asked people to name the same objects and commands and found that two people seldom chose the same word. An index that matches exact words inherits that disagreement.
 
-None of the four reports uses \emph{drive}, so set them aside. Take three reports. One says \emph{disk}, one is the opening's fifth report, \emph{disk drive failed}, and one says \emph{drive}. Count only disk and drive. Find the single direction that captures as much of those counts as possible, then rebuild every report from that direction alone.
-
-Building on the SIGIR paper by \textcite{furnas1988information}\index{Furnas, George W.}, \textcite{deerwester1990indexing}\index{Deerwester, Scott} used a truncated \textbf{singular value decomposition}\index{singular value decomposition} (SVD) in latent semantic indexing\index{latent semantic indexing}. A singular value measures how much of the data lies along its direction. The decomposition pairs directions in word space with directions in document space. For a matrix $A$, retain the $k$ largest singular values and their paired directions.
-\[
- A\approx U_k\Sigma_k V_k^\top,\qquad
- U_k\in\mathbb R^{M\times k},\quad
- \Sigma_k\in\mathbb R^{k\times k},\quad V_k\in\mathbb R^{N\times k}.
-\]
-The columns of $U_k$ are perpendicular unit directions in term space. Each is an eigenvector\index{eigenvectors!singular directions} of $AA^\top$, a direction the matrix simply scales (Appendix~\ref{ch:A}). The matching singular value is the square root of its eigenvalue.
-
-Project the query\index{queries!projection} to $U_k^\top q\in\mathbb R^k$. Take its dot product with each of the $N$ columns of $U_k^\top A=\Sigma_k V_k^\top\in\mathbb R^{k\times N}$. Keeping $k$ directions gives a reconstruction of rank at most $k$. These directions minimize squared reconstruction error for that rank. They have no obligation to preserve relevance.
-
-Deerwester and colleagues fold in the query as $q^\top U_k\Sigma_k^{-1}$ for nonzero retained singular values and scale it by $\Sigma_k$ before comparing it with reports. That gives our coordinates. With one axis either convention gives the same cosine. With several axes, dropping $\Sigma_k$ rescales them unequally and can change rankings.
+None of the four reports uses \emph{drive}, so set them aside for this section. Take the three reports from the opening. One says \emph{disk}, one says \emph{disk drive failed} and one says \emph{drive}. Count only disk and drive. Both words appear in two of the three reports, so IDF multiplies both rows by the same $\log(3/2)$ and changes no direction. We keep raw counts. Find the single direction that captures as much of those counts as possible, then rebuild every report from that direction alone.
 
 \subsection{One shared report}
-
-For the three reports above, the counts of disk and drive give
+\label{sec:04-shared}
+For the three reports, the counts of disk and drive give
 \[
  B=\begin{bmatrix}1&1&0\\0&1&1\end{bmatrix},\qquad
  BB^\top=\begin{bmatrix}2&1\\1&2\end{bmatrix}.
 \]
-Multiplication by $BB^\top$ stretches $(1,1)^\top$ by three and leaves $(1,-1)^\top$ unchanged. The unit vectors $(1,1)^\top/\sqrt2$ and $(1,-1)^\top/\sqrt2$ are the left singular vectors. The corresponding singular values are $\sqrt3$ and $1$.
+Entry $(1,2)$ of $BB^\top$ counts the reports that contain both words. Multiplication by $BB^\top$ stretches $(1,1)^\top$ by three and leaves $(1,-1)^\top$ unchanged. The unit vectors $(1,1)^\top/\sqrt2$ and $(1,-1)^\top/\sqrt2$ are the left singular vectors of $B$. The corresponding singular values are $\sqrt3$ and $1$, the square roots of three and one.
 
-The middle document contains both terms. Keep only the first axis $u=(1,1)^\top/\sqrt2$. Multiplying by $uu^\top$ averages each pair of counts. The reconstructed columns are $(0.5,0.5)^\top$, $(1,1)^\top$ and $(0.5,0.5)^\top$. A search for disk can finally reach drive.
-
-The query \emph{disk} has coordinate $1/\sqrt2$. The reports sit at $1/\sqrt2$, $\sqrt2$ and $1/\sqrt2$, so their dot products with the query are $0.5$, $1$ and $0.5$. Follow the dashed lines to see which reports now coincide.
+Keep only the first axis, $u=(1,1)^\top/\sqrt2$. Each report's coordinate on it is $u^\top x$, so the reports sit at $1/\sqrt2$, $\sqrt2$ and $1/\sqrt2$. Rebuilding with $uu^\top$ averages each pair of counts. The reconstructed columns are $(0.5,0.5)^\top$, $(1,1)^\top$ and $(0.5,0.5)^\top$. Follow the dashed lines to see which reports now coincide.
 \begin{visual}
 % figure-id: 04-projection
 \begin{tikzpicture}[scale=3.4]
@@ -172,24 +174,57 @@ The query \emph{disk} has coordinate $1/\sqrt2$. The reports sit at $1/\sqrt2$, 
 \draw[pointmark] (1,1) circle(2pt) node[right=6pt]{$(1,1)$};
 \draw[pointmark] (.5,.5) circle(2pt) node[right=7pt]{$(0.5,0.5)$};
 \end{tikzpicture}
-\caption{Which report already lies on the shared axis? The other two lose the distinction between disk and drive.}
+\caption{The shared report at $(1,1)$ already lies on the axis $u$. The disk-only and drive-only reports both drop to $(0.5,0.5)$ and lose the distinction between disk and drive.}
 \end{visual}
 
-A sparse query reads one $k$-vector per distinct query term. For $\mathrm{nnz}(q)$ nonzero counts, projection costs\index{latent semantic indexing!cost} $O(\mathrm{nnz}(q)k)$, compared with $O(Mk)$ for a dense query. Scoring all reports adds $O(Nk)$. The inverted index visits only reports that contain a query term.
+The query \emph{disk} lands at $u^\top(1,0)^\top=1/\sqrt2$. Its dot products with the three reports are $0.5$, $1$ and $0.5$. A search for disk can finally reach drive. This example ranks by dot product, not cosine. With one axis, a cosine reduces to the sign of each coordinate, and all three reports sit on the positive side, so all three have cosine one. The exact-match disk report now ties the drive-only report. Real indexes keep $k$ in the hundreds, where cosines separate again.
 
-\checkit{Search for \emph{disk}. What's the cosine score for the drive-only report before and after projection?}{Zero, then one. The raw counts share no word. Both projections sit at $1/\sqrt2$ on the same axis, so their cosine is one even though the dot product is $0.5$. This match could mislead you if \emph{drive} meant a road.}
+\checkit{Search for \emph{disk}. What's the cosine score for the drive-only report before and after projection?}{Zero, then one. The raw counts share no word, so the vectors are at right angles. After projection both sit at $1/\sqrt2$ on the same axis, so their cosine is one even though the dot product is $0.5$. In one dimension every report on the positive side has cosine one, so all three reports tie. This match could also mislead you if \emph{drive} meant a road.}
 
-\labsection{Interrogate the index}
-Return to the original four reports. Will repeating \emph{disk} change the winner? Will searching for \emph{event} alone give you any scores? The program gives a word zero weight if it occurs in every report. It rejects queries with no weight left.
+\subsection{The general rule}
+\label{sec:04-svd}
+The SIGIR paper by \textcite{furnas1988information} and the journal paper by \textcite{deerwester1990indexing}\index{Deerwester, Scott} turned this calculation into latent semantic indexing\index{latent semantic indexing}. Scott Deerwester, Susan Dumais\index{Dumais, Susan T.}, George Furnas, Thomas Landauer\index{Landauer, Thomas K.} and Richard Harshman\index{Harshman, Richard} applied a truncated \textbf{singular value decomposition}\index{singular value decomposition} (SVD) to the weighted matrix $A$. For any $M\times N$ matrix, retain the $k$ largest singular values and their paired directions.
+\[
+ A\approx U_k\Sigma_k V_k^\top,\qquad
+ U_k\in\mathbb R^{M\times k},\quad
+ \Sigma_k\in\mathbb R^{k\times k},\quad V_k\in\mathbb R^{N\times k}.
+\]
+The columns of $U_k$ are perpendicular unit directions in term space, like $u=(1,1)^\top/\sqrt2$. Each is an eigenvector\index{eigenvectors!singular directions} of $AA^\top$, a direction the matrix simply scales (Appendix~\ref{ch:A}, Section~\ref{sec:A-eigen}). The diagonal of $\Sigma_k$ holds the singular values, like $\sqrt3$, each the square root of an eigenvalue. Row $j$ of $V_k$ gives report $j$'s coordinates divided by those singular values. For $B$ with $k=1$, $V_1^\top=(1,2,1)/\sqrt6$ and $\Sigma_1V_1^\top=(1/\sqrt2,\sqrt2,1/\sqrt2)$, the coordinates found above.
 
-Run \texttt{python labs/04.py}. Open the file and find the assertion comparing \texttt{retrieve("disk disk")} with the scores for \emph{disk}. Doubling the counts leaves the direction unchanged. The script checks that both queries give the same scores. It also checks that \emph{event} and an unknown word, \emph{ssd}, both leave nothing to search for. A report containing only \emph{event} scores zero.
+Each squared singular value $\sigma_i^2$ is the total squared length of the data along direction $i$. For $B$, $\|u^\top B\|^2=\tfrac12+2+\tfrac12=3=(\sqrt3)^2$. By the Eckart--Young theorem\index{Eckart--Young theorem}, keeping the top $k$ directions gives the closest matrix of rank at most $k$, and its squared error is the sum of the dropped $\sigma_i^2$. Here the error is $1^2=1$. That optimality concerns reconstruction, not relevance. Nothing in the objective knows which reports a user wanted.
 
-The program checks the slope of the direction score (the cosine) by nudging each count up and down. It then tries to represent three reports with a single number each. In the table \texttt{B}, one report says \emph{disk}, one says both words and one says \emph{drive}. The one-direction fit, called a rank-one reconstruction\index{rank-one reconstruction}, makes the first and last reports identical. Two libraries may return arrows pointing opposite ways along the same axis. This sign flip\index{singular value decomposition!sign ambiguity} leaves the reconstruction unchanged, so compare the reconstructed matrices.
+Two further choices separate a working system from this sketch. The SVD here runs on raw weighted counts. Principal component analysis (Chapter~\ref{ch:12}) first subtracts each term's mean, and LSI does not, so its first axis mostly tracks how much each term is used overall. In $B$ the first axis $u$ is exactly that overall-amount direction. The number of axes $k$ is a hyperparameter, tuned on test queries. We use $k=1$ only so the arithmetic fits by hand.
+
+\subsection{Folding in a query}
+Project the query\index{queries!projection} to $U_k^\top q\in\mathbb R^k$. Deerwester and colleagues described the query as a pseudo-document $\tilde q=\Sigma_k^{-1}U_k^\top q$, which lives in the same coordinates as the rows of $V_k$. Two comparisons follow from that definition.
+\begin{enumerate}
+\item Compare $U_k^\top q$ with the columns of $\Sigma_k V_k^\top=U_k^\top A$, as this chapter does. For $B$ the dot products are $0.5$, $1$ and $0.5$.
+\item Compare $\tilde q$ with the rows of $V_k$. For $B$ the query becomes $1/\sqrt6$ and the dot products become $1/6$, $2/6$ and $1/6$.
+\end{enumerate}
+The second option divides axis $i$'s contribution by $\sigma_i^2$. With one axis that is the same factor for every report, so the ranking stays put. With several axes the factors differ and the rankings can change. To recover the first option, scale both sides by $\Sigma_k$. The query becomes $\Sigma_k\tilde q=U_k^\top q$ and each row of $V_k$ becomes a column of $\Sigma_k V_k^\top$. Scaling the query alone is not enough. It leaves one factor of $\sigma_i$ per axis.
 
 \subsection{Remove the shared report}
-The script zeros the middle column of $B$. Do you still expect the program to average the counts of \emph{disk} and \emph{drive}? Now each word occurs once, in a separate report. The two rows give $BB^\top=I$, so both singular values equal one. Averaging still works, but keeping just the disk count does equally well. Every unit direction gives a squared error of one. The link between the words came entirely from the shared report.
+\label{sec:04-tie}
+Zero the middle column of $B$, so each word occurs once, in a separate report. Will the program still average the counts of \emph{disk} and \emph{drive}? The two rows now give $BB^\top=I$, so both singular values equal one. Every unit direction $u$ captures $\|u^\top B\|^2=u^\top u=1$ of the total squared length 2 and leaves a squared error of one. The disk axis, the drive axis and the averaging axis fit equally well. Nothing in the data picks the averaging axis, and a library may return any of them. With the shared report, $\sqrt3>1$ made averaging the unique best choice. The link between the words came entirely from that one report.
 
-A search engine can hand back a list of candidates. What if a damaged record has to supply its own missing pieces?
+So the chapter's question has a two-part answer. Weight each word by $\log(N/n_i)$ and \emph{event}, found in every report, drops to zero, while cosine scores rank the disk reports without favoring a pasted copy. For \emph{drive}, project onto the strongest directions of the term--document matrix, so that words used in the same reports share coordinates. One shared report is thin evidence, though, and removing it leaves a tie. A real collection needs many reports that use both words before the link is worth trusting.
+
+\subsection{What each index costs}
+\label{sec:04-cost}
+The inverted index of Section~\ref{sec:04-sparse} stays cheap once the weights arrive. Store each report's weighted length when you build the index. A single query term found in $n$ reports then costs $n$ visits to accumulate scores, and the lengths finish the cosines. Disk costs two visits. Event costs nothing, because its weight is zero, and indexes often drop such words entirely.
+
+Latent semantic indexing\index{latent semantic indexing!cost} gives up that skipping. A sparse query reads one $k$-vector per distinct query term, so projection costs $O(\mathrm{nnz}(q)k)$ for $\mathrm{nnz}(q)$ nonzero counts, compared with $O(Mk)$ for a dense query. After projection every report has a dense, generally nonzero $k$-vector. Each query costs $O(Nk)$ over all $N$ reports. In exchange it finds matches that share no word.
+
+The other costs sit outside the query. The truncated SVD is computed offline, by iterative methods that touch the nonzero entries of $A$ many times \parencite{berry1995using}. Storage grows from $\mathrm{nnz}(A)$ postings to $(M+N)k$ dense numbers. As an illustration, a million reports averaging 50 distinct terms need 50 million postings, while $k=300$ with 100,000 terms needs 330 million numbers. A new report can be folded in as $U_k^\top x$ without recomputing anything, but the axes never learn from it. Systems recompute or update the SVD as the collection drifts.
+
+\labsection{Interrogate the index}
+Return to the original four reports. Will repeating \emph{disk} change the winner? Will searching for \emph{event} alone give you any scores?
+
+Run \texttt{python labs/04.py}. It prints the vocabulary and the weights $0.6931$, $0.6931$, $0$ and $1.3863$, which are $\log 2$, $\log 2$, $0$ and $\log 4$. The scores for \emph{disk} are $1$, $0.70711$, $0$ and $0$. Open the file and find the assertion comparing \texttt{retrieve("disk disk")} with those scores. Leo's guess was right for the opening's raw counts, where each score doubles. Cosine compares directions, and doubling the counts leaves the direction unchanged, so here the scores don't move at all. Either way the order holds. The query \emph{disk cache} scores $0.70711$, $1$, $0.70711$ and $0$, and an assertion checks that \emph{cache disk} gives exactly the same list. That is the vectorizer of Section~\ref{sec:04-sparse} forgetting order. The script also checks that \emph{event} and an unknown word, \emph{ssd}, both leave nothing to search for, and that a report containing only \emph{event} scores zero.
+
+The program checks the gradient of the cosine, $(0.35355,-0.35355)$, by nudging each count up and down, and asserts that it is perpendicular to $x$. It then takes the matrix \texttt{B} from Section~\ref{sec:04-shared}. It asserts the singular values $\sqrt3\approx1.73205$ and $1$ and the rank-one reconstruction\index{rank-one reconstruction} with columns $(0.5,0.5)$, $(1,1)$ and $(0.5,0.5)$, whose squared error equals the dropped $1^2$. It prints the projected dot products $0.5$, $1$ and $0.5$ and the cosines $1$, $1$ and $1$, and asserts that the drive-only report's cosine rose from $0$ to $1$. Two libraries may return arrows pointing opposite ways along the same axis. This sign flip\index{singular value decomposition!sign ambiguity} leaves the reconstruction and every dot product unchanged, so the script compares reconstructed matrices. Last, it zeros the middle column and asserts tied singular values of $1$ and a squared error of $1$ for the disk axis, the averaging axis and one random unit direction.
+
+Every search in this chapter returned a report that was already stored intact. What if the stored copy is the damaged one, a picture that a scanner has smudged, and a network has to rebuild the original from what remains?
 
 \primaryreading
 \paper{https://doi.org/10.1147/rd.14.0309}{Luhn, 1957}{A statistical approach to mechanized encoding and searching of literary information}{Look for the role of frequency in automated indexing.}
@@ -204,7 +239,7 @@ A search engine can hand back a list of candidates. What if a damaged record has
 \further{berry1995using}{Works through latent semantic indexing as matrix computation, including query folding and updating the SVD when new documents arrive.}
 \further{turney2010frequency}{Compares term--document, word--context and pair--pattern matrices, the step from this chapter's index to word vectors.}
 \further[Chapter 3]{deisenroth2020mathematics}{Defines inner products, lengths and angles in general, which is the geometry behind the cosine score.}
-\further[Sections 7.1--7.2]{strang2023introduction}{Builds the SVD from $A^\top A$ and $AA^\top$ and explains why truncating it gives the best fixed-rank approximation.}
+\further[Sections 7.1--7.3]{strang2023introduction}{Builds the SVD from $A^\top A$ and $AA^\top$ and explains why truncating it gives the best fixed-rank approximation.}
 \further{furnas1987vocabulary}{Measures how often two people choose the same word for the same object, a limit on exact matching.}
 
 \nocite{luhn1957statistical,sparckjones1972statistical,salton1975vector,salton1988termweighting,deerwester1990indexing}

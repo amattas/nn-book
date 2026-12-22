@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: MIT
 """Lab 20. Shared graph convolution, finite differences and a relabeling test.
 
-Try: Mark another node by changing marked[0]. How many nodes receive the signal in two rounds?
+Try: Build the four-node path 0-1-2-3 and mark node 0, then node 1.
+How many nodes does the signal reach in two rounds from each?
 """
 
 import numpy as np
 
+
 def loss(w, m):
     return 0.5 * (m[1, 0] * w - 1) ** 2
 
+
 def grad(w, m):
     return m[1, 0] * (m[1, 0] * w - 1)
+
 
 def normalize(a):
     a = a + np.eye(len(a))
     d = a.sum(axis=1) ** (-0.5)
     return d[:, None] * a * d[None, :]
+
 
 if __name__ == "__main__":
     a = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
@@ -24,8 +29,8 @@ if __name__ == "__main__":
     m = s @ x
     # Endpoints have degree two and the center has degree three with loops.
     assert np.allclose(m[:, 0], [0.5, 3 / np.sqrt(6), 1.0]), m[:, 0]
-    w = 1.0
-    p = np.eye(3)[[2, 0, 1]]
+    # Sort by name as in the opening: H1, H2, O.
+    p = np.eye(3)[[0, 2, 1]]
     permuted = normalize(p @ a @ p.T) @ (p @ x)
     assert np.allclose(permuted, p @ m), f"{permuted=}, {p @ m=}"
     assert np.isclose(permuted.sum(), m.sum()), f"{permuted.sum()=}, {m.sum()=}"
@@ -36,29 +41,54 @@ if __name__ == "__main__":
     assert np.allclose(shuffled.sum(0), states.sum(0)), shuffled.sum(0)
     print(f"sum {m.sum():.6f}")
     print("aggregated features", m.ravel().round(6))
+    # Reordered readings with a stale bond table change the sum here by accident.
+    stale = s @ (p @ x)
+    print(f"sum with a stale bond table {stale.sum():.3f}")
+    assert np.isclose(stale.sum(), 3.208, atol=0.0005), stale.sum()
 
+    # Gains with and without self-loops, length retention and oversmoothing.
+    gains = np.linalg.eigvalsh(s)
+    print("gains with self-loops", gains.round(4))
+    assert np.allclose(gains, [-1 / 6, 0.5, 1.0]), gains
+    d = a.sum(axis=1) ** (-0.5)
+    plain = np.linalg.eigvalsh(d[:, None] * a * d[None, :])
+    print("gains without self-loops", plain.round(4))
+    assert np.allclose(plain, [-1.0, 0.0, 1.0]), plain
+    for v, kept in [(np.ones(3), 0.995), (np.array([1.0, -1.0, 1.0]), 0.29)]:
+        ratio = np.linalg.norm(s @ v) / np.linalg.norm(v)
+        print(f"length kept {ratio:.3f}")
+        assert np.isclose(ratio, kept, atol=0.005), ratio
+    y = x[:, 0]
+    ratios = []
+    for _ in range(5):
+        y = s @ y
+        ratios.append(y[0] / y[2])
+    print("endpoint ratios", np.round(ratios, 3))
+    assert np.allclose(ratios, [0.5, 0.75, 0.864, 0.930, 0.964], atol=0.0005), ratios
+
+    w = 1.0
     eps = 1e-5
     print(f"gradient {grad(w, m):.6f}")
     assert np.isclose(grad(w, m), 0.275, atol=0.0005), grad(w, m)
-    assert np.isclose(grad(w, m), (loss(w + eps, m) - loss(w - eps, m)) / (2 * eps)), grad(w, m)
+    assert np.isclose(
+        grad(w, m), (loss(w + eps, m) - loss(w - eps, m)) / (2 * eps)
+    ), grad(w, m)
+    # Curvature m1^2 = 1.5, so each step multiplies the error in w by 0.55.
+    assert np.isclose(1 - 0.3 * m[1, 0] ** 2, 0.55), m[1, 0]
     for _ in range(20):
         w -= 0.3 * grad(w, m)
     print(f"weight and predictions {w:.6f}", (m * w).ravel().round(6))
     assert loss(w, m) < 1e-10, (w, loss(w, m))
+    assert np.isclose(w, 0.8165, atol=0.00005), w
+    assert np.isclose(m[1, 0] * w, 1.0), m[1, 0] * w
+    assert np.allclose((m * w).ravel(), [0.41, 1.0, 0.82], atol=0.005), (m * w).ravel()
 
     # Compare a 6-cycle to disconnected triangles with constant input.
     cycle = np.roll(np.eye(6), 1, axis=0)
     tri = np.kron(np.eye(2), np.ones((3, 3))) - np.eye(6)
-    u = np.ones((6, 1))
-    cycle_mean = normalize(cycle + cycle.T) @ u
-    triangle_mean = normalize(tri) @ u
-    assert np.allclose(cycle_mean, triangle_mean), f"{cycle_mean=}, {triangle_mean=}"
-    assert np.isclose(w, 0.8165, atol=0.00005), w
-    assert np.isclose(m[1, 0] * w, 1.0), m[1, 0] * w
-    assert np.allclose((m * w).ravel(), [0.41, 1.0, 0.82], atol=0.005), (m * w).ravel()
+    ring, triangles = normalize(cycle + cycle.T), normalize(tri)
     # A three-feature state per node. Use exactly the same weights in both graphs.
     rng = np.random.default_rng(19)
-    ring, triangles = normalize(cycle + cycle.T), normalize(tri)
     h = k = np.ones((6, 3))
     for _ in range(5):
         W = rng.normal(size=(3, 3))
@@ -68,10 +98,10 @@ if __name__ == "__main__":
     print(
         "ring and triangle sums after five rounds", h.sum(0).round(4), k.sum(0).round(4)
     )
-    marked = np.zeros_like(u)
+    # One marked node breaks the symmetry.
+    marked = np.zeros((6, 1))
     marked[0] = 1.0
-    for graph, expected in [(cycle + cycle.T, 5), (tri, 3)]:
-        operator = normalize(graph)
+    for operator, expected in [(ring, 5), (triangles, 3)]:
         reached = np.count_nonzero(operator @ (operator @ marked))
         print("reached in two rounds", reached)
         assert reached == expected, reached

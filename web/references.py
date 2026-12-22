@@ -76,7 +76,7 @@ def check_record(key, number, pointer, row, bibliography):
     # The COLM forum is still behind a verification screen. Keep the DOI
     # until the proceedings page can be checked against the published paper.
     open_copy = entry.get("DOI", "").startswith("10.52202/") and key != "gu2024mamba"
-    if (open_copy or key == "widrow1960adaptive") and entry.get("URL"):
+    if open_copy and entry.get("URL"):
         expected_url = entry["URL"]
     # APA adds the given-name initial to distinguish authors with the same surname.
     if first.get("given"):

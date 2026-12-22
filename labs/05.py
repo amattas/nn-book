@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Lab 05. Deterministic recall and an exact two-spin likelihood derivative.
+"""Lab 05. Deterministic recall, a bias against the reversal, temperature,
+and exact Boltzmann gradients with and without a hidden unit.
 
 Try: Which two-error cues will visits in the order 2, 1, 4, 3 repair?
 In the loop over all 16 cues, add these lines just after computing distance:
@@ -11,19 +12,25 @@ from itertools import product
 import numpy as np
 
 
-def recall(W, cue, order=None):
+def energy(W, s, b=None):
+    b = np.zeros(len(s)) if b is None else b
+    return float(-0.5 * s @ W @ s - b @ s)
+
+
+def recall(W, cue, order=None, b=None):
+    """Visit units in order, flip any unit whose field disagrees, until a sweep changes nothing."""
     if order is None:
         order = range(len(cue))
+    b = np.zeros(len(cue)) if b is None else b
     s = cue.copy()
-    energy = lambda: float(-0.5 * s @ W @ s)
-    trace = [energy()]
+    trace = [energy(W, s, b)]
     for _ in range(100):
         previous = s.copy()
         for i in order:
-            f = W[i] @ s
+            f = W[i] @ s + b[i]
             if f != 0 and np.sign(f) != s[i]:
                 s[i] *= -1
-                trace.append(energy())
+                trace.append(energy(W, s, b))
                 assert trace[-1] < trace[-2], f"{trace[-1]=}"
         if np.array_equal(previous, s):
             return s, trace
@@ -35,42 +42,130 @@ def log_prob(w):
     return w - np.log(np.exp(w * p).sum())  # log P(+,+)
 
 
+def hidden_model(w, u):
+    """Visible v1, v2 and hidden h, energy -w v1 h - u v2 h, temperature 1."""
+    states = np.array(list(product((-1, 1), repeat=3)))  # columns v1, v2, h
+    v1, v2, h = states.T
+    weights = np.exp(w * v1 * h + u * v2 * h)
+    return states, weights / weights.sum()
+
+
+def log_prob_hidden(w, u, v):
+    states, p = hidden_model(w, u)
+    match = (states[:, 0] == v[0]) & (states[:, 1] == v[1])
+    return np.log(p[match].sum())
+
+
 if __name__ == "__main__":
-    memory = np.array([1, -1, 1, -1])
-    W = np.outer(memory, memory) / len(memory)
+    xi = np.array([1, -1, 1, -1])
+    W = np.outer(xi, xi) / len(xi)
     np.fill_diagonal(W, 0)
+    # The energy of every state depends only on the number m of wrong bits.
+    for bits in product((-1, 1), repeat=4):
+        s = np.array(bits)
+        m = np.count_nonzero(s != xi)
+        assert np.isclose(energy(W, s), (4 - (4 - 2 * m) ** 2) / 8), f"{m=}"
+    print("E(m) for m = 0..4:", [(4 - (4 - 2 * m) ** 2) / 8 for m in range(5)])
     for i in range(4):
-        cue = memory.copy()
+        cue = xi.copy()
         cue[i] *= -1
         result, trace = recall(W, cue)
         print(cue, "->", result, "energies", trace)
-        assert np.array_equal(result, memory), f"{result=}"
+        assert np.array_equal(result, xi), f"{result=}"
         assert np.allclose(trace, [0, -1.5]), f"{trace=}"
-    cue = memory.copy()
+    cue = xi.copy()
     cue[:2] *= -1
-    for order, expected in [(range(4), memory), (range(3, -1, -1), -memory)]:
+    for order, expected in [(range(4), xi), (range(3, -1, -1), -xi)]:
         result, trace = recall(W, cue, order)
         print("Two errors, first visit", order[0] + 1, "->", result, "energies", trace)
         assert np.array_equal(result, expected), f"{result=}"
         assert trace[-1] == -1.5, f"{trace[-1]=}"
     # Compare the two sweep directions for every possible cue.
     outcomes = [[] for _ in range(5)]
+    most_flips = 0
     for bits in product((-1, 1), repeat=4):
         cue = np.array(bits)
-        distance = np.count_nonzero(cue != memory)
+        distance = np.count_nonzero(cue != xi)
         row = []
         for order in (range(4), range(3, -1, -1)):
             result, trace = recall(W, cue, order)
             assert trace[-1] == -1.5, f"{trace[-1]=}"
-            row.append(np.array_equal(result, memory))
+            most_flips = max(most_flips, len(trace) - 1)
+            row.append(np.array_equal(result, xi))
         outcomes[distance].append(row)
     print("Errors | cues | recovered forward | recovered backward | changed")
     for d, rows in enumerate(outcomes):
         forward, backward = np.array(rows).T
         changed = np.count_nonzero(forward != backward)
         print(d, len(rows), forward.sum(), backward.sum(), changed, sep=" | ")
-        assert forward.sum() == backward.sum() == [1, 4, 3, 0, 0][d], f"{forward.sum()=}"
+        assert (
+            forward.sum() == backward.sum() == [1, 4, 3, 0, 0][d]
+        ), f"{forward.sum()=}"
         assert changed == (4 if d == 2 else 0), f"{changed=}"
+    # Flip bound (E_max - E_min) / (2a) against the largest count actually seen.
+    energies = [energy(W, np.array(bits)) for bits in product((-1, 1), repeat=4)]
+    fields = [
+        abs(W[i] @ np.array(bits))
+        for bits in product((-1, 1), repeat=4)
+        for i in range(4)
+    ]
+    a = min(f for f in fields if f > 0)
+    bound = (max(energies) - min(energies)) / (2 * a)
+    print(f"flip bound {bound:.0f}, most flips seen {most_flips}")
+    assert np.isclose(a, 0.25) and np.isclose(bound, 4), f"{a=}, {bound=}"
+    assert most_flips == 2, f"{most_flips=}"
+    # A bias b = c * xi separates the picture from its reversal.
+    for c, reversal_stable in [(0.1, True), (0.8, False)]:
+        b = c * xi
+        e_picture, e_reversal = energy(W, xi, b), energy(W, -xi, b)
+        result, _ = recall(W, -xi, b=b)
+        print(
+            f"bias {c}: picture {e_picture:.1f}, reversal {e_reversal:.1f}, reversal ->",
+            result,
+        )
+        assert np.isclose(e_picture, -1.5 - 4 * c) and np.isclose(
+            e_reversal, -1.5 + 4 * c
+        )
+        assert np.array_equal(result, -xi) == reversal_stable, f"{result=}"
+    result, _ = recall(W, np.array([-1, 1, -1, -1]), b=0.1 * xi)  # the cue 0100
+    print("0100 with bias 0.1 ->", result)
+    assert np.array_equal(result, -xi), f"{result=}"
+    # Updating all four units of 0110 from one snapshot gives a 2-cycle.
+    cue = np.array([-1, 1, 1, -1])
+    once = np.sign(W @ cue)
+    assert np.array_equal(once, -cue) and np.array_equal(
+        np.sign(W @ once), cue
+    ), f"{once=}"
+    print("parallel from 0110:", cue, "->", once, "->", np.sign(W @ once))
+    # Three 8-square pictures and a stable mixture that nobody stored.
+    pictures = np.array(
+        [
+            [1, 1, -1, -1, 1, 1, 1, 1],
+            [1, 1, 1, 1, -1, -1, 1, 1],
+            [1, 1, 1, 1, 1, 1, -1, -1],
+        ]
+    )
+    W8 = (pictures.T @ pictures - 3 * np.eye(8)) / 8
+    mixture = np.sign(pictures.sum(axis=0))
+    assert np.array_equal(mixture, np.ones(8)), f"{mixture=}"
+    for x in pictures:
+        assert np.array_equal(recall(W8, x)[0], x) and np.isclose(energy(W8, x), -2.5)
+    assert np.all(W8 @ mixture * mixture > 0) and np.isclose(energy(W8, mixture), -1.5)
+    result, trace = recall(W8, np.array([1, 1, -1, 1, 1, 1, 1, 1]))  # cue 11011111
+    print(
+        "8 squares: pictures at -2.5, mixture at -1.5; 11011111 ->",
+        result,
+        "energies",
+        trace,
+    )
+    assert np.array_equal(result, mixture) and trace == [
+        -1.25,
+        -1.5,
+    ], f"{result=}, {trace=}"
+    ratio = np.exp(-(energy(W8, mixture) - energy(W8, pictures[0])) / 0.5)
+    print(f"tau 0.5: mixture is {ratio:.3f} times as likely as each picture")
+    assert np.isclose(ratio, np.exp(-2)), f"{ratio=}"
+    # Parallel versus sequential updates for two units that want to agree.
     W2 = np.array([[0, 1], [1, 0]])
     start = np.array([1, -1])
     step = np.sign(W2 @ start)
@@ -87,9 +182,14 @@ if __name__ == "__main__":
     result, trace = recall(np.zeros((2, 2)), start)
     assert np.array_equal(result, start), f"{result=}"
     assert trace == [0.0], f"{trace=}"
-    eps = 1e-5
+    # Temperature: probability of +1 for a field of 3/4.
+    p_plus = [1 / (1 + np.exp(-2 * 0.75 / tau)) for tau in (0.25, 1, 10)]
+    print("p(+1) at f = 3/4 for tau 0.25, 1, 10:", np.round(p_plus, 3))
+    assert np.allclose(np.round(p_plus, 3), [0.998, 0.818, 0.537]), f"{p_plus=}"
+    # Two visible spins: exact gradient and a finite-difference check.
+    h = 1e-5
     w = np.log(3) / 2
-    numerical = (log_prob(w + eps) - log_prob(w - eps)) / (2 * eps)
+    numerical = (log_prob(w + h) - log_prob(w - h)) / (2 * h)
     pairs = np.array([a * b for a, b in product((-1, 1), repeat=2)])
     weights = np.exp(w * pairs)
     correlation = (weights @ pairs) / weights.sum()
@@ -99,3 +199,35 @@ if __name__ == "__main__":
     assert np.isclose(np.exp(log_prob(w)), 3 / 8), f"{np.exp(log_prob(w))=}"
     assert np.isclose(numerical, 1 - np.tanh(w)), f"{numerical=}"
     assert np.isclose(numerical, 0.5), f"{numerical=}"
+    # Gibbs sampling estimates the same free correlation.
+    rng = np.random.default_rng(5)
+    s = np.array([1, -1])
+    total, burn_in, sweeps = 0.0, 100, 20000
+    for sweep in range(burn_in + sweeps):
+        for i in range(2):
+            f = w * s[1 - i]
+            s[i] = 1 if rng.random() < 1 / (1 + np.exp(-2 * f)) else -1
+        if sweep >= burn_in:
+            total += s[0] * s[1]
+    gibbs = total / sweeps
+    print(f"Gibbs estimate of <s1 s2> after {sweeps} sweeps: {gibbs:.3f}")
+    assert abs(gibbs - 0.5) < 0.02, f"{gibbs=}"
+    # One hidden unit h linked to both visible spins, no visible-visible link.
+    states, p = hidden_model(w, w)
+    v1, v2, hid = states.T
+    p_match = p[v1 == v2].sum()
+    p_pp = p[(v1 == 1) & (v2 == 1)].sum()
+    clamped = np.tanh(2 * w)  # E[v1 h | v = (+1, +1)] = tanh(w + w)
+    free = p @ (v1 * hid)
+    numerical = (
+        log_prob_hidden(w + h, w, (1, 1)) - log_prob_hidden(w - h, w, (1, 1))
+    ) / (2 * h)
+    print(
+        f"hidden unit: P(v1 = v2) {p_match:.3f}, P(+,+) {p_pp:.4f}, "
+        f"clamped {clamped:.3f}, free {free:.3f}, gradient {numerical:.3f}"
+    )
+    assert np.isclose(p_match, 5 / 8) and np.isclose(
+        p_pp, 5 / 16
+    ), f"{p_match=}, {p_pp=}"
+    assert np.isclose(clamped, 0.8) and np.isclose(free, 0.5), f"{clamped=}, {free=}"
+    assert np.isclose(numerical, clamped - free), f"{numerical=}"
