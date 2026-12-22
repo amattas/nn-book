@@ -22,7 +22,7 @@ def words(value):
     # The CSV uses plain text for math and typography.
     value = value.replace(r"\emph{", "{")
     for tex, plain in [(r"\tanh", "tanh"), (r"\top", "T"), (r"\beta", "beta"), (r"\Lambda", "Lambda"),
-                       (r"\times", "x"), (r"\&", "&"), (r"\ln", "ln")]:
+                       (r"\times", "x"), (r"\&", "&"), (r"\ln", "ln"), (r"\bar", "")]:
         value = value.replace(tex, plain)
     return "".join(c for c in value.casefold() if c.isalnum())
 

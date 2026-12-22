@@ -114,7 +114,7 @@ if __name__ == "__main__":
     assert np.isclose(initial, 3.125), f"{initial=}"
     updated = objective(x1, w1)
     assert round(updated, 3) == 0.727, f"{updated=}"
-    # Dropping the path through the code takes a shorter step that still helps.
+    # Dropping the path through the code steps in a different direction and helps less.
     h = x1 @ w0
     decoder_only = (np.outer(h, w0) - x1).T @ h
     assert np.allclose(decoder_only, [-1.5, -2.0]), decoder_only

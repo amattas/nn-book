@@ -45,9 +45,12 @@ for step, kept, added, after_ten in [
         [A, B, 2 * A**10], [kept, added, after_ten], atol=5e-3
     ), f"{step=}"
 A3 = np.exp(-3 * leak)
-overwrite = A3 * 2 + (1 - A3) / leak * 5
-print(f"long step from 2 toward input 5: {overwrite:.2f}, resting level {5/leak:.2f}")
-assert np.allclose([overwrite, 5 / leak], [6.56, 7.21], atol=5e-3)
+# Read the setting as leak * level, so a steady input reads as itself.
+level = A3 * (2 / leak) + (1 - A3) / leak * 5
+reading = leak * level
+print(f"long step from setting 2 toward input 5 reads {reading:.3f}, resting level {5/leak:.2f}")
+assert np.allclose([reading, 5 / leak], [4.625, 7.21], atol=5e-3)
+assert np.isclose(leak * (5 / leak), 5)
 
 a = np.array([1.0, 0.0])
 S = write(np.zeros((1, 2)), a, np.array([2.0]))

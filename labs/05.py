@@ -163,9 +163,32 @@ if __name__ == "__main__":
         -1.25,
         -1.5,
     ], f"{result=}, {trace=}"
+    # Why: the pictures are orthogonal, square 3 hears votes -5, 3, 3, and at the
+    # cue square 3's field is small while square 4's is large.
+    assert np.array_equal(pictures @ pictures.T, 8 * np.eye(3)), "not orthogonal"
+    votes = [x[2] * (x.sum() - x[2]) for x in pictures]
+    assert votes == [-5, 3, 3] and np.isclose((W8 @ mixture)[2], 1 / 8), f"{votes=}"
+    cue8 = np.array([1, 1, -1, 1, 1, 1, 1, 1])
+    f3, f4 = (W8 @ cue8)[2], (W8 @ cue8)[3]
+    assert np.isclose(f3, 1 / 8) and np.isclose(f4, -5 / 8), f"{f3=}, {f4=}"
+    result, trace = recall(W8, cue8, order=[3, 0, 1, 2, 4, 5, 6, 7])
+    print("square 4 visited first ->", result, "energies", trace)
+    assert np.array_equal(result, pictures[0]) and trace == [-1.25, -2.5], f"{trace=}"
     ratio = np.exp(-(energy(W8, mixture) - energy(W8, pictures[0])) / 0.5)
     print(f"tau 0.5: mixture is {ratio:.3f} times as likely as each picture")
     assert np.isclose(ratio, np.exp(-2)), f"{ratio=}"
+    # Gibbs sampling at tau 0.5 from the same cue: the sampler leaves the mixture.
+    rng = np.random.default_rng(0)
+    s, in_pictures, in_reversals, in_mixture, sweeps = cue8.copy(), 0, 0, 0, 2000
+    for _ in range(sweeps):
+        for i in range(8):
+            s[i] = 1 if rng.random() < 1 / (1 + np.exp(-2 * (W8[i] @ s) / 0.5)) else -1
+        in_pictures += any(np.array_equal(s, x) for x in pictures)
+        in_reversals += any(np.array_equal(s, -x) for x in pictures)
+        in_mixture += np.array_equal(s, mixture)
+    shares = np.round(np.array([in_pictures, in_reversals, in_mixture]) / sweeps, 3)
+    print("tau 0.5 Gibbs from 11011111: share in pictures, reversals, mixture", shares)
+    assert np.array_equal(shares, [0.246, 0.232, 0.014]), f"{shares=}"
     # Parallel versus sequential updates for two units that want to agree.
     W2 = np.array([[0, 1], [1, 0]])
     start = np.array([1, -1])
@@ -187,10 +210,13 @@ if __name__ == "__main__":
     p_plus = [1 / (1 + np.exp(-2 * 0.75 / tau)) for tau in (0.25, 1, 10)]
     print("p(+1) at f = 3/4 for tau 0.25, 1, 10:", np.round(p_plus, 3))
     assert np.allclose(np.round(p_plus, 3), [0.998, 0.818, 0.537]), f"{p_plus=}"
+    # Square 1 of 1110 has field 1/4: at tau 1 it stays black with probability 0.622.
+    p_first = 1 / (1 + np.exp(-2 * 0.25))
+    assert round(p_first, 3) == 0.622, f"{p_first=}"
     # Two visible spins: exact gradient and a finite-difference check.
-    h = 1e-5
+    eps = 1e-5
     w = np.log(3) / 2
-    numerical = (log_prob(w + h) - log_prob(w - h)) / (2 * h)
+    numerical = (log_prob(w + eps) - log_prob(w - eps)) / (2 * eps)
     pairs = np.array([a * b for a, b in product((-1, 1), repeat=2)])
     weights = np.exp(w * pairs)
     correlation = (weights @ pairs) / weights.sum()
@@ -223,8 +249,8 @@ if __name__ == "__main__":
     assert np.isclose(clamped, np.tanh(2 * w)), f"{clamped=}"  # tanh(w + w)
     free = p @ (v1 * hid)
     numerical = (
-        log_prob_hidden(w + h, w, (1, 1)) - log_prob_hidden(w - h, w, (1, 1))
-    ) / (2 * h)
+        log_prob_hidden(w + eps, w, (1, 1)) - log_prob_hidden(w - eps, w, (1, 1))
+    ) / (2 * eps)
     print(
         f"hidden unit: P(v1 = v2) {p_match:.3f}, P(+,+) {p_pp:.4f}, "
         f"clamped {clamped:.3f}, free {free:.3f}, gradient {numerical:.3f}"
@@ -238,8 +264,8 @@ if __name__ == "__main__":
     observed = (v1 == 1) & (v2 == -1)
     clamped_mixed = (p[observed] @ (v1 * hid)[observed]) / p[observed].sum()
     numerical = (
-        log_prob_hidden(w + h, w, (1, -1)) - log_prob_hidden(w - h, w, (1, -1))
-    ) / (2 * h)
+        log_prob_hidden(w + eps, w, (1, -1)) - log_prob_hidden(w - eps, w, (1, -1))
+    ) / (2 * eps)
     print(f"observe (+1, -1): clamped {clamped_mixed:.3f}, gradient {numerical:.3f}")
     assert np.isclose(clamped_mixed, 0) and np.isclose(numerical, -0.5), f"{numerical=}"
     # Learn three-square parity: 000, 110, 101, 011 (0 is -1, 1 is +1).
@@ -262,8 +288,9 @@ if __name__ == "__main__":
         return q @ features, p @ features, p[np.concatenate(rows)].sum()
 
     # Without the hidden unit, biases and pair rules start with nothing to learn.
+    # At all-zero weights h is a fair coin in both phases, so no average differs.
     clamped_v, free_v, _ = averages(np.zeros(10))
-    assert np.allclose(clamped_v[4:], free_v[4:]), f"{clamped_v - free_v=}"
+    assert np.allclose(clamped_v, free_v), f"{clamped_v - free_v=}"
     theta = np.zeros(10)
     theta[:3] = 0.5  # the three hidden links start at 0.5, all else at 0
     start = averages(theta)[2]
@@ -272,4 +299,21 @@ if __name__ == "__main__":
         theta += 0.5 * (clamped_v - free_v)
     learned = averages(theta)[2]
     print(f"parity: even pictures hold {start:.3f} before, {learned:.3f} after 500 steps")
-    assert np.isclose(start, 0.5) and learned > 0.97, f"{start=}, {learned=}"
+    assert np.isclose(start, 0.5) and round(learned, 3) == 0.976, f"{start=}, {learned=}"
+    # Generate: Gibbs-sample the trained machine and count even samples.
+    rng = np.random.default_rng(0)
+    pair_index = [(0, 1), (0, 2), (1, 2)]
+    J = np.zeros((4, 4))  # symmetric couplings, units v1, v2, v3, h
+    J[:3, 3] = J[3, :3] = theta[:3]
+    for k, (i, j) in enumerate(pair_index):
+        J[i, j] = J[j, i] = theta[7 + k]
+    bias = np.append(theta[4:7], theta[3])
+    s, even_count, samples = np.ones(4), 0, 20000
+    for _ in range(samples):
+        for i in range(4):
+            f = J[i] @ s + bias[i]
+            s[i] = 1 if rng.random() < 1 / (1 + np.exp(-2 * f)) else -1
+        even_count += np.count_nonzero(s[:3] == 1) % 2 == 0
+    sampled = even_count / samples
+    print(f"parity: {sampled:.3f} of {samples} Gibbs samples are even")
+    assert round(sampled, 3) == 0.976, f"{sampled=}"

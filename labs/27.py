@@ -51,6 +51,7 @@ for b in (.25, .75):
     print(f"sampled runs, baseline {b}: mean success {final.mean():.3f}, spread {final.std():.3f}")
     assert abs(final.mean() - .938) < .01, f"{final.mean()=}, {b=}"
 assert spread[.75] > 3 * spread[.25], f"{spread=}"
+assert abs(spread[.25] - .005) < .001 and abs(spread[.75] - .021) < .001, f"{spread=}"
 
 # A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
 for method in ("exact", "flawed", "preference"):
@@ -72,6 +73,8 @@ for method in ("exact", "flawed", "preference"):
     print(f"{method} true success probability {sigmoid(z):.6f}")
     if STEPS == 40:
         assert round(sigmoid(z), 3) == {'exact': 0.938, 'flawed': 0.062, 'preference': 0.949}[method], f"{z=}"
+        if method == "flawed":
+            assert round(1 - sigmoid(z), 3) == 0.938, f"checker score {1 - sigmoid(z)=}"
 
 # Soft preferences: A wins a fraction f = sigmoid(1) of the recorded pairs,
 # the rate that rewards 1 and 0 imply. DPO then stops at the KL optimum.

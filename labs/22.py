@@ -52,6 +52,9 @@ print(f"query slope {np.round(query_slope, 3)}, full slope {np.round(full_slope,
 if TEMPERATURE == 0.5:
     assert np.allclose(query_slope, [-0.426, 0.426], atol=0.0005), query_slope
     assert np.allclose(full_slope, [-0.852, 0.852], atol=0.0005), full_slope
+# First coordinates: query (p-1)/tau, full 2(p-1)/tau; the score slope below is 2(p-1).
+assert np.isclose(query_slope[0], (partner - 1) / TEMPERATURE), query_slope
+assert np.isclose(full_slope[0], 2 * (partner - 1) / TEMPERATURE), full_slope
 
 # Nudge the scores S01 and S10 together.
 pair = np.zeros_like(original)

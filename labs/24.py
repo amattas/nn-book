@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lab 24. Can a rank-one correction restore the route for a lost bag?
 
-Try: Set RANK to 16. What happens to adapter storage for the large layer?
+Try: Set RANK to 16. Does the large layer's share of the original space move
+by more or less than one percentage point?
 """
 import numpy as np
 
@@ -34,6 +35,50 @@ both = np.ones(2)
 assert (pair @ both)[1] > (pair @ both)[0], f"{pair=}"
 assert np.allclose(quantize(pair) * step @ both, [1.0, 0.75]), f"{pair=}"
 print("Separate two-desk sorter:", pair @ both, "rounded:", quantize(pair) * step @ both)
+
+# Pruning: drop weights below 0.50, which removes only the train desk's 0.49 for coach.
+counts = np.array([2.0, 1.0, 0.0])  # coach, coach, platform
+pruned = np.where(np.abs(W) < 0.5, 0.0, W)
+assert np.count_nonzero(pruned != W) == 1, f"{pruned=}"
+assert np.allclose(W @ counts, [1.98, 1.02, 0.0]) and np.argmax(W @ counts) == 0, f"{W=}"
+assert np.allclose(pruned @ counts, [1.0, 1.02, 0.0]) and np.argmax(pruned @ counts) == 1
+saliency = [0.5 * 4 * 0.49**2, 0.5 * 0.25 * 0.6**2]  # (1/2) E[x_k^2] w_k^2
+assert round(saliency[0], 2) == 0.48 and np.isclose(saliency[1], 0.045), f"{saliency=}"
+print("Coach, coach, platform:", W @ counts, "pruned:", pruned @ counts)
+
+
+# Distillation: an invented teacher and the nine-weight student, scores for one coach.
+def softmax(v):
+    e = np.exp(v - v.max())
+    return e / e.sum()
+
+
+teacher = np.array([0.45, 0.54, 0.01])
+ut, z = np.log(teacher), W @ x
+soft = {t: softmax(ut / t) for t in (1, 2, 4, 8)}
+assert np.allclose(soft[1], teacher), f"{soft=}"
+assert np.allclose(soft[2], [0.446, 0.488, 0.066], atol=5e-4), f"{soft=}"
+assert np.allclose(soft[4], [0.411, 0.430, 0.159], atol=5e-4), f"{soft=}"
+assert np.allclose(soft[8], [0.378, 0.387, 0.235], atol=5e-4), f"{soft=}"
+assert np.allclose(softmax(z / 8), [0.340, 0.341, 0.320], atol=5e-4), f"{z=}"
+grad = softmax(z) - teacher  # tau = 1
+z1 = z - grad  # one step, step size one
+p1 = softmax(z1)
+assert np.allclose(grad, [-0.070, -0.153, 0.223], atol=5e-4), f"{grad=}"
+assert np.allclose(z1, [0.560, 0.663, -0.223], atol=5e-4), f"{z1=}"
+assert np.allclose(p1, [0.390, 0.432, 0.178], atol=5e-4), f"{p1=}"
+lead0, lead1 = softmax(z)[1] - softmax(z)[0], p1[1] - p1[0]
+assert lead0 < 0.01 and round(lead1, 2) == 0.04, f"{lead0=}, {lead1=}"
+z100 = z.copy()
+for _ in range(100):
+    z100 -= softmax(z100) - teacher
+assert np.allclose(np.round(softmax(z100), 2), teacher), f"{z100=}"
+for t, exact, approx in ((8, 0.0106, 0.0118), (4, 0.0369, 0.0472)):
+    g = (softmax(z / t) - softmax(ut / t)) / t
+    zc, uc = z - z.mean(), ut - ut.mean()
+    a = (zc - uc) / (3 * t**2)
+    assert round(g[2], 4) == exact and round(a[2], 4) == approx, f"{t=}, {g=}, {a=}"
+print("Teacher at tau 8:", np.round(soft[8], 3), "student after one distillation step:", np.round(p1, 3))
 
 # Fit the original scores on this one example by squared error.
 A = np.array([[1.0, 0.0, 0.0]])
@@ -120,26 +165,28 @@ assert np.argmax(decoded @ x) == 1, f"{decoded=}"
 print("NF4 coach scores:", np.round(decoded @ x, 4))
 
 
-def storage(m, n, block=64, r=1):
+def storage(m, n, block=64, r=1, show=True):
     weights = m * n
     packed = (weights + 1) // 2
     steps = 2 * ((weights + block - 1) // block)
     adapter = 2 * r * (m + n)
     total = packed + steps + adapter
-    print(
-        f"{m} by {n} bytes: unpacked codes {weights}, packed {packed}, "
-        f"steps {steps}, adapter {adapter}, total {total}, dense {2*weights}"
-    )
+    if show:
+        print(
+            f"{m} by {n} bytes: unpacked codes {weights}, packed {packed}, "
+            f"steps {steps}, adapter {adapter}, total {total}, dense {2*weights}"
+        )
     return total, 2 * weights, adapter
 
 
 small = storage(3, 3)
 assert small == (19, 18, 12), f"Small layer bytes: {small}"
 total, dense, adapter = storage(4096, 4096, r=RANK)
-if RANK == 8:
-    assert round(total / dense, 3) == 0.270, f"{total=}, {dense=}"
+share = {r: storage(4096, 4096, r=r, show=False)[0] / dense for r in (8, 16)}
+assert round(share[8], 3) == 0.270 and round(share[16], 3) == 0.273, f"{share=}"
+assert share[16] - share[8] < 0.01, f"{share=}"  # Less than one percentage point.
 if RANK == 16:
-    assert adapter == 262_144 and round(total / dense, 3) == 0.273, f"{total=}"
+    assert adapter == 262_144, f"{adapter=}"
 
 
 def qlora_training_bytes(m, n, r, block=64, block2=256):

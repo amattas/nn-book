@@ -88,8 +88,8 @@ if __name__ == "__main__":
     assert np.isclose(hidden[0, 1], 0.442, atol=0.001), hidden[0, 1]
     # Sleeps ranks second for dog, far above the vehicle contexts.
     assert hidden[1, 0] > hidden[1, 1] > hidden[1, 2:].max() + 1.5, hidden[1]
-    # The held-out pair outscores cat-sleeps, which training saw seven times.
-    assert hidden[1, 1] > hidden[0, 1], (hidden[1, 1], hidden[0, 1])
+    # Dog's row has half the noise draws, so its targets are log(n / 2.25).
+    assert np.allclose(hidden[1, [0, 2]], np.log([7 / 2.25, 1 / 2.25]), atol=0.001), hidden[1]
 
     # Contrast: keep the cell in training with a zero count. Noise draws now
     # push dog-sleeps down, below both vehicle contexts.

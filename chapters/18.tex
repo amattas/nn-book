@@ -2,7 +2,7 @@
 
 To teach a phone to take dictation, you record people speaking and type what you hear, the transcript. Hold the first A for a second, say the second one quickly, and you type AA. The transcript gives no times, so nothing in it says where the first letter ends.
 
-A recording is a list of numbers, each measuring the microphone signal at one instant. Each number is an audio sample\index{audio!samples}, a different use of the word from a random sample. Speech recognizers\index{speech recognition} commonly take 16,000 samples per second. A recognizer groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames} and makes one decision per frame. At 50 decisions per second, a new frame starts every 320 samples, or 20 milliseconds. A one-second A spans 50 frames, so the recognizer writes A fifty times in a row.
+A recording is a list of numbers, each measuring the microphone signal at one instant. Each number is an audio sample\index{audio!samples}, a different use of the word from a random sample. Speech recognizers\index{speech recognition} commonly take 16,000 samples per second. A recognizer groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames} and makes one decision per frame. At 50 decisions per second, a new frame starts every 320 samples, or 20 milliseconds. A one-second A spans 50 frames, so the recognizer could write A fifty times in a row.
 
 To keep the arithmetic small, shrink the recording to three frames. At each frame the toy recognizer writes either an A or a blank\index{connectionist temporal classification!blank symbol}, drawn as an underscore. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add. To read off the text, make two passes. First squeeze each run of identical symbols into one copy, then erase the blanks. A long run of A's leaves one A. Only a blank between them keeps two.
 
@@ -29,7 +29,7 @@ To keep the arithmetic small, shrink the recording to three frames. At each fram
 \caption{The underscore marks a blank. Squeezing leaves A \_ A unchanged because the blank separates the A's. Erasing the blank then gives AA. The upper row squeezes to one A. What would the lower row give if you erased blanks first?}\label{fig:18-1}
 \end{visual}
 
-Start with a single A as the target. Let the recognizer give a blank six chances in ten and A four, at every frame. These numbers are made up to keep the arithmetic small. A trained network would output its own. Would picking the likelier symbol at each frame give the most likely text?
+Start with a single A as the target transcript. Let the recognizer give a blank six chances in ten and A four, at every frame. These numbers are made up to keep the arithmetic small. A trained network would output its own. Would picking the likelier symbol at each frame give the most likely text?
 
 The three choices in a row form a \textbf{path}\index{connectionist temporal classification!paths}. Each frame's symbol is chosen separately, so the chances multiply. Picking the winner each time gives blank, blank, blank, with probability $0.6\times0.6\times0.6=0.216$. No single path does better, and it writes nothing. The table sorts all eight paths by the text they spell. A recording follows only one path, so the probabilities of paths that spell the same text add.
 
@@ -51,11 +51,13 @@ Six paths spell A, and together they make A more than three times as likely as t
 
 A training rule that grades the recognizer frame by frame would need the right symbol for every frame, a timing label nobody typed. Reward the total instead: raise the $0.688$ shared by all paths that spell the transcript, and let the network settle the timing. Alex Graves\index{Graves, Alex}, Santiago Fernández\index{Fernández, Santiago}, Faustino Gomez\index{Gomez, Faustino} and Jürgen Schmidhuber\index{Schmidhuber, Jürgen} trained this way in 2006 and called the method \textbf{connectionist temporal classification} (CTC)\index{connectionist temporal classification} \parencite{graves2006connectionist}. They tested it on TIMIT, a standard set of recordings whose speech-sound labels come with times. CTC never used the times.
 
-The roots reach back to the late 1980s, when networks classified short speech sounds \parencite{waibel1989phoneme}. \textcite{bourlard1990links}\index{Bourlard, H.} showed how a network's outputs could serve inside a hidden Markov model\index{hidden Markov models}, an older statistical system that tracks the likely sequence of sounds \parencite{bourlard1994connectionist}. Those hybrids trained the network on a frame alignment\index{frame alignment}, a label for every frame saying which sound it belongs to, usually produced by an older recognizer. In 2012, groups at the University of Toronto, Microsoft, Google and IBM reported that deeper networks inside the same hybrid cut recognition errors \parencite{hinton2012deep}. They still trained on alignments. CTC took longer to compete. In 2014 a CTC network that read the recording in both directions, combined with a separate model of likely word sequences during the search, reached fairly competitive error rates on read newspaper text with a large vocabulary \parencite{hannun2014first}.
-
-Later systems changed what kind of text they needed. In 2020 wav2vec~2.0 learned mostly from recordings with no transcripts. It played a hide-and-guess game with the audio, covering short pieces and picking out each missing sound from a line-up of other pieces of the same recording. Afterward it needed only minutes of typed text. In 2022 Whisper went the other way. It learned from 680,000 hours of audio paired with rough text from the web instead of careful transcripts.
-
 CTC still has limits you can see in the toy. The blank that separates two A's needs a frame of its own, so AA needs at least three frames. With two, no path spells it, however clear the recording. And given the audio, CTC chooses each frame's symbol independently of the others, so it can't use the word it just wrote to decide whether the next one is \emph{right} or \emph{write}.
+
+CTC was not the first way to train a network on speech. Networks already classified short speech sounds in the late 1980s \parencite{waibel1989phoneme}. \textcite{bourlard1990links}\index{Bourlard, H.}\index{Wellekens, C. J.} showed that a network trained to label each frame estimates the probability of each sound at that frame. A hidden Markov model\index{hidden Markov models}, an older statistical system that tracks the likely sequence of sounds, could use those estimates in place of its own sound model \parencite{bourlard1994connectionist}. These hybrids trained the network on a frame alignment\index{frame alignment}, a label for every frame saying which sound it belongs to. An older recognizer usually guessed where each sound began, and the network learned from those guesses.
+
+In 2012, groups at the University of Toronto, Microsoft, Google and IBM reported that deeper networks inside the same hybrid cut recognition errors \parencite{hinton2012deep}. They still trained on alignments. CTC took longer to compete. In 2014 a CTC network that read the recording in both directions, combined with a separate model of likely word sequences during the search, reached fairly competitive error rates on read newspaper text with a large vocabulary \parencite{hannun2014first}.
+
+Typing careful transcripts takes far longer than recording the speech, and later systems found two ways around that cost. In 2020 wav2vec~2.0 learned mostly from recordings with no transcripts, by covering short pieces of the audio and picking out each missing sound from a line-up of other pieces of the same recording. Afterward it needed only minutes of transcribed speech, plus a separate model of likely word sequences trained on ordinary text. In 2022 Whisper went the other way and learned from 680,000 hours of audio paired with rough text from the web instead of careful transcripts.
 
 \brush{The opening's multiply-and-add rule rests on two facts from Chapter~\ref{ch:2}. The frames' choices are independent, so blank, A, blank gives $0.6\times0.4\times0.6=0.144$. Paths exclude each other, so totals add. The technical sections take logarithms, which turn those long products into sums, and the slope of a log probability under softmax (Chapter~\ref{ch:17}). Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax}, collects both.}
 
@@ -84,30 +86,32 @@ For the toy, $P(\mathrm A\mid x)=0.688$\index{connectionist temporal classificat
 
 Recognition wants the transcript with the largest $P(y\mid x)$. Picking the best symbol at each frame, called best-path decoding, returned the empty text. Graves and his coauthors also described a prefix search\index{prefix search}, and \textcite{hannun2014first}\index{Hannun, Awni} made it practical as a prefix beam search\index{prefix beam search}. Like the beam search of Chapter~\ref{ch:17}, it grows several candidate transcripts one symbol at a time and keeps only the best few. Unlike that search, many paths spell the same prefix, so it pools their probabilities. The Check below asks what the pooled total must remember.
 
-\checkit{The paths A\,A and A\,\_ both spell the prefix A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{A\,A\,A still spells A, but A\,\_\,A spells AA. A prefix must keep two totals, one for paths ending in a blank and one for paths ending in its last letter. That split reappears as the middle and right columns of Figure~\ref{fig:18-2}.}
+\checkit{The paths A\,A and A\,\_ both spell the prefix A. Your program replaces them with a single total. Append one more A to each path. What information did the program lose?}{A\,A\,A still spells A, but A\,\_\,A spells AA. A prefix must keep two totals, one for paths ending in its last letter and one for paths ending in a blank. That split reappears as the middle and right columns of Figure~\ref{fig:18-2}.}
 
-With two totals per prefix, the search runs on the toy. After frame 1 the empty prefix holds $0.6$, all ending in a blank, and A holds $0.4$, ending in its letter. At frame 2 the empty prefix falls to $0.36$. A blank keeps the prefix A and moves all of its $0.4$ into the blank-ending total, $0.4\times0.6=0.24$. Another A either repeats the letter, $0.4\times0.4=0.16$, or starts it from the empty prefix, $0.6\times0.4=0.24$, so A's letter-ending total is $0.40$. The prefix AA gets nothing, because only a blank-ending A can start a second A. At frame 3 the same rules give A a blank-ending total of $(0.24+0.40)\times0.6=0.384$ and a letter-ending total of $0.40\times0.4+0.36\times0.4=0.304$, together $0.688$. The blank-ending A also starts AA, with $0.24\times0.4=0.096$.
+With two totals per prefix, the search runs on the toy. After frame 1 the empty prefix holds $0.6$, all ending in a blank, and A holds $0.4$, ending in its letter. At frame 2 the empty prefix falls to $0.36$. Another A either repeats the letter, $0.4\times0.4=0.16$, or starts it from the empty prefix, $0.6\times0.4=0.24$, so A's letter-ending total is $0.40$. A blank extends every path in A's $0.4$, so A's blank-ending total becomes $0.4\times0.6=0.24$. The prefix AA gets nothing, because only a blank-ending A can start a second A. At frame 3 the same rules give A a letter-ending total of $0.40\times0.4+0.36\times0.4=0.304$ and a blank-ending total of $(0.24+0.40)\times0.6=0.384$, together $0.688$. The blank-ending A also starts AA, with $0.24\times0.4=0.096$.
 
 \begin{center}
 \begin{tabular}{rcccc}
 \toprule
-Frame & Empty & A, ends in blank & A, ends in A & AA\\
+Frame & Empty & A, ends in A & A, ends in blank & AA\\
 \midrule
-1 & $0.600$ & $0$ & $0.400$ & $0$\\
-2 & $0.360$ & $0.240$ & $0.400$ & $0$\\
-3 & $0.216$ & $0.384$ & $0.304$ & $0.096$\\
+1 & $0.600$ & $0.400$ & $0$ & $0$\\
+2 & $0.360$ & $0.400$ & $0.240$ & $0$\\
+3 & $0.216$ & $0.304$ & $0.384$ & $0.096$\\
 \bottomrule
 \end{tabular}
 \end{center}
 
-The first three columns reappear as the three columns of Figure~\ref{fig:18-2}, in the order empty, letter-ending, blank-ending. In general, for a prefix $\ell$ with totals $p_b(\ell)$ ending in a blank and $p_{nb}(\ell)$ ending in its last letter $c$, a new frame updates them like this.
+The first three columns reappear in Figure~\ref{fig:18-2}. In general, for a prefix $\ell$ with totals $p_b(\ell)$ ending in a blank and $p_{nb}(\ell)$ ending in its last letter $c$, a new frame updates them like this. Every new total starts at zero, and every right-hand side uses the previous frame's totals.
 \begin{itemize}
 \item A blank adds $(p_b(\ell)+p_{nb}(\ell))\,p_t(\_)$ to $p_b(\ell)$.
 \item Repeating $c$ adds $p_{nb}(\ell)\,p_t(c)$ to $p_{nb}(\ell)$ and $p_b(\ell)\,p_t(c)$ to $p_{nb}(\ell c)$.
 \item Any other letter $k$ adds $(p_b(\ell)+p_{nb}(\ell))\,p_t(k)$ to $p_{nb}(\ell k)$.
 \end{itemize}
 
-A beam of width two keeps the empty prefix and A at every frame and finds A at $0.688$. A beam of width one drops A after frame 1, because $0.6$ beats $0.4$. Only the empty prefix survives, and a fresh A started from it gets $0.6\times0.4=0.24$ at frame 2 and $0.36\times0.4=0.144$ at frame 3, losing each time. The search returns the empty text at $0.216$, the same mistake as best-path decoding. The lab checks both widths. A real recognizer also adds a language-model score to each prefix, the extra knowledge CTC's independent frames lack. \textcite{hannun2014first} ranked prefixes by $\log P_{\text{CTC}}(\ell)+w_{\text{LM}}\log P_{\text{LM}}(\ell)+w_{\text{words}}\log n_{\text{words}}(\ell)$, where $n_{\text{words}}(\ell)$ counts the words in $\ell$. Here $P_{\text{CTC}}(\ell)=p_b(\ell)+p_{nb}(\ell)$. The weight $w_{\text{LM}}$ turns down a language model that would otherwise constrain the search too much, $w_{\text{words}}$ adjusts how readily the search adds words, and both are tuned on held-out recordings.
+A beam of width two keeps the empty prefix and A at every frame and finds A at $0.688$. A beam of width one drops A after frame 1, because $0.6$ beats $0.4$. Only the empty prefix survives, and a fresh A started from it gets $0.6\times0.4=0.24$ at frame 2 and $0.36\times0.4=0.144$ at frame 3, losing each time. The search returns the empty text at $0.216$, the same mistake as best-path decoding. The lab checks both widths.
+
+Many recognizers also add to each prefix a score from a language model, the separate model of likely word sequences mentioned in the opening. \textcite{hannun2014first} ranked prefixes by $\log P_{\text{CTC}}(\ell)+w_{\text{LM}}\log P_{\text{LM}}(\ell)+w_{\text{words}}\log n_{\text{words}}(\ell)$, where $n_{\text{words}}(\ell)$ counts the words in $\ell$. Here $P_{\text{CTC}}(\ell)=p_b(\ell)+p_{nb}(\ell)$. The weight $w_{\text{LM}}$ sets how much the language model counts against the acoustic score, $w_{\text{words}}$ offsets the language model's penalty on extra words, and both are tuned on held-out recordings.
 
 \section{One row at a time}\label{sec:18-rows}
 \conceptanchor{18-2}
@@ -142,7 +146,7 @@ At frame 3, the middle column gets $(0.360+0.400)\times0.4=0.304$, the same lett
 
 For a target of length $U$, put a blank before, between and after its symbols. Call this extended target $y'$, with positions $s=1,\dots,2U+1$. For A it is $(\_,\mathrm{A},\_)$, the three columns in the figure. For AB it is $(\_,\mathrm{A},\_,\mathrm{B},\_)$. Both A\,\_\,B and A\,B squeeze to AB, so a path may skip the blank between different letters. Between two A's the blank is required.
 
-This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}: each row reuses the sums stored in the row before. Let $f_{t,s}$ hold the total probability of the path beginnings of length $t$ whose last symbol is $y'_s$ and which, squeezed and with blanks erased, match the target up to position $s$. In Figure~\ref{fig:18-2}, $f_{3,2}=0.304$. Start with $f_{1,1}=p_1(\_)$ and, if the target has a letter, $f_{1,2}=p_1(y'_2)$. Set every other first-row entry, and every predecessor outside the table, to zero. Then
+This is a \textbf{dynamic program}\index{dynamic programming}\index{speech recognition!dynamic programming}: each row reuses the sums stored in the row before. Let the forward table entry $f_{t,s}$ hold the total probability of the path beginnings of length $t$ whose last symbol is $y'_s$ and which, squeezed and with blanks erased, match the target up to position $s$. In Figure~\ref{fig:18-2}, $f_{3,2}=0.304$. Start with $f_{1,1}=p_1(\_)$ and, if the target has a letter, $f_{1,2}=p_1(y'_2)$. Set every other first-row entry, and every predecessor outside the table, to zero. Then
 \[
  f_{t,s}=p_t(y'_s)
  \Bigl(f_{t-1,s}+f_{t-1,s-1}+\mathbf 1\bigl[y'_s\ne\_\ \text{and}\ y'_s\ne y'_{s-2}\bigr]\,f_{t-1,s-2}\Bigr).
@@ -223,13 +227,13 @@ Both tables cost $O(T(U+1))$ time and memory, and spreading the posteriors over 
 
 \checkit{Change the target from A to AA. What happens to the middle A derivative?}{The only valid path is A\,\_\,A. Given that target, the chance of A in the middle is zero. The derivative changes from $-0.1814$ to $0.4-0=0.4$, so descent now lowers the middle A score.}
 
-\subsection{Letting one frame write several letters}
+\section{What if a frame could see the letters already written?}\label{sec:18-trans}
 
 The opening named two limits of CTC. AA needs a separator frame, and each frame's choice ignores the letters already written. \textcite{graves2012sequence} kept the blank but added a prediction network that reads the labels written so far. His \textbf{transducer}\index{RNN transducer} combines the encoder row for frame $t$ with the prediction network's state after $u$ labels and gives a distribution over the $K$ symbols. A blank moves on to the next frame, and a letter advances $u$ while staying on the same frame.
 
-Trace AA on a single frame. The grid has $1\times3$ cells, one for each count $u=0,1,2$ of letters written. The only path writes A at cell $(t,u)=(1,0)$, writes A again at $(1,1)$, then writes a blank at $(1,2)$, which ends the frame. With made-up outputs of $0.8$, $0.5$ and $0.9$ for those three steps, $P(\mathrm{AA}\mid x)=0.8\times0.5\times0.9=0.36$, while CTC gives AA zero on one frame. The second A's $0.5$ comes from a cell whose prediction network has already seen one A, so the model can make a repeat more or less likely than a first letter.
+Could a single frame now spell AA? Trace it before reading on. The grid has $1\times3$ cells, one for each count $u=0,1,2$ of letters written. The only path writes A at cell $(t,u)=(1,0)$, writes A again at $(1,1)$, then writes a blank at $(1,2)$, which ends the frame. With made-up outputs of $0.8$, $0.5$ and $0.9$ for those three steps, $P(\mathrm{AA}\mid x)=0.8\times0.5\times0.9=0.36$, while CTC gives AA zero on one frame. The second A's $0.5$ comes from a cell whose prediction network has already seen one A, so the model can make a repeat more or less likely than a first letter.
 
-The sums run over a $T\times(U+1)$ grid with forward and backward tables like CTC's, but every grid cell needs its own $K$-way softmax, so training holds a $T\times(U+1)\times K$ array. \textcite{graves2013speech}\index{Mohamed, Abdelrahman}\index{Hinton, Geoffrey E.} trained deep LSTMs both ways on TIMIT, and their lowest error came from the transducer. Six years later, Yanzhang He and 19 colleagues at Google ran a transducer entirely on a phone, writing text as the user spoke without sending audio to a server \parencite{he2019streaming}.
+The sums run over a $T\times(U+1)$ grid with forward and backward tables like CTC's, but every grid cell needs its own $K$-way softmax, so training holds a $T\times(U+1)\times K$ array. \textcite{graves2013speech}\index{Mohamed, Abdelrahman}\index{Hinton, Geoffrey E.} trained deep LSTMs both ways on TIMIT, and their lowest error came from the transducer. In 2019 Yanzhang He and 19 colleagues at Google ran a transducer entirely on a phone, writing text as the user spoke without sending audio to a server \parencite{he2019streaming}.
 
 \Needspace{8\baselineskip}
 \section{How much can you learn without careful transcripts?}\label{sec:18-hide}
@@ -288,19 +292,33 @@ If the quantizer sent every stretch to the same code, all 101 candidates would t
 \]
 is the negative entropy of the average choices. It is lowest when every entry is used equally. For one codebook with two entries used equally, the sum before the $1/(GV)$ scale is $2\times0.5\log0.5\approx-0.693$; for one entry used every time it is $0$. Training minimizes $\mathcal L_m+\alpha\mathcal L_d$, and the weight $\alpha$ sets how hard the model is pushed to spread its choices. A run whose average probabilities pile onto a few entries has lost that push.
 
-The paper went further than the imagined thousand hours. After pretraining on about 53,000 hours of unlabeled audiobook speech, the authors attached a character classifier and fine-tuned the network with CTC on just ten minutes of transcribed speech. A beam search added a separate language model's score to each candidate, the role it played in Section~\ref{sec:18-best}. A word error rate\index{word error rate} counts substitutions, deletions and insertions per hundred reference words. They reported $4.8\%$ and $8.2\%$ on the clean and harder ``other'' test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings.
+The paper went further than the imagined thousand hours. After pretraining on about 53,000 hours of unlabeled audiobook speech, the authors attached a character classifier and fine-tuned the network with CTC on just ten minutes of transcribed speech. A beam search added a separate language model's score to each candidate, the role it played in Section~\ref{sec:18-best}, and the reported rates include that help. A word error rate\index{word error rate} counts substitutions, deletions and insertions per hundred reference words. They reported $4.8\%$ and $8.2\%$ on the clean and harder ``other'' test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings.
 
 \subsection{What changes when the audio comes with text?}
 Whisper\index{Whisper} \parencite{radford2023robust}, released in September 2022 and published at ICML in 2023, took the opposite route. It trained on about 680,000 hours of audio paired with text from the web. The text can match the recording imperfectly, a kind of training called \textbf{weak supervision}\index{weak supervision}. Special symbols at the start of the output tell the decoder whether to transcribe, translate or include timestamps.
 
-The shapes follow one 30-second clip. At 16,000 samples per second it holds 480,000 samples. The encoder reads a log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels in 80 frequency bands measured every 10 milliseconds, so the grid is $80\times3000$. Two convolutions, the second with stride two, turn it into 1500 rows of width $d$, which is 1280 in the largest model. A decoder, as in Chapter~\ref{ch:17}, reads those rows and the text it has already written. Its training loss $-\sum_u\log P(y_u\mid y_{<u},x)$ scores each next token given the earlier text and the audio.
+The shapes follow one 30-second clip. At 16,000 samples per second it holds 480,000 samples. The encoder reads a log-Mel spectrogram\index{log-Mel spectrogram}, a grid of sound levels in 80 frequency bands (in the paper's models) measured every 10 milliseconds, so the grid is $80\times3000$. Two convolutions, the second with stride two, turn it into 1500 rows of width $d$, which is 1280 in the largest model. A decoder, as in Chapter~\ref{ch:17}, reads those rows and the text it has already written. Its training loss $-\sum_u\log P(y_u\mid y_{<u},x)$ scores each next token given the earlier text and the audio.
 
-That loss has no blank and no sum over alignments. CTC makes each frame's choice independently given the recording, so it can use the previous word only through an external language model during search, as wav2vec~2.0 did. Whisper's decoder conditions on its own earlier words and can choose between \emph{right} and \emph{write} from the sentence so far.
+That loss has no blank and no sum over alignments. Section~\ref{sec:18-compare} sets it beside CTC and the transducer.
 
 \checkit{Whisper's decoder writes A, A as two tokens. Does it need a blank between them, or at least three frames? What, if anything, stops it from writing words during a long silence?}{No blank and no frame count. Each token is a new decoder step that reads all 1500 encoder rows through attention, so the output length is not tied to the number of frames. Nothing forces the text to follow the audio, and a decoder trained to continue text can keep writing during a long pause or background noise. Whisper's model card warns that it can write words nobody spoke \parencite{openai2024whisper}.}
 
-\subsection{Three ways to line up sound and text}
-Attention encoder-decoders such as Listen, Attend and Spell \parencite{chan2016listen} drop the alignment entirely, as Whisper later did. CTC is the simplest and can emit text as audio arrives if its encoder reads only one direction, but each frame ignores the others' choices. The transducer also streams and conditions on earlier labels, at a cost of $K$ scores per grid cell. An encoder-decoder conditions on everything written so far, but usually reads the whole clip first and can invent text when the audio gives out.
+\section{Three ways to line up sound and text}\label{sec:18-compare}
+The chapter has now met three ways to connect frames to letters. CTC sums over paths with blanks, the transducer adds a network that reads the letters already written, and an encoder-decoder writes one token per step. Attention encoder-decoders such as Listen, Attend and Spell \parencite{chan2016listen} do not sum over alignments, and Whisper later took the same route. The table compares the three on the questions this chapter kept asking.
+
+\begin{center}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.2\linewidth}p{0.2\linewidth}p{0.31\linewidth}@{}}
+\toprule
+Method & Uses earlier letters? & Writes text as audio arrives? & Main cost or failure\\
+\midrule
+CTC & Only through a language model during search & Yes, if the encoder reads one direction & Needs $U+r$ frames; each frame ignores the others' choices\\
+Transducer & Yes & Yes, if the encoder reads one direction, as on the 2019 phone & $K$ scores in every cell of a $T\times(U+1)$ grid\\
+Encoder-decoder & Yes & Usually reads the whole clip first & Can write words nobody spoke when the audio gives out\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Which methods can give AA a nonzero probability on two frames? CTC can't, since AA needs $2+1=3$ frames. The transducer can, and Section~\ref{sec:18-trans} gave it $0.36$ on a single frame. An encoder-decoder can as well, because each token is a new decoder step whatever the frame count.
 
 \labsection{One letter or two?}
 Give A a probability of $0.9$ at the first and last frames. Which transcript wins, A or AA, if the middle frame gives a blank probability of $0.5$? What if it rises to $0.9$?
@@ -313,7 +331,7 @@ The script fills the forward table $f$ of Section~\ref{sec:18-rows} and checks i
 
 The backward table $\beta$ and the forward table together predict how the loss changes with each score. The script checks those predictions for A, AB and AA by nudging each score up and down. Look for the middle A derivative $-0.1814$. The minus sign means that raising this score a little lowers the loss for A by about $0.18$ times the increase. For the target AA the same derivative prints $0.4000$, the answer to the Check in Section~\ref{sec:18-grad}.
 
-\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Now let the recognizer's alphabet, the list of symbols it may write, include OO as a single entry, and spell the target as B, OO, K. Find a path that works.}{No. The two O's need a blank between them, so B, O, blank, O, K takes five frames. With OO as one symbol, B, OO, K needs only three frames. The fourth can be a blank at either end or a repeat of any symbol, such as B, OO, K, blank.}
+\checkit{You have four frames for BOOK. Can you spell it with one symbol per letter? Now let the recognizer's alphabet, the list of symbols it may write, include OO as a single entry, and spell the target as B, OO, K. Find a path that works.}{No. The two O's need a blank between them, so B, O, blank, O, K takes five frames. With OO as one symbol, B, OO, K needs only three frames. The fourth can be a blank anywhere, as in B, \_, OO, K, or a repeat, as in B, B, OO, K.}
 
 Who decides whether a pair like OO deserves its own symbol?
 

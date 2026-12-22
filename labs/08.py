@@ -119,7 +119,7 @@ if __name__ == "__main__":
                 J = J @ ((1 - states[t][i] ** 2)[:, None] * W)
             norms.append(np.linalg.norm(J, 2))
         survive[k] = np.mean(norms)
-        print(f"Nudge kept after {k} steps (mean largest stretch): {survive[k]:.2e}")
+        print(f"Nudge kept after {k} step{'' if k == 1 else 's'} (mean largest stretch): {survive[k]:.2e}")
     largest = np.linalg.svd(W, compute_uv=False)[0]
     print(f"Largest singular value of W: {largest:.2f}")
     assert largest > 2 and 0.3 < survive[1] < 0.4, f"{largest=} {survive[1]=}"

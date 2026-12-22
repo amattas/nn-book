@@ -24,6 +24,7 @@ if BAD == .02 and GOOD == .35:
     assert round(selected[-1], 3) == .274, f"{selected[-1]=}"
     _, rarer = curves(.01, GOOD)
     assert rarer.argmax() + 1 == 9 and round(rarer.max(), 3) == .896 and round(rarer[-1], 3) == .526, f"{rarer=}"
+    print(f"BAD 0.01: best budget {rarer.argmax() + 1}, peak {rarer.max():.3f}, {rarer[-1]:.3f} at 64")
 print("tries  coverage  selected  simulation")
 types = rng.choice(3, size=(50000, 64), p=P)
 scores = np.array([0, 1, 2])[types]

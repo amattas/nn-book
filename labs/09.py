@@ -40,6 +40,12 @@ def fit(start, sigma=0.4):
                 assert np.allclose(first[:, 0], 0.5), f"{first[:, 0]=}"
             if start == 0.3 and sigma == 0.4:
                 assert np.allclose(first[:, 0], [0.999, -0.990], atol=5e-4), f"{first[:, 0]=}"
+                # Near zero, each stray point hands the wrong expert a small credit.
+                near = np.abs(x) == 1
+                assert np.allclose(R[near & (y == x), 1], 0.023, atol=5e-4), f"{R[near, 1]=}"
+                assert np.allclose(R[near & (y == -x), 0], 0.023, atol=5e-4), f"{R[near, 0]=}"
+                weight = (R * x[:, None] ** 2).sum(axis=0)
+                assert np.allclose(weight, [83.9, 28.1], atol=0.05), f"{weight=}"
     assert min(np.diff(trace)) > -1e-9, f"{min(np.diff(trace))=}"
     print(
         f"Start {start}, sigma {sigma}, gate", gate.round(4), "slopes", W[:, 0].round(4)
@@ -78,6 +84,9 @@ def local_experts():
     assert (gate[x < 0, 0] > 0.5).all(), f"{gate[x < 0, 0]=}"
     assert (gate[x > 0, 1] > 0.5).all(), f"{gate[x > 0, 1]=}"
     assert np.allclose(gate[x == 0], 0.5), f"{gate[x == 0]=}"
+    # Readout at x=1: the expert with the larger share is exact, the blend is not.
+    assert np.isclose(slopes[np.argmax(gate[16])], 1.0, atol=0.001), f"{gate[16]=}"
+    assert np.isclose(gate[16] @ slopes, 0.90, atol=0.001), f"{gate[16] @ slopes=}"
     print(
         "Absolute value: slopes",
         slopes.round(4),

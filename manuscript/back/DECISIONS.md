@@ -21,3 +21,9 @@ The six-persona review (stored locally in `preview/local/persona-review/`) produ
 - Contributions come with a permission-to-publish grant (LICENSE, both GitHub templates): the author may publish a contribution under any license, including in a paid edition, and the contributor keeps the copyright.
 - The byline is "Anthony Mattas" on the cover, in PDF metadata, the README and the reader.
 - The book lists no agent or model credits. The Contributors page becomes "License and contributing" and keeps how to contribute, the license terms and third-party credits. A Contributors section returns when the first outside contributor who opts in is merged. The notes above on Astra, Opus, Mythos and GPT-6 are kept as history only.
+
+## Structure after the third persona review (2026-12-22)
+
+- Chapters 1 and 2 are trimmed without renumbering. Chapter 1's sections that re-teach the linear decision, the bag of words and backpropagation become short previews that point ahead to Chapters 3, 4 and 6. Chapter 2 stays the teaching text for the math, and Appendix A is the lookup sheet that points into it.
+- The six groups keep their chapter order. Their titles are rewritten to describe what each group holds, and the author approves the wording before `manuscript/front/navigation.tex` changes.
+- Chapter 27 splits into two chapters: learning from rewards (reinforcement learning basics) and learning from preferences (RLHF and preference training). Chapters 28–31 and their labs renumber to 29–32, and the book has 32 chapters and 32 labs.

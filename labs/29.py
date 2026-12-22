@@ -38,7 +38,8 @@ print(f"own share {OWN_SHARE}, chance the click came first {answer(x, w=OWN_SHAR
 for w in (.51, .75):
     reads = read_times(x, w)
     assert np.isclose(reads[1]-reads[0], (2*w-1)*.6), f"{w=}, {reads=}"
-    # Moving only the click by delta moves the recovered gap by -delta for every w.
+    # Moving only the click by delta moves the recovered gap by -delta (checked here at
+    # w=0.51 and 0.75; the chapter derives it for every w).
     for delta in (.3, 1.):
         shifted = read_times([x[0]+delta, x[1]], w)
         recovered = (shifted[1]-shifted[0])/(2*w-1)

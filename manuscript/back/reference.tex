@@ -39,7 +39,8 @@ How many positions does the filter visit along one side? Pad the edge with zeros
 The brackets $\lfloor\cdot\rfloor$\index{rounding down} round down. With 32 inputs, padding 1, a $3\times3$ kernel and stride 2, the fraction is $31/2$. It rounds down to 15, so each side has 16 outputs\index{convolution!stride}. Eight such filters turn the $3\times32\times32$ photo into an $8\times16\times16$ array. If you forget the floor and write $15.5+1$, your code will fail when it allocates a grid with a fractional side.
 
 \subsection{Length, angle and lost dimensions}
-The \textbf{Euclidean norm}\index{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle\index{cosine similarity}. The rows of $W$ have dot product $-1$ and lengths $\sqrt5$ and $\sqrt{10}$. Their cosine is $-1/\sqrt{50}\approx-0.14$, so they're nearly perpendicular. A zero vector has no direction.
+\label{sec:A-length}
+The \textbf{Euclidean norm}\index{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle\index{cosine similarity}. The rows of $W$ have dot product $-1$ and lengths $\sqrt5$ and $\sqrt{10}$. Their cosine is $-1/\sqrt{50}\approx-0.14$, so they're nearly perpendicular. A zero vector has no direction. A cosine lies between $-1$ and $1$, so a dot product can never exceed the product of the two lengths: $|x^\top y|\leq\|x\|\,\|y\|$, the \textbf{Cauchy--Schwarz inequality}\index{Cauchy--Schwarz inequality}. For the rows of $W$ that reads $1\leq\sqrt5\,\sqrt{10}\approx7.07$.
 
 The \textbf{rank}\index{rank} is the fewest columns you need to build every column by scaling and adding. It also counts independent output directions. Here the first two columns are independent, so $W$ has rank 2. The vectors that $W$ maps to zero form its \textbf{null space}\index{null space}. Here it contains just the multiples of $(-6,3,-2)^\top$. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
 
@@ -247,7 +248,7 @@ $z$, $a$ & scores before softmax or sigmoid (logits), activation after it\\
 $r=\hat y-y$ & error, prediction minus target\\
 $\delta=\nabla_z\mathcal L$ & slopes of the loss with respect to a layer's scores\\
 $\mathcal L$, $\ell$ & loss, loss of one example\\
-$p$, $q$ & a probability or distribution, a second one to compare\\
+$p$, $q$ & a probability or distribution, a second one to compare; in attention, $q$ is a query\\
 $\sigma(z)$, $\sigma$ & sigmoid with an argument, standard deviation without one\\
 $\lambda$ & eigenvalue of a square matrix\\
 $g_k$ & share an expert or gate receives, never a gradient\\
@@ -261,10 +262,12 @@ $e$ & Euler's number; $e_i$ is a one-hot vector\\
 A few chapters need one of these letters for something else. Each says so where the letter first appears.
 \begin{itemize}
 \item $h$ is the small step of a finite difference in Chapters~\ref{ch:2}, \ref{ch:3} and~\ref{ch:9}, the Euler step size in Chapter~\ref{ch:13}, the number of attention heads in Chapter~\ref{ch:21} and an expert's hidden width in Chapter~\ref{ch:25}.
-\item $q$ is an eigenvector in Chapter~\ref{ch:2}, where $v$ is already a weight. Chapters~\ref{ch:12} and~\ref{ch:20} write eigenvectors as $v$.
-\item $z$ is a code that the decoder or generator turns into an image in Chapters~\ref{ch:14} and~\ref{ch:15}, which write their logits as $a$. In Chapter~\ref{ch:16} it is a fresh Gaussian draw.
+\item $q$ is an eigenvector in Chapter~\ref{ch:2}, where $v$ is already a weight. Chapters~\ref{ch:12} and~\ref{ch:20} write eigenvectors as $v$. It is a unit separator in Chapter~\ref{ch:3}, the weighted search query in Chapter~\ref{ch:4}, the joined input $q_t=[x_t;h_{t-1}]$ in Chapter~\ref{ch:10} and a quantized code or codebook entry in Chapters~\ref{ch:18} and~\ref{ch:19}.
+\item $d_i$ is the inverse-document-frequency weight of term $i$ in Chapter~\ref{ch:4}, not a width, and $\sigma_i$ there is a singular value, not a sigmoid or a standard deviation.
+\item $g$ without an expert index is a decision rule in Chapter~\ref{ch:1}, a gradient in Chapters~\ref{ch:14}, \ref{ch:19} and~\ref{ch:27}, a decoder in Chapter~\ref{ch:12}, a codebook number in Chapter~\ref{ch:18}, a filter's gain function in Chapter~\ref{ch:20} and the planning goal in Chapter~\ref{ch:31}.
+\item $z$ is a code that the decoder or generator turns into an image in Chapters~\ref{ch:14} and~\ref{ch:15}. Chapter~\ref{ch:15} writes its logits as $a$. In Chapter~\ref{ch:16} it is a fresh Gaussian draw, and in Chapter~\ref{ch:1} it names the group $z=\phi(R)$ a recording falls into.
 \item The bar in $\bar\alpha_t$ (Chapter~\ref{ch:16}) marks a running product of the $\alpha_j$, and the bar in $\bar A_t$ (Chapter~\ref{ch:28}) marks the keep fractions of one step. Neither is a mean.
-\item $B$ is the example term--document matrix in Chapter~\ref{ch:4}, the decoder matrix in Chapter~\ref{ch:12}, the data coefficient of a scaling law in Chapter~\ref{ch:23}, the matrix in the low-rank correction $BA$ in Chapter~\ref{ch:24} the input matrix of a state-space model in Chapter~\ref{ch:28} and the matrix that maps actions to state changes in Chapter~\ref{ch:31}.
+\item $B$ is the example term--document matrix in Chapter~\ref{ch:4}, the decoder matrix in Chapter~\ref{ch:12}, the data coefficient of a scaling law in Chapter~\ref{ch:23}, the matrix in the low-rank correction $BA$ in Chapter~\ref{ch:24}, the input matrix of a state-space model in Chapter~\ref{ch:28} and the matrix that maps actions to state changes in Chapter~\ref{ch:31}.
 \item $r$ is the reset gate $r_t$ in Chapter~\ref{ch:10}, a dropout mask entry $r_i$ in Chapter~\ref{ch:13}, the rank of a low-rank correction in Chapter~\ref{ch:24}, a learned position vector $r_i$ in Chapter~\ref{ch:26}, a reward, $r_t$ or $r(x,y)$, in Chapter~\ref{ch:27} and a copy probability in Chapter~\ref{ch:31} and its lab, which write the planning error as $e$.
 \item $e_{ji}$ holds the attributes of edge $j\to i$ in Chapter~\ref{ch:20}, not a one-hot vector.
 \item $\delta_t$ is the temporal-difference error in Chapter~\ref{ch:27}, not a gradient.
