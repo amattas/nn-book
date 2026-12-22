@@ -111,7 +111,7 @@ if __name__ == "__main__":
     scores = [np.mean((pred - valid) ** 2) for pred in (Z @ opt, extra @ full)]
     assert np.allclose(scores, [0.25, 1.0]), f"{scores=}"
 
-    # A separate group of 40 proof days, with 30 late finishes.
+    # The 40 proof days of the 100-day log, 30 of them late.
     ybar = 30 / 40
     entropy = -ybar * np.log(ybar) - (1 - ybar) * np.log(1 - ybar)
     pred = 0.5

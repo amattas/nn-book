@@ -151,6 +151,11 @@ if __name__ == "__main__":
         assert ring[index // 2][1] == 1, f"Unexpected missed center {ring[index // 2]}"
     assert np.isclose(prob[0, 1], 0.80, atol=0.01), f"{prob[0, 1]=}"
     horizontal_at_corner = float(prob[0, 1])
+    # The upright bar at (1, 1): no vertical window lines up, so a blank
+    # window's 0 wins, while the horizontal filter still finds about 1.39.
+    corner = (border[0][0] @ K.T).max(axis=0)
+    assert np.allclose(corner, [0.0, 1.39], atol=0.005), f"{corner=}"
+    assert np.allclose(horizontal[[0, 2]], -0.41, atol=0.02), f"{horizontal=}"
 
     # One ring of zeros: the window may start at column -1.
     padded = bars(ring, pad=1)
@@ -159,6 +164,19 @@ if __name__ == "__main__":
     padded_correct = (prob.argmax(axis=1) == padded[1]).sum()
     print("Border translations with padding", padded_correct, "/", len(prob))
     assert padded_correct == 48, f"{padded_correct=}"
+
+    # Upright bars in column 0 need the window to start at column -2,
+    # because the learned filter reads its right column. One ring is
+    # not enough; two rings are.
+    edge = np.zeros((7, 9, 9))
+    for i in range(1, 8):
+        edge[i - 1, i - 1 : i + 2, 0] = 1
+    for pad, expected in ((1, 0), (2, 7)):
+        rings = np.pad(edge, ((0, 0), (pad, pad), (pad, pad)))
+        windows = sliding_window_view(rings, (3, 3), axis=(1, 2))
+        best = (windows.reshape(7, -1, 9) @ K.T).max(axis=1)
+        upright = int((best.argmax(axis=1) == 0).sum())
+        assert upright == expected, f"{pad=}: {upright=}"
 
     # Baseline with independent weights at all 81 positions.
     dense_train = bars([(4, 4)], dense=True)

@@ -28,12 +28,12 @@ assert np.argmax(W @ x) == 1, f"{W=}, {x=}"
 assert np.argmax(base @ x) == 0, f"{base=}, {x=}"
 print("Coach scores:", W @ x, "rounded:", base @ x)
 
-# With two words per score, rounding errors can add up to a strict reversal.
+# A separate two-desk sorter: with two words per score, rounding errors add up to a reversal.
 pair = np.array([[0.38, 0.38], [0.61, 0.16]])  # train and bus weights, two words
 both = np.ones(2)
 assert (pair @ both)[1] > (pair @ both)[0], f"{pair=}"
 assert np.allclose(quantize(pair) * step @ both, [1.0, 0.75]), f"{pair=}"
-print("Two-word scores:", pair @ both, "rounded:", quantize(pair) * step @ both)
+print("Separate two-desk sorter:", pair @ both, "rounded:", quantize(pair) * step @ both)
 
 # Fit the original scores on this one example by squared error.
 A = np.array([[1.0, 0.0, 0.0]])

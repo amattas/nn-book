@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""Lab 09. Fit two lines with a learned constant gate by Gaussian EM.
+"""Lab 09. Fit two lines with a learned constant gate by Gaussian EM, train a
+gate that depends on x so each expert owns one side of |x|, and compare soft
+gate shares with hard dispatch counts.
 
 Try: Increase sigma in fit. When do the two fitted slopes coincide?
 """
@@ -79,7 +81,7 @@ def local_experts():
     print(
         "Absolute value: slopes",
         slopes.round(4),
-        "left expert shares at -1, 0, 1",
+        "falling expert shares at -1, 0, 1",
         gate[8:17:4, 0].round(4),
     )
 

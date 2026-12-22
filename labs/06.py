@@ -94,6 +94,7 @@ if __name__ == "__main__":
     assert np.sum((p > 0.5) != y) == 2, f"{np.sum((p > 0.5) != y)=}"
     assert abs(loss - np.log(2) / 2) < 0.01, f"{loss=}"
     assert np.all(np.abs(p[2:] - 0.5) < 0.01), f"{p[2:]=}"
+    assert np.allclose(p[2:], [0.4986, 0.5018], atol=5e-5), f"{p[2:]=}"
     h = np.tanh(X @ W.T + b)
     stalled_norm = grad_norm()
     print(f"Plateau value 2 log 2 / 4 = {np.log(2) / 2:.4f}")
@@ -105,6 +106,9 @@ if __name__ == "__main__":
     assert np.max(np.abs(h[2] - h[3])) < 0.05, f"{h[2:]=}"
     assert np.max(1 - h[2:] ** 2) < 0.05, f"{1 - h[2:] ** 2=}"
     assert stalled_norm < start_norm / 5, f"{stalled_norm=}, {start_norm=}"
+    assert np.isclose(start_norm, 0.0581, atol=5e-5), f"{start_norm=}"
+    assert np.isclose(stalled_norm, 0.0060, atol=5e-5), f"{stalled_norm=}"
+    assert np.allclose(h[2:, 2], [-0.98, -0.99], atol=0.005), f"{h[2:, 2]=}"
     escape = None
     for step in range(2000, 10000):
         loss, _, grads = evaluate()
@@ -120,6 +124,7 @@ if __name__ == "__main__":
     print("Hidden values for (1, 1):", h[3].round(2))
     # The third unit now separates the two rows that shared a hidden vector.
     assert h[2, 2] - h[3, 2] > 1, f"{h[2:, 2]=}"
-    assert 2000 < escape < 3000, f"{escape=}"
+    assert escape == 2466, f"{escape=}"
+    assert np.allclose(h[2:, 2], [0.94, -0.92], atol=0.005), f"{h[2:, 2]=}"
     assert np.array_equal(p > 0.5, y), f"{p=}"
     assert np.isclose(loss, 0.0017, atol=5e-5), f"{loss=}"

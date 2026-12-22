@@ -88,7 +88,6 @@ hidden = np.array([verbs.index(v) for _, v in pairs])
 rng = np.random.default_rng(0)
 E = rng.normal(0, 0.5, (len(words), 2))  # one 2-number vector per word
 W = np.zeros((len(verbs), 2))  # verb scores from a word vector
-b = np.zeros(len(verbs))
 for step in range(301):
     p, pre_loss = evaluate(E[context], W, hidden)
     p[np.arange(len(hidden)), hidden] -= 1
@@ -98,11 +97,15 @@ for step in range(301):
         assert np.isclose(pre_loss, np.log(4))
     if step < 300:
         grad_h = p @ W
-        W -= p.T @ E[context]
-        b -= p.sum(axis=0)
+        W -= p.T @ E[context]  # step size 1 on the mean gradient
         np.add.at(E, context, -grad_h)
 print(f"pretraining loss {pre_loss:.3f} nats after 300 steps")
 assert round(pre_loss, 3) == 0.833, pre_loss
+# Floor: a topic word cannot separate its two verbs, and bank cannot separate four.
+floor = (16 * np.log(2) + 4 * np.log(4)) / len(pairs)
+print(f"best possible pretraining loss {floor:.4f} nats")
+assert len(pairs) == 20 and round(floor, 3) == 0.832, floor
+assert 0 < pre_loss - floor < 0.002, (pre_loss, floor)
 first = {w: E[index[w], 0] for w in words}
 print("first coordinate: " + ", ".join(f"{w} {v:.2f}" for w, v in first.items()))
 assert all(first[w] > 1.5 for w in finance), first

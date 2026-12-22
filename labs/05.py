@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Lab 05. Deterministic recall, a bias against the reversal, temperature,
-and exact Boltzmann gradients with and without a hidden unit.
+exact Boltzmann gradients with and without a hidden unit, and a small
+Boltzmann machine that learns three-square parity.
 
 Try: Which two-error cues will visits in the order 2, 1, 4, 3 repair?
 In the loop over all 16 cues, add these lines just after computing distance:
@@ -217,7 +218,9 @@ if __name__ == "__main__":
     v1, v2, hid = states.T
     p_match = p[v1 == v2].sum()
     p_pp = p[(v1 == 1) & (v2 == 1)].sum()
-    clamped = np.tanh(2 * w)  # E[v1 h | v = (+1, +1)] = tanh(w + w)
+    observed = (v1 == 1) & (v2 == 1)
+    clamped = (p[observed] @ (v1 * hid)[observed]) / p[observed].sum()
+    assert np.isclose(clamped, np.tanh(2 * w)), f"{clamped=}"  # tanh(w + w)
     free = p @ (v1 * hid)
     numerical = (
         log_prob_hidden(w + h, w, (1, 1)) - log_prob_hidden(w - h, w, (1, 1))
@@ -231,3 +234,42 @@ if __name__ == "__main__":
     ), f"{p_match=}, {p_pp=}"
     assert np.isclose(clamped, 0.8) and np.isclose(free, 0.5), f"{clamped=}, {free=}"
     assert np.isclose(numerical, clamped - free), f"{numerical=}"
+    # Observing (+1, -1) instead: the hidden unit's field is w - w = 0.
+    observed = (v1 == 1) & (v2 == -1)
+    clamped_mixed = (p[observed] @ (v1 * hid)[observed]) / p[observed].sum()
+    numerical = (
+        log_prob_hidden(w + h, w, (1, -1)) - log_prob_hidden(w - h, w, (1, -1))
+    ) / (2 * h)
+    print(f"observe (+1, -1): clamped {clamped_mixed:.3f}, gradient {numerical:.3f}")
+    assert np.isclose(clamped_mixed, 0) and np.isclose(numerical, -0.5), f"{numerical=}"
+    # Learn three-square parity: 000, 110, 101, 011 (0 is -1, 1 is +1).
+    even = np.array([[-1, -1, -1], [1, 1, -1], [1, -1, 1], [-1, 1, 1]])
+    states = np.array(list(product((-1, 1), repeat=4)))  # columns v1, v2, v3, h
+    V, hid = states[:, :3], states[:, 3]
+    pair_terms = np.stack([V[:, 0] * V[:, 1], V[:, 0] * V[:, 2], V[:, 1] * V[:, 2]], 1)
+    hidden_terms = np.column_stack([V * hid[:, None], hid])  # 3 links to h, h's bias
+    visible_terms = np.column_stack([V, pair_terms])  # 3 biases, 3 pair weights
+    features = np.column_stack([hidden_terms, visible_terms])
+    rows = [np.flatnonzero((V == x).all(axis=1)) for x in even]
+
+    def averages(theta):
+        """Clamped and free averages of every feature, by exact enumeration."""
+        p = np.exp(features @ theta)
+        p /= p.sum()
+        q = np.zeros_like(p)
+        for r in rows:  # each training picture, hidden unit drawn from p(h | v)
+            q[r] = p[r] / p[r].sum() / len(even)
+        return q @ features, p @ features, p[np.concatenate(rows)].sum()
+
+    # Without the hidden unit, biases and pair rules start with nothing to learn.
+    clamped_v, free_v, _ = averages(np.zeros(10))
+    assert np.allclose(clamped_v[4:], free_v[4:]), f"{clamped_v - free_v=}"
+    theta = np.zeros(10)
+    theta[:3] = 0.5  # the three hidden links start at 0.5, all else at 0
+    start = averages(theta)[2]
+    for _ in range(500):
+        clamped_v, free_v, _ = averages(theta)
+        theta += 0.5 * (clamped_v - free_v)
+    learned = averages(theta)[2]
+    print(f"parity: even pictures hold {start:.3f} before, {learned:.3f} after 500 steps")
+    assert np.isclose(start, 0.5) and learned > 0.97, f"{start=}, {learned=}"

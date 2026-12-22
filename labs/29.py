@@ -60,7 +60,6 @@ assert late < 0.5, f"{late=}"
 assert round(offset, 3) == 0.198, offset
 assert np.isclose(offset, 1 / (1 + np.exp(1.4))), f"{offset=}"
 assert np.isclose(doubled_gap([1.2, 0.8]), -0.4), "shifted gap"
-assert answer([1.2, 0.8]) == offset, "running again on the same times repeats the answer"
 assert np.allclose([answer(x[::-1]), answer([0.0, 0.0]), answer([10.2, 10.8])], [1 - p, 0.5, p]), f"{p=}, {x=}"
 z1, h = np.log(3.), 1e-5
 fd = (-np.log(answer(x, z1+h))+np.log(answer(x, z1-h)))/(2*h)

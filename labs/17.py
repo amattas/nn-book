@@ -42,11 +42,11 @@ def make_notes(values, code=CODE):
 
 
 def attend(s, H, W_s, W_h, b_a, w_a, squash=np.tanh):
-    """One read: hidden vectors U (rows u_j), scores z, weights alpha, context c."""
-    U = squash(W_s @ s + H @ W_h.T + b_a)
-    z = U @ w_a
+    """One read: hidden vectors (rows u_j), scores z, weights alpha, context c."""
+    hidden = squash(W_s @ s + H @ W_h.T + b_a)
+    z = hidden @ w_a
     alpha = read(z[None, :])[0]
-    return U, z, alpha, H.T @ alpha
+    return hidden, z, alpha, H.T @ alpha
 
 
 def scorer_reads(H, **kw):
@@ -57,33 +57,34 @@ def scorer_reads(H, **kw):
 
 def gradients(s, H, y, W_s, W_h, b_a, w_a):
     """Loss 0.5*|c - y|^2 for one read; the chapter's formulas for every gradient."""
-    U, z, alpha, c = attend(s, H, W_s, W_h, b_a, w_a)
+    hidden, z, alpha, c = attend(s, H, W_s, W_h, b_a, w_a)
     grad_c = c - y
     delta = alpha * ((H - c) @ grad_c)  # dL/dz_k = alpha_k grad_c.(h_k - c)
-    rho = delta[:, None] * w_a * (1 - U**2)  # rows rho_k
+    rho = delta[:, None] * w_a * (1 - hidden**2)  # rows rho_k
     grads = {
-        "w_a": delta @ U,
+        "w_a": delta @ hidden,
         "b_a": rho.sum(axis=0),
         "W_h": rho.T @ H,
         "W_s": np.outer(rho.sum(axis=0), s),
         "H": alpha[:, None] * grad_c + rho @ W_h,  # value path plus scorer path
+        "s": W_s.T @ rho.sum(axis=0),
     }
     return 0.5 * np.sum((c - y) ** 2), delta, grads
 
 
 if __name__ == "__main__":
     # The two-note example of the section on how a read learns to move.
-    e = np.array([[0.0, np.log(3)]])
+    z0 = np.array([[0.0, np.log(3)]])
     notes = np.array([1.0, 5.0])
-    c = (read(e) @ notes).item()
-    gradient = read(e)[0] * (c - 5) * (notes - c)
+    c = (read(z0) @ notes).item()
+    gradient = read(z0)[0] * (c - 5) * (notes - c)
     assert np.allclose(gradient, [0.75, -0.75]), gradient
 
     def loss(scores):
         return 0.5 * ((read(scores) @ notes).item() - 5) ** 2
 
     for j, d in enumerate(1e-5 * np.eye(2)):
-        numeric = (loss(e + d) - loss(e - d)) / 2e-5
+        numeric = (loss(z0 + d) - loss(z0 - d)) / 2e-5
         assert np.isclose(gradient[j], numeric), (gradient[j], numeric)
 
     # Part 1: a free table of scores can express any reordering.
@@ -159,20 +160,21 @@ if __name__ == "__main__":
     curved = [attend(q, H, **P)[2] for q in (s, -3 * s)]
     assert not np.allclose(curved[0], curved[1], atol=0.01), curved
     print("linear scorer, two different queries", linear[0].round(3), linear[1].round(3))
-    for name in ("w_a", "W_h", "W_s", "b_a", "H"):
-        base = H if name == "H" else P[name]
+    for name in ("w_a", "W_h", "W_s", "b_a", "H", "s"):
+        base = {"H": H, "s": s}.get(name, P.get(name))
         numeric = np.zeros_like(base)
         for idx in np.ndindex(base.shape):
             for sign in (1, -1):
                 bumped = base.copy()
                 bumped[idx] += sign * 1e-6
-                args = {**P, "H": H} | {name: bumped}
-                numeric[idx] += sign * gradients(s, args.pop("H"), y, **args)[0] / 2e-6
+                args = {**P, "H": H, "s": s} | {name: bumped}
+                point = args.pop("s"), args.pop("H"), y
+                numeric[idx] += sign * gradients(*point, **args)[0] / 2e-6
         assert np.allclose(grads[name], numeric, atol=1e-6), (
             name,
             grads[name],
             numeric,
         )
     print(
-        "scorer gradients match finite differences for w_a, W_h, W_s, b_a and the notes"
+        "scorer gradients match finite differences for w_a, W_h, W_s, b_a, the notes and the state"
     )

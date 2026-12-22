@@ -4,7 +4,7 @@
 Fit a linear image-to-text projection (only the image side is trained), copy one
 caption over another, then let a query about the chair read the patches of two photos.
 
-Try: Change STEPS to 10. Does every image already find its caption?
+Try: Set STEPS to 0. Which captions does the untrained table retrieve once caption 1 is a copy of caption 0?
 """
 import numpy as np
 

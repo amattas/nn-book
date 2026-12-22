@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lab 11. Expected negative-sampling objective on a tiny weighted corpus.
 
-Try: Predict which word will be closest to cat after the dog and bus counts swap.
-Then predict the dog-sleeps score after that pair is hidden from training.
+Try: Predict the dog-sleeps score after that pair is held out of training.
+Then predict which word will be closest to cat after the dog and bus counts swap.
 """
 
 import numpy as np
@@ -66,6 +66,10 @@ if __name__ == "__main__":
     strengths = np.linalg.svd(target, compute_uv=False)
     print("pattern strengths (singular values)", strengths.round(2))
     assert np.allclose(strengths, [4.14, 1.87, 0.25, 0.25], atol=0.005), strengths
+    # A plain rank-2 truncation of the targets; the count-weighted fit differs a little.
+    left, _, right = np.linalg.svd(target)
+    rank2 = (left[:, :2] * strengths[:2]) @ right[:2]
+    assert np.allclose(rank2[0], [0.567, 0.567, -1.504, -1.504], atol=0.001), rank2[0]
     # Width 2 keeps the animal-vehicle split but averages the 9-versus-7 cells.
     assert np.allclose(scores[0], [0.575, 0.575, -1.504, -1.504], atol=0.001), scores[0]
 
@@ -73,7 +77,7 @@ if __name__ == "__main__":
     print(f"cat and dog, width 3: {wider[0, 1]:.4f}")
     assert np.isclose(wider[0, 1], 0.884, atol=0.001), wider[0, 1]
 
-    # Hide dog-sleeps completely, then ask how the model scores it.
+    # Hold dog-sleeps out of training completely, then ask how the model scores it.
     keep = np.ones_like(counts)
     keep[1, 1] = 0
     hidden = fit(2, counts, keep)[3]
@@ -83,10 +87,23 @@ if __name__ == "__main__":
     assert np.isclose(hidden[2, 1], -1.504, atol=0.001), hidden[2, 1]
     assert np.isclose(hidden[0, 1], 0.442, atol=0.001), hidden[0, 1]
     # Sleeps ranks second for dog, far above the vehicle contexts.
-    assert hidden[1, 1] > hidden[1, 2:].max() + 1.5, hidden[1]
+    assert hidden[1, 0] > hidden[1, 1] > hidden[1, 2:].max() + 1.5, hidden[1]
+    # The held-out pair outscores cat-sleeps, which training saw seven times.
+    assert hidden[1, 1] > hidden[0, 1], (hidden[1, 1], hidden[0, 1])
+
+    # Contrast: keep the cell in training with a zero count. Noise draws now
+    # push dog-sleeps down, below both vehicle contexts.
+    zero = counts.copy()
+    zero[1, 1] = 0
+    unseen = fit(2, zero)[3]
+    print("dog scores with dog-sleeps counted as zero", unseen[1].round(3))
+    assert np.allclose(unseen[1], [0.989, -3.768, -1.067, -1.067], atol=0.001), unseen[1]
+    assert unseen[1, 1] < unseen[1, 2:].min(), unseen[1]
 
     swapped = counts.copy()
     swapped[[1, 2]] = swapped[[2, 1]]
     sim = fit(2, swapped)[2]
     print(f"after swap, cat and bus {sim[0, 2]:.4f}, cat and dog {sim[0, 1]:.4f}")
     assert sim[0, 2] > sim[0, 1] + 0.5, sim[0]
+    assert np.isclose(sim[0, 2], 1.0, atol=0.001), sim[0, 2]
+    assert np.isclose(sim[0, 1], -0.384, atol=0.001), sim[0, 1]

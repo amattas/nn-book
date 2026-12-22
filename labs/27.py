@@ -36,6 +36,22 @@ for b in (0., .25, .75):
     assert abs(mean - 3 / 16) < 0.005, f"{mean=}, {b=}"
     assert abs(var - 3 / 16 * (b - 0.25) ** 2) < 0.002, f"{var=}, {b=}"
 
+# Sampled training: 2,000 seeded runs of 40 REINFORCE steps from even odds.
+# The baseline leaves the average path alone but changes the spread.
+spread = {}
+for b in (.25, .75):
+    rng = np.random.default_rng(27)
+    zs = np.zeros(2000)
+    for step in range(40):
+        ps = 1 / (1 + np.exp(-zs))
+        drew = rng.random(2000) < ps
+        zs += .5 * (drew - b) * np.where(drew, 1 - ps, -ps)
+    final = 1 / (1 + np.exp(-zs))
+    spread[b] = final.std()
+    print(f"sampled runs, baseline {b}: mean success {final.mean():.3f}, spread {final.std():.3f}")
+    assert abs(final.mean() - .938) < .01, f"{final.mean()=}, {b=}"
+assert spread[.75] > 3 * spread[.25], f"{spread=}"
+
 # A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
 for method in ("exact", "flawed", "preference"):
     z = 0.
@@ -66,26 +82,27 @@ print(f"soft preference {f:.3f} gives probability {sigmoid(z):.3f}")
 assert abs(sigmoid(z) - exp(1) / (exp(1) + 1)) < 1e-9, f"{z=}"
 
 # Two-token extension. C first means "compare the numbers", S means skip it;
-# L after C means "return the larger", F "return the first". Only CL pays.
-# S as first token leads to a fair coin.
+# L after C means "return the larger", F "return the first". After S the
+# program returns input 1 or input 2 at random (S1, S2) and fails one order.
+# Only CL pays.
 def path_probs(z, w):
     p, q = sigmoid(z), sigmoid(w)
-    return {"CF": p*(1-q), "CL": p*q, "SL": (1-p)/2, "SF": (1-p)/2}
+    return {"CF": p*(1-q), "CL": p*q, "S1": (1-p)/2, "S2": (1-p)/2}
 
 
 def score_function(z, w):
     """Sequence REINFORCE: sum over paths of P(path) R(path) times the sum of
     per-token log derivatives with respect to z and w."""
     p, q = sigmoid(z), sigmoid(w)
-    dlog = {"CF": (1-p, -q), "CL": (1-p, 1-q), "SL": (-p, 0.), "SF": (-p, 0.)}
+    dlog = {"CF": (1-p, -q), "CL": (1-p, 1-q), "S1": (-p, 0.), "S2": (-p, 0.)}
     probs = path_probs(z, w)
-    reward = {"CF": 0., "CL": 1., "SL": 0., "SF": 0.}
+    reward = {"CF": 0., "CL": 1., "S1": 0., "S2": 0.}
     return tuple(sum(probs[k]*reward[k]*dlog[k][i] for k in probs) for i in (0, 1))
 
 
 def expected(z, w):
     p, q = sigmoid(z), sigmoid(w)
-    paths = {"CF": p*(1-q), "CL": p*q, "SL": (1-p)/2, "SF": (1-p)/2}
+    paths = {"CF": p*(1-q), "CL": p*q, "S1": (1-p)/2, "S2": (1-p)/2}
     assert abs(sum(paths.values()) - 1) < 1e-12, f"{paths=}"
     return paths["CL"]
 
@@ -161,3 +178,15 @@ assert climb((0, 0), flip_one, tests_passed.get) == [(0, 0)], f"{tests_passed=}"
 assert climb((0, 0), lambda bits: list(tests_passed), tests_passed.get) == [(0, 0), (1, 1)], f"{tests_passed=}"
 print("single edits stop at", climb((0, 0), flip_one, tests_passed.get)[-1],
       "with 3 tests; pairs of edits reach (1, 1) with 4")
+
+# Worked numbers from the chapter: PPO clipping, GRPO advantages, KL estimate.
+def ppo_term(rho, adv, eps=.2):
+    return min(rho * adv, min(max(rho, 1 - eps), 1 + eps) * adv)
+
+assert abs(ppo_term(1.5, 2.) - 2.4) < 1e-12 and abs(ppo_term(.7, -2.) + 1.6) < 1e-12
+scores = np.array([1., 0., 0., 1.])
+assert np.allclose((scores - scores.mean()) / scores.std(), [1, -1, -1, 1])
+assert np.allclose(np.abs((scores - scores.mean()) / scores.std(ddof=1)), 0.866, atol=5e-4)
+kl = .8 - log(.8) - 1
+assert round(kl, 3) == .023, f"{kl=}"
+print(f"PPO clip 2.4 and -1.6, GRPO advantages +-1 and +-0.866, KL estimate {kl:.3f}")

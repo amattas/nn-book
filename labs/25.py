@@ -61,8 +61,10 @@ small = difference(near, 1, 0.0001)
 large = difference(near, 1, LARGE_STEP)
 print(f"second score, small and large steps: {small:.6f}, {large:.6f}")
 assert np.isclose(small, -0.140625), f"{small=}"
-if LARGE_STEP == 0.002:
+if LARGE_STEP > 0.001:  # the step crosses the gap, so the winners change
     assert large < -100, f"{large=}"
+else:  # the step stays inside the gap
+    assert np.isclose(large, -0.140625), f"{large=}"
 
 # 3. Noisy scores: softplus(0) = log 2 scales each draw
 scale = log(2)
@@ -99,7 +101,7 @@ def check_queues(tokens, k, loads, cases):
 
 
 loads = np.bincount([0, 0, 0, 0, 0, 1, 2, 3], minlength=4)
-check_queues(8, 1, loads, [(1, 3), (1.25, 2), (1.5, 2), (2.5, 0)])
+check_queues(8, 1, loads, [(1, 3), (1.25, 2), (1.5, 2), (2, 1), (2.1, 0), (2.5, 0)])
 check_queues(4, 2, np.array([4, 2, 1, 1]), [(1, 2), (1.25, 1)])
 
 # 5. Dispatch and combine tensors, filling slots in token order

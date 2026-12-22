@@ -53,7 +53,9 @@ def experiment(scale):
         (objective(X, start + d) - objective(X, start - d)) / (2 * eps)
         for d in eps * np.eye(2)
     ]
-    assert np.allclose(gradient(X, start), numeric, atol=1e-8, rtol=0), gradient(X, start)
+    assert np.allclose(gradient(X, start), numeric, atol=1e-8, rtol=0), gradient(
+        X, start
+    )
     w, loss = train(X, start, v, data)
     assert np.isclose(abs(w @ v), 1.0), (w, v, eigenvalues)
     assert np.isclose(loss, eigenvalues[0] / 2), loss
@@ -93,9 +95,11 @@ def rbm_checks():
     eta, v0, h0, v1, h1 = 0.1, 1, 1, 0, 1
     dW, dc, db = eta * (h0 * v0 - h1 * v1), eta * (v0 - v1), eta * (h0 - h1)
     assert np.allclose([dW, dc, db], [0.1, 0.1, 0.0]), (dW, dc, db)
-    print("RBM unit, P(h=1|v) for both hot, one hot, neither:",
-          f"{p[(1, 1)]:.2f} {p[(1, 0)]:.2f} {p[(0, 0)]:.2f};",
-          f"CD-1 step dW {dW:.1f} dc {dc:.1f} db {db:.1f}")
+    print(
+        "RBM unit, P(h=1|v) for both hot, one hot, neither:",
+        f"{p[(1, 1)]:.2f} {p[(1, 0)]:.2f} {p[(0, 0)]:.2f};",
+        f"CD-1 step dW {dW:.1f} dc {dc:.1f} db {db:.1f}",
+    )
 
 
 if __name__ == "__main__":
@@ -110,6 +114,12 @@ if __name__ == "__main__":
     assert np.isclose(initial, 3.125), f"{initial=}"
     updated = objective(x1, w1)
     assert round(updated, 3) == 0.727, f"{updated=}"
+    # Dropping the path through the code takes a shorter step that still helps.
+    h = x1 @ w0
+    decoder_only = (np.outer(h, w0) - x1).T @ h
+    assert np.allclose(decoder_only, [-1.5, -2.0]), decoder_only
+    partial = objective(x1, w0 - 0.1 * decoder_only)
+    assert round(partial, 3) == 1.778 and partial > updated, f"{partial=}"
     experiment(1.0)
     experiment(3.0)
     rbm_checks()

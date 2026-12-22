@@ -105,3 +105,18 @@ if __name__ == "__main__":
         reached = np.count_nonzero(operator @ (operator @ marked))
         print("reached in two rounds", reached)
         assert reached == expected, reached
+    # The reach count is a diagnostic. Without an activation the sums still tie,
+    # because every column of S sums to one when each node has two neighbors.
+    lin_ring = (ring @ ring @ marked).sum()
+    lin_tri = (triangles @ triangles @ marked).sum()
+    print(f"linear sums after two rounds {lin_ring:.4f} {lin_tri:.4f}")
+    assert np.isclose(lin_ring, 1.0) and np.isclose(lin_tri, 1.0), (lin_ring, lin_tri)
+    # Two tanh rounds with shared weights separate the states and the sums.
+    rng = np.random.default_rng(19)
+    h = k = np.repeat(marked, 3, axis=1)
+    for _ in range(2):
+        W = rng.normal(size=(3, 3))
+        h, k = np.tanh(ring @ h @ W.T), np.tanh(triangles @ k @ W.T)
+    print("marked ring and triangle sums", h.sum(0).round(4), k.sum(0).round(4))
+    assert not np.allclose(h, k), (h, k)
+    assert np.all(np.abs(h.sum(0) - k.sum(0)) > 0.05), (h.sum(0), k.sum(0))

@@ -1,27 +1,27 @@
 \lesson{What should a model remember?}{2020--2025}{An operator corrects a fan setting halfway through a long recording. What must be saved to recover both the current setting and the original words?}
-Chapter~\ref{ch:27} ended with a request corrected halfway through a session. Take a smaller case. A microphone in a control room records an operator who says \emph{Set the fan to 2} and, a few minutes later, \emph{Correction, set the fan to 5}. A program that keeps one variable, \texttt{speed}, overwrites 2 with 5. At the end of the shift someone asks why the fan ran slowly at first, and the program has nothing to quote.
+A microphone in a control room records an operator who says \emph{Set the fan to 2} and, a few minutes later, \emph{Correction, set the fan to 5}. A program that keeps one variable, \texttt{speed}, overwrites 2 with 5. At the end of the shift someone asks why the fan ran slowly at first, and the program has nothing to quote.
 
 Save every line in a list instead. A backward search for the latest fan line finds 5, and the first line is still there to read. Keeping the words themselves, in a list or in a log you can search, answers both questions. The price is space that grows with every line. Cap the list at ten lines and let ten unrelated messages arrive, and the correction disappears along with the original.
 
 A model faces the same choice. It can search a saved log, look back at every earlier word of the current conversation, or update a compact summary\index{memory!recurrent state} after every word. That summary is a state (Chapter~\ref{ch:8}), a fixed-size list of numbers, like \texttt{speed} but longer. Only the first two keep the original words.
 
-A compact state has troubles of its own. If it keeps half of itself at each step, as the signal did in Chapter~\ref{ch:8}, ten filler messages shrink a setting of 2 to $2/1024$, about $0.002$. If it keeps all of itself, filler piles up and is never cleared. In December 2023 Albert Gu and Tri Dao posted Mamba\index{Mamba}, a layer whose state lets each incoming word decide how much of the old state survives. Filler can keep nearly all of it, and a correction can replace most of it.
+A compact state has troubles of its own. A state that keeps a fixed fraction of itself at each step fades fast, as Chapter~\ref{ch:10} showed. At half per step, ten filler messages shrink a setting of 2 to about $0.002$. If it keeps all of itself, filler piles up and is never cleared. In December 2023 Albert Gu and Tri Dao posted Mamba\index{Mamba}, a layer whose state lets each incoming word decide how much of the old state survives. A filler message can keep $0.993$ of it, so after ten of them the setting of 2 still reads about $1.87$. A correction can keep only an eighth of the old level and let the new setting in.
 
-\historynote{albert}{iris}{Albert Gu}{gu2024mamba}{Gu\index{Gu, Albert} had built S4 with Karan Goel\index{Goel, Karan} and Christopher Ré\index{Ré, Christopher}, a state-space layer whose update rule stayed the same at every position. With Tri Dao\index{Dao, Tri} he made the rule depend on the input, so the layer could choose what to keep. One test they used, selective copying, scatters the tokens to remember among filler tokens, much like the fan line among unrelated messages. Their Mamba models skip attention entirely, and their cost grows linearly with the length of the sequence. Real Mamba layers learn these choices from data across thousands of channels, where the example sets one number by hand.}
+Deciding how much to keep is half the problem. The other half is where to keep each setting, because a compact state must hold many settings in the same few numbers. Give the state two numbers and give each fan an \textbf{address}\index{memory!addresses}, a list of numbers saying where its setting goes. Fan 1 gets the address $(1,0)$. Writing 2 there leaves the memory $[2,0]$. To read a fan, multiply each memory entry by the matching address entry and add, so fan 1 reads $2\times1+0\times0=2$. If fan 2 had the address $(0,1)$, its write would touch only the second entry and leave fan 1 alone.
 
-A compact state must also hold many settings in the same few numbers. Give the state two numbers and give each fan an \textbf{address}\index{memory!addresses}, a list of numbers saying where its setting goes. Fan 1 gets the address $(1,0)$. Writing 2 there leaves the memory $[2,0]$. To read a fan, multiply each memory entry by the matching address entry and add, so fan 1 reads $2\times1+0\times0=2$. If fan 2 had the address $(0,1)$, its write would touch only the second entry and leave fan 1 alone.
+Two numbers have room for only two such separate addresses. A third fan, or addresses that a network learns instead of a programmer assigning them, will overlap. Give fan 2 the address $(0.6,0.8)$. Before anything is written for fan 2, it already reads $2\times0.6+0\times0.8=1.2$, a guess borrowed from fan 1. One way to write fan 2's setting looks only at fan 2: find its shortfall, $5-1.2=3.8$, and spread it along fan 2's own address. Add $3.8\times0.6$ to the first entry and $3.8\times0.8$ to the second, and fan 2 reads exactly 5. This write never looks at fan 1's address. Will fan 1 still read 2?
 
-Two numbers have room for only two such separate addresses. A third fan, or addresses that a network learns instead of a programmer assigning them, will overlap. Give fan 2 the address $(0.6,0.8)$. Before anything is written for fan 2, it already reads $2\times0.6+0\times0.8=1.2$, a guess borrowed from fan 1. Any write that fixes fan 2's reading must change entries that fan 1 reads too. Will setting fan 2 to 5 leave fan 1 at 2?
+\historynote{albert}{iris}{Albert Gu}{gu2024mamba}{Gu\index{Gu, Albert} had built S4 with Karan Goel\index{Goel, Karan} and Christopher Ré\index{Ré, Christopher}, a state-space layer whose update rule, keep fraction included, stayed the same at every position. With Tri Dao\index{Dao, Tri} he made the rule depend on the input, so the layer could choose what to keep. One test they used, selective copying, scatters the tokens to remember among filler tokens, much like the fan line among unrelated messages. Their Mamba models skip attention entirely, and their cost grows linearly with the length of the sequence. Real Mamba layers learn these choices from data for thousands of numbers at once, where the example sets one number by hand.}
 
 \brush{The read in the opening is a dot product (Chapter~\ref{ch:2}). Addresses are orthogonal when their dot product is zero, and a unit address has length one: $(0.6,0.8)$ has length $\sqrt{0.36+0.64}=1$. The outer product from Chapter~\ref{ch:5}, $vk^\top$, is the matrix with entries $v_ik_j$. Acting on a vector $x$ it returns $v(k^\top x)$, so the dot product $k^\top x$ sets how much of $v$ passes through. A quantity decaying at rate $\lambda$ keeps the fraction $e^{-\lambda\Delta}$ of itself after a time $\Delta$. With $\lambda=\ln 2$ and $\Delta=1$ that fraction is $1/2$. Section~\ref{sec:28-tank} derives one update with the product rule $(fg)'=f'g+fg'$ and an integral. You can skip that derivation and keep its result. Appendix~\ref{ch:A} reviews derivatives, and Section~\ref{sec:A-shapes} reviews array shapes.}
 
 \section{Three ways to keep the fan instructions}\label{sec:28-three}
 \conceptanchor{28-1}
-At the end of the shift the operator asks two questions: what is the fan set to now, and what were the original words? This section runs both questions through a search over the saved log, an attention layer that looks back over the conversation, and a compact state. By the end you can say which of the three answers each question, and at what cost in memory.
+At the end of the shift the operator asks two questions: what is the fan set to now, and what were the original words? This section runs both questions through a search over the saved log, an attention layer that looks back over the conversation, and a compact state.
 
 \subsection{Searching a log}
 
-Suppose a search over the saved log returns both fan lines and rates how well each one matches the question \emph{What is the fan set to?} The correction gets a share of $0.8$ and the first instruction $0.2$. A generator then reads one line at a time. Given only the correction, it answers 5 with probability $0.9$. Given only the first line, it answers 5 with probability $0.1$. Weight each answer by its line's share and add: $0.8(0.9)+0.2(0.1)=0.74$. These values are illustrative.
+Suppose a search over the saved log returns both fan lines and rates how well each one matches the question \emph{What is the fan set to?} The correction gets a share of $0.8$ and the first instruction $0.2$. A generator, the model that writes the answer, then reads one line at a time. Given only the correction, it answers 5 with probability $0.9$. Given only the first line, it answers 5 with probability $0.1$. Weight each answer by its line's share and add: $0.8(0.9)+0.2(0.1)=0.74$. These values are illustrative.
 
 That weighted average is how \textcite{lewis2020retrieval}\index{Lewis, Patrick} combined search with generation in \textbf{retrieval-augmented generation}\index{retrieval-augmented generation} (RAG). Given a query $x$, let $\mathcal Z_K(x)$ be the $K$ highest-scoring passages. Let $\tilde p(z\mid x)$ be passage $z$'s share, with the scores renormalized so the $K$ shares sum to one. The tilde marks that renormalization. A generator with parameters $\theta$ gives each candidate answer $y$ a probability. RAG-Sequence uses one passage for the whole answer and averages over passages,
 \[
@@ -33,13 +33,13 @@ RAG-Token lets each generated token $y_i$ draw on a different passage,
 \]
 For the one-token answer \emph{5} the two formulas agree and give $0.74$.
 
-The mixture falls short of $0.9$ because it scores each line separately. It never sees that the second line overrides the first, and $26\%$ of the probability stays with the outdated reading. If you put both lines in one prompt, the model can read them together and recognize the second as a correction. The original wording, on the other hand, is easy: the log still holds the first line, and the answer can quote it.
+The mixture falls short of $0.9$ because it scores each line separately. It never sees that the second line overrides the first. Of the $26\%$ that goes to answers other than 5, $0.2(0.9)=0.18$ comes from the outdated line. If you put both lines in one prompt, the model can read them together and recognize the second as a correction. The original wording, on the other hand, is easy: the log still holds the first line, and the answer can quote it.
 
 Both questions depend on the search finding the right lines. If the search misses the correction, neither the weighted mixture nor the single prompt can supply it. Measure \textbf{retrieval recall}\index{retrieval recall}, the fraction of needed passages that the search found. If you need both lines and find one, recall is $1/2$ even if you happen to guess the right speed.
 
 \subsection{What stays in memory?}
 
-An attention layer keeps its own record of the conversation. Recall the key/value cache from Chapter~\ref{ch:21}. While a model generates one token at a time, every layer stores a key and a value for each earlier token, one pair for each key/value head, so new tokens can reuse them. Count the numbers: two (key and value) times $L$ layers times $T$ tokens times $h_{kv}$ key/value heads times the width $d_k=d_v$ of each key. At $b$ bytes per number, a straightforward cache\index{key/value cache!memory cost} for one sequence needs $2LTh_{kv}d_kb$ bytes. For $32$ layers, $32{,}768$ tokens, eight key/value heads, width $128$ and two-byte entries, that is $4$ GiB ($4\times2^{30}$ bytes). The count excludes weights, temporary buffers and allocator overhead.
+An attention layer keeps its own record of the conversation. Chapter~\ref{ch:21}'s key/value cache\index{key/value cache!memory cost} stores a key and a value for every earlier token, layer and key/value head, $2LTh_{kv}d_kb$ bytes for one sequence. For $32$ layers, $32{,}768$ tokens, eight key/value heads, width $128$ and two-byte entries, that is $4$ GiB ($4\times2^{30}$ bytes). The count excludes weights, temporary buffers and allocator overhead.
 
 The time per token grows too. At position $t$, each head compares the new query with $t$ cached keys and mixes $t$ cached values, about $t(d_k+d_v)$ multiply-adds. At $t=32{,}768$ and width 128 that is about 8.4 million per head per layer. In exchange a new query can address any earlier entry, including the first instruction. It can still pick the wrong one. If a query scores both fan lines equally, softmax gives each half the weight and the layer reads $(2+5)/2=3.5$, a setting nobody asked for. \textcite{liu2024lost}\index{Liu, Nelson F.} found that accuracy falls when the passage holding an answer sits in the middle of a long prompt, even though attention can reach every position.
 
@@ -70,7 +70,7 @@ A compact recurrent layer\index{memory!matrix storage} instead keeps one $d_v\ti
 
 \section{How fast should a state forget?}\label{sec:28-ssm}
 \conceptanchor{28-2}
-The opening's state kept half of itself at each step and lost the fan setting after ten filler messages. Where does a keep fraction such as one half come from, and how could a model raise it during filler and lower it for a correction? This section builds the update from a leaky tank, unrolls it into a filter and then lets each input choose its own time step. You will be able to predict what a state keeps after any run of messages.
+The opening's state kept half of itself at each step and lost the fan setting after ten filler messages. Where does a keep fraction such as one half come from, and how could a model raise it during filler and lower it for a correction? This section builds the update from a leaky tank, unrolls it into a filter and then lets each input choose its own time step.
 
 \subsection{A leaky tank}\label{sec:28-tank}
 
@@ -81,16 +81,16 @@ Picture a tank\index{state-space model!leaky tank} that fills at rate $u$ and le
 \]
 To derive it, move the decay term left to get $\dot h+\lambda h=u$. Multiplying by $e^{\lambda t}$ turns the left side into the derivative of a product, $(e^{\lambda t}h(t))'=u e^{\lambda t}$. Integrating over the interval gives $e^{\lambda(t+\Delta)}h(t+\Delta)-e^{\lambda t}h(t)=u(e^{\lambda(t+\Delta)}-e^{\lambda t})/\lambda$. Divide by the final exponential to recover the update.
 
-The tank keeps a fraction $A=e^{-\lambda\Delta}$ of the old level and adds $Bu$ with $B=(1-A)/\lambda$. With $\lambda=\ln 2$ and $\Delta=1$, $A=1/2$ and $B\approx0.721$. A unit impulse (a single 1 followed by zeros) keeps only $1/1024$ of its strength after ten silent steps. S4 and Mamba turn their continuous equations into steps in this same way, holding the input constant across each step.
+The tank keeps a fraction $A=e^{-\lambda\Delta}$ of the old level and adds $Bu$ with $B=(1-A)/\lambda$. With $\lambda=\ln 2$ and $\Delta=1$, $A=1/2$ and $B\approx0.721$. Mamba turns its continuous equation into steps this way, holding the input constant across each step, a rule called a zero-order hold. S4 used a close relative, the bilinear method.
 
 \subsection{Unrolling the state}
 
 A linear \textbf{state-space model}\index{state-space model} (SSM) applies this kind of step to a stream of inputs $x_t$. With a state $h_t$ of width $N$ and scalar inputs and outputs $o_t$,
 \[
- h_t=Ah_{t-1}+Bx_t,\qquad o_t=Ch_t,
- \quad A\in\mathbb R^{N\times N},\quad B,C^\top\in\mathbb R^N.
+ h_t=Ah_{t-1}+Bx_t,\qquad o_t=C^\top h_t,
+ \quad A\in\mathbb R^{N\times N},\quad B,C\in\mathbb R^N.
 \]
-Take the tank with $A=0.5$, rescale the input so $B=1$, and read the level with $C=1$. With $h_0=0$, feed the fan setting 2 and then two quiet steps.
+Take the tank with $A=0.5$, rescale the input so $B=1$, and read the level with $C=1$. The rescaling only changes units, and the time-step table below keeps the tank's own $B$. With $h_0=0$, feed the fan setting 2 and then two quiet steps.
 
 \begin{center}
 \begin{tabular}{@{}rrrr@{}}
@@ -103,9 +103,9 @@ $t$ & $x_t$ & $h_t$ & $o_t$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-After two quiet steps the fan setting reads 0.5. Expanding three steps gives the same value, $o_3=CA^2Bx_1+CABx_2+CBx_3=0.5^2(2)+0.5(0)+0=0.5$.
+After two quiet steps the fan setting reads 0.5. Expanding three steps gives the same value, $o_3=C^\top A^2Bx_1+C^\top ABx_2+C^\top Bx_3=0.5^2(2)+0.5(0)+0=0.5$.
 
-The weights $0.25,0.5,1$ depend only on how far back each input lies, so this weighted sum is a \textbf{causal convolution}\index{causal convolution}. For fixed parameters the lag-$j$ coefficient is $CA^jB$. The same coefficient gives the derivative $\partial o_t/\partial x_i=CA^{t-i}B$ for $i\le t$, which tells you both what the filter remembers and how far a learning signal can travel back. S4\index{S4} \parencite{gu2022efficiently} kept $A$, $B$ and $C$ fixed and structured $A$ so that the kernel $K_j=CA^jB$ for all $T$ lags of a length-$T$ sequence could be computed at once. The whole output is then one convolution, which the fast Fourier transform applies in $O(T\log T)$ time. A fixed kernel treats a filler message and a correction at the same lag identically, so the fan setting fades on schedule whatever arrives.
+The weights $0.25,0.5,1$ depend only on how far back each input lies, so this weighted sum is a \textbf{causal convolution}\index{causal convolution}. For fixed parameters the lag-$j$ coefficient is $C^\top A^jB$. The same coefficient gives the derivative $\partial o_t/\partial x_i=C^\top A^{t-i}B$ for $i\le t$, which tells you both what the filter remembers and how far a learning signal can travel back. S4\index{S4} \parencite{gu2022efficiently} kept its learned $A$, $B$ and $C$ the same at every position and structured $A$ so that the kernel $K_j=C^\top A^jB$ for all $T$ lags of a length-$T$ sequence could be computed at once. The whole output is then one convolution, which the fast Fourier transform applies in $O(T\log T)$ time. A fixed kernel treats a filler message and a correction at the same lag identically, so the fan setting fades on schedule whatever arrives.
 
 \subsection{Can you slow the decay during irrelevant messages?}
 
@@ -123,11 +123,15 @@ Time step $\Delta$ & Fraction kept & New contribution & 2 after ten quiet steps 
 \bottomrule
 \end{tabular}
 \end{center}
-Even the step of $0.1$ loses half the setting over ten messages, because ten steps of $0.1$ add up to one half-life. Filler needs a step near $0.01$, which keeps $0.993$ per message and leaves $1.87$ of the original 2. Filler with a nonzero input also adds $Bu$ each step. Because Mamba makes $B_t$ depend on the input as well, a filler token can shrink $B_t$ toward zero and add almost nothing. A large step lets a correction through. Starting at 2 with input 5, the step of 3 gives $0.125(2)+1.262(5)\approx6.56$. The level heads for $u/\lambda\approx7.21$, not for 5, and the readout $C_t$ turns the level back into a setting. Meanwhile the old setting keeps only $12.5\%$ of its weight.
+Even the step of $0.1$ loses half the setting over ten messages, because ten steps of $0.1$ add up to one half-life. Filler needs a step near $0.01$, which keeps $0.993$ per message and leaves $1.87$ of the original 2. Filler with a nonzero input also adds $Bu$ each step. Because Mamba makes $B_t$ depend on the input as well, a filler token can shrink $B_t$ toward zero and add almost nothing. A large step lets a correction through. Starting at 2 with input 5, the step of 3 gives $0.125(2)+1.262(5)\approx6.56$. The level heads for $u/\lambda\approx7.21$, not for 5, and the readout turns the level back into a setting. With $C=\ln2\approx0.69$ the resting level reads exactly 5, and the $6.56$ reads about $4.55$. Meanwhile the old setting keeps only $12.5\%$ of its weight.
 
-In a Mamba layer each of $D$ channels has its own state of $N$ entries, so the state has shape $D\times N$. The matrix $A$ is diagonal, so $e^{\Delta_t A}$ is computed entry by entry. Each token brings $\Delta_t\in\mathbb R^D$ and $B_t,C_t\in\mathbb R^N$, and an update costs $O(DN)$ operations whatever the position.
+In a Mamba layer each of $D$ channels has its own state of $N$ entries, so the state $h_t$ has shape $D\times N$. Each token brings an input $x_t\in\mathbb R^D$, a step $\Delta_t\in\mathbb R^D$ and $B_t,C_t\in\mathbb R^N$. For channel $d$ and state entry $n$,
+\[
+ h_{t,dn}=e^{\Delta_{t,d}A_{dn}}\,h_{t-1,dn}+\Delta_{t,d}B_{t,n}x_{t,d},\qquad o_{t,d}=\sum_{n=1}^N C_{t,n}h_{t,dn}.
+\]
+Here $A\in\mathbb R^{D\times N}$ holds continuous rates, the diagonal of each channel's state matrix, and $A_{dn}$ plays the role of the tank's $-\lambda$. Each rate is learned and stored as $-e^{a_{dn}}$ for a free parameter $a_{dn}$, so it stays negative and the keep fraction $e^{\Delta A}$ stays below 1. Learned linear maps of $x_t$ give $B_t$, $C_t$ and a score $z_t$, and $\Delta_t=\operatorname{softplus}(z_t)=\ln(1+e^{z_t})$ is always positive. The added term $\Delta B x$ stands in for the tank's $(1-e^{-\lambda\Delta})u/\lambda$, which is close to $\Delta u$ for a small step. Mamba's reference code uses this simpler form. An update costs $O(DN)$ operations whatever the position.
 
-The same lag now carries different weights at different positions, so a single fixed convolution kernel no longer describes the layer. Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto A_th+b_t$, here with $b_t=B_tx_t$. Apply $(A_1,b_1)$ then $(A_2,b_2)$ to obtain $(A_2A_1,A_2b_1+b_2)$. A \textbf{parallel prefix scan}\index{parallel prefix scan} groups such compositions in a tree and takes $O(\log T)$ rounds in parallel for $T$ inputs. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $N\times N$ matrices by ordinary multiplication costs $O(N^3)$ operations per combination. With diagonal $A_t$ each coordinate decays independently, and composing the matrix parts takes only $N$ products.
+The same lag now carries different weights at different positions, so a single fixed convolution kernel no longer describes the layer. Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto \bar A_th+b_t$, where $\bar A_t$ holds step $t$'s keep fractions and $b_t$ its added term. Apply $(\bar A_1,b_1)$ then $(\bar A_2,b_2)$ to obtain $(\bar A_2\bar A_1,\bar A_2b_1+b_2)$. A \textbf{parallel prefix scan}\index{parallel prefix scan} groups such compositions in a tree and takes $O(\log T)$ rounds in parallel for $T$ inputs. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $N\times N$ matrices by ordinary multiplication costs $O(N^3)$ operations per combination. With diagonal $\bar A_t$ each coordinate decays independently, and composing the matrix parts takes only $N$ products. Training also needs memory. A plain scan stores every intermediate state for the backward pass, $TDN$ numbers per layer. At $T=32{,}768$, $D=4{,}096$ and $N=16$ that is $2^{31}$, about 2.1 billion numbers or 4 GiB at two bytes each. Mamba's kernel keeps the states in fast on-chip memory, writes out only the outputs and recomputes the states during the backward pass.
 
 The unrolled recurrence can also be written as one matrix acting on all the inputs. For the table above,
 \[
@@ -141,7 +145,7 @@ With selection, entry $(t,i)$ becomes $C_t^\top(a_t\cdots a_{i+1})B_i$ when each
 \Needspace{7\baselineskip}
 \section{An old learning rule inside the forward pass}\label{sec:28-delta}
 \conceptanchor{28-3}
-The opening left fan 2 reading 1.2 before anything had been written for it. That reading is the memory's guess, borrowed from fan 1 because the two addresses overlap. Now write fan 2's setting and measure how far fan 1 moves. You will be able to predict the damage from the overlap between two addresses.
+Correcting fan 1 itself is easy. Writing 5 at fan 1's own address turns the 2 into 5 exactly and changes only the first entry. Overlap is what costs. The opening left fan 2 reading 1.2 before anything had been written for it. That reading is the memory's guess, borrowed from fan 1 because the two addresses overlap. Now write fan 2's setting and measure how far fan 1 moves.
 
 From here on, as in attention, an address is called a key $k$, a setting a value $v$, and the memory is a matrix $S$. A read multiplies each memory entry by the matching key entry and adds, so it is the product $Sk$. With one number per setting and two-entry keys, $S=[2,0]$ is a $1\times2$ matrix ($d_v=1$, $d_k=2$), and fan 1's read is $S(1,0)^\top=2$. To write fan 2's setting, read it, compare the read with 5 and correct the memory by the difference.
 
@@ -149,13 +153,13 @@ In general $S\in\mathbb R^{d_v\times d_k}$ maps a key $k\in\mathbb R^{d_k}$ to a
 \[
  S'=S+\beta(v-Sk)k^\top.
 \]
-The write strength\index{memory!write strength} $\beta$ controls how far a write moves the memory. This is the delta rule\index{delta rule!matrix memory} of Chapter~\ref{ch:3}, used to edit temporary state while the network runs. The network parameters that produced the key and value can stay frozen. Each write trains the tiny model $S$ by one step, at prediction time.
+The write strength\index{memory!write strength} $\beta$ controls how far a write moves the memory. This is the delta rule\index{delta rule!matrix memory} of Chapter~\ref{ch:3}, used to edit temporary state while the network runs. The network parameters that produced the key and value can stay frozen. Each write trains the tiny model $S$ by one step, at prediction time. The model can learn the key and value projections and the write strengths by backpropagating through these updates.
 
 For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$, an exact write. For another key $q$, the read changes by $\beta(v-Sk)(k^\top q)$. Reads at orthogonal keys do not change\index{memory!interference}. Similar keys interfere, as in Chapter~\ref{ch:5}. A space of dimension $d_k$ allows at most $d_k$ mutually perpendicular nonzero keys.
 
 Fan 1 stores 2 at $(1,0)^\top$. Write 5 at $(0.6,0.8)^\top$ for fan 2, with $\beta=1$. Predict what fan 1 reads afterward.
 
-The read for fan 2 is $1.2$, so the loss is $(1.2-5)^2/2=7.22$ and the gradient is $-3.8(0.6,0.8)=(-2.28,-3.04)$. Stepping against it adds $3.8k^\top$ and gives $S'=[4.28,3.04]$. Fan 2 now reads $4.28(0.6)+3.04(0.8)=5$, as intended. Fan 1 reads the first entry, $2+3.8(0.6)=4.28$. Fan 1 was set to 2 and now reads 4.28: fixing fan 2 corrupted fan 1 by the error times the overlap $k^\top q=0.6$. The figure traces the write.
+The read for fan 2 is $1.2$, so the loss is $(1.2-5)^2/2=7.22$ and the gradient is $-3.8(0.6,0.8)=(-2.28,-3.04)$. Stepping against it adds $3.8k^\top$ and gives $S'=[4.28,3.04]$. Fan 2 now reads $4.28(0.6)+3.04(0.8)=5$, as intended. Fan 1 reads the first entry, $2+3.8(0.6)=4.28$. Fan 1 was set to 2 and now reads 4.28: the delta-rule write for fan 2 moved fan 1 by the error times the overlap $k^\top q=0.6$. Some other write could have spared fan 1. Putting 4.75 in the second entry alone gives fan 2 the reading $2(0.6)+4.75(0.8)=5$. The delta rule sees only the key it is writing, so it moves the memory along that key, the smallest change that fixes fan 2. A third overlapping fan would leave no free entry to use. The figure traces the write.
 
 \begin{visual}
 % figure-id: 28-2
@@ -174,22 +178,22 @@ The read for fan 2 is $1.2$, so the loss is $(1.2-5)^2/2=7.22$ and the gradient 
 \draw[flow,very thick] (w.south) to[out=-90,in=0] (o.east);
 \draw[flow,dashed,thick] (s.south) to[out=-90,in=180] node[below,note,pos=.6]{Carry old state} (o.west);
 \end{tikzpicture}
-\caption{Fan 1's address reads the first entry of the new state, $4.28$, although fan 1 was set to 2. Check the new address by multiplying $4.28(0.6)+3.04(0.8)$.}
+\caption{Fan 1's address reads the first entry of the new state, $4.28$, although fan 1 was set to 2. Check fan 2's new reading: $4.28(0.6)+3.04(0.8)=5$.}
 \end{visual}
-
-The model can learn the key and value projections and the write strengths by backpropagating through these updates.
 
 \subsection{Why a matrix can replace the cache}
 
-A $d_v\times d_k$ matrix can stand in for an attention layer's whole record. Drop the softmax from Chapter~\ref{ch:21}'s attention. The output for a query $q$ becomes
+A $d_v\times d_k$ matrix can stand in for the cache if attention gives up its softmax. Drop the softmax from Chapter~\ref{ch:21}'s attention. The output for a query $q$ becomes
 \[
  \sum_i v_i(k_i^\top q)=\Bigl(\sum_i v_ik_i^\top\Bigr)q .
 \]
-The bracket is a running sum, $S_t=S_{t-1}+v_tk_t^\top$, so one matrix replaces the whole cache. Angelos Katharopoulos\index{Katharopoulos, Angelos}, Apoorv Vyas\index{Vyas, Apoorv}, Nikolaos Pappas\index{Pappas, Nikolaos} and François Fleuret\index{Fleuret, François} \parencite{katharopoulos2020transformers} called this \textbf{linear attention}\index{linear attention} and showed that it lets a Transformer generate like a recurrent network. The idea of writing outer products into a matrix is older. \textcite{schmidhuber1992control}\index{Schmidhuber, Jürgen} had one network program the rapidly changing weights of another, called fast weights\index{fast weight programmers}, through such outer products. \textcite{schlag2021linear}\index{Schlag, Imanol}\index{Irie, Kazuki} showed that linear attention is such a fast weight programmer. The additive write piles values on top of one another at overlapping keys, so they replaced it with the delta rule.
+The bracket is a running sum, $S_t=S_{t-1}+v_tk_t^\top$, so one matrix replaces the whole cache. Katharopoulos\index{Katharopoulos, Angelos} and colleagues\index{Vyas, Apoorv}\index{Pappas, Nikolaos}\index{Fleuret, François} \parencite{katharopoulos2020transformers} called this \textbf{linear attention}\index{linear attention} and showed that it lets a Transformer generate like a recurrent network. Their version keeps a normalizer. It passes each query and key through a positive feature map $\phi$, such as $\phi(x)=\operatorname{elu}(x)+1$, and divides by $\phi(q)^\top\sum_i\phi(k_i)$. The fan examples drop both. The running sum is exact, but reading back each stored value exactly needs orthogonal keys, at most $d_k=128$ of them, while the cache keeps all $32{,}768$ tokens.
+
+Outer-product storage goes back to the associative memories of Chapter~\ref{ch:5}. \textcite{schmidhuber1992control}\index{Schmidhuber, Jürgen} used it for fast weights\index{fast weight programmers}, the rapidly changing weights that one network programs for another. \textcite{schlag2021linear}\index{Schlag, Imanol}\index{Irie, Kazuki} showed that linear attention is such a fast weight programmer. Its additive write piles values on top of one another at overlapping keys. In the fan example it adds $5(0.6,0.8)$ to $[2,0]$ and leaves $[5,4]$, so fan 2 reads $5(0.6)+4(0.8)=6.2$ instead of 5, and fan 1 reads 5 instead of the delta rule's 4.28. Schlag and colleagues replaced it with the delta rule, which makes the new write exact and leaves only the overlap damage.
 
 \subsection{Forgetting, then writing}
 
-In Gated DeltaNet\index{Gated DeltaNet}, Songlin Yang\index{Yang, Songlin}, Jan Kautz\index{Kautz, Jan} and Ali Hatamizadeh\index{Hatamizadeh, Ali} \parencite{yang2025gated} first shrink the memory, then write as before:
+In Gated DeltaNet\index{Gated DeltaNet}, Yang\index{Yang, Songlin} and colleagues\index{Kautz, Jan}\index{Hatamizadeh, Ali} \parencite{yang2025gated} first shrink the memory, then write as before:
 \[
  S_t=\alpha_t S_{t-1}+\beta_t(v_t-\alpha_t S_{t-1}k_t)k_t^\top .
 \]
@@ -202,25 +206,25 @@ They present the layer as an improvement on Mamba-2. One head works as follows.
 \end{itemize}
 Each token costs three products with a $d_v\times d_k$ matrix (read $S_{t-1}k_t$, add the outer product, read $S_tq_t$), about $3d_kd_v$ multiply-adds. At width 128 that is $49{,}152$, compared with $8.4$ million for attention at position $32{,}768$, about 170 times fewer, and the gap widens as the sequence grows.
 
-Take fixed values $\alpha=0.9$ and $\beta=1$ for the fan example, reading with the keys. Shrinking the memory takes fan 1's reading to $1.8$ and fan 2's to $0.9(1.2)=1.08$. The error is $5-1.08=3.92$, so fan 1 ends at $1.8+3.92(0.6)=4.152$. With $\alpha<1$ even a perpendicular key's reading decays.
+Take fixed values $\alpha=0.9$ and $\beta=1$ for the fan example, reading with the keys. Shrinking the memory takes fan 1's reading to $1.8$ and fan 2's to $0.9(1.2)=1.08$. The error is $5-1.08=3.92$, so fan 1 ends at $1.8+3.92(0.6)=4.152$. That is below 4.28 only because fan 1's own 2 shrank first. Decay does not repair overlap. It trades old values for room, and with $\alpha=0.9$ even a perpendicular key's reading loses $10\%$ per token.
 
 Training needs the parallel scan of Section~\ref{sec:28-ssm}, and here it gets expensive. Rewrite the update as an affine map of the state,
 \[
  S_t=S_{t-1}M_t+\beta_tv_tk_t^\top,\qquad M_t=\alpha_t\bigl(I-\beta_tk_tk_t^\top\bigr)\in\mathbb R^{d_k\times d_k}.
 \]
-Unlike Mamba's diagonal decay, $M_t$ is dense: the identity minus a rank-one matrix. A scan that multiplies such matrices pays $O(d_k^3)$ per combination, about two million multiply-adds at width 128, and stores a $d_k\times d_k$ matrix for each partial product. In earlier work, Yang, Bailin Wang\index{Wang, Bailin}, Yu Zhang\index{Zhang, Yu}, Yikang Shen\index{Shen, Yikang} and Yoon Kim\index{Kim, Yoon} \parencite{yang2024parallelizing} avoided forming those products. They kept a product of identity-minus-rank-one matrices in a compact form, processed chunks of tokens with ordinary matrix multiplications and passed only $S$ from one chunk to the next.
+Unlike Mamba's diagonal decay, $M_t$ is dense: the identity minus a rank-one matrix. A scan that multiplies such matrices pays $O(d_k^3)$ per combination, about two million multiply-adds at width 128, and stores a $d_k\times d_k$ matrix for each partial product. In earlier work, Yang and colleagues\index{Wang, Bailin}\index{Zhang, Yu}\index{Shen, Yikang}\index{Kim, Yoon} \parencite{yang2024parallelizing} avoided forming those products. They kept a product of identity-minus-rank-one matrices in a compact form, processed chunks of tokens with ordinary matrix multiplications and passed only $S$ from one chunk to the next.
 
-A model that places a few attention layers among many recurrent ones is called a \textbf{hybrid}\index{hybrid models}. Chapter~\ref{ch:29} meets one with one attention layer after every three Gated DeltaNet layers. Its attention layers still keep a cache, so it can still find the first instruction.
+A model that places a few attention layers among many recurrent ones is called a \textbf{hybrid}\index{hybrid models}. Chapter~\ref{ch:29} meets one with a sparse attention layer after every three Gated DeltaNet layers. Its attention layers still keep a cache, so the first instruction stays reachable, though the sparse layer reads it only if its indexer picks that stretch of tokens.
 
 \checkit{Start again at $[2,0]$ without shrinking. Swap the entries of fan 2's key to get $(0.8,0.6)^\top$. Will writing 5 at full strength disturb fan 1 more or less?}{More. The error shrinks to $5-2(0.8)=3.4$, but more of the correction reaches fan 1. It now reads $2+3.4(0.8)=4.72$, up from $4.28$ with the original key.}
 
 \section{What if the model changes its own weights?}\label{sec:28-ttt}
 \conceptanchor{28-4}
-Section~\ref{sec:28-delta}'s write is a gradient step on a tiny model whose weights are $S$. A network's ordinary weights hold memory too, everything it learned in training, but they normally stay frozen once it is deployed. The fan room also has a camera, and a classifier trained on sharp frames tells which fans are spinning. When the lens slips out of focus, the classifier starts to fail, and nobody is there to label the blurry frames. By the end of this section you can write the update that lets the network adjust its own weights from an unlabeled frame, and decide how long that change should last.
+Section~\ref{sec:28-delta}'s write is a gradient step on a tiny model whose weights are $S$. A network's ordinary weights hold memory too, everything it learned in training, but they normally stay frozen once it is deployed. The fan room also has a camera, and a classifier trained on sharp frames tells which fans are spinning. When the lens slips out of focus, the classifier starts to fail, and nobody is there to label the blurry frames.
 
 \subsection{A task that brings its own label}
 
-Yu Sun\index{Sun, Yu}, Xiaolong Wang\index{Wang, Xiaolong}, Zhuang Liu\index{Liu, Zhuang}, John Miller\index{Miller, John}, Alexei Efros\index{Efros, Alexei A.} and Moritz Hardt\index{Hardt, Moritz} \parencite{sun2020testtime} called their answer \textbf{test-time training}\index{test-time training}. They first posted it as a preprint in 2019. Their network has a Y shape. A shared feature extractor with parameters $\theta_e$ turns an image $x$ of shape $3\times H\times W$ into features. A class head $\theta_m$ reads the features and names the object. A rotation head $\theta_s$ reads the same features and says which of four angles, $0^\circ$, $90^\circ$, $180^\circ$ or $270^\circ$, the image was turned by\index{test-time training!rotation prediction}. Training on labeled images minimizes the sum
+Yu Sun\index{Sun, Yu} and colleagues\index{Wang, Xiaolong}\index{Liu, Zhuang}\index{Miller, John}\index{Efros, Alexei A.}\index{Hardt, Moritz} \parencite{sun2020testtime} called their answer \textbf{test-time training}\index{test-time training}. They first posted it as a preprint in 2019. Their network has a Y shape. A shared feature extractor with parameters $\theta_e$ turns an image $x$ of shape $3\times H\times W$ into features. A class head $\theta_m$ reads the features and names the object. A rotation head $\theta_s$ reads the same features and says which of four angles, $0^\circ$, $90^\circ$, $180^\circ$ or $270^\circ$, the image was turned by\index{test-time training!rotation prediction}. Training on labeled images minimizes the sum
 \[
  \mathcal L=\ell_m(x,y;\theta_e,\theta_m)+\ell_s(x;\theta_e,\theta_s),
 \]
@@ -230,7 +234,7 @@ A blurry test frame $\tilde x$ has no class label, but its rotation labels are f
 \[
  \theta_e\leftarrow\theta_e-\eta\,\nabla_{\theta_e}\ell_s(\tilde x;\theta_e,\theta_s),
 \]
-then classify $\tilde x$ with the updated extractor. In this chapter's simplified version, one step uses only the four turned copies, a batch of shape $4\times3\times H\times W$, and costs one forward and one backward pass over it. Sun and colleagues built each batch from randomly cropped and flipped copies of $\tilde x$, the same augmentations used in training, and computed the rotation loss on those copies. Their standard version takes ten such steps per test image. Their online version takes one step per image and keeps the update.
+then classify $\tilde x$ with the updated extractor. In this chapter's simplified version, one step uses only the four turned copies, a batch of shape $4\times3\times H\times W$, and costs one forward and one backward pass over it. The original recipe differs. Sun and colleagues built each batch from randomly cropped and flipped copies of $\tilde x$, the same augmentations used in training, and computed the rotation loss on those copies. Their standard version takes ten such steps per test image. Their online version takes one step per image and keeps the update.
 
 \begin{visual}
 % figure-id: 28-ttt
@@ -251,21 +255,20 @@ then classify $\tilde x$ with the updated extractor. In this chapter's simplifie
 \caption{Test-time training on one blurry frame. The dashed path carries the rotation loss back to the shared extractor; both heads keep their trained weights. The class head reads the adjusted features without ever seeing a label.}
 \end{visual}
 
-Predicting angles helps with naming because the rotation head can tell the four copies apart only if the features still capture edges and shapes, the same features the class head was trained on. A step that restores the angle predictions pushes the shared features back toward that familiar range. Sun and colleagues proved a version of this for convex models and small steps: the update lowers the class loss when the gradients of the two losses point in similar directions.
+Predicting angles helps with naming because the rotation head can tell the four copies apart only if the features still capture edges and shapes, the same features the class head was trained on. A step that restores the angle predictions pushes the shared features back toward that familiar range. Sun and colleagues proved a version of this for convex models and small steps: the update lowers the class loss when the gradients of the two losses point in similar directions. Shrink the extractor to one weight, $\theta_e=1$, and suppose that on the blurry frame the rotation loss has slope $-2$ and the class loss slope $-1.5$. A step with $\eta=0.1$ moves the weight to $1-0.1(-2)=1.2$. Both slopes are negative, so to first order the class loss falls by $1.5\times0.2=0.3$. With a class slope of $+1.5$ the same step would raise it by about $0.3$. These numbers are illustrative.
 
-The same argument shows where it fails. A fan with four identical blades seen head-on looks the same after a quarter turn, so the four copies carry no visible angle. The rotation loss can then be lowered only by a clue that has nothing to do with the fan, such as the frame's border, and the update rewards that clue.
+The same argument shows where it fails. A fan with four identical blades seen head-on looks the same after a quarter turn, so the fan itself gives no clue to the angle. The rotation loss can then be lowered only by something else in the frame, such as a non-square border or a timestamp in one corner, and the update rewards that clue.
 
 \subsection{Weights as a memory}
 
-Section~\ref{sec:28-delta} followed the same pattern on a smaller scale. There the model was $S$, the self-supervised task was predicting $v$ from $k$, and every token took one gradient step. Here the model is the extractor and the task is naming an angle. Sun returned to the idea with Xinhao Li, Karan Dalal and colleagues \parencite{sun2025learning}\index{test-time training!layers} and built sequence layers on that analogy. A layer's hidden state is the weight matrix $W$ of a small model. In the simplest form each token takes a gradient step on a self-supervised loss $\|Wk_t-v_t\|^2$ built from learned projections of the token, and a query reads the result. For a linear model that step is the delta-rule write of Section~\ref{sec:28-delta}. Ali Behrouz\index{Behrouz, Ali}, Peilin Zhong and Vahab Mirrokni \parencite{behrouz2025titans} added momentum and a forgetting gate to such a memory and called the result Titans.
+Section~\ref{sec:28-delta} followed the same pattern on a smaller scale. There the model was $S$, the self-supervised task was predicting $v$ from $k$, and every token took one gradient step. Here the model is the extractor and the task is naming an angle. Sun returned to the idea with Xinhao Li, Karan Dalal and colleagues \parencite{sun2025learning}\index{test-time training!layers} and built sequence layers on that analogy. A layer's hidden state is the weight matrix $W$ of a small model. In the simplest form each token takes a gradient step on a self-supervised loss $\|Wk_t-v_t\|^2/2$ built from learned projections of the token, and a query reads the result. For a linear model that step is the delta-rule write of Section~\ref{sec:28-delta}. Behrouz\index{Behrouz, Ali} and colleagues \parencite{behrouz2025titans} added momentum and a forgetting gate to such a memory and called the result Titans.
 
 The adjusted extractor remembers the blurry frames it adapted to, so decide how long the change should last. Restoring the original weights\index{test-time training!resetting weights} after each frame isolates mistakes. Keeping the update, as Sun and colleagues' online version did across a stream of test images, lets a run of blurry frames improve the next prediction, and also lets a bad update linger. Evaluate both policies on the same sequence, including the first clear frame after the blur ends.
 
 \checkit{You meant to reset the weights after each image. How could you use one blurry frame and one clear frame to catch a missed reset?}{Run the frames in both orders, starting each run with the original weights. With a reset after each frame and no randomness, the clear frame should get the same scores both times. If they differ, check what carried over from the blurry frame.}
 
-\subsection{What each memory can recover}
-
-Go back to the operator's two questions. The table collects each mechanism's answer and the cost this chapter measured.
+\section{What each memory can recover}\label{sec:28-recover}
+Go back to the operator's two questions: what is the fan set to now, and what were the original words? Before reading the table, decide which mechanisms could still quote the first instruction. The table collects each mechanism's answer and the cost this chapter measured.
 
 \begin{center}
 \small
@@ -274,19 +277,19 @@ Go back to the operator's two questions. The table collects each mechanism's ans
 Memory & Current setting & Original words & Cost and failure \\
 \midrule
 Saved log and search & yes, if found & yes, quoted & grows with the log; recall $1/2$ misses a line \\
-Attention cache & yes & yes, in the window & 4 GiB at 32,768 tokens; equal scores read 3.5 \\
+Attention cache & yes, if attended & yes, in the window & 4 GiB at 32,768 tokens; equal scores read 3.5 \\
 Decaying state & yes, if kept & no & fixed size; a keep fraction of $1/2$ leaves $1/1024$ \\
 Delta-rule matrix & yes, at its key & no & 8 MiB; overlapping keys move fan 1 to 4.28 \\
-Adapted weights & no & no & a backward pass per step; updates linger unless reset \\
+Adapted network weights (image test-time training) & no & no & a backward pass per step; updates linger unless reset \\
 \bottomrule
 \end{tabular}
 \end{center}
-To recover both the current setting and the original words, keep the words: a log you can search, or the attention cache while the conversation lasts. A compact state answers only the first question, at a fixed cost per token. A hybrid keeps a few attention layers for the second question and pays for their cache.
+To recover both the current setting and the original words, keep the words: a log you can search, or the attention cache while the conversation lasts. A compact state answers only the first question, at a fixed cost per token. A hybrid keeps a few attention layers for the second question and pays for their cache. Test-time-training sequence layers belong with the delta-rule matrix, since their weights are the state that each token writes.
 
-\labsection{The cost of a correction}
-The lab writes a correction for a second fan and measures what it does to the first. Run \texttt{python labs/28.py}. A key is a numerical address, and a read multiplies each memory entry by the matching key entry and adds. The script first checks the chapter's other worked numbers: the mixture $0.74$, the 4 GiB cache and 8 MiB state, the per-token counts $8{,}388{,}608$ and $49{,}152$, each row of the time-step table, and the long step's $6.56$ against its resting level $7.21$.
+\labsection{What a second fan's write costs}
+The lab writes a second fan's setting and measures what it does to the first. Run \texttt{python labs/28.py}. The script first checks the chapter's other worked numbers: the mixture $0.74$, the 4 GiB cache and 8 MiB state, the per-token counts $8{,}388{,}608$ and $49{,}152$, each row of the time-step table, and the long step's $6.56$ against its resting level $7.21$.
 
-Then it writes 2 at fan 1's key $(1,0)^\top$ and 5 at second keys\index{memory!overlapping keys} with cosines $-0.6$, $0$, $0.6$ and $1$ to the first. The line for cosine $0.6$ repeats Section~\ref{sec:28-delta}'s trace: read $1.2$, error $3.8$, loss $7.22$, and a gradient step identical to the write, leaving fan 1 at $4.28$. Look for \texttt{cosine -0.6}. The read is $-1.2$ and the error is $6.2$, so fan 1 moves by $6.2(-0.6)=-3.72$, from 2 to $-1.72$, while the second fan reads 5 as intended. With the perpendicular key $(0,1)^\top$, fan 1 stays at 2. Keep only $90\%$ of the old state and it falls to 1.8 while the new reading remains 5. With the overlapping key and the same decay, the state becomes $[4.152,3.136]$.
+Then it writes 2 at fan 1's key $(1,0)^\top$ and 5 at second keys\index{memory!overlapping keys} with cosines $-0.6$, $0$, $0.6$ and $1$ to the first. For keys of length one the cosine is just their dot product, the overlap $k^\top q$. The line for cosine $0.6$ repeats Section~\ref{sec:28-delta}'s trace: read $1.2$, error $3.8$, loss $7.22$, and a gradient step identical to the write, leaving fan 1 at $4.28$. Look for \texttt{cosine -0.6}. The read is $-1.2$ and the error is $6.2$, so fan 1 moves by $6.2(-0.6)=-3.72$, from 2 to $-1.72$, while the second fan reads 5 as intended. With the perpendicular key $(0,1)^\top$, fan 1 stays at 2. With cosine 1 the second key is fan 1's own, the write is an ordinary correction, and both reads are 5. Keep only $90\%$ of the old state and it falls to 1.8 while the new reading remains 5. With the overlapping key and the same decay, the state becomes $[4.152,3.136]$.
 
 The lab also feeds the four numbers $0,1,2,3$ into a filter that halves its state each step. Change the first number by one unit. Three halvings later the output changes by $1/8=0.125$.
 
@@ -305,7 +308,7 @@ The camera that watched the fans in Section~\ref{sec:28-ttt} and the microphone 
 \further{liu2024lost}{Moves the document that holds the answer through a long prompt and shows accuracy falling when it sits in the middle, even though attention can reach every position.}
 \further{blelloch1989scans}{Treats the scan over any associative operator as a primitive parallel operation and shows how a tree computes it with linear work and logarithmic depth, the pattern that lets Mamba compose its affine updates in parallel.}
 \further{yang2024parallelizing}{Rewrites the delta-rule update $S'=S+\beta(v-Sk)k^\top$ as a product of Householder-like matrices so training runs in parallel chunks instead of one token at a time.}
-\further[Sections 6.2 and 6.5]{strang2023introduction}{Diagonalizing $A$ turns the lag coefficient $CA^jB$ into a sum of eigenvalue powers, and solving $\dot h=Ah$ gives the continuous decay that the tank discretizes, so you can read off which modes of the state decay and how fast.}
+\further[Sections 6.2 and 6.5]{strang2023introduction}{Diagonalizing $A$ turns the lag coefficient $C^\top A^jB$ into a sum of eigenvalue powers, and solving $\dot h=Ah$ gives the continuous decay that the tank discretizes, so you can read off which modes of the state decay and how fast.}
 
 \nocite{lewis2020retrieval,gu2024mamba,dao2024transformers,yang2025gated}
 \chapterrefs

@@ -17,8 +17,9 @@ def trace(
 ):
     """Return (forward ratio, backward ratio) for one seeded stack.
 
-    order="post": each layer computes ReLU(W x), the plain layer and the
-    original ResNet-style branch that ends in a rectifier.
+    order="post": each layer computes ReLU(W x). With residual=True this is a
+    branch that ends in a rectifier, so every correction is nonnegative
+    (real ResNets avoid this).
     order="pre": each branch computes W ReLU(x), so it ends in a weight layer
     and its corrections have mean zero (the pre-activation order).
     """
@@ -53,6 +54,19 @@ def trace(
     if return_masks:
         return ratios, [mask for _, mask in tape]
     return ratios
+
+
+def mean_share(gain, depth=20, width=64, seed=123):
+    """Share of the final stream's power held by its squared feature means.
+
+    Uses the same forward draws as trace(gain, True) with order="post".
+    """
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(32, width))
+    for _ in range(depth):
+        w = rng.normal(size=(width, width)) * np.sqrt(gain / width)
+        x = np.maximum(x @ w.T, 0) + x
+    return np.mean(x.mean(axis=0) ** 2) / np.mean(x**2)
 
 
 def weight_grad_rms(gain, depth=20, width=64, seed=123):
@@ -126,6 +140,11 @@ if __name__ == "__main__":
     small_post = trace(0.1, True)
     print("post-activation branch, gain 0.1", *(f"{value:.3g}" for value in small_post))
     assert np.allclose(small_post, [51.0, 4.23], rtol=0.002), small_post
+    # Nonnegative corrections build a shared positive mean in every feature.
+    shares = mean_share(1), mean_share(0.1)
+    print("squared-mean share of power after 20 blocks, gain 1 and gain 0.1",
+          *(f"{value:.3g}" for value in shares))
+    assert min(shares) > 0.9, shares
 
     # Branches that end in a weight layer add corrections with mean zero.
     pre = trace(BRANCH_GAIN, True, order="pre")
@@ -143,7 +162,7 @@ if __name__ == "__main__":
         )
         assert np.allclose(pre_runs.min(0), [2.15, 2.18], atol=0.005), pre_runs
         assert np.allclose(pre_runs.max(0), [2.98, 3.06], atol=0.005), pre_runs
+    # The Try it answer: printed above only when BRANCH_GAIN is 2.
     full_pre = trace(2, True, order="pre")
-    print("pre-activation branch, gain 2", *(f"{value:.3g}" for value in full_pre))
     assert np.allclose(full_pre, [7.83e5, 1.034e6], rtol=0.002), full_pre
     assert 1.9 < full_pre[0] ** (1 / 20) < 2.0, full_pre

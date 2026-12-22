@@ -18,6 +18,7 @@ def train(X, y, epochs=25):
     history = []
     fixes = np.zeros(len(U), dtype=int)  # corrections made at each row
     last_fix = None  # pass that made the last correction
+    steps = []  # (pass, row, theta after the correction) for each correction
     for epoch in range(1, epochs + 1):
         updates = 0
         for i, (u, label) in enumerate(zip(U, y)):
@@ -25,12 +26,13 @@ def train(X, y, epochs=25):
                 theta += label * u
                 fixes[i] += 1
                 updates += 1
+                steps.append((epoch, i, theta.copy()))
         if updates:
             last_fix = epoch
         history.append(theta.copy())
         if updates == 0:
-            return theta, epoch, history, fixes, last_fix
-    return theta, None, history, fixes, last_fix
+            return theta, epoch, history, fixes, last_fix, steps
+    return theta, None, history, fixes, last_fix, steps
 
 
 def least_squares(X, y):
@@ -50,7 +52,7 @@ if __name__ == "__main__":
         ("XOR", X, xor, False),
         ("XOR plus product", lifted, xor, True),
     ]:
-        theta, epoch, history, fixes, last_fix = train(features, y)
+        theta, epoch, history, fixes, last_fix, steps = train(features, y)
         print(name, theta, "first clean pass", epoch)
         assert (epoch is not None) == possible, f"{epoch=}"
         if name == "AND":
@@ -65,6 +67,23 @@ if __name__ == "__main__":
             # Empty belt, beam 2 alone, beam 1 alone, wide package.
             assert np.array_equal(fixes, [2, 5, 4, 7]), f"{fixes=}"
             assert last_fix == 8 and epoch == 9, f"{last_fix=}, {epoch=}"
+            # Rows corrected on each pass: 0 empty, 1 beam 2, 2 beam 1, 3 wide.
+            schedule = {
+                p: [i for e, i, _ in steps if e == p] for p in range(1, last_fix + 1)
+            }
+            print("AND rows corrected per pass:", schedule)
+            assert schedule == {
+                1: [0, 3],
+                2: [0, 1, 3],
+                3: [1, 2, 3],
+                4: [2, 3],
+                5: [1, 3],
+                6: [1, 2, 3],
+                7: [2, 3],
+                8: [1],
+            }, f"{schedule=}"
+            # After pass 7 the two beams have equal weights; pass 8 breaks the tie.
+            assert np.array_equal(history[6], [3, 3, -3]), f"{history[6]=}"
             # Include the bias coordinate when measuring the radius and margin.
             U = np.column_stack((X, np.ones(len(X))))
             separator = np.array([2, 2, -3])
@@ -78,9 +97,17 @@ if __name__ == "__main__":
             assert np.isclose(bound, 51), f"{bound=}"
             assert corrections <= bound, f"{corrections=}, {bound=}"
             assert np.array_equal(theta, [3, 2, -4]), f"{theta=}"
+            # The loop stops at a smaller margin than the (2, 2, -3) separator.
+            stop_margin = np.min(both * (U @ theta)) / np.linalg.norm(theta)
+            print(f"Margin of the learned weights: {stop_margin:.3f}, of q: {gamma:.3f}")
+            assert np.isclose(stop_margin, 1 / np.sqrt(29)), f"{stop_margin=}"
         elif name == "XOR":
             for epoch_number, row in enumerate(history, start=1):
                 assert not row.any(), f"XOR weights after pass {epoch_number}: {row}"
+            # Pass 1 corrects every row and cycles through four states.
+            cycle = [t.astype(int).tolist() for e, _, t in steps if e == 1]
+            print("XOR weights after each pass-1 correction:", cycle)
+            assert cycle == [[0, 0, -1], [0, 1, 0], [1, 1, 1], [0, 0, 0]], f"{cycle=}"
         else:
             assert epoch == 12, f"{epoch=}"
             assert np.array_equal(theta, [2, 2, -5, -1]), f"{theta=}"
@@ -97,6 +124,8 @@ if __name__ == "__main__":
     # Hold each order fixed for all passes through the four rows.
     passes = set()
     first_smaller = 0  # orders where the first-visited narrow case ends lower
+    first_larger = 0  # orders where it ends higher
+    equal = 0  # orders where the two beams end with equal weights
     for order in permutations(range(4)):
         rows = list(order)
         and_weights, and_pass, *_ = train(X[rows], both[rows])
@@ -106,6 +135,10 @@ if __name__ == "__main__":
         first_beam = 1 if order.index(2) < order.index(1) else 2
         if and_weights[first_beam - 1] < and_weights[2 - first_beam]:
             first_smaller += 1
+        elif and_weights[first_beam - 1] > and_weights[2 - first_beam]:
+            first_larger += 1
+        else:
+            equal += 1
         assert and_pass is not None, f"AND failed for {order}"
         passes.add(and_pass)
         assert train(X[rows], xor[rows])[1] is None, f"XOR clean pass for {order}"
@@ -114,9 +147,14 @@ if __name__ == "__main__":
         ), f"lifted XOR failed for {order}"
     assert passes == {9, 10, 11}, f"AND pass counts {passes}"
     print("AND clean passes over all row orders:", sorted(passes))
-    assert first_smaller == 16, f"{first_smaller=}"
+    assert (first_smaller, first_larger, equal) == (16, 8, 0), (
+        f"{first_smaller=}, {first_larger=}, {equal=}"
+    )
     print(
-        "Orders where the first-visited narrow beam ends lower:", first_smaller, "of 24"
+        "Orders where the first-visited narrow beam ends lower, higher, equal:",
+        first_smaller,
+        first_larger,
+        equal,
     )
 
     # Least squares fits scores to the +-1 labels used as numbers.
@@ -137,7 +175,9 @@ if __name__ == "__main__":
     )
     assert np.allclose(crate_fit, [4 / 11, 4 / 11, -51 / 55]), f"{crate_fit=}"
     assert np.isclose(wide_score, -0.2), f"{wide_score=}"
-    crate_theta, crate_pass, _, crate_fixes, _ = train(crate_X, crate_y)
+    # The crate is visited last, after the four belt cases.
+    crate_theta, crate_pass, _, crate_fixes, _, _ = train(crate_X, crate_y)
+    print("Perceptron, crate visited last:", crate_theta, "clean pass", crate_pass)
     assert np.array_equal(crate_theta, [3, 2, -4]), f"{crate_theta=}"
     assert crate_pass == 9 and crate_fixes[-1] == 0, f"{crate_pass=}, {crate_fixes=}"
 

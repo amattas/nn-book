@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lab 04. A tiny lexical index, its cosine gradient, and a rank-one projection.
 
-Try: Add a fourth report with both words. Does the singular-value gap grow?
-Print the singular values before the original three-report checks.
+Try: Add a fourth column, [1, 1], to B so a second report uses both words.
+Print the singular values. Does the gap between them grow?
 """
 
 import numpy as np
@@ -47,6 +47,7 @@ if __name__ == "__main__":
     assert np.allclose(idf, np.log([2, 2, 1, 4])), f"{idf=}"
     assert np.allclose(C[:, 0], [0, 2, 1, 0]), f"{C[:, 0]=}"
     assert np.allclose(C.T @ counts("disk"), [2, 1, 0, 0]), f"{C.T @ counts('disk')=}"
+    assert np.allclose(C.T @ counts("disk disk"), 2 * (C.T @ counts("disk"))), f"{C.T @ counts('disk disk')=}"
     weighted = np.array([[0, 2, 0, 0], [1, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 2]]).T
     assert np.allclose(A / np.log(2), weighted), f"{A / np.log(2)=}"
     with_empty = index_documents(np.column_stack((A, idf * counts("event"))))

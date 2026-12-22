@@ -1,20 +1,20 @@
 \lesson{Diffusion and flow matching}{2015--2022}{How can a program that learns to remove static draw a picture starting from static alone?}
-Chapter~\ref{ch:15}'s generator never saw an answer key. It learned from a rival whose judgments kept shifting, and the game could swing back and forth without settling. Diffusion models give a drawing program a practice problem whose answer your own code already knows. Ask a drawing app for a house with a red door and thousands of drawings would fit, so \emph{draw this} has no single answer to check. \emph{Remove this static} does.
+Ask a drawing app for a house with a red door and thousands of drawings would fit, so \emph{draw this} has no single answer to check. \emph{Remove this static} does. Diffusion models give a drawing program that practice problem, one whose answer your own code already knows. The GAN of Chapter~\ref{ch:15} had no such key, and its five random inputs all drew the same face.
 
-Start with a photo of a house and store each pixel's brightness as a number from 0 (black) to 1 (white). Take a pixel at 0.90, dim it to half, 0.45, and add 0.12 of random static. The program sees 0.57. Your code chose the static, so you know how much was added. The program is told only how strong the corruption was: at this strength the picture is dimmed to half and the static has a known typical size. It is not told the exact static. Later the strengths get numbers, a time $t$ that grows as the picture fades and the static grows.
+Start with a photo of a house and store each pixel's brightness as a number from 0 (black) to 1 (white). Take a pixel at 0.90, dim it to half, 0.45, and add 0.12 of random static. The program sees 0.57. Your code chose the static, so you know how much was added. The program is told only how strong the corruption was: at this strength the picture is dimmed to half, and about two in three static draws fall between $-0.87$ and $0.87$. It is not told this pixel's static, which happened to be a small draw. Burying a picture in static a little at a time like this is called \textbf{diffusion}\index{diffusion}, a name borrowed from physics, where ink diffuses through water.
 
 A pixel that started at 1.00 and received 0.07 of static would also read 0.57. If the program guesses 0.12, subtracting that from 0.57 and doubling recovers 0.90, but the brighter pixel is missed by 0.10. Nearby pixels help, since a bright patch of sky suggests a different answer than a dark roof.
 
 Training repeats one recipe. Pick a practice picture and a strength, draw random static, save it and add it. Pass the noisy picture and the strength to a network called a \textbf{denoiser}\index{denoiser}, which guesses the added static, or noise\index{diffusion!adding noise}, at every pixel. Square each difference between a guess and the saved number, so that large misses count more, and add up the squares.
 
-Say 0.90 and 1.00 are equally likely explanations for 0.57, so the static was 0.12 or 0.07. Guessing 0.12 costs 0 or 0.0025, an average of 0.00125. Guessing the midpoint, 0.095, costs 0.000625 either way, half as much, and no guess does better. Subtracting 0.095 and doubling gives 0.95, which lies between the two originals and matches neither. Squared error pays for the average, as with the gray pixel of Chapter~\ref{ch:14}. A program that jumped from static to a finished picture in one step would draw a blur.
+Say 0.90 and 1.00 are equally likely explanations for 0.57, so the static was 0.12 or 0.07. Guessing 0.12 costs 0 if right and $0.05^2=0.0025$ if wrong, an average of 0.00125. Guessing the midpoint, 0.095, misses by 0.025 either way and costs $0.025^2=0.000625$, half as much, and no guess does better. Subtracting 0.095 and doubling gives 0.95, which lies between the two originals and matches neither. Squared error pays for the average, like the gray pixel that Chapter~\ref{ch:14}'s blurry digits drew where examples disagreed. A program that jumped from static to a finished picture in one step would draw a blur.
 
-So the drawing starts from random static alone and removes it a little at a time. Treat 0.95 as the current best guess of the clean pixel, a direction to move in rather than a final answer. Move a fifth of the way there, $0.57+(0.95-0.57)/5=0.646$. This simplified step ignores the dimming, which Section~\ref{sec:16-sampler} undoes. The new picture holds less static, fewer originals fit it, and the next estimate blurs less. Ask again at the weaker strength and repeat. This loop is a sampler\index{sampler (image generation)}. Different starting static leads to a different drawing, and a caption such as \emph{red door} can be passed in to steer each guess. Sharpness costs many small steps, hundreds of network calls per picture and a thousand in the original recipe.
+So the drawing starts from random static alone and removes it a little at a time. Treat 0.95 as the current best guess of the clean pixel, a direction to move in rather than a final answer. Move a fifth of the remaining way toward that guess, $0.57+(0.95-0.57)/5=0.646$. A real step also brightens the pixel slightly, since the corruption dimmed it. The new picture holds less static, fewer originals fit it, and the next estimate blurs less. Ask again at the weaker strength and repeat. This loop is a sampler\index{sampler (image generation)}. Different starting static leads to a different drawing, the variety the GAN lost, and a caption such as \emph{red door} can be passed in to steer each guess. Sharpness costs many small steps, hundreds of network calls per picture and a thousand in the original recipe. Variety now comes at the price of time.
 
 \Needspace{8\baselineskip}
-You could instead train the network on the direction and speed at which each pixel should change, its velocity\index{velocity (flow matching)}. Training velocities along paths from static to pictures is called \textbf{flow matching}\index{flow matching}. In the step above, the pixel headed from 0.57 toward 0.95, a velocity of 0.38 per unit of time. A step of 0.2 time units moves it $0.38\times0.2=0.076$, to 0.646. If every path were straight, a few long steps would do. Trained paths bend, and Section~\ref{sec:16-reflow} shows how a second round of training straightens them.
+To get by with fewer steps, you could instead train the network on the direction and speed at which each pixel should change, its velocity\index{velocity (flow matching)}. Training velocities along paths from static to pictures is called \textbf{flow matching}\index{flow matching}. In the step above, the pixel was 0.38 away from 0.95. Give it one unit of time to cover that distance and its velocity is 0.38 per unit of time. A step of 0.2 time units moves it $0.38\times0.2=0.076$, to 0.646. If every path were straight, a few long steps would do. Paths learned from many pictures bend, and Section~\ref{sec:16-reflow} shows how a second round of training straightens them.
 
-The sketches show a house under four strengths of static. The door survives light static and is gone under heavy static, while traces of the roof last a little longer.
+The sketches show a house under four strengths of static. Predict which goes first, the small door or the large roof, then check the panels.
 
 \begin{visual}
 % figure-id: 16-1
@@ -36,21 +36,19 @@ The sketches show a house under four strengths of static. The door survives ligh
 \end{scope}}
 \endgroup
 \end{tikzpicture}
-\caption{To draw a house from the static at right, the sampler has to invent missing details such as the doorway.}
+\caption{The door is gone under heavy static, while traces of the roof remain. To draw a house from the static at right, the sampler has to invent details such as the doorway, and different starting static can invent a different door.}
 \end{visual}
 
-\textbf{Diffusion}\index{diffusion} names the gradual spread of static that buries the picture, and the idea came from physics.
+\historynote{jascha}{sun}{Jascha Sohl-Dickstein}{sohldickstein2015deep}{With Eric Weiss\index{Weiss, Eric A.}, Niru Maheswaranathan\index{Maheswaranathan, Niru} and Surya Ganguli\index{Ganguli, Surya}, Sohl-Dickstein\index{Sohl-Dickstein, Jascha} borrowed an idea from nonequilibrium statistical physics: destroy the structure in data slowly, then learn to run the process backward, like a film played in reverse. Because each forward step was small, each reverse step could keep the same simple form, and the network only had to learn small corrections. They used 40 steps for a swiss roll, points scattered along a flat spiral, 1,000 for handwritten digits and the small photos of CIFAR-10 and 500 for bark textures, and they filled in a missing patch of a bark image. Their network predicted the mean and spread of each reverse step, not the added static.}
 
-\historynote{jascha}{sun}{Jascha Sohl-Dickstein}{sohldickstein2015deep}{With Eric Weiss\index{Weiss, Eric A.}, Niru Maheswaranathan\index{Maheswaranathan, Niru} and Surya Ganguli\index{Ganguli, Surya}, Sohl-Dickstein\index{Sohl-Dickstein, Jascha} borrowed an idea from nonequilibrium statistical physics: destroy the structure in data slowly, then learn to run the process backward. Because each forward step was small, each reverse step could keep the same simple form, and the network only had to learn small corrections. They used 40 steps for a two-dimensional swiss roll, 1,000 for handwritten digits and CIFAR-10 photos and 500 for bark textures, and they filled in a missing patch of a bark image. Their network predicted the mean and spread of each reverse step, not the added static.}
+Five years later Jonathan Ho\index{Ho, Jonathan}, Ajay Jain\index{Jain, Ajay} and Pieter Abbeel\index{Abbeel, Pieter} trained the denoiser to predict the added noise, as in the recipe above, and called the result denoising diffusion probabilistic models (DDPMs)\index{DDPM} \parencite{ho2020denoising}. In 2021 Prafulla Dhariwal\index{Dhariwal, Prafulla} and Alexander Nichol\index{Nichol, Alexander} reported diffusion models whose image samples beat the best GANs on a standard measure of image quality \parencite{dhariwal2021diffusion}.
 
-Five years later Jonathan Ho\index{Ho, Jonathan}, Ajay Jain\index{Jain, Ajay} and Pieter Abbeel\index{Abbeel, Pieter} trained the denoiser to predict the added noise, as in the recipe above, and called the result denoising diffusion probabilistic models (DDPMs)\index{DDPM} \parencite{ho2020denoising}. In 2021 Prafulla Dhariwal\index{Dhariwal, Prafulla} and Alexander Nichol\index{Nichol, Alexander} reported diffusion models whose image samples scored better than the best GANs \parencite{dhariwal2021diffusion}.
+\brush{An Euler step adds velocity times step size. The opening's move from 0.57 to 0.646 was one, and Chapter~\ref{ch:13} used the same step for residual blocks. Section~\ref{sec:16-velocity} writes velocity with a dot: $\dot x$ is the rate of change of $x$ per unit time, like the opening's 0.38. The midpoint guess 0.095 is the conditional expectation of the added static given the reading 0.57, the average over the explanations that fit. A draw from $\mathcal N(0,I_d)$ gives $d$ independent bell-curve numbers with mean 0 and variance 1 (Chapter~\ref{ch:2}). A sum of independent Gaussians is again Gaussian, and for independent $X$ and $Y$ the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$ (Appendix~\ref{ch:A}, Section~\ref{sec:A-expect}). The opening dimmed the pixel by $0.5$ and scaled the static by $\sqrt{0.75}\approx0.866$. With unit variances that gives $0.25+0.75=1$, so a picture with variance 1 keeps variance 1 after corruption. Section~\ref{sec:16-loss} treats the noising steps as the hidden code of Chapter~\ref{ch:14}'s evidence lower bound (ELBO, Section~\ref{sec:14-objective}) and compares Gaussians with the Kullback--Leibler divergence, collected in Section~\ref{sec:A-jensen}. Jacobians and backpropagation are in Section~\ref{sec:A-chain}. A gradient such as $\nabla_x\log p$ has one slope per pixel. To reach the lab quickly, read the training loss in Section~\ref{sec:16-loss} and the sampler in Section~\ref{sec:16-sampler}, and skip the derivations between them.}
 
-\brush{An Euler step adds velocity times step size, so a pixel at 0.57 moving at 0.38 per unit of time reaches $0.57+0.38\times0.2=0.646$ after a step of 0.2. Chapter~\ref{ch:13} used the same step for residual blocks. The midpoint guess 0.095 is the conditional expectation of the added static given the reading 0.57, the average over the explanations that fit. A draw from $\mathcal N(0,I_d)$ gives $d$ independent bell-curve numbers with mean 0 and variance 1 (Chapter~\ref{ch:2}). A sum of independent Gaussians is again Gaussian, and for independent $X$ and $Y$ the variance of $aX+bY$ is $a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)$ (Appendix~\ref{ch:A}, Section~\ref{sec:A-expect}). With unit variances and weights $0.5$ and $\sqrt{0.75}$, that's $0.25+0.75=1$.}
-
-\section{Why does training need only one noise level per example?}
+\section{Why does training need only one noise level per example?}\label{sec:16-loss}
 \conceptanchor{16-1}
 
-The sampler runs hundreds of steps. If training had to run the same chain for every practice picture, each example would cost hundreds of network calls. The many small noise draws of a gradual corruption combine into one, so training can jump straight to any strength. By the end of this section you can write the training loss, derive it from a likelihood bound and say what its best possible answer is.
+The sampler runs hundreds of steps. If training had to run the same chain for every practice picture, each example would cost hundreds of network calls. The many small noise draws of a gradual corruption combine into one, so training can jump straight to any strength.
 
 Write a clean image as $x_0\in\mathbb R^d$. A forward step retains a fraction $\alpha_t=1-\beta_t$ of the preceding signal power, with $0<\beta_t<1$,
 \[
@@ -64,7 +62,8 @@ $\alpha_2(1-\alpha_1)+(1-\alpha_2)=1-\alpha_1\alpha_2$ per coordinate. For $\alp
  x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\epsilon,
  \qquad \epsilon\sim\mathcal N(0,I_d).
 \]
-The opening's pixel had $x_0=0.90$ and was dimmed to half, so $\sqrt{\bar\alpha_t}=0.5$, $\bar\alpha_t=0.25$ and the noise multiplier is $\sqrt{0.75}\approx0.866$. The 0.12 of static is $0.866\,\epsilon$, so $\epsilon\approx0.139$, an ordinary draw from a standard Gaussian. Implementations usually rescale brightness to $[-1,1]$ so that the data, like the noise, center on zero. The algebra is unchanged.
+Here the bar marks a running product of the retained fractions, not the mean that a bar usually denotes in Appendix~\ref{ch:A}. In the example above, $\bar\alpha_2=0.9\times0.8=0.72$.
+The opening's pixel had $x_0=0.90$ and was dimmed to half, so $\sqrt{\bar\alpha_t}=0.5$, $\bar\alpha_t=0.25$ and the noise multiplier is $\sqrt{0.75}\approx0.866$. The 0.12 of static is $0.866\,\epsilon$, so $\epsilon\approx0.139$, a small draw for a standard Gaussian, whose draws are typically about 1 in size. Implementations usually rescale brightness to $[-1,1]$ so that the data, like the noise, center on zero. The algebra is unchanged.
 
 Reverse the shortcut to turn a noise estimate $\hat\epsilon$ into an estimate of the clean picture\index{diffusion!clean estimate},
 \[
@@ -72,7 +71,7 @@ Reverse the shortcut to turn a noise estimate $\hat\epsilon$ into an estimate of
 \]
 With the opening's best guess, $\sqrt{0.75}\,\hat\epsilon=0.095$, this gives $(0.57-0.095)/0.5=0.95$, the blurred estimate from the opening.
 
-The shortcut gives the right distribution at time $t$. An independent draw needn't match the particular picture reached from $t-1$, and the loss below never needs it to.
+The shortcut gives the right distribution of pictures at time $t$. A fresh draw at time $t$ will not be the same picture that one more step from a particular $x_{t-1}$ would produce, but the loss below only needs the right distribution.
 
 \subsection{What does the network learn to match?}
 
@@ -80,45 +79,7 @@ Draw $t$ uniformly from $1,\dots,T$, where $T$ is the number of noising steps. D
 \[
  \mathcal L=\tfrac12\|\epsilon_\theta(x_t,t)-\epsilon\|_2^2 .
 \]
-The denoiser $\epsilon_\theta$ takes a $d$-entry picture and a time index and returns $d$ predicted noise values.
-
-Where does the squared error come from? The generative model runs the chain backward. It starts from $x_T\sim\mathcal N(0,I_d)$ and takes Gaussian steps
-\[
- p_\theta(x_{t-1}\mid x_t)=\mathcal N\bigl(\mu_\theta(x_t,t),\,\sigma_t^2I_d\bigr)
-\]
-with a learned mean $\mu_\theta$ and a fixed variance $\sigma_t^2$. Treat $x_1,\dots,x_T$ as the latent code of Chapter~\ref{ch:14} and the forward chain as a fixed encoder. The negative ELBO then splits into one term per step\index{diffusion!variational bound},
-\[
-\begin{aligned}
- -\log p_\theta(x_0)\le\mathbb E_q\Bigl[\,&D_{\mathrm{KL}}\bigl(q(x_T\mid x_0)\,\|\,p(x_T)\bigr)
- -\log p_\theta(x_0\mid x_1)\\
- &+\sum_{t=2}^{T}D_{\mathrm{KL}}\bigl(q(x_{t-1}\mid x_t,x_0)\,\|\,p_\theta(x_{t-1}\mid x_t)\bigr)\Bigr].
-\end{aligned}
-\]
-The first term has no parameters. The second scores the final step against the clean picture, and Ho and colleagues handled it with a separate decoder. The sum compares pairs of Gaussians.
-
-The true posterior\index{diffusion!posterior mean} $q(x_{t-1}\mid x_t,x_0)$ describes the previous picture given the current one and the clean original. Bayes' rule with Gaussian steps makes it Gaussian, with mean and variance
-\[
- \tilde\mu_t=\frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,x_0
- +\frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t,
- \qquad
- \tilde\beta_t=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t .
-\]
-With $\alpha_1=0.9$ and $\alpha_2=0.8$ from above, $t=2$ puts weight $0.678$ on $x_0$ and $0.319$ on $x_2$, with variance $\tilde\beta_2\approx0.071$. That is narrower than the forward step's $\beta_2=0.2$, because knowing $x_0$ pins the previous picture down.
-
-Substitute $x_0=(x_t-\sqrt{1-\bar\alpha_t}\,\epsilon)/\sqrt{\bar\alpha_t}$ from the shortcut. The weight on $x_t$ becomes $(\beta_t+\alpha_t-\bar\alpha_t)/\bigl(\sqrt{\alpha_t}(1-\bar\alpha_t)\bigr)=1/\sqrt{\alpha_t}$, and
-\[
- \tilde\mu_t=\frac1{\sqrt{\alpha_t}}\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right).
-\]
-So give $\mu_\theta$ the same form with $\epsilon_\theta(x_t,t)$ in place of $\epsilon$. For two Gaussians with means $\tilde\mu_t$ and $\mu_\theta$ and the variance fixed, the KL divergence of Chapter~\ref{ch:14} is $\|\tilde\mu_t-\mu_\theta\|^2/(2\sigma_t^2)$ plus a term that does not depend on $\theta$. Replacing $\epsilon$ by $\epsilon_\theta$ shifts the mean by $\frac{\beta_t}{\sqrt{\alpha_t(1-\bar\alpha_t)}}(\epsilon-\epsilon_\theta)$, so for $t\ge2$ each term of the sum is
-\[
- \frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}
- \|\epsilon_\theta(x_t,t)-\epsilon\|^2 .
-\]
-Ho and colleagues tried $\sigma_t^2=\beta_t$ and $\sigma_t^2=\tilde\beta_t$ and found similar results. Both are positive for $t\ge2$, where the weight is defined. They then dropped the time-dependent weight altogether, giving every step the same multiplier as in $\mathcal L$, and reported better samples with this simplified loss.
-
-The bound is a sum of one term per time, and each term needs only $x_t$, which the shortcut supplies in a single draw. Drawing one $t$ uniformly and scaling its term by $T$ gives an unbiased estimate of the whole sum. One noise level per example is enough.
-
-The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\epsilon)$, where the Jacobian $J_\theta$ is $d\times p$ for $p$ weights, so the product has one entry per weight. Backpropagation (reverse-mode differentiation, Chapter~\ref{ch:6}) computes that product without constructing the full matrix. The diagram follows the two uses of the noise draw.
+The denoiser $\epsilon_\theta$ takes a $d$-entry picture and a time index and returns $d$ predicted noise values. The diagram follows the two uses of the noise draw.
 
 \begin{visual}
 % figure-id: 16-2
@@ -140,6 +101,52 @@ The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\e
 \caption{Training uses a known noise draw twice. During generation the denoiser supplies the estimate and there is no target branch.}
 \end{visual}
 
+Where does the squared error come from? The generative model runs the chain backward. It starts from $x_T\sim\mathcal N(0,I_d)$ and takes Gaussian steps
+\[
+ p_\theta(x_{t-1}\mid x_t)=\mathcal N\bigl(\mu_\theta(x_t,t),\,\sigma_t^2I_d\bigr)
+\]
+with a learned mean $\mu_\theta$ and a fixed variance $\sigma_t^2$. Treat $x_1,\dots,x_T$ as the latent code of Chapter~\ref{ch:14} and the forward chain as a fixed encoder. The negative ELBO is then
+\[
+ -\log p_\theta(x_0)\le\mathbb E_q\Bigl[-\log p(x_T)-\sum_{t=1}^{T}\log\frac{p_\theta(x_{t-1}\mid x_t)}{q(x_t\mid x_{t-1})}\Bigr].
+\]
+For $t\ge2$, rewrite each forward step with Bayes' rule. The chain is Markov, so conditioning on $x_0$ changes nothing, and
+\[
+ q(x_t\mid x_{t-1})=\frac{q(x_{t-1}\mid x_t,x_0)\,q(x_t\mid x_0)}{q(x_{t-1}\mid x_0)} .
+\]
+Summed over $t=2,\dots,T$, the logs of the ratios $q(x_t\mid x_0)/q(x_{t-1}\mid x_0)$ telescope to $\log q(x_T\mid x_0)-\log q(x_1\mid x_0)$, and the last piece cancels the $q(x_1\mid x_0)$ of the $t=1$ term. For $t=1$ the same rewriting would condition $x_0$ on itself, so that term keeps its own form, which is why the sum below starts at 2. Grouping each log ratio with its expectation gives one term per step\index{diffusion!variational bound},
+\[
+\begin{aligned}
+ -\log p_\theta(x_0)\le\mathbb E_q\Bigl[\,&D_{\mathrm{KL}}\bigl(q(x_T\mid x_0)\,\|\,p(x_T)\bigr)
+ -\log p_\theta(x_0\mid x_1)\\
+ &+\sum_{t=2}^{T}D_{\mathrm{KL}}\bigl(q(x_{t-1}\mid x_t,x_0)\,\|\,p_\theta(x_{t-1}\mid x_t)\bigr)\Bigr].
+\end{aligned}
+\]
+The first term has no parameters. The second scores the final step against the clean picture. Ho and colleagues scored it by discretizing that last Gaussian step over each pixel's 256 brightness levels. The sum compares pairs of Gaussians.
+
+The true posterior\index{diffusion!posterior mean} $q(x_{t-1}\mid x_t,x_0)$ describes the previous picture given the current one and the clean original. As a function of $x_{t-1}$ it is proportional to $q(x_t\mid x_{t-1})\,q(x_{t-1}\mid x_0)$, two Gaussian factors. The first has mean $x_t/\sqrt{\alpha_t}$ and variance $\beta_t/\alpha_t$, and the second has mean $\sqrt{\bar\alpha_{t-1}}\,x_0$ and variance $1-\bar\alpha_{t-1}$. A product of two Gaussian densities in the same variable is Gaussian. Its precision, one over the variance, is the sum of the two precisions, and its mean is the precision-weighted average of the two means. That gives mean and variance
+\[
+ \tilde\mu_t=\frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,x_0
+ +\frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,x_t,
+ \qquad
+ \tilde\beta_t=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t .
+\]
+With $\alpha_1=0.9$ and $\alpha_2=0.8$ from above, $t=2$ puts weight $0.678$ on $x_0$ and $0.319$ on $x_2$, with variance $\tilde\beta_2\approx0.071$. In precision terms, $0.8/0.2=4$ and $1/0.1=10$ add to 14, and $1/14\approx0.071$. That is narrower than the forward step's $\beta_2=0.2$, because knowing $x_0$ pins the previous picture down.
+
+Substitute $x_0=(x_t-\sqrt{1-\bar\alpha_t}\,\epsilon)/\sqrt{\bar\alpha_t}$ from the shortcut. The weight on $x_t$ becomes $(\beta_t+\alpha_t-\bar\alpha_t)/\bigl(\sqrt{\alpha_t}(1-\bar\alpha_t)\bigr)=1/\sqrt{\alpha_t}$, and
+\[
+ \tilde\mu_t=\frac1{\sqrt{\alpha_t}}\left(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\epsilon\right).
+\]
+So give $\mu_\theta$ the same form with $\epsilon_\theta(x_t,t)$ in place of $\epsilon$. For two Gaussians in $d$ dimensions with means $\mu_1,\mu_2$ and the same variance $\sigma^2$ in every coordinate, $D_{\mathrm{KL}}=\|\mu_1-\mu_2\|^2/(2\sigma^2)$. The two log densities differ only in their squared distances to the means, and averaging that difference under the first Gaussian leaves this term. Here the two variances are $\tilde\beta_t$ and $\sigma_t^2$, which may differ, and that adds a term that does not depend on $\theta$, so the KL is $\|\tilde\mu_t-\mu_\theta\|^2/(2\sigma_t^2)$ plus a constant. Replacing $\epsilon$ by $\epsilon_\theta$ shifts the mean by $\frac{\beta_t}{\sqrt{\alpha_t(1-\bar\alpha_t)}}(\epsilon-\epsilon_\theta)$, so for $t\ge2$ each term of the sum is
+\[
+ \frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}
+ \|\epsilon_\theta(x_t,t)-\epsilon\|^2 .
+\]
+Ho and colleagues tried $\sigma_t^2=\beta_t$ and $\sigma_t^2=\tilde\beta_t$ and found similar results. Both are positive for $t\ge2$, where the weight is defined. They then dropped the time-dependent weight altogether, giving every step the same multiplier as in $\mathcal L$, and reported better samples with this simplified loss.
+
+The bound is a sum of one term per time, and each term needs only $x_t$, which the shortcut supplies in a single draw. Drawing one $t$ uniformly and scaling its term by $T$ gives an unbiased estimate of the weighted sum. The simplified loss keeps the one-draw trick but no longer estimates the bound, because dropping the weights shifts emphasis toward the noisier steps, the larger values of $t$. That is one reason samples improved while likelihood did not. Either way, one noise level per example is enough.
+
+The gradient with respect to the parameters is $J_\theta^\top(\epsilon_\theta-\epsilon)$, where the Jacobian $J_\theta$ is $d\times p$ for $p$ weights, so the product has one entry per weight. Backpropagation (reverse-mode differentiation, Chapter~\ref{ch:6}) computes that product without constructing the full matrix.
+
 \subsection{What can a perfect denoiser predict?}
 
 For a fixed noisy input, write the conditional mean of the target as $m$. For any network output $a$, expanding $\mathbb E[\|\epsilon-a\|^2\mid x_t]$ around $m$ leaves a constant plus $\|m-a\|^2$ because the cross term averages to zero. Thus the best regression output\index{conditional expectation} is $m$. A perfect predictor generally still has nonzero loss.
@@ -153,14 +160,14 @@ To get a formula for every input, switch to Gaussian data and multipliers $\sqrt
 \]
 Its zero is $w\approx0.20548$. At that weight the mean loss is still $\tfrac12(1-0.6^2/2.92)\approx0.438$. Joint Gaussianity makes this linear prediction optimal even among nonlinear predictors. On real images the best mapping is highly nonlinear.
 
-\checkit{In this Gaussian example the noisy reading is 2, and the predicted noise is positive. Could the clean estimate be greater than 2?}{Yes. The predictor returns about $2(0.20548)=0.411$. The clean-estimate formula subtracts the noise contribution, $2-0.6(0.411)\approx1.75$, and then undoes the shrinking. Divide by $0.8$ to get about $2.19$.}
+The same calculation shows why the denoiser needs $t$ as an input. Let the clean readings have standard deviation 1, like the noise. The noisy readings then stay standard Gaussian at every step, so their distribution says nothing about the strength. Yet the best multiplier for predicting the noise is $\sqrt{1-\bar\alpha_t}$, which changes from step to step. The network can only pick the right multiplier if it is told $t$.
 
-The time $t$ tells the predictor which multipliers to use. Now let the clean readings have standard deviation 1, like the noise. The noisy readings then stay standard Gaussian at every step, but the best multiplier for predicting the noise is $\sqrt{1-\bar\alpha_t}$. Nothing in the distribution of readings reveals it.
+\checkit{In this Gaussian example the noisy reading is 2, and the predicted noise is positive. Could the clean estimate be greater than 2?}{Yes. The predictor returns about $2(0.20548)=0.411$. The clean-estimate formula subtracts the noise contribution, $2-0.6(0.411)\approx1.75$, and then undoes the shrinking. Divide by $0.8$ to get about $2.19$.}
 
 \section{From predicted noise to a sampler}\label{sec:16-score}
 \conceptanchor{16-2}
 
-The denoiser answers one question: how much noise is in this picture? The sampler needs another, which way the picture should move. This section turns the first answer into the second, runs the loop backward from pure static and then opens up the network that each step calls.
+The denoiser answers one question: how much noise is in this picture? The sampler needs another, which way the picture should move. The gradient of a probability density answers the second, and a short identity computes it from the first.
 
 The \textbf{score function}\index{score function} is the gradient of the log density. It points toward higher density, with one component per pixel. Chapter~\ref{ch:3}'s weighted-sum score was a single number. Aapo Hyvärinen\index{Hyvärinen, Aapo} showed that a model's score can be fit without computing the normalizing constant that makes its density sum to one, a method he called score matching\index{score matching} \parencite{hyvarinen2005estimation}. Yang Song\index{Song, Yang} and Stefano Ermon\index{Ermon, Stefano} trained one network to estimate scores at several noise levels \parencite{song2019generative}. They sampled with Langevin dynamics\index{Langevin dynamics}, a random walk that steps uphill along the score and adds fresh noise,
 \[
@@ -197,9 +204,9 @@ Ho and colleagues used $T=1{,}000$ steps with $\beta_t$ increasing linearly from
 \]
 where $z_t\sim\mathcal N(0,I_d)$ is fresh noise drawn at each step and $\bar\alpha_0=1$. Loop from $t=T$ down to one, at a cost of 1,000 denoiser calls. The last step adds no noise, because $\tilde\beta_1=0$.
 
-The step is a move along the score. Write $s=-\epsilon_\theta/\sqrt{1-\bar\alpha_t}$ for the estimated score. Then $-\beta_t\epsilon_\theta/\sqrt{1-\bar\alpha_t}=\beta_t s$, and the update reads $x_{t-1}=(x_t+\beta_t s)/\sqrt{\alpha_t}+\sqrt{\tilde\beta_t}\,z_t$. For small $\beta_t$, $1/\sqrt{\alpha_t}\approx1+\beta_t/2$, so each step climbs the score with step size $\beta_t$, stretches slightly to undo the dimming and adds noise, much like a Langevin step.
+The step is a move along the score. Write $s=-\epsilon_\theta/\sqrt{1-\bar\alpha_t}$ for the estimated score. Then $-\beta_t\epsilon_\theta/\sqrt{1-\bar\alpha_t}=\beta_t s$, and the update reads $x_{t-1}=(x_t+\beta_t s)/\sqrt{\alpha_t}+\sqrt{\tilde\beta_t}\,z_t$. For small $\beta_t$, $1/\sqrt{\alpha_t}\approx1+\beta_t/2$, so each step climbs the score with step size $\beta_t$, stretches slightly to undo the dimming and adds noise. It resembles a Langevin step with step size $\beta_t$, but its noise has size about $\sqrt{\beta_t}$ rather than $\sqrt{2\beta_t}$, and the stretch has no Langevin counterpart. It is a discretized step of the reverse-time diffusion that \textcite{anderson1982reversetime} derived.
 
-That answers the chapter's question. A program that only learned to estimate static can draw. Start from pure static. At each of the 1,000 steps, subtract a scaled noise estimate, which moves the picture along the estimated score toward likelier pictures. Then add back a little fresh static so that the samples keep their variety. The lab in Section~\ref{lab:16} runs this loop on single numbers and recovers the target spread.
+A program that only learned to estimate static can draw. Start from pure static. At each of the 1,000 steps, subtract a scaled noise estimate, which moves the picture along the estimated score toward likelier pictures. Then add back a little fresh static so that the samples keep their variety. The lab in Section~\ref{lab:16} runs this loop on single numbers and recovers the target spread.
 
 The figure traces one step at $t=2$ with the illustrative schedule $\alpha_1=0.9$, $\alpha_2=0.8$, a reading $x_2=1$ and predicted noise $0.5$.
 
@@ -226,9 +233,15 @@ The figure traces one step at $t=2$ with the illustrative schedule $\alpha_1=0.9
 
 At $t=1$ the step adds no noise, and its mean equals the clean estimate $\hat x_0$. Keep the same schedule, so $\alpha_1=\bar\alpha_1=0.9$ and $\beta_1=0.1$. A reading $x_1=1$ with predicted noise $0.5$ gives $x_0=(1-0.1(0.5)/0.316)/0.949=0.887$, the same as $(1-0.316(0.5))/0.949$. A network trained to predict the clean picture instead returns $\hat x_0$ directly. Invert the clean-estimate formula, $\hat\epsilon=(x_t-\sqrt{\bar\alpha_t}\,\hat x_0)/\sqrt{1-\bar\alpha_t}$, and the same step applies.
 
-\subsection{What runs inside the loop?}
+\section{What network runs inside the loop, and how does a caption steer it?}\label{sec:16-network}
 
-The denoiser has to see both the outline of a house and the door handle. A \textbf{\mbox{U-Net}}\index{U-Net}, built by Olaf Ronneberger\index{Ronneberger, Olaf}, Philipp Fischer\index{Fischer, Philipp} and Thomas Brox\index{Brox, Thomas} to outline cells in microscope images \parencite{ronneberger2015unet}, does both. It is a convolutional network (Chapter~\ref{ch:7}) that shrinks the grid to collect broad context, then enlarges it again. Each stage produces a feature map\index{feature map}, a grid with a list of numbers at every position, one per learned feature. In the sketch below, a $32\times32\times64$ map, 64 features at each of 1,024 positions, becomes $16\times16\times128$ and then $8\times8\times256$. Each of the 64 bottom positions summarizes a $4\times4$ patch of the original grid. The expanding half reverses the shapes. Skip connections\index{skip connections!in U-Net} copy each shrinking stage's map and concatenate it with the expanding map of the same size, so the upper $16\times16$ stage receives $128+128=256$ features per position. They carry fine detail past the bottleneck, as the residual shortcuts of Chapter~\ref{ch:13} carry signal past a block.
+The sampler calls the denoiser a thousand times, and nothing so far says what the denoiser is. It has to read the whole picture in one pass, listen to the caption and stay cheap enough to run a thousand times per picture.
+
+The denoiser has to see both the outline of a house and the door handle. A \textbf{\mbox{U-Net}}\index{U-Net}, built by Olaf Ronneberger\index{Ronneberger, Olaf}, Philipp Fischer\index{Fischer, Philipp} and Thomas Brox\index{Brox, Thomas} to outline cells in microscope images \parencite{ronneberger2015unet}, does both. It is a convolutional network (Chapter~\ref{ch:7}) that shrinks the grid to collect broad context, then enlarges it again.
+
+Each stage produces a feature map\index{feature map}, a grid with a list of numbers at every position, one per learned feature. In the sketch below, a $32\times32\times64$ map, 64 features at each of 1,024 positions, becomes $16\times16\times128$ and then $8\times8\times256$. Each of the 64 bottom positions sits over a $4\times4$ block of the top grid but, through the stacked convolutions, sees a much wider region.
+
+The expanding half reverses the shapes. Skip connections\index{skip connections!in U-Net} copy each shrinking stage's map and concatenate it with the expanding map of the same size, so the upper $16\times16$ stage receives $128+128=256$ features per position. They carry fine detail past the bottleneck, as the residual shortcuts of Chapter~\ref{ch:13} carry signal past a block.
 
 Time embeddings\index{time embedding} tell every block how much static to expect. The integer $t$ becomes a vector of sines and cosines at several frequencies, which a small dense layer maps to an offset added to each block's features. Chapter~\ref{ch:21} uses the same trick to encode word positions. Every sampling step runs the whole network, so 1,000 steps cost 1,000 full forward passes.
 
@@ -269,14 +282,14 @@ Reading the caption does not force the sampler to follow it. Jonathan Ho and Tim
  \hat\epsilon=\epsilon_\theta(x_t,t,\varnothing)
  +w\bigl(\epsilon_\theta(x_t,t,c)-\epsilon_\theta(x_t,t,\varnothing)\bigr).
 \]
-At one pixel, say the estimate without a caption is 0.40 and the caption moves it to 0.50. With guidance weight $w=3$, $\hat\epsilon=0.40+3(0.10)=0.70$. Here $w=1$ is plain conditioning, and Ho and Salimans write the same rule with the weight shifted by one. A larger $w$ makes samples match the caption more closely and vary less from draw to draw, and each step now costs two network calls. Dhariwal and Nichol had steered samples with the gradient of a separately trained image classifier. The classifier-free version needs no second network.
+At one pixel, say the estimate without a caption is 0.40 and the caption moves it to 0.50. With guidance weight $w=3$, $\hat\epsilon=0.40+3(0.10)=0.70$. Here $w=1$ is plain conditioning, and Ho and Salimans write the same rule with the weight shifted by one. A larger $w$ makes samples match the caption more closely and vary less from draw to draw, and each step now costs two network calls. Dhariwal and Nichol had steered samples with the gradient of a separately trained classifier, one that had to be trained on noisy images at every noise level. The classifier-free version needs no second network.
 
 \section{Learn a velocity instead}\label{sec:16-velocity}
 \conceptanchor{16-3}
 
-The DDPM sampler draws fresh static at each of its 1,000 steps. A deterministic sampler would map each starting static to one picture, and might take fewer, longer steps. This section derives such a sampler from the same noise predictor, then trains velocities directly and asks how straight their paths are.
+The DDPM sampler draws fresh static at each of its 1,000 steps. A deterministic sampler would map each starting static to one picture, and might take fewer, longer steps. Long steps are only safe where the paths are nearly straight, so the question is how straight a deterministic sampler's paths can be made.
 
-Yang Song, Jascha Sohl-Dickstein, Diederik Kingma\index{Kingma, Diederik P.}, Abhishek Kumar\index{Kumar, Abhishek}, Stefano Ermon and Ben Poole\index{Poole, Ben} showed that for a continuous diffusion, a deterministic probability-flow equation\index{probability-flow equation} reproduces the same distribution at each time \parencite{song2021scorebased}. Its velocity uses the score, so a noise predictor can supply it.
+Yang Song, Jascha Sohl-Dickstein, Diederik Kingma\index{Kingma, Diederik P.}, Abhishek Kumar\index{Kumar, Abhishek}, Stefano Ermon and Ben Poole\index{Poole, Ben} showed that for a continuous diffusion, a deterministic probability-flow equation\index{probability-flow equation} reproduces the same distribution at each time \parencite{song2021scorebased}. The equation below is quoted from their paper, and the Gaussian example checks it. Its velocity uses the score, so a noise predictor can supply it.
 
 For a continuous version of the forward process, let $t$ run from data to noise at noise rate $\beta(t)$ per unit time, so that a discrete step of length $\Delta t$ has $\beta_t\approx\beta(t)\Delta t$. The retained fraction and the probability-flow ordinary differential equation (ODE) are
 \[
@@ -287,15 +300,15 @@ In the Gaussian example the score at $x=2$ is $-2/2.92\approx-0.685$. With an il
 
 Sample by integrating backward from noise to data. Using $\nabla_x\log p_t\approx-\epsilon_\theta/\sqrt{1-\bar\alpha(t)}$ gives an approximate velocity. Individual paths can differ from those of the noisy sampler even when the distributions agree.
 
-Jiaming Song\index{Song, Jiaming}, Chenlin Meng\index{Meng, Chenlin} and Stefano Ermon had posted their DDIM sampler\index{DDIM} in October 2020, a few weeks before the probability-flow preprint, without a differential equation \parencite{song2021denoising}. Its deterministic update estimates the clean picture and re-noises it to a lower strength $t'<t$ with the same noise estimate,
+Jiaming Song\index{Song, Jiaming}, Chenlin Meng\index{Meng, Chenlin} and Stefano Ermon had posted their DDIM sampler\index{DDIM} in October 2020, a few weeks before the probability-flow preprint \parencite{song2021denoising}. They built it from a forward process in which each noisy picture may depend on the clean one directly, not only on the previous step, and they noted that its deterministic update is an Euler step of an ordinary differential equation. The update estimates the clean picture and re-noises it to a lower strength $t'<t$ with the same noise estimate,
 \[
  x_{t'}=\sqrt{\bar\alpha_{t'}}\,\hat x_0+\sqrt{1-\bar\alpha_{t'}}\,\epsilon_\theta(x_t,t).
 \]
-From the opening's reading 0.57 at $\bar\alpha_t=0.25$, with $\hat x_0=0.95$ and $\epsilon_\theta\approx0.110$, a jump to $\bar\alpha_{t'}=0.5$ gives $0.707(0.95+0.110)\approx0.749$. Because $t'$ can skip many training steps, DDIM samples with tens of calls instead of 1,000. Its small jumps approximate the probability-flow equation. A jump straight to $\bar\alpha_{t'}=1$ returns $\hat x_0=0.95$, the blurred average again.
+From the opening's reading 0.57 at $\bar\alpha_t=0.25$, with $\hat x_0=0.95$ and $\epsilon_\theta\approx0.110$, a jump to $\bar\alpha_{t'}=0.5$ gives $0.707(0.95+0.110)\approx0.749$. Because $t'$ can skip many training steps, DDIM samples with tens of calls instead of 1,000. Its small jumps approximate the probability-flow equation, as that Euler-step view suggests. A jump straight to $\bar\alpha_{t'}=1$ returns $\hat x_0=0.95$, the blurred average again.
 
 Flow matching trains a network to predict velocities directly. Yaron Lipman\index{Lipman, Yaron}, Ricky Chen\index{Chen, Ricky T. Q.}, Heli Ben-Hamu\index{Ben-Hamu, Heli}, Maximilian Nickel\index{Nickel, Maximilian} and Matt Le\index{Le, Matt} introduced the name \parencite{lipman2023flow}. Xingchao Liu\index{Liu, Xingchao}, Chengyue Gong\index{Gong, Chengyue} and Qiang Liu\index{Liu, Qiang} used the straight paths below in rectified flow\index{rectified flow} \parencite{liu2023flow}. Michael Albergo\index{Albergo, Michael S.} and Eric Vanden-Eijnden\index{Vanden-Eijnden, Eric} studied a broader family of paths called stochastic interpolants\index{stochastic interpolants} \parencite{albergo2023building}. All three appeared as preprints in September and October 2022.
 
-Flow matching runs its clock the other way and renames the variables. The table lines up the conventions.
+Flow matching runs its clock the other way and renames the variables. It writes $Z$ for a noise draw, the role $\epsilon$ played so far, and $X$ for a clean example. The table lines up the conventions.
 \begin{center}
 \begin{tabular}{lllll}
 \toprule
@@ -307,7 +320,7 @@ Flow matching & $t=1$ & $t=0$ & $Z$ & data\\
 \bottomrule
 \end{tabular}
 \end{center}
-Below, $Z$ plays the role of $\epsilon$ and $X$ the role of $x_0$. For one simple independent pairing of noise $Z$ and data $X$, take
+DDPM has no velocity because each step adds fresh random noise. The probability-flow equation is written in the direction that adds noise, so its velocity points toward noise, and sampling integrates it backward in time. Flow matching writes its velocity in the generating direction, and its $t$ grows toward data. The opening's velocity of 0.38 also pointed toward the picture. For one simple independent pairing of noise $Z$ and data $X$, take
 \[
  X_t=(1-t)Z+tX,\qquad \dot X_t=X-Z,\qquad
  \mathcal L_{\mathrm{flow}}=\tfrac12\|v_\theta(X_t,t)-(X-Z)\|^2.
@@ -317,7 +330,13 @@ Where two training paths cross, the network sees only position and time. As in t
  \mathbb E\|v_\theta-(X-Z)\|^2
  =\mathbb E\|v_\theta-u_t\|^2+\mathbb E\|X-Z-u_t\|^2.
 \]
-Only the first term on the right depends on the network, so the best prediction is the average velocity at each point. Straight training paths need not produce straight sampling trajectories. To sample, start from a new $Z$ and integrate $\dot x=v_\theta(x,t)$. The figure sets two crossing training paths beside the curved paths of the learned field.
+Only the first term on the right depends on the network, so the best prediction is the average velocity at each point. Since $Z=(X_t-tX)/(1-t)$, the target $X-Z$ equals $(X-X_t)/(1-t)$, and
+\[
+ u_t(x)=\frac{\mathbb E[X\mid X_t=x]-x}{1-t},
+\]
+the distance to the current clean estimate divided by the time left. The opening's 0.38 used the same numerator and simply gave it one unit of time.
+
+Why does an averaged field still carry noise to data rather than to a blur? Picture one particle per training pair, each sliding along its straight line, so that at time $t$ the particles are spread like $X_t$. The amount of probability flowing past a point $x$ is the density there times the particles' average velocity, which is $p_t(x)\,u_t(x)$. A field that moves every point at $u_t$ therefore carries the same flow of probability past every point. By the continuity equation, which says density changes only by what flows in or out, its cloud of points keeps the distribution of $X_t$ at every $t$ and ends at the data distribution \parencite{lipman2023flow,liu2023flow}. A point does not follow any one training pair's straight line, which is why the trajectories curve. Straight training paths need not produce straight sampling trajectories. To sample, start from a new $Z$ and integrate $\dot x=v_\theta(x,t)$. The figure sets two crossing training paths beside the curved paths of the learned field.
 
 \begin{visual}
 % figure-id: 16-3
@@ -345,13 +364,13 @@ For the lab's independent zero-mean Gaussians with variances one and four, the v
 \[
  v(x,t)=\frac{4t-(1-t)}{(1-t)^2+4t^2}x .
 \]
-The field is proportional to $x$, so it vanishes at $x=0$ for every $t$, as the crossing argument predicted. At $t=0$ the coefficient is $-1$, pulling samples inward. At $t=0.5$ it is $1.5/1.25=1.2$, pushing them outward. Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. The final standard deviation doubles.
+The field is proportional to $x$, so it vanishes at $x=0$ for every $t$, as the crossing argument predicted. At $t=0$ the coefficient is $-1$, pulling samples inward. At $t=0.5$ it is $1.5/1.25=1.2$, pushing them outward. Check by differentiation that $x(t)=x(0)\sqrt{(1-t)^2+4t^2}$ solves the equation. Its scale factor is the standard deviation of $X_t$ at every $t$, as the continuity argument requires, and the final standard deviation doubles.
 
 \checkit{Your velocity formula is exact. You take one Euler step from $t=0$ to $t=1$. What spread do you get instead of the expected 2?}{Zero. The initial velocity is $-x(0)$, so every sample lands at $x(0)-x(0)=0$. The solver never checks the velocity again and misses the turn outward.}
 
 \subsection{Can the paths be straightened?}\label{sec:16-reflow}
 
-Straight training paths cross, so the learned field bends, and the bends force small steps. Liu and colleagues proposed reflow\index{rectified flow!reflow}. Draw fresh noise, run the trained flow to get a sample, and refit on these noise-and-sample pairs. Solutions of one differential equation cannot cross, so the new pairs no longer tangle and the refit paths are straighter. In the Gaussian example the trained flow carries $Z$ to $2Z$. Reflow pairs $Z$ with $2Z$, every path becomes the straight line $x(t)=(1+t)Z$ with constant velocity $Z$, and the field becomes $v(x,t)=x/(1+t)$. One Euler step from $Z$ now lands on $Z+Z=2Z$, the exact answer, where the Check's single step landed on zero. On real images the refit paths are straighter but not straight, and building the new pairs costs a full sampling run per example.
+Straight training paths cross, so the learned field bends, and the bends force small steps. Liu and colleagues proposed reflow\index{rectified flow!reflow}. Draw fresh noise, run the trained flow to get a sample, and refit on these noise-and-sample pairs. Because the pairs come from a flow whose trajectories never cross, straight lines between them cross far less often, and the refit field bends less. Liu and colleagues prove that a reflow never raises the transport cost, for any convex cost, such as squared distance. In one dimension, as here, the lines never cross at all. In the Gaussian example the trained flow carries $Z$ to $2Z$. Reflow pairs $Z$ with $2Z$, every path becomes the straight line $x(t)=(1+t)Z$ with constant velocity $Z$, and the field becomes $v(x,t)=x/(1+t)$. One Euler step from $Z$ now lands on $Z+Z=2Z$, the exact answer, where the Check's single step landed on zero. On real images the refit paths are straighter but not straight, and building the new pairs costs a full sampling run per example.
 
 Flow matching reached large text-to-image systems two years after these papers. Esser and colleagues trained rectified flows with Transformer denoisers for high-resolution images in 2024 \parencite{esser2024scaling}.
 
@@ -369,11 +388,11 @@ A solver follows velocity step by step. The Euler method\index{Euler method} use
 
 The script prints $1.823$ for 16 Euler calls, and 256 calls reach only $1.988$. After reflow the field is $x/(1+t)$, and a single Euler call gives exactly 2.
 
-Then the script multiplies each velocity by $1.01$, standing in for a network whose velocity is 1 percent too high everywhere. When velocity is proportional to the current value, the multiplier is the scale's growth rate per unit of time, and the log of the scale rises by the total growth over the trip. The exact field takes the log of the scale from 0 to $\log 2$. Raising every growth rate by 1 percent makes the rise $1.01\log 2$, giving a final scale of $2^{1.01}\approx2.014$. After 16,384 Euler steps the exact field gives a scale near $2.000$, but the faster field still gives $2.014$. Smaller steps reduce solver error. They cannot fix a wrong velocity.
+Then the script multiplies each velocity by $1.01$, standing in for a network whose velocity is 1 percent too high everywhere. When velocity is proportional to the current value, the multiplier is the scale's growth rate per unit of time, and the log of the scale rises by the total growth over the trip. The exact field takes the log of the scale from 0 to $\log 2$. Raising every growth rate by 1 percent makes the rise $1.01\log 2$, giving a final scale of $2^{1.01}\approx2.014$. At four Euler steps the 1 percent error barely matters: it moves the scale from $1.36216$ to $1.36485$, while the solver misses 2 by about $0.64$. After 16,384 Euler steps the exact field gives a scale near $2.000$, but the faster field still gives $2.014$. Smaller steps reduce solver error. They cannot fix a wrong velocity.
 
-The last run is the DDPM sampler of Section~\ref{sec:16-sampler}, with the exact noise predictor for this Gaussian data and the schedule of Ho and colleagues. It starts 50,000 numbers from pure static, prints $\bar\alpha_T\approx0.0000404$, and makes 1,000 calls. The population calculation gives a final spread of $1.9937$, a little short of 2 because each step is finite. The sampled numbers give $1.9993$, within sampling error. Removing a little predicted static at a time, with fresh static added back, turns static into the target distribution.
+The last run is the DDPM sampler of Section~\ref{sec:16-sampler}, with the exact noise predictor for this Gaussian data and the schedule of Ho and colleagues. It starts 50,000 numbers from pure static, prints $\bar\alpha_T\approx0.0000404$, and makes 1,000 calls. The population calculation gives a final spread of $1.9937$, a little short of 2 because each step is finite. The sampled numbers give $1.9993$, within sampling error.
 
-Every pixel of the house was drawn at once, and the whole caption was there to steer every guess. Ask for the caption in French, \emph{la maison rouge}, and the words must come out one at a time in a different order. How does a program writing the French know which English word to look at next?
+At every step the sampler refined all the pixels of the house together, and any pixel could read any word of the caption. A translator cannot work that way. It writes French one word at a time, often in a different order from the English, and each word depends on the words already written. Suppose it first squeezes the whole English caption into one fixed list of numbers. How can it still pick out \emph{red} when it writes \emph{rouge}?
 
 \primaryreading
 \paper{https://proceedings.mlr.press/v37/sohl-dickstein15.html}{Sohl-Dickstein et al., 2015}{Deep unsupervised learning using nonequilibrium thermodynamics}{Follow the construction of a tractable forward process.}

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Lab 18. Learning to recognize speech. Column zero holds the CTC blank.
 
-Try: Change PAUSES. Which transcript wins? Compare A with AA.
+Try: Change MIDDLE_BLANK. Which transcript wins? Compare A with AA.
 """
 
 from itertools import product
@@ -129,7 +129,7 @@ def check_gradient(p, target):
     return gradient
 
 
-PAUSES = [0.5, 0.9]
+MIDDLE_BLANK = [0.5, 0.9]
 
 
 if __name__ == "__main__":
@@ -154,14 +154,20 @@ if __name__ == "__main__":
         assert best == expected and np.isclose(total, mass), (width, best, total)
         print(f"prefix beam width {width}: {'A' * len(best) or 'empty'} {total:.3f}")
 
-    # Can a stronger pause turn A into AA?
+    # Does a likelier blank in the middle frame turn A into AA?
+    def middle(blank):
+        frames = np.array([[0.1, 0.9], [blank, 1 - blank], [0.1, 0.9]])
+        return [forward(frames, (1,) * n)[1] for n in range(3)]
+
     reference = {0.5: [0.005, 0.590, 0.405], 0.9: [0.009, 0.262, 0.729]}
-    for pause in PAUSES:
-        frames = np.array([[0.1, 0.9], [pause, 1 - pause], [0.1, 0.9]])
-        masses = [forward(frames, (1,) * n)[1] for n in range(3)]
-        print("middle blank", pause, "empty, A, AA", np.round(masses, 3))
-        if pause in reference:
-            assert np.allclose(masses, reference[pause]), masses
+    for blank in MIDDLE_BLANK:
+        masses = middle(blank)
+        print("middle blank", blank, "empty, A, AA", np.round(masses, 3))
+        if blank in reference:
+            assert np.allclose(masses, reference[blank]), masses
+    # A blank that only just beats A in the middle frame still loses to A.
+    narrow = middle(0.6)
+    assert narrow[1] > narrow[2], narrow
 
     # Check every reachable transcript, including a direct jump from A to B.
     q = np.array([[0.3, 0.5, 0.2], [0.1, 0.3, 0.6], [0.6, 0.2, 0.2]])
