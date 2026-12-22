@@ -4,7 +4,7 @@ Instructions for any coding agent working on this repository. `CLAUDE.md` import
 
 ## What this is
 
-*A History of Neural Networks* is a LaTeX textbook with 32 chapters and 32 matching NumPy labs. The six groups in `manuscript/front/navigation.tex` are “Decisions and representations”, “Sharing weights, routing and learning features”, “Generating data”, “Sequences, structure and attention”, “Training and adapting large models”, and “Multimodal systems, reasoning and research”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
+*A History of Neural Networks* is a LaTeX textbook with 32 chapters and 32 matching NumPy labs. The six groups in `manuscript/front/navigation.tex` are “Foundations: decisions, vectors and backpropagation”, “Convolution, recurrence and learned features”, “Generating data”, “Attention, tokens and structure”, “Pretraining and scaling up”, and “Feedback, memory, reasoning and what comes next”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
 
 The current release is **Version 2027.0 Beta**. See Finalizing a release below. Preserve the author's first-person voice and biographical details in `manuscript/front/foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
 
