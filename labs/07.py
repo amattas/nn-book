@@ -110,9 +110,12 @@ if __name__ == "__main__":
     assert (train[0] @ K.T).shape == (2, 49, 2), f"{(train[0] @ K.T).shape=}"
     before = loss(K)
     assert np.isclose(before, 0.69698, atol=5e-6), f"{before=}"
+    wrong_class_sites = set()
     for step in range(200):
         winners = (train[0] @ K.T).argmax(axis=1).diagonal()
         assert winners.tolist() == [23, 24], f"step {step}: winners {winners}"
+        # On the upright image the horizontal filter's best window moves.
+        wrong_class_sites.add(int((train[0][0] @ K[1]).argmax()))
         _, grad = forward_backward(*train, K)
         K -= 0.3 * grad
     assert np.isclose(loss(K), 0.02445, atol=5e-6), f"{loss(K)=}"
@@ -156,6 +159,11 @@ if __name__ == "__main__":
     corner = (border[0][0] @ K.T).max(axis=0)
     assert np.allclose(corner, [0.0, 1.39], atol=0.005), f"{corner=}"
     assert np.allclose(horizontal[[0, 2]], -0.41, atol=0.02), f"{horizontal=}"
+    # Its top and bottom rows fall evenly because the horizontal filter's
+    # winner on the upright image visited windows at all three columns.
+    print("Horizontal winners on the upright image", sorted(wrong_class_sites))
+    assert {site % 7 for site in wrong_class_sites} == {2, 3, 4}, f"{wrong_class_sites=}"
+    assert {site // 7 for site in wrong_class_sites} >= {2, 4}, f"{wrong_class_sites=}"
 
     # One ring of zeros: the window may start at column -1.
     padded = bars(ring, pad=1)

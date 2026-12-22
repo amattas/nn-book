@@ -143,6 +143,9 @@ for name, features in [("scratch", counts), ("pretrained", pretrained)]:
     truth = np.array([c for _, c in test])
     p, test_loss = evaluate(Xt, head, truth)
     accuracy = np.mean(p.argmax(axis=1) == truth)
+    if name == "scratch":
+        # Every test story gets an even split; argmax files each tie as finance.
+        assert np.allclose(p, 0.5) and np.all(p.argmax(axis=1) == 0), p
     results[name] = (head.size, accuracy, test_loss)
     print(
         f"{name} head: {head.size} parameters, test accuracy {accuracy:.3f}, "

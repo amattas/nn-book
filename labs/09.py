@@ -46,6 +46,12 @@ def fit(start, sigma=0.4):
                 assert np.allclose(R[near & (y == -x), 0], 0.023, atol=5e-4), f"{R[near, 0]=}"
                 weight = (R * x[:, None] ** 2).sum(axis=0)
                 assert np.allclose(weight, [83.9, 28.1], atol=0.05), f"{weight=}"
+                print(
+                    f"First fit: slopes {first[0, 0]:.3f} {first[1, 0]:.3f},",
+                    f"stray credit {R[near & (y == x), 1].mean():.3f},",
+                    "weights",
+                    weight.round(1),
+                )
     assert min(np.diff(trace)) > -1e-9, f"{min(np.diff(trace))=}"
     print(
         f"Start {start}, sigma {sigma}, gate", gate.round(4), "slopes", W[:, 0].round(4)
@@ -92,6 +98,7 @@ def local_experts():
         slopes.round(4),
         "falling expert shares at -1, 0, 1",
         gate[8:17:4, 0].round(4),
+        f"blend at 1 {gate[16] @ slopes:.2f}",
     )
 
 
@@ -108,6 +115,7 @@ if __name__ == "__main__":
     pred = np.array([2.0, 1.0]) @ W.T
     assert np.allclose(pred, [2, -2], atol=0.002), f"{pred=}"
     assert np.isclose(weights @ pred, 1, atol=0.002), f"{weights @ pred=}"
+    print("At x=2: experts", pred.round(3), f"blend {weights @ pred:.3f}")
     assert np.allclose(W[:, 1], 0, atol=1e-3), f"{W[:, 1]=}"
     assert np.allclose(slopes, [1, -1], atol=0.001), f"{slopes=}"
     assert abs(weights[0] - 0.75) < 0.001, f"{abs(weights[0] - 0.75)=}"
@@ -135,6 +143,7 @@ if __name__ == "__main__":
             G.mean(axis=0),
             "hard",
             hard,
+            f"mean row entropy {entropy(G).mean():.4f},",
             f"mutual information {information:.4f} nats",
         )
         if expected == [4, 0]:

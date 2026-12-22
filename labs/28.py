@@ -27,10 +27,14 @@ near = 2 - BETA_KL * 0.5
 drift = 2.2 - BETA_KL * 3
 assert abs(near - 1.95) < 1e-12 and abs(drift - 1.9) < 1e-12, f"{near=}, {drift=}"
 assert near > drift, f"{near=}, {drift=}"
-print(f"Penalized rewards {round(near, 2):g} near the reference, {round(drift, 2):g} after drifting")
-# DPO loss for A over B when A falls from 0.4 to 0.3 and B from 0.2 to 0.1.
+print(
+    f"Penalized rewards {round(near, 2):g} near the reference, {round(drift, 2):g} after drifting"
+)
+# DPO loss for A over B when A falls from 0.4 to 0.3 and B from 0.2 to 0.1,
+# with beta 1 and a fixed reference that gives A and B equal probability.
 before, after = -log(sigmoid(log(0.4 / 0.2))), -log(sigmoid(log(0.3 / 0.1)))
 assert after < before, f"{before=}, {after=}"
+assert round(before, 3) == 0.405 and round(after, 3) == 0.288, f"{before=}, {after=}"
 print(f"DPO loss {before:.3f} before training, {after:.3f} after")
 
 

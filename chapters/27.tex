@@ -1,5 +1,5 @@
 \lesson{Learning from rewards}{1992--2017}{A program passes a test or fails it. How can one point at the end change a network that made hundreds of decisions?}
-Ask a model for a function that returns the larger of two numbers. Version A compares the numbers. Version B always returns the first. Both pass on 9 and 4. Swap the inputs and B returns 4, while A still returns 9.
+Code gives the simplest checker that marks only a whole answer: run the program on a test, and it passes or fails. Ask a model for a function that returns the larger of two numbers. Version A compares the numbers. Version B always returns the first. Both pass on 9 and 4. Swap the inputs and B returns 4, while A still returns 9.
 
 A checker runs both tests and awards one point if a version passes both, zero otherwise. This score is a \textbf{reward}\index{reward}. The model's \textbf{policy}\index{policy} gives its chance of writing each version. Picture the policy as a bag holding one A ticket and one B ticket. Draw a ticket, run that version and put the ticket back. When the version earns a point, add a copy of its ticket. Draw B and the bag stays as it was. Changing a policy with rewards in this way is \textbf{reinforcement learning}\index{reinforcement learning}.
 
@@ -36,7 +36,7 @@ In his thesis, \textcite{watkins1989learning}\index{Watkins, Christopher J. C. H
 \[
  Q(s_t,a_t)\leftarrow Q(s_t,a_t)+\alpha\bigl(r_t+\gamma\max_{a'}Q(s_{t+1},a')-Q(s_t,a_t)\bigr).
 \]
-A fixed policy would average over its own next choices instead. Watkins stored the action values in a table and read both the prediction and the target from it. \textcite{watkins1992qlearning}\index{Dayan, Peter} proved that this tabular \textbf{Q-learning}\index{Q-learning} converges if every action in every state keeps being tried and the step sizes shrink suitably. Run it on a three-move game of catch, with the paddle three cells from where the ball will land. Moving toward the ball is worth 1 on the last move, $0.9$ on the move before and $0.81$ on the first, one factor of $\gamma$ per move of delay. Before reading the table, predict what it says for staying put on the first move. The lab runs 300 games and prints the values Q-learning finds along the winning path.
+A fixed policy would average over its own next choices instead. Watkins stored the action values in a table and read both the prediction and the target from it. \textcite{watkins1992qlearning}\index{Dayan, Peter} proved that this tabular \textbf{Q-learning}\index{Q-learning} converges if every action in every state keeps being tried and the step sizes shrink suitably. Run it on a three-move game of catch, with the paddle three cells from where the ball will land. Moving toward the ball is worth 1 on the last move, $0.9$ on the move before and $0.81$ on the first, one factor of $\gamma$ per move of delay. If the paddle stays put on the first move, can it still reach the ball? The lab runs 300 games and prints the values Q-learning finds along the winning path.
 \begin{center}
 \begin{tabular}{@{}rrrr@{}}
 \toprule
@@ -48,7 +48,30 @@ Move & Distance & Toward & Stay\\
 \bottomrule
 \end{tabular}
 \end{center}
-Staying put at any of these states loses the point, because the paddle can no longer reach the ball in time, so its value is zero.
+Staying put at any of these states loses the point, because the paddle can no longer reach the ball in time, so its value is zero. Figure~\ref{fig:27-2} follows that point backward from the catch.
+
+\begin{visual}
+% figure-id: 27-2
+\begin{tikzpicture}
+\node[statebox] (s1) at (0,0) {Move 1\\distance 3};
+\node[statebox] (s2) at (3.5,0) {Move 2\\distance 2};
+\node[statebox] (s3) at (7,0) {Move 3\\distance 1};
+\node[rewardbox] (c) at (10.4,0) {Catch\\$r=1$};
+\node[rewardbox] (m) at (5.2,-2.3) {Miss\\$r=0$};
+\draw[flow] (s1.east) -- node[below,note]{toward} (s2.west);
+\draw[flow] (s2.east) -- node[below,note]{toward} (s3.west);
+\draw[flow] (s3.east) -- node[below,note]{toward} (c.west);
+\draw[flow,dashed] (s1.south) to[out=-90,in=180] node[pos=.45,below left,note]{stay} (m.west);
+\draw[flow,dashed] (s2.south) to[out=-90,in=125] node[pos=.4,left,note]{stay} (m.north west);
+\draw[flow,dashed] (s3.south) to[out=-90,in=0] node[pos=.45,below right,note]{stay} (m.east);
+\draw[lime,edged=6pt,line cap=round] ([xshift=-4pt]c.north) to[out=110,in=70] node[above=4pt,note]{$Q=1$} ([xshift=4pt]s3.north);
+\draw[lime,edged=5.4pt,line cap=round] ([xshift=-4pt]s3.north) to[out=110,in=70] node[above=4pt,note]{$\times0.9$, so $Q=0.9$} ([xshift=4pt]s2.north);
+\draw[lime,edged=4.86pt,line cap=round] ([xshift=-4pt]s2.north) to[out=110,in=70] node[above=4pt,note]{$\times0.9$, so $Q=0.81$} ([xshift=4pt]s1.north);
+\end{tikzpicture}
+\caption{One catch pays every move toward the ball. The band carrying the point back narrows by a factor $\gamma=0.9$ per move, and each label gives the value of moving toward the ball from the state the band reaches. Every stay ends in a miss and is worth 0.}\label{fig:27-2}
+\end{visual}
+
+\checkit{Set $\gamma=0.5$. What is moving toward the ball worth on the first move, and what is staying put worth there?}{Each move of delay now halves the point: 1 on the last move, $0.5$ on the move before and $0.25$ on the first. Staying put is still worth 0. The paddle would then need to cover three cells in two moves, so it misses whatever $\gamma$ is. Set \texttt{GAMMA} to $0.5$ in the lab to check.}
 
 \subsection{Replace the table with a network}
 
@@ -59,7 +82,7 @@ Store each step, or transition, as $(s,a,r,s',\mathrm{done})$, where $s'$ is the
  y^{\text{target}}=r+\gamma(1-\mathrm{done})\max_{a'} Q_{\theta^-}(s',a'),
  \qquad \mathcal L=\tfrac12\bigl(Q_\theta(s,a)-y^{\text{target}}\bigr)^2 .
 \]
-Treat $y^{\text{target}}$ as a constant during the update, so the gradient flows only through $Q_\theta(s,a)$. Take $r=1$, $\mathrm{done}=0$, best next value $4$ and $\gamma=0.9$, as in the temporal-difference example. The target is again $4.6$. A prediction of $3$ gives derivative $3-4.6=-1.6$ with respect to the chosen output. Only row $a$ of the linear head receives a direct gradient, $-1.6h^\top$, though shared features can still alter other actions. Now let the game end on that move. Which way does the update go? With $\mathrm{done}=1$ the future value drops out, the target falls to 1, and the update lowers the prediction of 3.
+Treat $y^{\text{target}}$ as a constant during the update, so the gradient flows only through $Q_\theta(s,a)$. Take $r=1$, $\mathrm{done}=0$, best next value $4$ and $\gamma=0.9$, as in the temporal-difference example. The target is again $4.6$. A prediction of $3$ gives derivative $3-4.6=-1.6$ with respect to the chosen output. Only row $a$ of the linear head receives a direct gradient, $-1.6h^\top$, though shared features can still alter other actions. If the game ends on that move, $\mathrm{done}=1$ drops the future value, the target falls to 1, and the derivative $3-1=+2$ lowers the prediction of 3.
 
 The 2013 Atari system reused \textbf{experience replay}\index{experience replay}, introduced by \textcite{lin1992selfimproving}\index{Lin, Long-Ji}. It stores transitions and samples old ones at random, so consecutive updates are less correlated. The later design \parencite{mnih2015human} added a \textbf{target network}\index{target network} $\theta^-$, a frozen copy used to compute $y^{\text{target}}$ and refreshed from the current weights every 10,000 updates. Without it, every step moves the target as well as the prediction. The max has a price too. The largest of several noisy estimates tends to be too high, and bootstrapped targets combined with a function approximator and replayed old transitions can make the values diverge. The target network slows that feedback loop without removing it.
 
@@ -85,14 +108,14 @@ Now subtract a constant $b$ from every reward. Then $\mathbb E[(R-b)\nabla\log\p
 
 Return to A and B with a single score $z$ and $p=\sigma(z)$ the chance of A. Give A reward one and B reward zero. At $z=\log 3$, $p=0.75$. The log derivatives are $\partial\log p/\partial z=1-p=0.25$ for A and $\partial\log(1-p)/\partial z=-p=-0.75$ for B.
 
-With baseline zero, an A draw gives $0.25$ and a B draw gives $0$. The mean is $0.75(0.25)=0.1875$ and the variance is about $0.0117$. A common default is the average reward, here $0.75$, so that a routine outcome pushes the policy very little. Predict whether it makes single draws steadier before you check the numbers. An A draw now gives $(1-0.75)(0.25)=0.0625$. The rare B draw gives $(0-0.75)(-0.75)=0.5625$, nine times as much. The mean is still $0.1875$, but the variance rises to $0.0469$. The average shrank the common draw and inflated the rare one, whose log derivative was already three times larger. Baseline $0.25$ does better: an A draw gives $(1-0.25)(0.25)=0.1875$ and a B draw gives $(0-0.25)(-0.75)=0.1875$, so either draw returns the exact gradient.
+With baseline zero, an A draw gives $0.25$ and a B draw gives $0$. The mean is $0.75(0.25)=0.1875$ and the variance is about $0.0117$. A common default is the average reward, here $0.75$, so that a routine outcome pushes the policy very little. An A draw now gives $(1-0.75)(0.25)=0.0625$. The rare B draw gives $(0-0.75)(-0.75)=0.5625$, nine times as much. The mean is still $0.1875$, but the variance rises to $0.0469$. The average shrank the common draw and inflated the rare one, whose log derivative was already three times larger. Baseline $0.25$ does better: an A draw gives $(1-0.25)(0.25)=0.1875$ and a B draw gives $(0-0.25)(-0.75)=0.1875$, so either draw returns the exact gradient.
 
 You can find that baseline without guessing. For one parameter, call the log derivative $g$. The mean of $(R-b)g$ is fixed, so minimizing its variance means minimizing the second moment $\mathbb E[(R-b)^2g^2]$. Its derivative with respect to $b$ is $2\mathbb E[(b-R)g^2]$. Setting this to zero when $\mathbb E[g^2]>0$ gives
 \[
  b^*=\frac{\mathbb E[Rg^2]}{\mathbb E[g^2]}
  =\frac{0.75(1)(0.25)^2+0.25(0)(0.75)^2}{0.75(0.25)^2+0.25(0.75)^2}=0.25.
 \]
-So $b^*$ averages the rewards with weights $\pi(a)g(a)^2$ instead of $\pi(a)$. Here B's log derivative is three times larger, so B's reward of zero pulls $b^*$ down to $0.25$. When the log derivatives have similar sizes across actions, $b^*$ lies close to the mean reward, which makes the average reward a reasonable default. With more answers or parameters, a single baseline generally can't remove all the variation.
+So $b^*$ averages the rewards with weights $\pi(a)g(a)^2$ instead of $\pi(a)$. Here B's log derivative is three times larger, so B's reward of zero pulls $b^*$ down to $0.25$. When the log derivatives have similar sizes across actions, $b^*$ lies close to the mean reward, which is why the average reward is the usual default. Here they differ threefold, and that default does worse than no baseline at all. With more answers or parameters, a single baseline generally can't remove all the variation.
 
 \subsection{Let a critic supply the baseline}
 
@@ -101,7 +124,7 @@ An \textbf{actor}\index{actor-critic methods} chooses moves according to the pol
  \nabla J\approx\mathbb E\bigl[\hat A_t\,\nabla\log\pi_\theta(a_t\mid s_t)\bigr],\qquad
  \theta\leftarrow\theta+\alpha\,\hat A_t\,\nabla\log\pi_\theta(a_t\mid s_t),
 \]
-with step size $\alpha$. With the temporal-difference numbers, a move with target $4.6$ from a state the critic values at $3$ has $\hat A=1.6$ and raises its own probability. The loop below shows the subtraction.
+with step size $\alpha$. Either the full return or the one-step target $r_t+\gamma V(s_{t+1})$ can stand for what the move led to. The return is unbiased but noisy. The target is steadier but only as accurate as the critic, and this example uses it. With the temporal-difference numbers, a move with target $4.6$ from a state the critic values at $3$ has $\hat A=4.6-3=1.6$ and raises its own probability. The loop below shows the subtraction.
 
 \begin{visual}
 % figure-id: 27-1
@@ -142,7 +165,7 @@ Trace the opening's function, starting with the two choices that decide the rewa
 \]
 the same slopes you get by differentiating $pq$ directly. At $z=w=0$ each derivative is $1/8$, and both choices earn credit.
 
-Now add the remaining choice, the token that names the result, \texttt{big} with chance $u=\sigma(v)$ or \texttt{m}. The reward ignores the name, so $J=pq$ for every $v$ and $\partial J/\partial v=0$. A single winning draw still pushes $v$: $+(1-u)$ when it named \texttt{big}, $-u$ when it named \texttt{m}. Winning draws choose the two names in proportion $u$ to $1-u$, and $u(1-u)-(1-u)u=0$. On average the name gets no credit, while the comparison keeps its share. The cancellation needs many draws when hundreds of tokens share one reward. That is one reason proximal policy optimization (PPO, Section~\ref{sec:27-ppo}) trains a critic for long responses. Chapter~\ref{ch:28} meets group methods that do without one. A terminal score alone rarely identifies the first mistaken token.
+Now add the choice set aside so far, the token that names the result, \texttt{big} with chance $u=\sigma(v)$ or \texttt{m}. In the opening it sits between the comparison and the return. Its position does not matter, because the reward ignores the name: $J=pq$ for every $v$ and $\partial J/\partial v=0$. A single winning draw still pushes $v$: $+(1-u)$ when it named \texttt{big}, $-u$ when it named \texttt{m}. Winning draws choose the two names in proportion $u$ to $1-u$, and $u(1-u)-(1-u)u=0$. On average the name gets no credit, while the comparison keeps its share. The cancellation needs many draws when hundreds of tokens share one reward. That is one reason language-model systems trained with proximal policy optimization (PPO, Section~\ref{sec:27-ppo}) keep its learned critic for long responses. Chapter~\ref{ch:28} meets group methods that do without one. A terminal score alone rarely identifies the first mistaken token.
 
 The opening's second weakness shows up here too. Set $z=-6$ and leave $w=0$. The second decision is as uncertain as it can be, yet its expected gradient is only $\sigma(-6)(0.5)(0.5)\approx0.00062$. The policy rarely reaches the prefix where that choice matters. Trying options the policy rarely chooses is called \textbf{exploration}\index{exploration}. Sampling more responses can expose a rare success. If every sampled path earns zero and you use no baseline, the update is exactly zero. You can also supply the prefix: start practice from \emph{compare} so the model rehearses returning the larger number, then test the full task again without that help.
 
@@ -156,7 +179,7 @@ REINFORCE uses each draw once. It samples, updates and throws the sample away. W
 \[
  \hat A_t=\sum_{l\geq0}(\gamma\lambda)^l\,\delta_{t+l},\qquad 0\le\lambda\le1 .
 \]
-With $\lambda=0$ only $\delta_t$ remains, the one-step advantage. With $\lambda=1$ the sum telescopes to the discounted return minus $V(s_t)$. Values in between trade the critic's bias against the variance of long returns. With two steps left, $\delta=(1.6,-0.5)$ and $\gamma\lambda=0.9$, the first step gets $\hat A_t=1.6+0.9(-0.5)=1.15$. Each batch of rollouts is reused for a few passes, or epochs, of minibatch updates, so the policy drifts from the one that sampled them.
+With $\lambda=0$ only $\delta_t$ remains, the one-step advantage. With $\lambda=1$ the sum telescopes to the discounted return minus $V(s_t)$. Values in between trade the critic's bias against the variance of long returns. Continue the temporal-difference example: the next move misses ($r_{t+1}=0$) and reaches a state the critic also values at 4, where the rollout is cut off. The second error is $\delta_{t+1}=0+0.9(4)-4=-0.4$. With $\lambda=0.5$, $\gamma\lambda=0.45$ and the first step gets $\hat A_t=1.6+0.45(-0.4)=1.42$. With $\lambda=1$ it gets $1.6+0.9(-0.4)=1.24$, the two-step return $1+0.9(0)+0.9^2(4)=4.24$ minus $V(s_t)=3$. Each batch of rollouts is reused for a few passes, or epochs, of minibatch updates, so the policy drifts from the one that sampled them.
 
 Let $\rho$ be an action's probability under the current policy divided by its probability under the policy that collected the rollout. Multiplying by $\rho$ reweights a draw from the old policy so that averages estimate the current policy's objective, a technique called importance sampling\index{importance sampling}. Since $\nabla\rho=\rho\nabla\log\pi_\theta$, the gradient of $\rho\hat A$ at $\rho=1$ is $\hat A\nabla\log\pi_\theta$, the actor update that the critic feeds in Section~\ref{sec:27-gradient}. With clipping threshold $\epsilon$, PPO maximizes the sample average of
 \[
@@ -184,13 +207,13 @@ One PPO round puts the pieces together. Sample $N$ rollouts, padded to $T$ steps
 
 \labsection{Learn values, then steady the gradient}
 
-The lab trains both kinds of learner from this chapter on problems small enough to check by hand. Run \texttt{python labs/27.py}. A \emph{value} is the reward a move is expected to lead to, and a \emph{baseline} is a number subtracted from every reward before a policy update.
+The lab trains both kinds of learner from this chapter on problems small enough to check by hand. Run \texttt{python labs/27.py}. A \emph{value} is the discounted reward a move is expected to lead to, and a \emph{baseline} is a number subtracted from every reward before a policy update.
 
-The script first checks the worked updates of Section~\ref{sec:27-values}. The temporal-difference step moves 3 to $3.8$. The deep Q-network target is $4.6$ with loss derivative $-1.6$, and when the game ends the target drops to 1 and the derivative becomes $+2$, which lowers the prediction. Then Q-learning plays 300 games of catch. The ball lands after the third move and the paddle starts three cells away, so only moving toward the ball every time earns the point. With exploration rate $0.3$, step size $0.5$ and $\gamma=0.9$, the script prints the action values along the winning path, the table in Section~\ref{sec:27-values}. Each step back from the catch multiplies the value by $\gamma$, the $0.81$ of the refresher, and every value for staying put is zero. The assertions check each entry to six decimal places.
+The script first checks the worked updates of Section~\ref{sec:27-values}. The temporal-difference step moves 3 to $3.8$. The deep Q-network target is $4.6$ with loss derivative $-1.6$, and when the game ends the target drops to 1 and the derivative becomes $+2$, which lowers the prediction. Then Q-learning plays 300 games of catch. The ball lands after the third move and the paddle starts three cells away, so only moving toward the ball every time earns the point. With exploration rate $0.3$, step size $0.5$ and $\gamma=0.9$, the script prints the action values along the winning path, the table in Section~\ref{sec:27-values}. Each step back from the catch multiplies the value by $\gamma$, the $0.81$ of the refresher, and every value for staying put is zero. The assertions check each entry to six decimal places. The convergence proof asks for shrinking step sizes, but in this deterministic game the constant step $0.5$ is enough.
 
-Next the script returns to A and B. At odds of three to one, the baselines $-2$, $0$, $0.25$, $0.75$ and $3$ all give mean slope $3/16$, and the variance reaches zero at $0.25$ as Section~\ref{sec:27-baseline} predicts. Over 20,000 seeded draws, baselines $0$, $0.25$ and $0.75$ give sampled variances near $0.0118$, $0$ and $0.0470$. Predict which baseline keeps whole training runs closer together. Across 2,000 seeded runs of 40 sampled REINFORCE steps from even odds, baselines $0.25$ and $0.75$ both end near mean success $0.94$, with spreads of about $0.005$ and $0.021$.
+Next the script returns to A and B. At odds of three to one, the baselines $-2$, $0$, $0.25$, $0.75$ and $3$ all give mean slope $3/16$, and the variance reaches zero at $0.25$ as Section~\ref{sec:27-baseline} predicts. Over 20,000 seeded draws, baselines $0$, $0.25$ and $0.75$ give sampled variances near $0.0118$, $0$ and $0.0470$. Across 2,000 seeded runs of 40 sampled REINFORCE steps, each starting from even odds with step size $0.5$, baselines $0.25$ and $0.75$ both end near mean success $0.94$, the average final chance of A. The spread, the standard deviation of that chance across runs, is about $0.005$ for baseline $0.25$ and $0.021$ for $0.75$.
 
-The token block reproduces Section~\ref{sec:27-credit}. Its slopes come out $1/8$ each at $z=w=0$ and $0.00062$ for the second choice at $z=-6$, and the name token's expected gradient is zero. The last block checks this section's numbers: the advantage $1.15$, the terms $2.2$, $2.4$ and $-1.6$ from the table, and $-2.6$ from the exercise, each with its slope. To explore further, set \texttt{GAMMA} to $0.5$ and predict the first row of the table before you run it.
+The token block reproduces Section~\ref{sec:27-credit}. Its slopes come out $1/8$ each at $z=w=0$ and $0.00062$ for the second choice at $z=-6$, and the name token's expected gradient is zero. The last block checks the numbers of Section~\ref{sec:27-ppo}: the second error $-0.4$, the advantages $1.42$ for $\lambda=0.5$ and $1.24$ for $\lambda=1$, the terms $2.2$, $2.4$ and $-1.6$ from the clipping table, and $-2.6$ from the exercise, each with its slope. To check the $\gamma=0.5$ exercise in Section~\ref{sec:27-values}, set \texttt{GAMMA} to $0.5$ and read the first printed row of catch values.
 
 Every reward in this chapter came from a rule, a test or a point for a catch. Now take two captions for photo A of Chapter~\ref{ch:26}, one with the black dog behind the chair and one with the white dog there. No rule scores them, but a reader can pick the better one. How can a model train on that pick when neither caption has a score?
 

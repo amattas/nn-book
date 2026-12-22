@@ -68,7 +68,7 @@ The $N$ patches share the weights $E$ and bias $b$. The learned position vector\
 
 For a $224\times224$ RGB (red, green, blue) image with $P=16$, there are $224/16=14$ patches per side, or $14^2=196$ patches, each with $16\cdot16\cdot3=768$ entries as in Chapter~\ref{ch:19}. The classifier prepends a learned \textbf{class token}\index{class token} and gets 197 positions. The class token's final state feeds a small classifier head and a softmax over classes, trained with cross-entropy. During pretraining the head has one hidden layer, and fine-tuning replaces it with a single linear layer. With $d=768$ the projection happens to be square.
 
-Cutting an image into patches was not new. \textcite{cordonnier2020relationship}\index{Cordonnier, Jean-Baptiste} showed that self-attention with enough heads can imitate a convolution and tested it on $2\times2$ patches. Image GPT\index{Image GPT} from \textcite{chen2020generative} read the pixels of shrunken images in raster order and learned to predict the next one. ViT used much larger patches and much more data, and its training recipe needed the data. Trained on ImageNet's 1.3 million images alone, it trailed comparable ResNets. Pretrained on ImageNet-21k (14 million images) it roughly matched them, and pretrained on JFT-300M (300 million) it beat them.
+Cutting an image into patches was not new. \textcite{cordonnier2020relationship}\index{Cordonnier, Jean-Baptiste} showed that self-attention with enough heads can imitate a convolution and tested it on $2\times2$ patches. Image GPT\index{Image GPT} from \textcite{chen2020generative} read the pixels of shrunken images in raster order and learned to predict the next one. ViT used much larger patches and much more data, and its training recipe needed the data. Trained on ImageNet's 1.28 million images alone, it trailed comparable ResNets. Pretrained on ImageNet-21k (14 million images) it roughly matched them, and pretrained on JFT-300M (300 million) it beat them.
 
 \Needspace{14\baselineskip}
 In the figure every patch passes through the same $E$ and $b$, and only the position vector changes from slot to slot.
@@ -130,9 +130,9 @@ The whole linear block is $(I+T)Y(I+F)$. Trace the 5 in the lower right back to 
 
 In the full block each MLP uses two linear maps with a nonlinear activation between them. With hidden widths $d_s$ for patches and $d_c$ for features, each block uses $2s d_s+2c d_c$ weights excluding biases. For $s=c=2$, $d_s=3$ and $d_c=4$, that gives 28 weights.
 
-The compute follows the same pattern. Each of the $c$ columns passes through the patch MLP and each of the $s$ rows through the feature MLP, about $2sc\,d_s+2sc\,d_c$ multiply-adds per block. For a fixed $d_s$ the count grows linearly in $s$, with no $s^2$ term. Mixer-B/16 has $s=196$, $c=768$, $d_s=384$ and $d_c=3{,}072$, which gives about $1.04\times10^9$ per block. A ViT layer of the same width at 197 positions costs about $1.45\times10^9$ by the count in Section~\ref{sec:26-grid}.
+The compute follows the same pattern. Each of the $c$ columns passes through the patch MLP and each of the $s$ rows through the feature MLP, about $2sc\,d_s+2sc\,d_c$ multiply-adds per block. For a fixed $d_s$ the count grows linearly in $s$, with no $s^2$ term. Mixer-B/16 has $s=196$, $c=768$, $d_s=384$ and $d_c=3{,}072$, which gives about $1.04\times10^9$ per block. A ViT layer of the same width at 197 positions costs about $1.45\times10^9$ by the count in Section~\ref{sec:26-grid}. The query, key, value and output projections alone, about $4.6\times10^8$, exceed that gap. Mixer has none of them, but its patch MLP adds back about $1.2\times10^8$. Scores and weighted sums cost only $6.0\times10^7$.
 
-Later all-MLP designs changed a piece or two of this block: ResMLP\index{ResMLP} \parencite{touvron2023resmlp}, gMLP\index{gMLP} \parencite{liu2021pay} and, for text, FNet\index{FNet} \parencite{leethorp2022fnet}, which replaces self-attention with a fixed Fourier transform.
+Later all-MLP designs, all first posted in 2021, changed a piece or two of this block: ResMLP\index{ResMLP} \parencite{touvron2023resmlp}, gMLP\index{gMLP} \parencite{liu2021pay} and, for text, FNet\index{FNet} \parencite{leethorp2022fnet}, which replaces self-attention with a fixed Fourier transform.
 
 \checkit{You add a third patch and keep two features per patch. Which part of the two-patch Mixer can reuse its weights?}{The feature map still receives rows of length two, so it keeps its weights. The patch map now receives columns of length three, so its old weights no longer fit. Attention can reuse its query and key projections at any length (Chapter~\ref{ch:21}). A ViT would still need a position vector for the new slot, which is why it interpolates its table.}
 
@@ -170,7 +170,7 @@ The temperature has its own gradient. Since $S=e^{\kappa}UV^\top$, $\partial\mat
 
 \subsection{Where matching breaks}
 
-Training treats an equally good duplicate caption as competition when it appears off the diagonal\index{contrastive learning!duplicate captions}. Give both dog photos the caption \emph{two dogs and a chair}. A deterministic text encoder gives both copies the same vector, so they get equal scores in every image's row. Each copy then gets at most half the probability, and that row's image-to-caption term is at least $\log2\approx0.693$ however good the image encoder is. The lab in Section~\ref{lab:26} has a batch of four images and four captions, toy arrows rather than the dog photos, and it replaces caption 1 with a copy of caption 0. Row 0 shows the tie, each copy at about one half. Row 1 shows a harsher case, an image whose own caption is gone.
+The loss treats an equally good duplicate caption as competition when it appears off the diagonal\index{contrastive learning!duplicate captions}. Give both dog photos the caption \emph{two dogs and a chair}. A deterministic text encoder gives both copies the same vector, so they get equal scores in every image's row. Each copy then gets at most half the probability, and that row's image-to-caption term is at least $\log2\approx0.693$ however good the image encoder is. The lab in Section~\ref{lab:26} has a batch of four images and four captions, toy arrows rather than the dog photos, and after training it replaces caption 1 with a copy of caption 0, without retraining. Row 0 shows the tie, each copy at about one half. Row 1 shows a harsher case, an image whose own caption is gone.
 \begin{center}
 \begin{tabular}{lrrrr}
 \toprule
@@ -181,7 +181,7 @@ Image 1 & 0.3029 & 0.3029 & 0.3878 & 0.0063\\
 \bottomrule
 \end{tabular}
 \end{center}
-Image 1 has lost its caption altogether. After training it points equally far from captions 0, 1 and 2, so its ranking among them is arbitrary, and caption 2 leads only through leftover error in the trained table. Remove duplicates from a batch, or let a row have several correct entries. SigLIP\index{SigLIP} \parencite{zhai2023sigmoid} scores every pair with its own sigmoid instead of a softmax across the row. Each pair becomes a separate yes or no. By default every off-diagonal pair is still labeled no, so the copy is still pushed away, but a duplicate can be relabeled a match without renormalizing the row.
+Image 1 has lost its caption altogether. The trained table points it nearly equally far from captions 0, 1 and 2, so its ranking among them is arbitrary, and caption 2 leads only through leftover error in the trained table. Remove duplicates from a batch, or let a row have several correct entries. SigLIP\index{SigLIP} \parencite{zhai2023sigmoid} scores every pair with its own sigmoid instead of a softmax across the row. Each pair becomes a separate yes or no. By default every off-diagonal pair is still labeled no, so the copy is still pushed away, but a duplicate can be relabeled a match without renormalizing the row.
 
 The second failure needs no duplicates. A single vector has room to record which dog is hidden, but nothing in the loss forces it to. The loss only asks the true caption to beat the other captions in the batch, and those almost never differ only in who stands behind what. An encoder that records which things appear, and not how they are arranged, already scores well. \textcite{thrush2022winoground}\index{Winoground} built Winoground from pairs of captions that use the same words in a different order, and none of the models they tested did much better than chance. \textcite{yuksekgonul2023when}\index{Yuksekgonul, Mert} found that such models behave like bags of words. Their NegCLIP\index{NegCLIP} fine-tunes CLIP with \textbf{hard negatives}\index{hard negatives} built for composition: copies of each caption with words swapped, so that word order changes the loss, plus similar images retrieved as nearest neighbors.
 
@@ -196,7 +196,11 @@ Give each patch three features: black fur, white fur and the chair's edge crossi
  K_A=\begin{pmatrix}1&0&1\\0&1&0\\0&0&0\end{pmatrix},\qquad
  K_B=\begin{pmatrix}1&0&0\\0&1&1\\0&0&0\end{pmatrix}.
 \]
-Average the rows and both photos give $(1/3,1/3,1/3)$. This is a binding failure. Pooling keeps which features appear and loses which goes with which. A learned encoder could build a feature for an edge across black fur, but the matching loss of Section~\ref{sec:26-match} gives it no reason to, and real features are learned rather than labeled by hand. Now let the words \emph{behind the chair} form the query $q=(0,0,2)$, which looks for the edge. In a trained model $q$ would come from a learned projection of the words' hidden states, and the scores would be divided by $\sqrt d$. Both are left out here. The scores $K_Aq=(2,0,0)$ and $K_Bq=(0,2,0)$ pass through a softmax. In A the first patch gets $e^2/(e^2+2)\approx0.787$ and the other two get $0.107$ each. With the patches serving as both keys and values, and no learned projections, A reads out $(0.787,0.107,0.787)$ and B reads out $(0.107,0.787,0.787)$. The first two entries name the black dog for A and the white dog for B. For A, black fur at $0.787$ beats white fur at $0.107$, so the black dog stands behind the chair.
+Average the rows and both photos give $(1/3,1/3,1/3)$. Pooling keeps which features appear and loses which features go with which. Losing that pairing is a \textbf{binding failure}\index{binding failure}. A learned encoder could build a feature for an edge across black fur, but the matching loss of Section~\ref{sec:26-match} gives it no reason to, and real features are learned rather than labeled by hand.
+
+Now let the words \emph{behind the chair} form the query $q=(0,0,2)$, set by hand to look for the edge. In a trained model $q$ would come from a learned projection of the words' hidden states, and the scores would be divided by $\sqrt d$. This example skips both. The scores $K_Aq=(2,0,0)$ and $K_Bq=(0,2,0)$ pass through a softmax. In A the first patch gets $e^2/(e^2+2)\approx0.787$ and the other two get $0.107$ each.
+
+With the patches serving as both keys and values, and no learned projections, A reads out $(0.787,0.107,0.787)$ and B reads out $(0.107,0.787,0.787)$. The third entry is the edge, which both photos share. The first two name the dog. For A, black fur at $0.787$ beats white fur at $0.107$, so the black dog stands behind the chair.
 
 In 2019 ViLBERT\index{ViLBERT} \parencite{lu2019vilbert} and LXMERT\index{LXMERT} \parencite{tan2019lxmert} built this kind of access with two Transformer streams, one for words and one for regions found by an object detector, joined by layers in which each stream queries the other.
 
@@ -205,7 +209,7 @@ A CLIP-style index\index{image retrieval} still has its uses. It can precompute 
 \begin{visual}
 % figure-id: 26-3
 \begin{tikzpicture}
-\node[box] (i) at (0,0) {Patches};
+\node[box,align=center] (i) at (0,0) {Patch or grid\\features};
 \node[statebox] (r) at (3,1.5) {Resampler};
 \node[hot] (p) at (3,-1.5) {Projector};
 \node[hot,align=center] (c) at (6.4,1.5) {Gated cross-\\attention layers};
@@ -226,13 +230,29 @@ A CLIP-style index\index{image retrieval} still has its uses. It can precompute 
 \caption{Two ways to feed patches to a language model that reads $L$ text tokens. Solid route (Flamingo): text positions query a fixed set of resampled latents, and the cross-attention box stands for layers placed between the frozen language model's own layers. Dashed route (LLaVA): projected patches enter the language model ahead of the text, as a prefix. If the image doubles in width and height, which route's cost inside the language model grows?}
 \end{visual}
 
-The solid route is Flamingo\index{Flamingo}, from Jean-Baptiste Alayrac\index{Alayrac, Jean-Baptiste} and colleagues at DeepMind \parencite{alayrac2022flamingo}. It keeps a pretrained vision encoder and a pretrained language model frozen and trains only the parts that connect them. The vision encoder is a convolutional network, an NFNet-F6, which the authors first pretrained with the two-way contrastive loss of Section~\ref{sec:26-match} before freezing it. Its grid of output features is flattened into a list like the patch list. A \textbf{resampler}\index{resampler} turns that list, whatever its length, into a fixed set of $M=64$ latent vectors per image or video. Its 64 learned queries attend to the visual features and to themselves. Between the frozen language-model layers, Flamingo inserts gated cross-attention layers\index{attention!visual features} in which text positions query the latents $Z$:
+The solid route is Flamingo\index{Flamingo}, from Jean-Baptiste Alayrac\index{Alayrac, Jean-Baptiste} and colleagues at DeepMind \parencite{alayrac2022flamingo}. It keeps a pretrained vision encoder and a pretrained language model frozen and trains only the parts that connect them. The vision encoder is a convolutional network, an NFNet-F6, which the authors first pretrained with the two-way contrastive loss of Section~\ref{sec:26-match} before freezing it. Its grid of output features is flattened into a list like the patch list. A \textbf{resampler}\index{resampler}, adapted from the Perceiver \parencite{jaegle2021perceiver}, turns that list, whatever its length, into a fixed set of $M=64$ latent vectors per image or video. Its 64 learned queries attend to the visual features and to themselves. Between the frozen language-model layers, Flamingo inserts gated cross-attention layers\index{attention!visual features} in which text positions query the latents $Z$:
 \[
  y=x+\tanh(\alpha)\,\mathrm{XAttn}(x,Z).
 \]
 Here $x$ is a text position's hidden vector and $\alpha$ is a learned number per layer, set to 0 at the start. Since $\tanh0=0$, the frozen language model at first behaves exactly as before, and training opens the gate gradually. A gated feed-forward layer follows in the same way, $y'=y+\tanh(\beta)\,\mathrm{FFW}(y)$, with its own gate $\beta$ starting at 0. Each text position attends only to the latents of the image that most recently precedes it in the interleaved text.
 
-Count attention scores per head with $L=20$ text positions and, for illustration, 196 visual features (the NFNet's actual grid differs). Cross-attention straight to 196 features gives $20(196)=3{,}920$ scores per layer, and to 64 latents $20(64)=1{,}280$. The latents fix the language model's side at 1,280 however large the image or however many frames a video has. Eight frames of 196 features would give $20(1{,}568)=31{,}360$ direct scores per layer, and the latents still give 1,280. The resampler does not save scores overall, though. Its queries are the 64 latents and its keys and values are the features joined with the latents, so a resampler layer costs $64(N+64)$ scores, here $64(196+64)=16{,}640$. Flamingo stacks six, for $99{,}840$ scores per image. Each cross-attention layer saves $3{,}920-1{,}280=2{,}640$, so the resampler would pay for itself only after about 38 cross-attention layers. Flamingo-3B, 9B and 80B have 24, 10 and 12. For one image at this size, then, the resampler costs more scores than it saves. With eight frames the six layers cost $6\cdot64(1{,}568+64)=626{,}688$ and each cross-attention layer saves $30{,}080$, a break-even near 21 layers, which only the smallest model passes. What the resampler buys is a fixed interface. The language model never sees more than 64 vectors per image or clip, and the cost that grows with the input stays on the vision side, paid once per image.
+What the resampler buys is a fixed interface, and only sometimes fewer scores. The language model never sees more than 64 vectors per image or clip, and the cost that grows with the input stays on the vision side, paid once per image. To see when it saves scores, count them per head for $L$ text positions and $N$ visual features, and ignore the key and value projections, which also cost more over $N$ features than over 64 latents. Cross-attention straight to the features gives $LN$ scores per layer and to the latents $64L$, so each cross-attention layer saves $L(N-64)$. A resampler layer's queries are the 64 latents and its keys and values are the features joined with the latents, so it costs $64(N+64)$ scores. Flamingo stacks six, so the resampler pays for itself after
+\[
+ \frac{6\cdot64\,(N+64)}{L\,(N-64)}
+\]
+cross-attention layers. Flamingo-3B, 9B and 80B have 24, 10 and 12. The table takes $N=196$ for illustration (the NFNet's actual grid differs) and eight such frames for a clip.
+\begin{center}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{Scores per layer, $L=20$} & Resampler & \multicolumn{2}{c}{Break-even layers}\\
+Input & $N$ & direct & latents & six layers & $L=20$ & $L=200$\\
+\midrule
+One image & 196 & 3{,}920 & 1{,}280 & 99{,}840 & 37.8 & 3.8\\
+Eight frames & 1{,}568 & 31{,}360 & 1{,}280 & 626{,}688 & 20.8 & 2.1\\
+\bottomrule
+\end{tabular}
+\end{center}
+With one image and 20 text positions, no Flamingo size reaches the break-even. With eight frames only the 3B model does. The break-even falls as $1/L$, so with 200 text positions all three sizes pass in both cases.
 
 The dashed route is the original LLaVA\index{LLaVA}, by Haotian Liu\index{Liu, Haotian}, Chunyuan Li, Qingyang Wu and Yong Jae Lee \parencite{liu2023visual}. A frozen CLIP ViT-L/14 encoder (Large, with 14-pixel patches) returns grid features $H_v\in\mathbb R^{N\times d_v}$, one row per patch and no class token. A linear projector $W_p\in\mathbb R^{d_\ell\times d_v}$ maps them to $H_vW_p^\top$, using the row convention of Section~\ref{sec:26-grid}. That supplies a \textbf{visual prefix}\index{visual prefix} of $N$ positions of width $d_\ell$ ahead of the text. For a $224\times224$ image, 16-pixel patches would give $14^2=196$ positions and LLaVA's 14-pixel patches give $(224/14)^2=256$. Flamingo's resampler gives 64 whatever the grid.
 
@@ -272,7 +292,7 @@ Next the script builds photos A and B from Section~\ref{sec:26-evidence}. It che
 
 The last two printed lines, \emph{Across patches} and \emph{Across features}, repeat the Mixer example of Section~\ref{sec:26-mixer}. Predict whether applying the feature map first changes the output. The final assertion checks that it does not. The block is $(I+T)Y(I+F)$, one multiplication on the left and one on the right, and matrix multiplication is associative. A nonlinear activation between the steps can change that result. The lab does not train a resampler, a projector or time positions.
 
-A captioning model makes dozens of word choices before anyone checks the caption. If the check says only right or wrong at the end, which choices should change?
+Ask which dog stands behind the chair, and the model writes \emph{the black dog} one token at a time. Suppose a checker marks only the whole answer, right or wrong. If it says wrong, which of those choices should change?
 
 \primaryreading
 \paper{https://openreview.net/forum?id=YicbFdNTTy}{Dosovitskiy et al., 2021}{An image is worth 16x16 words: Transformers for image recognition at scale}{Trace the patch projection and position embeddings.}

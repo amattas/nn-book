@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Lab 16. Fit a Gaussian denoiser, run the DDPM sampler, then integrate flows.
+"""Lab 16. Fit a Gaussian denoiser, integrate flows, then run the DDPM sampler.
 
 Try: Set DATA_SD to 3. How does the best noise coefficient change?
 """

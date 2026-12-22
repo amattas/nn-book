@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lab 10. A one-cell LSTM holds a pulse with fixed, programmable gates.
 
-Try: Raise THRESHOLD from 0.01 to 0.1. Which headers can you still read?
+Try: Raise THRESHOLD from 0.01 to 0.1. No flag survives at keep 0.99. Which of
+the three keep fractions in the slope runs would still clear it?
 """
 
 import numpy as np

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lab 03. Compare a perceptron, a feature map, and a continuous delta update.
 
-Try: Add print(order, and_pass) just after the loop computes and_pass.
+Try: In the loop over row orders, add print(order, and_pass) just after
+the train() call that returns and_pass.
 Which of the 24 row orders need 11 passes for AND?
 """
 

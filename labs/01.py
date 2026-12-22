@@ -151,7 +151,10 @@ if __name__ == "__main__":
     assert abs(y_both - 0.88) < 1e-9 and abs(loss_both - 0.0072) < 1e-9, (y_both, loss_both)
     stuck = chain(1, 0)
     assert stuck[2] == 0 and stuck[3] == -2, f"slopes with w2 = 0: {stuck[2:]}"
-    print(f"Chain: loss {loss:g}, slopes ({dw1:g}, {dw2:g}); one step on w1 gives loss {loss_step:.2f}")
+    w1_step = 1 - 0.1 * dw1
+    assert abs(w1_step - 0.4) < 1e-9, f"first weight after one step: {w1_step}"
+    print(f"Chain: prediction {y_hat:g}, loss {loss:g}, slopes ({dw1:g}, {dw2:g}); "
+          f"one step moves w1 to {w1_step:.1f}, prediction {y_step:.1f}, loss {loss_step:.2f}")
 
     # No single sign test answers "exactly two apart", but two clipped units do.
     for c, f in examples:

@@ -115,7 +115,8 @@ assert (
 # Three tokens. C first means "compare the numbers", S means skip it;
 # L after C means "return the larger", F "return the first". After S the
 # program returns input 1 or input 2 at random (S1, S2) and fails one order.
-# A name token, big with chance u or m, follows and never affects the reward.
+# A name token, big with chance u or m, never affects the reward. The opening
+# writes it between C and the return; its position does not change the gradients.
 # Only CL pays.
 def path_probs(z, w):
     p, q = sigmoid(z), sigmoid(w)
@@ -162,8 +163,18 @@ for z, w in [(0.0, 0.0), (-6.0, 0.0)]:
     print(f"tokens {z} {w}: gradients {dz:.6g} {dw:.6g}, name {abs(sv):.6f}")
 
 # Worked numbers for PPO: generalized advantage and three clipped terms.
-gae = 1.6 + 0.9 * (-0.5)
-assert abs(gae - 1.15) < 1e-12, f"{gae=}"
+# The first error is the 1.6 of the temporal-difference step. The next move
+# misses (reward 0) and reaches a state also valued at 4, where the rollout
+# is cut off.
+delta2 = 0 + 0.9 * 4 - 4
+gae = 1.6 + 0.9 * 0.5 * delta2  # lambda = 0.5
+gae_full = 1.6 + 0.9 * 1.0 * delta2  # lambda = 1
+assert abs(delta2 + 0.4) < 1e-12, f"{delta2=}"
+assert abs(gae - 1.42) < 1e-12, f"{gae=}"
+assert abs(gae_full - 1.24) < 1e-12, f"{gae_full=}"
+two_step_return = 1 + 0.9 * 0 + 0.9**2 * 4
+assert abs(two_step_return - 4.24) < 1e-12, f"{two_step_return=}"
+assert abs(gae_full - (two_step_return - 3)) < 1e-12, f"{gae_full=}"
 
 
 def ppo_term(rho, adv, eps=0.2):
@@ -179,4 +190,6 @@ for rho, adv, value, slope in cases:
     print(
         f"PPO ratio {rho}, advantage {adv:+}: term {ppo_term(rho, adv):.1f}, slope {d:.1f}"
     )
-print(f"generalized advantage {gae:.2f}")
+print(f"second temporal-difference error {delta2:+.1f}")
+print(f"generalized advantage {gae:.2f} with lambda 0.5, {gae_full:.2f} with lambda 1")
+print(f"two-step return {two_step_return:.2f} minus value 3 gives {two_step_return - 3:.2f}")

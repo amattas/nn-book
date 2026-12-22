@@ -134,9 +134,10 @@ def loss(z):
 
 if __name__ == "__main__":
     # 1. The log reader knows lab7 and lab8. Both tie breaks end at lab.
-    for reverse in (False, True):
+    for reverse, first in ((False, (b"a", b"b")), (True, (b"l", b"a"))):
         lab_rules, _ = learn(["lab7", "lab8"], 2, reverse)
         print("lab merges", lab_rules)
+        assert lab_rules[0] == first, lab_rules
         assert lab_rules[-1][0] + lab_rules[-1][1] == b"lab", lab_rules
     lab_rules, _ = learn(["lab7", "lab8"], 2)
     lab9 = encode("lab9", lab_rules)

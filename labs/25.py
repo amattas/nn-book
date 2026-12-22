@@ -61,7 +61,10 @@ small = difference(near, 1, 0.0001)
 large = difference(near, 1, LARGE_STEP)
 print(f"second score, small and large steps: {small:.6f}, {large:.6f}")
 assert np.isclose(small, -0.140625), f"{small=}"
-if LARGE_STEP > 0.001:  # the step crosses the gap, so the winners change
+shifted = near - np.array([0, LARGE_STEP, 0])  # the lower point of the estimate
+crossed = np.flatnonzero(gate(shifted, 2)).tolist() != [0, 1]
+print(f"step {LARGE_STEP} changes the winners: {crossed}")
+if crossed:  # the winners change, so the estimate jumps
     assert large < -100, f"{large=}"
 else:  # the step stays inside the gap
     assert np.isclose(large, -0.140625), f"{large=}"

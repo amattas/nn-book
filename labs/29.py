@@ -20,14 +20,9 @@ state_mib = 32 * 8 * 128 * 128 * 2 / 2**20
 print(f"mixture {mixture:.2f}, cache {cache_gib:.0f} GiB, state {state_mib:.0f} MiB")
 assert np.isclose(mixture, 0.74) and cache_gib == 4 and state_mib == 8
 attention_cost, delta_cost = 32768 * (128 + 128), 3 * 128 * 128
-print(
-    "per-token multiply-adds", attention_cost, delta_cost, attention_cost // delta_cost
-)
-assert (attention_cost, delta_cost, attention_cost // delta_cost) == (
-    8388608,
-    49152,
-    170,
-)
+ratio = attention_cost / delta_cost
+print(f"per-token multiply-adds {attention_cost} {delta_cost}, ratio {ratio:.0f}")
+assert (attention_cost, delta_cost, round(ratio)) == (8388608, 49152, 171)
 
 leak = np.log(2)
 for step, kept, added, after_ten in [
@@ -50,35 +45,35 @@ level = A3 * (2 / leak) + (1 - A3) / leak * 5
 reading = leak * level
 print(f"long step from setting 2 toward input 5 reads {reading:.3f}, resting level {5/leak:.2f}")
 assert np.allclose([reading, 5 / leak], [4.625, 7.21], atol=5e-3)
-assert np.isclose(leak * (5 / leak), 5)
+assert np.isclose(reading, 0.125 * 2 + 0.875 * 5)
 
 a = np.array([1.0, 0.0])
 S = write(np.zeros((1, 2)), a, np.array([2.0]))
 assert np.allclose(S @ a, 2), f"{S=}"
 for cosine in [-0.6, 0.0, 0.6, 1.0]:
     b = np.array([cosine, np.sqrt(1 - cosine**2)])
+    before = (S @ b).item()
+    error = 5 - before
+    new = write(S, b, np.array([5.0]))
+    first, second = (new @ a).item(), (new @ b).item()
+    print(
+        f"cosine {cosine}: fan 2 read {before:.2f}, error {error:.2f};"
+        f" after the write fan 1 reads {first:.2f}, fan 2 reads {second:.2f}"
+    )
+    assert np.isclose(second, 5), f"{new=}, {b=}"
+    assert np.isclose(first, 2 + error * cosine), f"{new=}, {cosine=}"
+    if cosine == -0.6:
+        assert np.allclose([before, error, first], [-1.2, 6.2, -1.72]), f"{new=}"
     if cosine == 0.6:
-        before = (S @ b).item()
-        error = 5 - before
-        print(
-            f"before {before:.2f}, error {error:.2f}, old read shift {error*cosine:.2f}"
-        )
-        assert np.allclose(
-            [before, error, error * cosine], [1.2, 3.8, 2.28]
-        ), f"{before=}, {error=}"
+        assert np.allclose([before, error, error * cosine], [1.2, 3.8, 2.28])
         loss = (before - 5) ** 2 / 2
         gradient = (S @ b - 5) * b
         print(f"loss {loss:.2f}, gradient {gradient[0]}")
-        assert np.isclose(loss, 7.22) and np.allclose(
-            S - gradient, write(S, b, np.array([5.0]))
-        )
-    new = write(S, b, np.array([5.0]))
-    print("cosine", cosine, "old and new reads", new @ a, new @ b)
-    assert np.allclose(new @ b, 5), f"{new=}, {b=}"
-    assert np.allclose(new @ a, 2 + (5 - 2 * cosine) * cosine), f"{new=}, {cosine=}"
+        assert np.isclose(loss, 7.22) and np.allclose(S - gradient, new)
 
 perpendicular = np.array([0.0, 1.0])
 faded = write(S, perpendicular, np.array([5.0]), alpha=KEEP)
+print("perpendicular key with forgetting", faded[0])
 assert np.allclose(faded, [[2 * KEEP, 5.0]]), f"{faded=}"
 b = np.array([0.6, 0.8])
 gated = write(S, b, np.array([5.0]), alpha=KEEP)
@@ -87,7 +82,6 @@ assert np.allclose(gated @ b, 5), f"{gated=}"
 if KEEP == 0.9:
     assert np.allclose(faded, [[1.8, 5.0]]), f"{faded=}"
     assert np.allclose(gated, [[4.152, 3.136]]), f"{gated=}"
-print("with forgetting", faded[0])
 
 long_key = 2 * b
 unit = long_key / np.linalg.norm(long_key)

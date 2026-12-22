@@ -1,5 +1,5 @@
 \lesson{Neural language models and embeddings}{2003--2013}{You type \emph{the dog}. How could your keyboard suggest \emph{sleeps} if it has never seen those words together?}
-A phone keyboard that suggests your next word has to store each word somehow. The simplest code, called one-hot, gives every word its own switch: a list with one entry per word, all zeros except a one in that word's place. Take four words, \emph{bus}, \emph{car}, \emph{cat} and \emph{dog}. Cat's switch overlaps dog's no more than bus's does, so nothing in the code says that cats and dogs turn up in the same kinds of sentences. A keyboard needs exactly that. Say its program has read two sentences, \emph{the cat sleeps} and \emph{the dog runs}. Counting what follows \emph{dog} gives it one suggestion, \emph{runs}.
+A phone keyboard that suggests your next word has to store each word somehow. The simplest code, called one-hot, gives every word its own switch: a list with one entry per word, all zeros except a one in that word's place. Take three words, \emph{bus}, \emph{cat} and \emph{dog}. Cat's switch overlaps dog's no more than bus's does, so nothing in the code says that cats and dogs turn up in the same kinds of sentences. A keyboard needs exactly that. Say its program has read two sentences, \emph{the cat sleeps} and \emph{the dog runs}. Counting what follows \emph{dog} gives it one suggestion, \emph{runs}.
 
 Now give it a hundred more sentences. Both \emph{cat} and \emph{dog} often come before \emph{eats}, while \emph{bus} usually comes before \emph{stops} or \emph{parks}. There is still no \emph{dog sleeps}, so the count for that pair stays at zero. If you had to borrow evidence for \emph{dog}, would you take it from \emph{cat} or from \emph{bus}?
 
@@ -34,7 +34,7 @@ The preceding words form the \textbf{history}. The window keeps the last $n$ of 
 
 With $V$ symbols in the vocabulary, a table of follower counts needs up to $V^n$ rows, one for each possible history. Two words from a vocabulary of 50,000 give 2.5 billion possible histories, and most never occur in any training text. A plain counting model that has never seen \emph{the dog} can fall back to the shorter history \emph{dog}, but it cannot borrow from \emph{the cat}. Class-based counting models \parencite{brown1992class} can, but only by putting each word into one fixed cluster, so \emph{dog} either shares all of \emph{cat}'s evidence or none of it.
 
-Chapter~\ref{ch:4} found coordinates for words by compressing a count matrix. Prediction errors can teach a network the coordinates directly. The family-tree network of Chapter~\ref{ch:6} already learned a feature list for each person \parencite{hinton1986learning}. \textcite{bengio2000neural} presented a neural language model\index{language models!neural prediction} and gave a fuller account three years later \parencite{bengio2003neural}. It learns the shared word table and the prediction function together.
+Chapter~\ref{ch:4} found coordinates for words by compressing a count matrix. Prediction errors can teach a network the coordinates directly. The family-tree network of Chapter~\ref{ch:6} already learned a feature list for each person \parencite{hinton1986learning}, and Elman's recurrent network in Chapter~\ref{ch:8} grouped nouns apart from verbs just by predicting the next word. \textcite{bengio2000neural} presented a neural language model\index{language models!neural prediction} and gave a fuller account three years later \parencite{bengio2003neural}. It learns the shared word table and the prediction function together.
 
 Let the embedding table\index{word embeddings!lookup table} $E\in\mathbb R^{V\times d}$ store a row of $d$ numbers per symbol. The column vector $v_i=E^\top e_i$ holds row $i$. Join the selected vectors in order, end to end (concatenation). Use $m$ hidden units with biases $b\in\mathbb R^m$, and one score per word with biases $c\in\mathbb R^V$. The softmax in the last line turns the $V$ scores into probabilities that sum to one.
 \[
@@ -45,7 +45,7 @@ Let the embedding table\index{word embeddings!lookup table} $E\in\mathbb R^{V\ti
  p_j&=\frac{\exp(z_j)}{\sum_{k=1}^{V}\exp(z_k)} .
  \end{aligned}
 \]
-Bengio and colleagues also let $x$ feed the scores directly through an extra matrix that skips the hidden layer. On the Brown corpus their network took twice as many passes to converge without it, but reached a slightly lower perplexity. This chapter leaves it out.
+Bengio and colleagues also let $x$ feed the scores directly through an extra matrix that skips the hidden layer. On the Brown corpus their network took twice as many passes to converge without it, but reached a slightly lower perplexity. This chapter leaves it out. If you read the paper, its $m$ is our $d$, its $h$ is our $m$, its $H$ is our $W$, and its $n$ counts the predicted word, so it equals our $n+1$. Its $W$ is the skip matrix.
 
 Take new numbers, chosen to keep the arithmetic small: $n=2$, $d=2$ and $m=1$. Let the rows for \emph{the} and \emph{cat} be $(1,0)$ and $(0,2)$. The four entries of $x$ feed one hidden unit with $W=(1,0,0,-1)$ and zero bias. The unit sees $1-2=-1$ and returns $\tanh(-1)\approx-0.762$. Swap the words and $x=(0,2,1,0)^\top$, so the unit returns zero. Adding the two rows would erase that difference.
 
@@ -82,7 +82,7 @@ With $V=50{,}000$ words and $m=512$ hidden units, which arrow in the figure carr
 
 The arrow from $h$ to $p$ carries the output matrix $U$, with $V\times m=50{,}000\times512=25.6$ million weights.
 
-In 2010 Mikolov and colleagues removed the window with a recurrent network language model \parencite{mikolov2010recurrent}, which Mikolov's thesis later described in full \parencite{mikolov2012statistical}. It feeds one word at a time to a recurrent network (Chapter~\ref{ch:8}) whose hidden state carries the sentence so far, and it still learns a row per word. Chapter~\ref{ch:17} lets a decoder look back at every encoder state.
+In 2010 Mikolov and colleagues applied a recurrent network language model, which has no window, to speech recognition \parencite{mikolov2010recurrent}. Mikolov's thesis later described it in full \parencite{mikolov2012statistical}. The model feeds one word at a time to a recurrent network (Chapter~\ref{ch:8}) whose hidden state carries the sentence so far, and it still learns a row per word. Chapter~\ref{ch:17} lets a decoder look back at every encoder state.
 
 \section{One prediction updates several vectors}
 \conceptanchor{11-2}
@@ -106,7 +106,7 @@ The weight gradients follow one rule. Score $z_k=\sum_j U_{kj}h_j+c_k$ changes a
  \nabla_x\ell&=W^\top\delta\in\mathbb R^{nd}.
  \end{aligned}
 \]
-The vector $\delta$ is the sensitivity of the loss to the hidden unit's input $Wx+b$. The score error $p-e_y$ has the same form as the gate gradient in Chapter~\ref{ch:9}, with a one-hot target. Split $\nabla_x\ell$ into $n$ pieces of length $d$ and add each to the gradient of the row it came from\index{word embeddings!accumulating gradients}. When a word appears twice in the window, both pieces belong to the same row. In NumPy, \texttt{G[ids] += pieces} keeps only one of them when \texttt{ids} repeats, and the model silently trains on a different gradient. Use \texttt{np.add.at(G, ids, pieces)}, which adds every piece.
+The vector $\delta$ is the sensitivity of the loss to the hidden unit's input $Wx+b$. The score error $p-e_y$ has the same form as the expert-gate gradient in Chapter~\ref{ch:9}, with a one-hot target. Split $\nabla_x\ell$ into $n$ pieces of length $d$ and add each to the gradient of the row it came from\index{word embeddings!accumulating gradients}. When a word appears twice in the window, both pieces belong to the same row. In NumPy, \texttt{G[ids] += pieces} keeps only one of them when \texttt{ids} repeats, and the model silently trains on a different gradient. Use \texttt{np.add.at(G, ids, pieces)}, which adds every piece.
 
 Shrink everything to one number each: a one-word history ($n=1$), $d=1$, $m=1$ and a vocabulary of $V=3$ words. The word's single embedding entry is $x=0$, chosen to keep the numbers simple, with $W=1$, both biases at zero and $U=(1,0,-1)^\top$. Word one is correct. Then $h=0$, all three probabilities are $1/3$, $p-e_y=(-2/3,1/3,1/3)^\top$ and
 \[
@@ -234,11 +234,32 @@ Context & Count & Best score & Width-2 fit\\
 
 The vehicle contexts land exactly, but the difference between 9 and 7 averages away.
 
-The best scores form a $4\times4$ matrix of targets. Its four independent patterns have strengths (singular values, Chapter~\ref{ch:4}) $4.14$, $1.87$, $0.25$ and $0.25$. Two coordinates keep roughly the two strongest, animals against vehicles and the overall level, so cat and dog point the same way. The match is not exact because the fit weights each cell by its counts: a plain rank-two truncation gives cat $0.567$ for both animal contexts, where the fit gives $0.575$. The remaining patterns, cat against dog and bus against car, are equally strong. A third coordinate\index{word embeddings!vector width} takes some blend of them, and the random start (seed 42) decides which. Then the cat--dog cosine falls to $0.884$.
+The best scores form a $4\times4$ matrix of targets. Its four independent patterns have strengths (singular values, Chapter~\ref{ch:4}) $4.14$, $1.87$, $0.25$ and $0.25$. Two coordinates keep roughly the two strongest, animals against vehicles and the overall level, so cat and dog point the same way. The match is not exact because the fit weights each cell by its counts: a plain rank-two truncation gives cat $0.567$ for both animal contexts, where the fit gives $0.575$.
 
-Now the opening question. The script holds the dog--sleeps cell out of training, the way a test set is held out. The cell drops out of the real term and the noise term, and its nine occurrences leave dog's total, so dog now has 9 observations instead of 18. The script refits with two numbers per word. Dog's scores come out $1.135$ for eats, $1.059$ for sleeps and $-0.811$ for stops and parks. Bus--sleeps stays at $-1.504$, and cat--sleeps reaches its target of $0.442$. Sleeps ranks second among dog's contexts, about $1.9$ above either vehicle context, not at the bottom where Mina expected it. Compare scores within a row, not across rows. Dog's smaller total halves its noise draws per context, which raises each of its targets by $\log 2\approx0.69$ over a row with the same count and 18 observations: dog--eats sits at $\log(7/2.25)\approx1.135$ and dog--stops at $\log(1/2.25)\approx-0.811$. Training never contrasted this cell with anything. The contexts dog shares with cat pulled dog's row toward cat's, and the score for \emph{sleeps} came along with the row.
+The remaining patterns, cat against dog and bus against car, are equally strong. A third coordinate\index{word embeddings!vector width} takes some blend of them, and the random start (seed 42) decides which. Then the cat--dog cosine falls to $0.884$.
 
-A true zero count is a different experiment. The script keeps the cell in training with count zero, so noise draws still pair \emph{dog} with \emph{sleeps} and nothing pulls back. Dog--sleeps falls to $-3.768$, below both vehicle contexts at $-1.067$. In every variant the lab keeps the noise uniform over the four contexts, a simplification: with the $3/4$ power, the reduced \emph{sleeps} count would draw \emph{sleeps} less often. In this tiny table each noise draw lands on \emph{sleeps} a quarter of the time. In a real vocabulary of tens of thousands of words, noise lands on any one context rarely, so an unseen pair gets only a small push down, and short shared rows can still carry evidence from similar words. So the lab answers half of the opening question. A shared row carries cat's evidence to dog when nothing pushes the pair down. The lab does not produce the keyboard's suggestion, because a pair score gives no next-word distribution. A normalized model like the one in Section~\ref{sec:11-model} turns that kind of evidence into a suggestion, and the lab does not run one.
+Now the opening question, run both ways. The runs disagree, and what separates them is whether anything pushes the pair down. Holding the cell out leaves nothing to contrast dog with sleeps, so sleeps ranks second. Counting it as zero lets noise draws push sleeps to the bottom. Mina's prediction fails for the run she named and holds for the other.
+
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Dog's context & Held out & Counted as zero\\
+\midrule
+\emph{eats} & $1.135$ & $0.989$\\
+\emph{sleeps} & $1.059$ & $-3.768$\\
+\emph{stops} & $-0.811$ & $-1.067$\\
+\emph{parks} & $-0.811$ & $-1.067$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In the held-out run the dog--sleeps cell drops out of both the real term and the noise term, the way a test set is held out, and the script refits with two numbers per word. Sleeps sits about $1.9$ above either vehicle context. Bus--sleeps stays at $-1.504$, and cat--sleeps reaches its target of $0.442$. Training never contrasted the held-out cell with anything. The contexts dog shares with cat pulled dog's row toward cat's, and the score for \emph{sleeps} came along with the row.
+
+Compare these scores within a row, not across rows. The nine held-out occurrences also leave dog's total, so dog has 9 observations instead of 18 and $9/4=2.25$ expected noise draws per context. Over its three remaining contexts that is $6.75$ noise draws for 9 real ones, no longer one per observation. Halving the noise per context raises each of dog's targets by $\log 2\approx0.69$ over a row with the same count and 18 observations: dog--eats sits at $\log(7/2.25)\approx1.135$ and dog--stops at $\log(1/2.25)\approx-0.811$.
+
+The zero-count run is the opening's situation. The cell stays in training with count zero, so noise draws still pair \emph{dog} with \emph{sleeps} and no observation pulls back. Dog--sleeps falls to $-3.768$, below both vehicle contexts. That happens because this table is tiny: each noise draw lands on \emph{sleeps} a quarter of the time. In a real vocabulary of tens of thousands of words, noise lands on any one context rarely, so an unseen pair gets only a small push down, and short shared rows can still carry evidence from similar words. The held-out run is closer to that case. Every variant also keeps the noise uniform over the four contexts. With the $3/4$ power, the reduced \emph{sleeps} count would draw \emph{sleeps} less often.
+
+So the lab answers half of the opening question. A shared row carries cat's evidence to dog when little pushes the pair down. The lab does not produce the keyboard's suggestion, because a pair score gives no next-word distribution. A normalized model like the one in Section~\ref{sec:11-model} turns that kind of evidence into a suggestion, and the lab does not run one.
 
 Last, the script swaps the counts for dog and bus. Cat now points the same way as bus (cosine $1.000$) and away from dog ($-0.384$). The model learned from the counts alone. It had no other information about animals.
 
@@ -257,7 +278,7 @@ A sentence gives you a free answer key: hide a word and predict it from its neig
 \further{turney2010frequency}{Surveys the count-based word-context and term-document matrices that came before neural embeddings, including the weighting schemes and the SVD step used to compress them.}
 \further{pennington2014glove}{Fits word vectors by weighted least squares to the logarithm of global co-occurrence counts and derives that objective from ratios of co-occurrence probabilities.}
 \further{levy2015improving}{Ports skip-gram's preprocessing choices, such as context-distribution smoothing and subsampling, to PPMI and SVD vectors and finds that most of the gap between count-based and predictive methods closes.}
-\further{linzen2016issues}{Shows that the analogy score depends on excluding the query words, and that a baseline returning the nearest neighbour of one query word already solves many questions.}
+\further{linzen2016issues}{Shows that the analogy score depends on excluding the query words, and that a baseline returning the nearest neighbor of one query word already solves many questions.}
 \further{bojanowski2017enriching}{Builds each word vector as a sum of character n-gram vectors inside the skip-gram objective, so the model can produce vectors for words it never saw in training.}
 \further[Sections 23.1.2--23.1.4]{russell2021artificial}{Covers n-gram language models and how to smooth them, the count-based baseline that the neural model in this chapter competes with.}
 \further[Sections 24.1, 24.2 and 24.4]{russell2021artificial}{Starts from word embeddings and carries them into recurrent and transformer language models.}

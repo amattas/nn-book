@@ -42,7 +42,17 @@ pruned = np.where(np.abs(W) < 0.5, 0.0, W)
 assert np.count_nonzero(pruned != W) == 1, f"{pruned=}"
 assert np.allclose(W @ counts, [1.98, 1.02, 0.0]) and np.argmax(W @ counts) == 0, f"{W=}"
 assert np.allclose(pruned @ counts, [1.0, 1.02, 0.0]) and np.argmax(pruned @ counts) == 1
-saliency = [0.5 * 4 * 0.49**2, 0.5 * 0.25 * 0.6**2]  # (1/2) E[x_k^2] w_k^2
+# OBD on one squared-error desk: word 0 appears twice in every message, word 1 once in four.
+msgs = np.array([[2.0, 1.0], [2.0, 0.0], [2.0, 0.0], [2.0, 0.0]])
+fit = np.linalg.lstsq(msgs, msgs @ np.array([0.49, 0.6]), rcond=None)[0]
+assert np.allclose(fit, [0.49, 0.6]), f"{fit=}"
+def loss(w):
+    return 0.5 * np.mean((msgs @ w - msgs @ fit) ** 2)
+
+
+saliency = 0.5 * np.mean(msgs**2, axis=0) * fit**2  # (1/2) E[x_k^2] w_k^2
+actual = [loss(np.where(np.arange(2) == k, 0.0, fit)) - loss(fit) for k in range(2)]
+assert np.allclose(actual, saliency), f"{actual=}, {saliency=}"
 assert round(saliency[0], 2) == 0.48 and np.isclose(saliency[1], 0.045), f"{saliency=}"
 print("Coach, coach, platform:", W @ counts, "pruned:", pruned @ counts)
 
@@ -61,6 +71,10 @@ assert np.allclose(soft[2], [0.446, 0.488, 0.066], atol=5e-4), f"{soft=}"
 assert np.allclose(soft[4], [0.411, 0.430, 0.159], atol=5e-4), f"{soft=}"
 assert np.allclose(soft[8], [0.378, 0.387, 0.235], atol=5e-4), f"{soft=}"
 assert np.allclose(softmax(z / 8), [0.340, 0.341, 0.320], atol=5e-4), f"{z=}"
+sure = np.log([0.45, 0.5499, 0.0001])  # a more confident teacher
+gap1, gap4 = soft[1][2] - softmax(sure)[2], soft[4][2] - softmax(sure / 4)[2]
+assert np.isclose(gap1, 0.0099) and round(softmax(sure / 4)[2], 3) == 0.056, f"{gap1=}"
+assert round(gap4 / gap1) == 10, f"{gap1=}, {gap4=}"
 grad = softmax(z) - teacher  # tau = 1
 z1 = z - grad  # one step, step size one
 p1 = softmax(z1)
@@ -181,6 +195,8 @@ def storage(m, n, block=64, r=1, show=True):
 
 small = storage(3, 3)
 assert small == (19, 18, 12), f"Small layer bytes: {small}"
+towns = {t: (small[0] - small[2] + small[2] * t, small[1] * t) for t in (1, 2)}
+assert towns == {1: (19, 18), 2: (31, 36)}, f"{towns=}"  # shared base, per-town adapters
 total, dense, adapter = storage(4096, 4096, r=RANK)
 share = {r: storage(4096, 4096, r=r, show=False)[0] / dense for r in (8, 16)}
 assert round(share[8], 3) == 0.270 and round(share[16], 3) == 0.273, f"{share=}"

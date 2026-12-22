@@ -189,6 +189,19 @@ if __name__ == "__main__":
     shares = np.round(np.array([in_pictures, in_reversals, in_mixture]) / sweeps, 3)
     print("tau 0.5 Gibbs from 11011111: share in pictures, reversals, mixture", shares)
     assert np.array_equal(shares, [0.246, 0.232, 0.014]), f"{shares=}"
+    # Exact equilibrium shares over all 256 states: reversals tie the pictures.
+    S8 = np.array(list(product((-1, 1), repeat=8)))
+    p8 = np.exp(0.5 * np.einsum("ki,ij,kj->k", S8, W8, S8) / 0.5)
+    p8 /= p8.sum()
+    landmarks = [pictures, -pictures, [mixture], [-mixture]]
+    exact = [sum(p8[(S8 == t).all(axis=1)].sum() for t in group) for group in landmarks]
+    exact = np.round(exact, 3)
+    print("tau 0.5 exact: pictures, reversals, mixture, reversed mixture", exact)
+    assert np.array_equal(exact, [0.247, 0.247, 0.011, 0.011]), f"{exact=}"
+    nearest = np.min((S8[:, None, :] != np.vstack(landmarks)[None]).sum(axis=2), axis=1)
+    near = p8[nearest <= 2].sum()
+    print(f"tau 0.5 exact: {near:.3f} within two squares of these states")
+    assert near > 0.985, f"{near=}"
     # Parallel versus sequential updates for two units that want to agree.
     W2 = np.array([[0, 1], [1, 0]])
     start = np.array([1, -1])
@@ -308,12 +321,13 @@ if __name__ == "__main__":
     for k, (i, j) in enumerate(pair_index):
         J[i, j] = J[j, i] = theta[7 + k]
     bias = np.append(theta[4:7], theta[3])
-    s, even_count, samples = np.ones(4), 0, 20000
-    for _ in range(samples):
+    s, even_count, burn_in, samples = np.ones(4), 0, 200, 20000
+    for sweep in range(burn_in + samples):
         for i in range(4):
             f = J[i] @ s + bias[i]
             s[i] = 1 if rng.random() < 1 / (1 + np.exp(-2 * f)) else -1
-        even_count += np.count_nonzero(s[:3] == 1) % 2 == 0
+        if sweep >= burn_in:
+            even_count += np.count_nonzero(s[:3] == 1) % 2 == 0
     sampled = even_count / samples
-    print(f"parity: {sampled:.3f} of {samples} Gibbs samples are even")
-    assert round(sampled, 3) == 0.976, f"{sampled=}"
+    print(f"parity: {sampled:.3f} of {samples} Gibbs samples are even after {burn_in} burn-in sweeps")
+    assert round(sampled, 3) == 0.976 and abs(sampled - learned) < 0.01, f"{sampled=}, {learned=}"
