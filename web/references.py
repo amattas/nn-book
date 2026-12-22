@@ -21,8 +21,18 @@ def load():
 def words(value):
     # The CSV uses plain text for math and typography.
     value = value.replace(r"\emph{", "{")
-    for tex, plain in [(r"\tanh", "tanh"), (r"\top", "T"), (r"\beta", "beta"), (r"\Lambda", "Lambda"),
-                       (r"\times", "x"), (r"\&", "&"), (r"\ln", "ln"), (r"\bar", "")]:
+    # "Chapter~\ref{ch:21}" prints as "Chapter 21".
+    value = re.sub(r"\\ref\{ch:(\d+)\}", r"\1", value)
+    for tex, plain in [
+        (r"\tanh", "tanh"),
+        (r"\top", "T"),
+        (r"\beta", "beta"),
+        (r"\Lambda", "Lambda"),
+        (r"\times", "x"),
+        (r"\&", "&"),
+        (r"\ln", "ln"),
+        (r"\bar", ""),
+    ]:
         value = value.replace(tex, plain)
     return "".join(c for c in value.casefold() if c.isalnum())
 
@@ -71,8 +81,9 @@ def check_record(key, number, pointer, row, bibliography):
     if "original-date" in entry:
         year = f'{entry["original-date"]["date-parts"][0][0]}/{year}'
     expected_title = entry["title"] + (f" ({pointer})" if pointer else "")
-    expected_url = ("https://doi.org/" + entry["DOI"] if entry.get("DOI")
-                    else entry.get("URL", ""))
+    expected_url = (
+        "https://doi.org/" + entry["DOI"] if entry.get("DOI") else entry.get("URL", "")
+    )
     # The COLM forum is still behind a verification screen. Keep the DOI
     # until the proceedings page can be checked against the published paper.
     open_copy = entry.get("DOI", "").startswith("10.52202/") and key != "gu2024mamba"
@@ -80,15 +91,25 @@ def check_record(key, number, pointer, row, bibliography):
         expected_url = entry["URL"]
     # APA adds the given-name initial to distinguish authors with the same surname.
     if first.get("given"):
-        initials = " ".join(f"{part[0]}." for part in first["given"].replace("-", " ").split())
+        initials = " ".join(
+            f"{part[0]}." for part in first["given"].replace("-", " ").split()
+        )
         for prefix in (f"{initials} ", f"{first['given'][0]}. "):
             if author.startswith(prefix):
                 author = author.removeprefix(prefix)
                 break
-    if not family or not author.startswith(family) or not re.search(r"\b" + year + r"[ab]?\b", author):
-        raise ValueError(f"Chapter {number}, {key}: expected {family}, {year} in {author}")
+    if (
+        not family
+        or not author.startswith(family)
+        or not re.search(r"\b" + year + r"[ab]?\b", author)
+    ):
+        raise ValueError(
+            f"Chapter {number}, {key}: expected {family}, {year} in {author}"
+        )
     if words(expected_title) != words(title) or expected_url != url:
-        raise ValueError(f"Chapter {number}, {key}: title or link differs from bibliography")
+        raise ValueError(
+            f"Chapter {number}, {key}: title or link differs from bibliography"
+        )
 
 
 def compare_readings(sources):
@@ -97,7 +118,9 @@ def compare_readings(sources):
 
     bibliography = load()
     registry_differences(bibliography)
-    with Path("sources/timeline-sources.csv").open(encoding="utf-8", newline="") as stream:
+    with Path("sources/timeline-sources.csv").open(
+        encoding="utf-8", newline=""
+    ) as stream:
         for row in csv.DictReader(stream):
             if row["bibkey"] not in bibliography:
                 raise ValueError(f"Missing timeline source: {row['bibkey']}")
@@ -108,7 +131,7 @@ def compare_readings(sources):
         keys = iter(re.findall(r"\\nocite\{([^}]+)\}", tex)[-1].split(","))
         for m in re.finditer(r"\\(paper|further)(?:\[(.*?)\])?(?=\{)", tex):
             primary = m[1] == "paper"
-            fields, _ = args(tex[m.end():], 4 if primary else 2)
+            fields, _ = args(tex[m.end() :], 4 if primary else 2)
             key = next(keys) if primary else fields[0]
             expected.append((chapter, primary, fields, m[2], key))
         if next(keys, None):
@@ -122,17 +145,23 @@ def compare_readings(sources):
             check_record(key, chapter, pointer, row, bibliography)
             number, author, title, url, prompt = row
             if number != chapter or words(fields[-1]) != words(prompt):
-                raise ValueError(f"readings.csv:{line} differs from Chapter {chapter}: {prompt}")
+                raise ValueError(
+                    f"readings.csv:{line} differs from Chapter {chapter}: {prompt}"
+                )
             if pointer and words(pointer) not in words(title):
                 raise ValueError(f"readings.csv:{line} missing {pointer} in {title}")
             if primary and fields[:3] != [url, author, title]:
-                raise ValueError(f"readings.csv:{line} primary attribution, title or URL differs")
+                raise ValueError(
+                    f"readings.csv:{line} primary attribution, title or URL differs"
+                )
     print(f"Checked {len(expected)} reading entries")
 
 
 def compare(pages, bibliography):
     sections = re.findall(
-        r"\\refsection\{(\d+)\}(.*?)\\endrefsection", Path("build/book.bbl").read_text(), re.S
+        r"\\refsection\{(\d+)\}(.*?)\\endrefsection",
+        Path("build/book.bbl").read_text(),
+        re.S,
     )
     chapters = [html for key, (_, html) in pages.items() if key.isdigit()]
     count = dois = 0
