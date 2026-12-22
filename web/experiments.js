@@ -150,7 +150,7 @@ for (const id of ['03-2', '06-1']) {
 }
 const recording = document.createElement('code');
 recording.textContent = 'lab9';
-experiment('18-3', ['How many position pairs does a layer score for the ', recording,
+experiment('19-3', ['How many position pairs does a layer score for the ', recording,
   ' recording? Change the video grouping or audio hop and compare with 180 positions and 32,400 pairs.'],
   [['Frames per group', [1,2,4,8]], ['Audio hop in samples', [160,320], 320], ['Frame order', ['Original','Swap first two']]],
   (frames, hop, order) => {
@@ -161,14 +161,14 @@ experiment('18-3', ['How many position pairs does a layer score for the ', recor
     return '2 text + '+audio+' audio + '+video+' video = '+total+' positions, '+total**2+
       ' pairs.\nFirst pixel in two frames: '+patch.join(', ')+'. Their average is always 127.5.';
   });
-experiment('29-1', 'When does the flash appear to come first?',
+experiment('30-1', 'When does the flash appear to come first?',
   [['Microphone delay (s)', [0,0.5,0.6,0.7,1]], ['Shift both clocks (s)', [0,10]]],
   (delay, shift) => {
     const click = 2 + Math.round(delay*10) + shift*10;
     const flash = 8 + shift*10;
     return 'Click '+click/10+' s, flash '+flash/10+' s. '+(click===flash ? 'Tie.' : click<flash ? 'Click first.' : 'Flash first.');
   });
-experiment('31-1', 'Would one more attempt help the verifier?',
+experiment('32-1', 'Would one more attempt help the verifier?',
   [['Attempts', Array.from({length:64},(_,i)=>i+1)], ['Persuasive errors (%)', [0,1,2,5,10], 2]],
   (n, rate) => {
     const bad = rate/100;

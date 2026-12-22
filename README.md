@@ -1,14 +1,14 @@
 # A History of Neural Networks
-By Anthony Mattas, Agents, and Friends · Version 2027.0 Beta
+By Anthony Mattas · Version 2027.0 Beta
 
-[Download the PDF](book.pdf) · [Contributors](manuscript/back/contributors.tex)
+[Download the PDF](book.pdf) · [License and contributing](manuscript/back/contributors.tex)
 
 ## Licenses
 
-The book and original artwork use [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The labs, code examples, and tooling use [MIT](LICENSES/MIT.txt). See [LICENSE](LICENSE) for scope and [third-party notices](THIRD-PARTY-NOTICES.txt) for external credits and licenses.
+The book and original artwork use [CC BY-NC-SA 4.0](LICENSES/CC-BY-NC-SA-4.0.txt), which allows free noncommercial use. The author keeps the right to sell the book. The labs, code examples, and tooling use [MIT](LICENSES/MIT.txt). See [LICENSE](LICENSE) for scope and [third-party notices](THIRD-PARTY-NOTICES.txt) for external credits and licenses.
 
 ## Reading paths
-Start with the opening example of each chapter. At Going deeper, follow the math, jump to the lab or continue to the next chapter. Chapter 2 has a one-page notation sheet. Chapter 18 compares text, image, audio and video tokens using the same one-second recording.
+Start with the opening example of each chapter. At Going deeper, follow the math, jump to the lab or continue to the next chapter. Chapter 2 has a one-page notation sheet. Chapter 19 compares text, image, audio and video tokens using the same one-second recording.
 
 Look up a name or term in the alphabetical Index. The Concept index links each topic to the chapter opening, the section that explains the method, and the chapter's lab.
 
@@ -24,11 +24,11 @@ The build leaves [book.pdf](book.pdf) beside [book.tex](book.tex) and writes log
 | To change | Open |
 |---|---|
 | A chapter or its lab | Match the numbers in [chapters/](chapters/) and [labs/](labs/), for example [Chapter 1](chapters/01.tex) and [Lab 1](labs/01.py). |
-| Chapter order or groups | [manuscript/contents.tex](manuscript/contents.tex) loads Chapters 1 through 31. [Navigation](manuscript/front/navigation.tex) groups them on the contents page. |
+| Chapter order or groups | [manuscript/contents.tex](manuscript/contents.tex) loads Chapters 1 through 32. [Navigation](manuscript/front/navigation.tex) groups them on the contents page. |
 | Opening pages | [Cover](manuscript/front/cover.tex), [foreword](manuscript/front/foreword.tex) and [reading guide](manuscript/front/guide.tex) in [manuscript/front/](manuscript/front/). |
 | Timelines | [Chapter 1](chapters/01.tex) contains the main map. [Training targets](manuscript/timelines/objectives.tex), [architectures](manuscript/timelines/branches.tex) and [computing costs](manuscript/timelines/efficiency.tex) have companion maps. Check dates against [the timeline sources](sources/timeline-sources.csv). |
 | Appendix and indexes | [Math and debugging](manuscript/back/reference.tex), [Concept index](manuscript/back/concepts.tex) and [alphabetical Index](manuscript/back/subject-index.tex) in [manuscript/back/](manuscript/back/). |
-| Credits and corrections | [Contributors](manuscript/back/contributors.tex) lists people and model versions. [Errata and change log](manuscript/back/errata.tex) closes the book and covers full releases only. |
+| License and corrections | [License and contributing](manuscript/back/contributors.tex) gives the terms and how to contribute. [Errata and change log](manuscript/back/errata.tex) closes the book and covers full releases only. |
 | Page layout, type, colors or shared commands | [manuscript/style/design.tex](manuscript/style/design.tex) defines the page, chapter and figure styles. |
 | Citations and reading prompts | [sources/references.bib](sources/references.bib) supplies every chapter's bibliography. [sources/readings.csv](sources/readings.csv) lists linked readings by chapter with their prompts. Some papers recur across chapters and some hosts require institutional access. |
 
@@ -49,10 +49,10 @@ The first command refreshes the SVG and PNG artwork for video. The second genera
 Use Python 3.10 or later with NumPy 1.24 or later. CI runs every lab on Python 3.10 with NumPy 1.24 on Linux and Windows and checks the reference output on Python 3.12 with NumPy 2.5.4 on Linux. No dataset downloads, GPU or API keys required.
 
     python -m pip install -r requirements.txt
-    python labs/18.py
+    python labs/19.py
     python run_labs.py
 
-The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. A successful run ends with `All 31 labs passed.` The comparison is exact. Even a rounding difference in the last digit can fail it when every assertion passes. Below the first `@@` line, `-` marks the saved output and `+` marks your run. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.
+The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. A successful run ends with `All 32 labs passed.` The comparison is exact. Even a rounding difference in the last digit can fail it when every assertion passes. Below the first `@@` line, `-` marks the saved output and `+` marks your run. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.
 
 ## Extend the book
 Copy a chapter fragment, change its `\lesson` heading and supply a matching lab. Update [the chapter list](manuscript/contents.tex) and [the grouped contents page](manuscript/front/navigation.tex). The runner checks the lab numbers against the chapter list. When adding chapters, update the final chapter number in the [Going deeper cue](manuscript/style/design.tex) and the [reading guide](manuscript/front/guide.tex).
@@ -89,7 +89,7 @@ The dev path follows main. Before the first stable release, the root opens dev. 
 ## Cut a release
 
 1. Set version.json and the cover in book.tex. The initial cover reads 2027.0 Beta and the tag is 2027.0.0-beta1. The first full release would use 2027.0 and 2027.0.0. Keep README.md and AGENTS.md in sync.
-2. Review [contributor names and agent versions](manuscript/back/contributors.tex) and the [credit notes](manuscript/back/DECISIONS.md). For each full release, update [the errata and change log](manuscript/back/errata.tex) with the version, date, changes and verified corrections. Preserve earlier entries and exclude prereleases.
+2. Review [License and contributing](manuscript/back/contributors.tex) and credit any outside contributors who opted in. For each full release, update [the errata and change log](manuscript/back/errata.tex) with the version, date, changes and verified corrections. Preserve earlier entries and exclude prereleases.
 3. Merge to main and wait for Checks to pass. Under Actions → Release → Run workflow, select main and enter the bare tag from version.json. Leave dry-run enabled for the first pass.
 4. Run again with dry-run disabled. The shared release workflow checks main, tags it and creates the release. The book workflow builds the tag, attaches book.pdf and reader.zip, then publishes the stable Pages version. Betas get prerelease downloads and stay off the stable menu.
 5. If a job fails after tagging, rerun the failed jobs from that workflow run. Starting a new release with an existing tag will fail.

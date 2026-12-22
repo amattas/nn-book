@@ -1,250 +1,266 @@
-\lesson{What comes next?}{Research outlook · December 2026}{If a program can try again, can a second attempt make its answer worse?}
-In Chapter~\ref{ch:30} you could check a path by replaying three moves. How much can you tell about a program from a few tests? In Chapter~\ref{ch:27}, swapping two inputs exposed a faulty function. Now ask a program to write a function that returns the largest number in a nonempty list. The first version starts with the first number. The second starts with zero. Both replace \texttt{best} whenever they see a larger number. Which version would you keep?
+\lesson{Reasoning, search and inference-time compute}{2016--2025}{Start at 2. You can add 3 or double the number. Can you reach 14 in exactly three moves?}
 
-\begin{verbatim}
-def largest(xs):              def largest(xs):
-    best = xs[0]                  best = 0
-    for x in xs:                  for x in xs:
-        best = max(best, x)           best = max(best, x)
-    return best                   return best
-\end{verbatim}
+A trained network usually answers in one pass. Suppose it keeps its weights and spends more work before it answers: it tries alternatives, checks steps or asks itself again. Does the extra effort ever pay? Start with the puzzle above, where every step can be checked on a whiteboard.
 
-A checker tries the list \texttt{[3, 1, 4]}. Both versions return four. Suppose it breaks ties by picking the shorter program. The second version wins the tie-break.
+One tempting rule is to get as close to 14 as you can at each turn. Adding 3 gives 5, closer than the 4 you get by doubling. From 5, doubling gives 10, closer than 8.
 
-\readerpair{Both programs passed. I need a test that makes them disagree.}{What would keep the starting zero in the lead?}
+\readerpair{Closest each turn: 5, then 10, then 13, one short of 14.}{So the rule failed somewhere. Which move would you take back?}
 
-Before you read on, pick a list of two or three numbers that makes the programs disagree.
+The same choice, commit to the move that looks best or spend effort on the alternatives, runs through a famous match. In March 2016 AlphaGo, a Go program that searched through possible continuations before every move, beat Lee Sedol, winner of 18 international titles, four games to one \parencite{silver2017masteringgo}. From 2022, language models solved more arithmetic word problems when they wrote out intermediate steps and when several sampled answers voted \parencite{wei2022chain,wang2023self}. In both cases the trained network stayed the same. Only the work spent on each question changed.
 
-Try \texttt{[-5, -2]}. After the first trip through each loop, what does \texttt{best} hold? The first program keeps $-5$. The second keeps zero. After both trips the second program, which the checker picked, returns zero, a number that never appeared in the list. The first program returns $-2$.
+Three moves give only 8 paths, so you could try them all. Ten moves give 1,024 paths, and forty give more than a trillion. A program that cannot try everything can still hedge by keeping several paths in a list. Each turn it extends every path by both moves, rates each result by its distance from 14, and keeps the best few. Keeping the best $k$ paths this way is called \textbf{beam search}\index{beam search}, with a beam of width~$k$. Translation programs use the same idea to choose among whole sentences. The arithmetic rules supply the moves here. A trained model could play both parts: it could suggest a move such as doubling 7, or rate 8 as unlikely to lead to 14. Distance to 14 stands in for that learned rating.
 
-\section{When should a system keep thinking?}
-The checker discarded a good answer when it saw the second attempt. How often does that happen?
-
-Run this process on many problems. Keep a hidden set of tests the checker never sees. Each proposed program is a candidate. \textbf{Candidate coverage}\index{candidate coverage} is the share of problems where at least one candidate passes the hidden tests. \textbf{Selected accuracy}\index{selected accuracy} is the share where the checker's pick passes. At $80\%$ coverage and $60\%$ selected accuracy, a better checker could add at most 20 percentage points with the same candidates.
-
-Chapter~\ref{ch:30} calls the work spent answering a question \emph{inference-time compute}. Researchers also call it \textbf{test-time compute}\index{inference-time compute}. Test time here means when you use the trained model, whether or not you run any tests on programs. Would you spend the next second generating another program, revising the winner, or looking for a failing test? The experiments proposed in this chapter test hypotheses about when extra work pays off.
-
-\brush{Attempts are independent if one result leaves the chances of the next unchanged. For independent attempts at writing a program, multiply the chances of failure to find the chance that all fail. The chance of missing every time shrinks as the budget grows. For $0<a<1$, the derivative of $a^n$ with respect to $n$ is $a^n\log a$, which is negative. Appendix~\ref{ch:A} reviews probability and gradients.}
-\conceptanchor{31-1}
-
-Suppose a generator independently solves a particular problem with probability $p$ per attempt. Call the probability of at least one success in $n$ tries $A_n$. A perfect checker, or verifier, always recognizes a correct program. Researchers call this \textbf{oracle selection}\index{oracle selection}. The only way to fail is to miss every time. One more try helps exactly when all $n$ tries failed and the next succeeds.
-\[
- A_n=1-(1-p)^n,\qquad A_{n+1}-A_n=p(1-p)^n.
-\]
-At $p=0.35$, two tries give $1-0.65^2=0.5775$. A third adds $0.35(0.65)^2=0.147875$.
-
-If solving the problem is worth one unit and each additional call costs $c$, add a draw to a batch\index{inference-time compute!stopping rule} launched all at once while $p(1-p)^n>c$. At $c=0.10$ the third draw adds $0.148>0.10$ but the fourth adds $0.35(0.65)^3\approx0.096<0.10$. Stop at three.
-
-If a perfect checker can stop you after the first success, you make draw $n+1$ only if the first $n$ fail. That happens with probability $(1-p)^n$. The expected gain $p(1-p)^n$ and cost $c(1-p)^n$ share that factor. Keep trying while $p>c$. At $p=0.35$ and $c=0.10$ you stop only when a program passes.
-
-\subsection{The verifier's blind spot}
-\textcite{dorner2025rocnreroll}\index{Dorner, Florian E.} study how ranking errors affect selection as the sample grows. Try a constructed example. A shorter program that starts at zero can tie a correct one on the visible tests and win the tie-break. In this example, call a wrong program that the checker ranks above every correct one a \textbf{persuasive error}\index{persuasive error}.
-
-Imagine three types of candidate. An ordinary wrong answer occurs with probability $0.63$, a correct answer with $0.35$, and a persuasive error with $0.02$. Assign scores $0,1,2$ respectively.
-
-A successful sample has no persuasive error (probability $0.98^n$ for this condition) and at least one correct answer. Every sample made entirely of ordinary errors (probability $0.63^n$) also has no persuasive error. Subtract this subset to get selected accuracy $B_n$,
-\[
- B_n=0.98^n-0.63^n.
-\]
-For a continuous approximation, $B'(n)=0.98^n\log(0.98)-0.63^n\log(0.63)$. Setting it to zero gives
-\[
- n^*=\frac{\log\!\left(\log(0.63)/\log(0.98)\right)}{\log(0.98/0.63)}
- \approx 7.08.
-\]
-Six, seven and eight attempts give about 82.3\%, 82.9\% and 82.6\% selected accuracy. Could there be another peak? The gain
-\[
- B_{n+1}-B_n=0.37(0.63)^n-0.02(0.98)^n
-\]
-is positive only while $(0.98/0.63)^n<18.5$. The ratio grows past that cutoff between six and seven. Seven is the unique best budget\index{verification budget}.
-
-At 64 attempts, selected accuracy is only 27.4\%, even though a correct candidate is almost certain to exist. A persuasive error appears about $73\%$ of the time ($1-0.98^{64}\approx0.726$) and always beats the correct answers. In the plot, watch the gap widen after seven attempts. A report of candidate coverage alone would hide the failure.
+\Needspace{16\baselineskip}
+With room for two paths, which second-move results survive? Write out all four, then look for them in the diagram.
 
 \begin{visual}
 % figure-id: 31-1
-\begin{tikzpicture}[x=.172cm,y=4.1cm]
-\foreach \y/\val in {0/0,.25/25,.5/50,.75/75,1/100}{
-\draw[ink!16] (0,\y)--(64,\y);
-\node[left] at (0,\y) {\val\%};}
-\draw[ink] (0,1)--(0,0)--(64,0);
-\foreach \x in {1,8,16,32,48,64}{\node[below] at (\x,0) {\x};}
-\draw[signal] plot[domain=1:64,samples=64] (\x,{1-pow(.65,\x)});
-\draw[draw=coral,line width=1.7pt,dash pattern=on 6pt off 3pt,preaction={draw=navy,line width=2.9pt,dash pattern=on 6pt off 3pt}] plot[domain=1:64,samples=64] (\x,{pow(.98,\x)-pow(.63,\x)});
-\draw[pointmark] (7,.82874) circle (3pt);
-\draw[trace] (12,.5) to[out=155,in=-75] (7,.8);
-\node[note,anchor=west] at (12,.5) {7 tries, 82.9\%};
-\draw[pointmark] (64,.27445) circle (3pt);
-\node[note,anchor=east] at (64,.152) {64 tries, 27.4\%};
-\node[navy,below] at (42,1) {At least one correct};
-\node[navy,above] at (43,.58) {Selected answer correct};\draw[trace] (43,.58) to[bend right=16] (43,.44);
-\node[rotate=90] at (-10,.5) {Probability};
-\node at (32,-.21) {Number of attempts};
+\begin{tikzpicture}
+\node[box] (s) at (0,0) {2};
+\node[box] (a) at (2.5,1.2) {5};
+\node[box] (b) at (2.5,-1.2) {4};
+\node[box] (c) at (5,1.8) {10};
+\node[box] (d) at (5,.6) {8};
+\node[box] (e) at (5,-.6) {8};
+\node[box] (f) at (5,-1.8) {7};
+\node[rewardbox] (g) at (8,-1.8) {14};
+\draw[flow,thick] (s.east) to[out=0,in=180] node[above=4pt,near end] {$+3$} (a.west);
+\draw[flow,thick] (s.east) to[out=0,in=180] node[below=4pt,near end] {$\times2$} (b.west);
+\draw[flow,thick] (a.east) to[out=0,in=180] node[above=4pt] {$\times2$} (c.west);
+\draw[flow,thick] (a.east) to[out=0,in=180] node[below=4pt] {$+3$} (d.west);
+\draw[flow,thick] (b.east) to[out=0,in=180] node[above=4pt] {$\times2$} (e.west);
+\draw[flow,thick] (b.east) to[out=0,in=180] node[below=4pt] {$+3$} (f.west);
+\draw[flow,thick] (f.east) -- node[above]{$\times2$} (g.west);
 \end{tikzpicture}
-\caption{An exact calculation for a synthetic verifier. The dashed curve shows how often the checker picks a correct answer. It peaks at seven attempts. The gap between the curves measures selection failures.}
+\caption{All four second moves, with one last move drawn. Which second-move result can still land on 14?}
 \end{visual}
 
-\textcite{snell2025scaling} compared revising a solution\index{inference-time compute!revision and resampling} with drawing fresh samples on math problems. Revisions helped most on easier problems. A benchmark is a shared set of problems for comparing systems. In a 2026 preprint, \textcite{bilal2026refining}\index{Bilal, Ahsan} report that refining several solutions before voting beat both plain voting and selection by a separate verifier on competition math benchmarks including MATH500 and AMC. You can't tell from the preprint date whether the paper has passed peer review.
+Ranked by distance from 14, the second-move results come out 10, 8, 8, 7. A list of width two keeps 10 and the first 8. From 10 you get 13 or 20, and from 8 you get 11 or 16. The puzzle does have an answer: $2\to4\to7\to14$, doubling, adding 3 and doubling again. The closest-each-turn rule went wrong on its first move: it took 5, but 4 starts the only winning path. The width-two list kept 4 through move one. After move two its path ranked last, so the list threw it away one move before it paid off. A width of four would have kept it. Count the candidate moves the search writes down, called \textbf{proposals}: width four makes $2+4+8=14$, against $2+4+4=10$ for width two. A better rating would also have kept the winning path.
 
-\researchtest{Does revision beat resampling on code?}
-\textbf{Hypothesis.} At the same token budget, revising the best program solves more new problems than drawing fresh programs.
+Wider lists, AlphaGo's search and sampled votes all spend \textbf{inference-time compute}\index{inference-time compute}: extra computation a trained system spends on one question to get a better answer, with its weights fixed. It is also called test-time compute. In this chapter it is counted in proposals, and for a language model in generated tokens. Here \textbf{reasoning}\index{reasoning} means writing intermediate steps or trying alternatives before answering. You can count those actions without knowing how the network chose them.
 
-Group related problems before splitting the data. Give both methods the same held-out problems, total generated tokens and budget for checker calls. To vote on programs, run them on shared inputs. Group those that return the same outputs and pick a representative from the largest group, breaking ties at random. Keep the final tests hidden. Measure selected accuracy and candidate coverage.
+\brush{How many paths are there? With two choices per move, three moves give $2^3=8$, and only one reaches 14, so a path chosen by fair coin flips wins with probability $1/8$. How does a game program score a move? Section~\ref{sec:31-go} averages results, where one player's win, $+1$, is the other's loss, $-1$, and adds an exploration bonus built on a square root: after 9 visits, $\sqrt9=3$. AlphaGo Zero's training loss uses the natural logarithm, where $-\log0.5\approx0.693$, and raises visit counts to a power: with exponent 2, a count of 8 becomes 64. When do votes help? Section~\ref{sec:31-vote} treats samples as independent, so their probabilities multiply. Three samples each right with probability $0.6$ are all right with probability $0.6^3=0.216$. One wrong sample can sit in any of three places, so exactly two are right with probability $3(0.6)^2(0.4)=0.432$. Appendix~\ref{ch:A} reviews sums, probabilities and logarithms, and Section~\ref{sec:A-expect} reviews expectations.}
 
-\textbf{Test.} Subtract the selected accuracy of resampling from that of revision. How much might this difference vary on a new set of problems? Draw whole problem groups with replacement, keeping both methods' results together. Repeat many times. Keep the middle 95 percent of these differences to get a paired bootstrap interval\index{bootstrap interval}.
+\section{Working backward from the goal}\label{sec:31-backward}
+The list of width two lost 7 because distance cannot see that a number one move from the end is special. The last move itself can tell you which numbers those are. Work backward from 14\index{search by working backward}: undoing $+3$ gives 11, and undoing a double gives 7. Knowing that the last move must start from 7 or 11 picks out the second-move result to keep. Of the four second-move results, only 7 qualifies, the middle stop of the opening's answer $2\to4\to7\to14$.
 
-An interval entirely above zero supports the hypothesis. One entirely at or below zero refutes it. Otherwise the result is inconclusive. Use this same rule for the comparisons below, keeping examples from the same source together.
+A search that gives 7 and 11 priority after move two therefore keeps the winning path even at width two. The backward step costs two small checks, a subtraction and a halving, and it is exact. It never rates a dead end highly and never misses a number that can still win. Halving works only for even targets, and a program that halves an odd number without checking parity will propose a predecessor that does not exist. Try a target of 16 before reading on: which two numbers lead to it in one move, and can either be reached in two?
 
-If coverage stays flat as the number of attempts grows, check whether the candidates repeat the same mistakes. If coverage far exceeds selected accuracy, inspect how the checker ranks the candidates.
+For 16 the predecessors are 13 and 8. Two of the second-move results are 8, so two paths reach 16. The same step can prove a target impossible without trying every path. For 15 the predecessors are 12 and 7.5, and 7.5 is not a whole number. No two-move result equals 12, so no three-move path reaches 15. The lab checks this against all eight endings: 10, 11, 11, 13, 14, 16, 16 and 20.
 
-\subsection{Which steps deserve another pass?}
-A model can also spend more time inside a single prediction. Recall the loop in Chapter~\ref{ch:20} and the router in Chapter~\ref{ch:24}. A \textbf{looped mixture}\index{mixture of experts!looped blocks} runs the same block of experts with the same weights several times during one prediction. The router can pick different experts on each pass. Imagine a block with eight experts. If the router picks two per token on each of three passes, that costs six expert calls. Those calls could touch as few as two distinct experts or as many as six.
+Working backward fits a puzzle with one goal and two exact moves. The next section needs a rating for positions where nobody can work backward, because the end of the game is a hundred moves away.
 
-In a September 2026 preprint, \textcite{chen2026scaling}\index{Chen, Yanbei} report that a looped mixture matched an unlooped mixture with roughly twice as many parameters on reasoning benchmarks at the same training cost.
+\section{How a board game guides the search}\label{sec:31-go}
+\conceptanchor{31-2}
+The puzzle had an exact check for the last move, and its distance rule misled the search only one move early. In Go nobody can work backward from the end, and a rough rating can mislead the search many moves early, not one. Two players take turns placing stones to surround territory on a $19\times19$ board. A player can sacrifice stones to secure territory, so counting stones misleads the way distance did. A typical position offers about 250 legal moves and a game lasts about 150 moves, so no list could hold every continuation \parencite{silver2016mastering}. Go also adds an opponent who picks moves against you, which changes how results are added up.
 
-\textbf{Hypothesis.} Letting the router choose again improves reasoning accuracy. Compare correct-answer rates on the same problems at six expert calls per token. For the baseline, reuse each token's first pair of experts on all three passes. Subtract that accuracy from the accuracy with fresh choices.
+In October 2015 a program called AlphaGo\index{AlphaGo} beat Fan Hui, the European champion, five games to none. It was the first time a program had beaten a human professional on the full board without a handicap \parencite{silver2016mastering}. AlphaGo used two large networks. A \textbf{policy network}\index{policy network} reads a board and gives each legal move a probability, a judgment of which moves look worth trying. A \textbf{value network}\index{value network} reads a board and returns one number between $-1$ and $+1$, a guess at who will win. Like Chapter~\ref{ch:27}'s actor and critic, one proposes moves and the other predicts the outcome, but AlphaGo trained them separately and combined them only inside the search. Together they replace the puzzle's distance rule. AlphaGo also played quick games to the end, called rollouts\index{rollout}. Chapter~\ref{ch:27}'s rollouts come from the policy being trained. AlphaGo's came from a separate, much smaller rollout policy that chose a move in 2 microseconds where the policy network took 3 milliseconds. It mixed the rollout's result half and half with the value network's estimate.
 
-When should an image generator repeat a block as it removes noise? In \textbf{adaptive denoising}\index{adaptive denoising}, the number of passes can depend on how much noise remains. Close to the clean picture, extra passes can refine details. In a November 2026 preprint, \textcite{li2026dylomo}\index{Li, Lernie} reported better results when their diffusion Transformer, which uses attention blocks to predict denoising updates, spent more passes at low noise levels. They repeated the middle layers within a denoising step. Adding a whole denoising step would run the outer layers again too.
+\historynote{david}{rose}{David Silver}{silver2016mastering}{Silver\index{Silver, David} and Aja Huang\index{Huang, Aja}, who shared first authorship, wrote the paper with colleagues at Google DeepMind and Google: Chris Maddison\index{Maddison, Chris J.}, Arthur Guez\index{Guez, Arthur}, Laurent Sifre, George van den Driessche, Julian Schrittwieser, Ioannis Antonoglou, Veda Panneershelvam, Marc Lanctot, Sander Dieleman, Dominik Grewe, John Nham, Nal Kalchbrenner, Ilya Sutskever, Timothy Lillicrap, Madeleine Leach, Koray Kavukcuoglu, Thore Graepel\index{Graepel, Thore} and Demis Hassabis\index{Hassabis, Demis}. Their policy network first learned to predict expert moves from 30 million positions on the KGS Go Server and named 57.0\% of held-out moves correctly. Self-play then produced a version that won more than 80\% of its games against the first. That stronger version generated games for the value network, which learned from another 30 million positions, each taken from a separate self-play game. The search itself took its priors from the expert-trained network, which worked better there. The distributed program used 1,202 CPUs and 176 GPUs.}
 
-\textbf{Hypothesis.} Images match their prompts more closely when the model repeats layers at low noise than when it repeats them at high noise. Hold the number of layer evaluations fixed. Use the same prompts and starting noise for both methods. Hide the method names and randomize display order. Ask readers which image better matches each prompt. Subtract the share of votes for high noise from the share for low noise.
+AlphaGo Zero\index{AlphaGo Zero} started from the rules alone and learned entirely through self-play\index{self-play} \parencite{silver2017masteringgo}. One network gave both outputs, move probabilities and a value, and the search scored new positions with that value alone, without rollouts. After 72 hours of training it beat the version that had played Lee Sedol, 100 games to none. The team extended the approach to chess and shogi (Japanese chess) with AlphaZero\index{AlphaZero} \parencite{silver2018general}.
 
-\subsection{Can the program improve its own revision process?}
-Recall the function that returned zero for a list of negative numbers. An \textbf{agent}\index{agent} is a program that chooses actions, observes the results, and decides what to do next. It could edit the function and rerun the tests. It could also change its code review instructions to require a test with only negative numbers. Now ask what happens when the agent reviews the instructions it uses to make those changes.
+\subsection{One simulation, step by step}
+Monte Carlo methods estimate a quantity by averaging random trials. Earlier Go programs ended each trial by playing random or cheaply chosen moves to the end of the game. AlphaGo Zero kept the name but replaced that playout with its value network. The search stores a \textbf{tree}: the current position is the root, as 2 was in the puzzle, and each move is a branch to a new position. Every branch keeps a visit count $N_a$, a mean result $Q_a$ and the network's prior probability $p_a$ for that move, its first guess before any search. \textbf{Monte Carlo tree search}\index{Monte Carlo tree search} grows the tree one simulation at a time, and each simulation is one trial. AlphaGo Zero's simulation has four steps.
+\begin{enumerate}
+\item Select. From the root, repeatedly follow the branch with the largest score $S_a$ (below) until you reach a position not yet in the tree.
+\item Expand. Run the network once on that new position. Store its move probabilities as the priors $p_a$ of the new branches, each with $N_a=0$ and $Q_a=0$.
+\item Evaluate. The same network pass returns the value $v$ of the new position, from the view of the player to move there. If the game has ended there, use the true result instead.
+\item Back up. Walk back to the root. The branch into the new position was chosen by the other player, so it receives $r=-v$. The branch above it receives $+v$, and the signs keep alternating. On each branch add one visit and move the mean toward its result: $N_a\gets N_a+1$, then $Q_a\gets Q_a+(r-Q_a)/N_a$. This update keeps $Q_a$ equal to the average of every result the branch has received: after results $0.2$ and $-1$ it holds $(0.2-1)/2=-0.4$.
+\end{enumerate}
+The tree starts with the root alone, so the first simulation only expands and evaluates the root. After all simulations the program plays a move chosen from the root's visit counts, as the next subsection explains.
 
-In an October 2026 preprint, \textcite{tao2026skill}\index{Tao, Wangcheng} describe a form of \textbf{recursive self-improvement}\index{recursive self-improvement}. A \textbf{skill}\index{skill} is a saved set of instructions for one kind of task, such as reviewing code. Their agent follows a written procedure to revise skills. It can apply that procedure to itself, changing how future revisions work. Only the written instructions change. The weights stay fixed. A looped Transformer discards its intermediate work after the prediction. An edited skill stays available for the next task.
+The sign flip in step 4 matters because one player's gain is the other's loss. A result of $+1$ for the player to move becomes $-1$ from the previous player's perspective, so each $Q_a$ is a mean result for the player who chose move $a$.
 
-\textbf{Hypothesis.} The revised procedure improves success on unfamiliar tasks. Give both versions the same tasks and budget for trials. Compare the fractions that pass hidden tests, revised minus original.
-
-\section{Can a model update without erasing?}
-Suppose the fan controller in Chapter~\ref{ch:28} keeps a log of speed changes. A software update changes the format. Can a model learn to read the new records and still make sense of the old files? Losing old skills during new training is \textbf{catastrophic forgetting}\index{catastrophic forgetting}. Learning a stream of tasks while retaining earlier skills is a goal of \textbf{continual learning}\index{continual learning}.
-
-\textcite{kirkpatrick2017overcoming}\index{Kirkpatrick, James} introduced \textbf{elastic weight consolidation}\index{elastic weight consolidation} (EWC). EWC adds a penalty to the new loss for moving a weight away from its old value. Doubling the change quadruples the penalty. The charge is higher for weights that mattered more to the old task.
-
-A weight matters if a small nudge changes the old answers' log probabilities sharply. Measure that slope. Let $\theta^*$ denote the old weights. For an old input $x$, draw $y$ from the old model's distribution. Average the squared slope of its log probability over those inputs and outputs to estimate each diagonal entry of the Fisher information\index{Fisher information},
+Step 1 needs a score. At a position whose branches have $N=\sum_b N_b$ visits in total, pick the move with the largest score
 \[
- F_i=\mathbb E_{x,y}\!\left[
- \left(\left.\frac{\partial\log p(y\mid x,\theta)}{\partial\theta_i}\right|_{\theta=\theta^*}\right)^2\right].
+ S_a=Q_a+c\,p_a\frac{\sqrt{N}}{1+N_a}.
 \]
-Two equally likely slopes $2$ and $-2$ give $F_i=4$. Use these entries to weight the penalty in the new objective
-\[
- J(\theta)=\mathcal L_{\mathrm{new}}(\theta)+
- \frac{\lambda}{2}\sum_i F_i(\theta_i-\theta_i^*)^2 .
-\]
-The coefficient $\lambda$ sets the overall cost of forgetting. Differentiating the square cancels the factor of two in the denominator, so the extra gradient is $\lambda F_i(\theta_i-\theta_i^*)$.
+The first term favors moves that have done well, which is exploitation. The second favors moves the network likes but the search has rarely tried, which is exploration. With $c\,p_a\sqrt N=1.5$ the bonus is $1.5$ for an untried move, $0.75$ after one visit and $0.375$ after three. The factor $\sqrt N$ grows slowly as the position gets more visits, so a neglected move's bonus creeps back up and it eventually gets another look. The constant $c$ sets how much to explore.
 
-Take a single weight with optimum $0$ on the old logs and optimum $1$ on the new logs. Take new loss $(\theta-1)^2/2$, and $\lambda F=3$. The joint derivative is $(\theta-1)+3\theta$. It vanishes at $\theta=1/4$, a minimum since the second derivative is $4$. More generally, with new loss $(\theta-\theta_{\mathrm{new}})^2/2$, collect the two terms in $\theta$ to get
-\[
- (1+\lambda F)\theta=\theta_{\mathrm{new}}+\lambda F\theta^*,\qquad
- \theta=\frac{\theta_{\mathrm{new}}+\lambda F\theta^*}{1+\lambda F}=\frac{1+3(0)}{1+3}=\tfrac14.
-\]
-At $\lambda F=0$ the weight moves all the way to 1. At 3 it moves a quarter of the way. A stronger penalty keeps it nearer 0.
-
-Now suppose both logs record 5 in the same speed column. It meant full speed in the old logs and means half speed in the new ones. When two incompatible answers share exactly the same input, no coefficient solves the ambiguity. Add a version field or retrieve the dated rule.
-
-In a September 2026 preprint, \textcite{cho2026continual}\index{Cho, Dongkyu} used a frozen model to generate probe inputs from a few retained examples. Gradients on the probes helped them reduce updates that conflicted with earlier behavior. Which old cases do the probes cover if the retained examples include only common record types?
-
-\researchtest{Which update method forgets least?}
-\textbf{Hypothesis.} With the version field present, replay reduces forgetting compared with fine-tuning on new records alone.
-
-Stream three versions of a file format. Give each method storage equivalent to 100 fixed-size records. Try frozen weights with retrieval (fetch the dated rule), fine-tuning (train on the newest version), replay (mix old examples into each batch)\index{continual learning!replay} and constrained updates (EWC or probe gradients). Run each with and without a version field. Without it, report the accuracy ceiling on conflicting inputs by counting the most common label for each indistinguishable input. Following the accuracy and forgetting measures of \textcite{chaudhry2018riemannian}\index{Chaudhry, Arslan}, track how each version fares over time.
-
-With one stage per version, store accuracy in a\index{continual learning!measuring forgetting} $3\times3$ matrix $M$. Entry $M_{ij}$ tests version $j$ after stage $i$. At the final stage $T=3$, report both accuracy and the drop $\max_{j\le i<T} M_{ij}-M_{Tj}$ for each old version. A negative drop means later training helped. If version-one accuracy after stages 1, 2 and 3 is $0.8,0.9,0.7$, the drop is $0.9-0.7=0.2$. Average the drop over the two older versions. For the hypothesis test, subtract the average drop with replay from the average with fine-tuning. Recompute both drops for each resampled set of files.
-
-\checkit{A second model scores $0.4$ on version one after every stage. Which model forgets less about version one? Which would you use to read those files today?}{The second model's score never drops. The first forgets more but still reads more files correctly, $0.7$ against $0.4$. Report both changes and final scores.}
-
-\textbf{Hypothesis.} Using probe gradients reduces forgetting more for common record types than for rare ones.
-
-Before training, use the frequency of each record type in version one to classify it as common or rare. Train on both groups, then use only common examples to generate probes. For each group, measure the benefit by subtracting the drop with probe gradients from the drop with fine-tuning alone. Subtract the benefit for rare records from the benefit for common records. A paired bootstrap interval entirely above zero supports the hypothesis.
-
-\section{Can prediction support action?}
-A video predictor can learn that a door usually opens after a person approaches. A planner needs a stronger answer. What happens if the person pulls instead of pushing?
-
-A \textbf{world model}\index{world model} predicts the next state given the current state and an action. \textcite{assran2025vjepa}\index{Assran, Mido} trained a video encoder, V-JEPA 2\index{V-JEPA 2}, to turn each patch in a frame into a list of features. With this encoder fixed, they trained V-JEPA 2-AC on robot video to predict the next frame's features from the current features and an action.
-
-The planner searches\index{planning!goal images} for actions whose predicted features come closest to those of a goal image. It can omit the grain of the wood, but can it still locate the hinges? Trace both predictions in the diagram. Where does the planner get a new observation?
+Suppose nine earlier simulations have passed through a position with two moves, eight through the first and one through the second. Take $c=1$, $N=9$ and equal priors $p_a=0.5$, so $c\,p_a\sqrt N=1(0.5)(3)=1.5$. The first move has mean $0.6$ after its eight visits and scores $0.6+1.5/9\approx0.767$. The second has mean $0.2$ after one visit and scores $0.2+1.5/2=0.95$. Search tries the less familiar move. Its position is already in the tree, expanded on that one earlier visit, but none of its replies has been tried. There $N=0$, so every reply scores 0, and implementations break the tie, for example by taking the reply with the highest prior. The simulation follows that reply and stops at the first position not yet in the tree, two moves below the root. The figure shows the network rating the new position as a loss for the root player.
 
 \begin{visual}
 % figure-id: 31-2
 \begin{tikzpicture}
-\node[statebox] (z) at (0,0) {Encode $z_t$};
-\node[box] (u) at (3.35,1) {Try push};
-\node[box] (v) at (3.35,-1) {Try pull};
-\node[hot] (a) at (6.8,1) {Predict $z'_{\mathrm{push}}$};
-\node[hot] (b) at (6.8,-1) {Predict $z'_{\mathrm{pull}}$};
-\node[hot] (o) at (10.5,0) {Choose action};
-\node[box] (g) at (10.5,1.5) {Goal $g$};
-\draw[flow] (g.south) -- (o.north);
-\draw[flow,thick] (z.east) to[out=20,in=180] (u.west);
-\draw[flow,thick] (z.east) to[out=-20,in=180] (v.west);
-\draw[flow] (u.east) to[bend left=12] (a.west);
-\draw[flow] (v.east) to[bend right=12] (b.west);
-\draw[flow,thick] (a.east) to[out=0,in=150] (o.west);
-\draw[flow,thick] (b.east) to[out=0,in=-150] (o.west);
-\draw[flow,very thick,rust] (o.south) to[out=-90,in=-90,looseness=.7] node[below,note] {Act once, observe again} (z.south);
+\node[statebox] (root) at (0,0) {Position\\9 visits};
+\node[box] (a) at (4,1.4) {8 visits\\$Q=0.6$, $p_a=0.5$\\$S=0.767$};
+\node[hot] (b) at (4,-1.4) {1 visit\\$Q=0.2$, $p_a=0.5$\\$S=0.95$};
+\node[rewardbox] (v) at (8.8,-1.4) {New position\\two moves down\\$v=-1$ for you};
+\draw[flow,dashed] (root.east) to[out=0,in=180] (a.west);
+\draw[flow,very thick] (root.east) to[out=0,in=180] (b.west);
+\draw[flow,very thick] (b.east) -- node[above]{reply} node[below]{gets $+1$} (v.west);
+\draw[flow,draw=rust,thick] (v.south) to[out=-90,in=-90,looseness=1.1] node[below]{your move gets $-1$: $Q\colon 0.2\to-0.4$, now 2 visits} (b.south);
 \end{tikzpicture}
-\caption{A short planning loop. Both branches are simulations until the system executes the chosen action and receives a real observation.}
+\caption{The rarely tried move wins the selection on its exploration bonus. The simulation passes through its position and one opponent reply. The network rates the new position as a loss for you, so the reply gets $+1$ and your move gets $-1$, which lowers its mean.}
 \end{visual}
 
-\subsection{How much effort is the move worth?}
+You are to move at the new position, and the network returns $v=-1$. The opponent's reply into it receives $+1$, and your rarely tried move at the root receives $-1$, so its mean becomes $0.2+(-1-0.2)/2=-0.4$. On the next simulation the root has ten visits. The first move scores $0.6+0.5\sqrt{10}/9\approx0.776$, ahead of $-0.4+0.5\sqrt{10}/3\approx0.127$, and search returns to it.
 
-With a linear model you can solve for the best action directly. For a teaching example, reuse Chapter~\ref{ch:28}'s update, writing $z$ for state $h$ and $u$ for input $x$ because the input is an action. Approximate the next state by $z'=Az+Bu$. The current state $z$ and goal $g$ are columns of length $m$, and the action $u$ has length $k$. The $m\times m$ matrix $A$ advances the state and the $m\times k$ matrix $B$ maps actions to changes. Let $e=Az+Bu-g$ be the error and $\rho$ the price of effort. The cost $J$ adds half the squared error\index{planning!cost of effort} and $\rho/2$ times the squared effort. For a small action change $du$, the error changes by $B\,du$. Thus
+This score has a history. It descends from UCB1 \parencite{auer2002finite}, a rule for choosing among slot machines with unknown payouts, whose bonus grows like $\sqrt{\ln N/N_a}$ and treats every move alike until it has been tried. Kocsis and Szepesvári\index{Kocsis, Levente}\index{Szepesvári, Csaba} applied it at every node of a tree and called the result upper confidence bounds applied to trees (UCT)\index{UCT} \parencite{kocsis2006bandit}, and Monte Carlo tree search was already guiding Go programs before AlphaGo \parencite{coulom2007efficient}. AlphaGo and AlphaGo Zero used variants of a rule called PUCT\index{PUCT}, which scales the bonus by the network's prior. It adapts a bandit rule guided by a predictor, published by Christopher Rosin\index{Rosin, Christopher D.} \parencite{rosin2011multiarmed}.
+
+The bonus can only revisit moves the network gives some weight. Suppose the winning move has prior $0.001$. Untried, it scores $0+0.001\times3/1=0.003$, below almost anything else, and search may never look at it. During self-play, AlphaGo Zero mixed random noise into the priors at the root, $(1-\beta)p_a+\beta u_a$ with mixing weight $\beta=0.25$ (the paper writes $\epsilon$) \parencite{silver2017masteringgo}. Here $u$ is a set of random positive weights, one per move, that sum to 1. They are drawn from a Dirichlet distribution\index{Dirichlet distribution} with parameter $0.03$, a setting that piles most of the weight on a few randomly chosen moves. If a draw gives the neglected move $u_a=0.9$, its prior becomes $0.75(0.001)+0.25(0.9)\approx0.226$ for that search. Each search favors a different few moves, so over many self-play games a low-prior move at the root will probably get tried. Deeper in the tree the priors are used unchanged.
+
+The cost is easy to count. The arrays $p$ and $\pi$ (below) have one entry per legal move, at most $19\times19+1=362$ counting a pass, and $v$ is a single number. Each simulation costs one forward pass of the network and adds at most one position to the tree. In self-play AlphaGo Zero ran 1,600 simulations per move, about 0.4 seconds \parencite{silver2017masteringgo}. So a single move costs 1,600 network evaluations, against 14 proposals for the whole puzzle at width four in the opening.
+
+\subsection{What does the network learn from a game?}
+The network may start by giving two moves equal chances, but search tests what happens after each and revisits the promising one. Training the policy on the final visit counts\index{Monte Carlo tree search!policy targets} lets the next search start with some of that experience. A temperature $\tau>0$ controls how strongly to favor large counts. The training target for move $a$ is
 \[
- J=\tfrac12 e^\top e+\tfrac{\rho}{2}u^\top u,\qquad
- dJ=e^\top B\,du+\rho u^\top du,\qquad
- \nabla_u J=B^\top e+\rho u.
+ \pi_a=\frac{N_a^{1/\tau}}{\sum_b N_b^{1/\tau}}.
 \]
-Setting the gradient to zero gives
+Here $\pi$ is the search target, distinct from Chapter~\ref{ch:27}'s policy. The network proposes $p_a$ and search produces $\pi_a$. At $\tau=1$ with visits $(8,1)$ the shares are $(8/9,1/9)$, and with the extra visit just traced they become $(8/10,2/10)$. At $\tau=0.5$ the original visits give $(64,1)/65\approx(0.985,0.015)$. Lower temperature sharpens the target, as in Chapter~\ref{ch:24}. In self-play AlphaGo Zero drew its first 30 moves from $\pi$ at $\tau=1$, for variety, and then played the most visited move.
+
+Let $p$ be the network's move probabilities, $z\in\{-1,0,+1\}$ the game result (0 for a draw in chess), and $v\in[-1,1]$ the predicted value. Both $z$ and $v$ are taken from the view of the player to move at that position. With penalty strength $\alpha$, train the parameters $\theta$ on
 \[
- (B^\top B+\rho I)u=B^\top(g-Az).
+ \mathcal L=(z-v)^2-\sum_a\pi_a\log p_a+\alpha\|\theta\|^2.
 \]
-For $\rho>0$ the left matrix is positive definite because every nonzero $v$ gives $\|Bv\|^2+\rho\|v\|^2>0$. This matrix is the second derivative of $J$ with respect to $u$. The cost curves upward in every direction, so the solution is its unique minimum.
+The three terms are the value error, the mismatch with the search shares and a penalty that keeps the weights small. For target $(8/9,1/9)$ the middle term falls from $\log2\approx0.693$ at $p=(0.5,0.5)$ to about $0.349$ at $p=(8/9,1/9)$, with natural logs. That $0.349$ is the entropy of $\pi$ (Chapter~\ref{ch:2}), the lowest the term can reach, so training pulls $p$ toward the search shares. This loop of searching, then training the network to imitate the search, follows the same pattern as Chapter~\ref{ch:28}'s expert iteration\index{expert iteration}, with tree search as the expert. With $z=+1$ and $v=0.4$ the value term is $(1-0.4)^2=0.36$. During play the weights stay fixed, and only the tree's counts and means change.
 
-Take a door at angle $z=2$ with goal $g=5$. It stays put on its own ($A=1$). A push $u$ opens it by $u$ ($B=1$). With $\rho=0.5$, solve $1.5u-3=0$. The best action is $2$. It moves the state to 4, short of the goal of 5 because effort has a price.
+\checkit{You try a move and your opponent replies. The new position scores $+1$ for you. Your code credits both moves with $+1$. Which move will the search overrate?}{Your opponent's reply. From your opponent's perspective it earned $-1$, so crediting it with $+1$ makes search think your opponent likes it. Your own move keeps $+1$.}
 
-\checkit{You try the push $u=2$ and the door moves from 2 to 0. Keep $A=1$. What value of $B$ explains the observation? Which way should the next push go?}{Solve $0=2+2B$ to get $B=-1$. A positive push takes the door farther from 5. Try a negative push next. Observing the door after one move gives the planner a chance to change direction.}
+\section{Should you sample another answer?}\label{sec:31-vote}
+\conceptanchor{31-3}
+A language model can attack the puzzle without a search tree. It writes a solution, and you can ask it again. Each extra answer costs tokens, so several answers have to earn their price over one.
 
-\researchtest{Does a probe fix a wrong hinge guess?}
-\textbf{Hypothesis.} A trial pull improves success when a familiar clue points to the wrong hinge.
+Nye\index{Nye, Maxwell} and colleagues had already trained models to write intermediate results to a scratchpad before answering, for problems ranging from long addition to running programs \parencite{nye2021show}. \textcite{wei2022chain}\index{Wei, Jason} showed that a prompt with worked examples is enough, in models of roughly 100 billion parameters or more. Smaller models gained little and sometimes did worse. In this \textbf{chain-of-thought prompting}\index{chain-of-thought prompting} the model writes lines like these before its answer:
+\begin{center}
+14 is 7 doubled. 7 is 4 plus 3. 4 is 2 doubled. So the moves are $\times2,+3,\times2$.
+\end{center}
+Each line can use an earlier one, here the backward step of Section~\ref{sec:31-backward}. Each new token costs another decoding step, one more pass through the layers, and with full attention each token also looks back over a longer history. A convincing explanation can still contain a mistake, and the text alone cannot establish how the model arrived at its answer.
 
-In a simulator, train on demonstrations where door color predicts hinge direction. Swap the colors at test time. Try each door twice from the same starting state, once with a cheap trial pull before the final move and once without. How much more often does the planner open the door when it can try a pull? Record the model's own forecast of success separately. When it predicts the wrong hinge, does it change its plan after the probe?
+\textcite{wang2023self}\index{Wang, Xuezhi} sampled several continuations and counted their final answers. Each run draws tokens at random from the model's probabilities (Chapter~\ref{ch:23}), so two runs can follow different paths. They called this \textbf{self-consistency}\index{self-consistency}. Ask three times for the moves and collect $\times2,+3,\times2$ twice and $+3,\times2,+3$ once. Two votes choose $\times2,+3,\times2$, even if the two explanations differ. Asking for the final answer in a fixed format makes equivalent answers easy to count together.
 
-\researchtest{When is another timestamp worth buying?}
-A trial pull can tell the planner which way a door opens. What extra observation would settle the timing question in Chapter~\ref{ch:1}? A microphone records a click and a camera records a flash. If their clocks disagree, even a model that spots both events can put them in the wrong order (Chapter~\ref{ch:29}).
+When should you trust the vote? Suppose there are two possible answers and each sample names the right moves with probability $q$, independently, so one sample leaves the chances for another unchanged. Three votes give a correct majority with exactly two successes or all three. There are three places for a single mistake, so
+\[
+ P(\text{correct majority})=3q^2(1-q)+q^3,\qquad
+ P(\text{correct majority})-q=q(1-q)(2q-1).
+\]
+At $q=0.6$ the vote succeeds with probability $0.648$, a gain of $0.6(0.4)(0.2)=0.048$. At $q=0.4$ it drops to $0.352$. If the model usually writes $+3,\times2,+3$, which ends at 13, voting reinforces that error. Repeating a deterministic answer three times buys nothing at all, because the samples are not independent.
 
-\textbf{Hypothesis.} A model that can request a timestamp earns more points per recording than the same model without that option.
+\subsection{More votes, or a checker?}
+For an odd number $n$ of independent votes on two answers, count the ways to place $j$ correct votes among $n$ draws and write the count $\binom{n}{j}$. For $n=3$ and $j=2$ it is 3, the three places for one mistake. A majority needs at least $(n+1)/2$ correct votes:
+\[
+ P(\text{correct majority})=\sum_{j=(n+1)/2}^{n}\binom{n}{j}q^j(1-q)^{n-j}.
+\]
+As $n$ grows the fraction of correct votes concentrates near $q$, so the chance of a correct majority approaches one for $q>1/2$ and zero for $q<1/2$. Shared mistakes erode the gain, and drawing $n$ answers of the same length costs $n$ times the tokens.
 
-Vary the timing, reverse the order, hide a frame and shift one clock. Ask a multimodal model which event came first. Give it the click time and let it request the flash time on the same clock for $0.1$ point. Award one point for a correct answer, zero for abstaining (answering ``cannot tell'') and minus one for a wrong answer. Compare average points with and without the option to ask. Report how often the model asks, how often it abstains and its accuracy when it answers.
+The puzzle offers something better than a vote. You can replay any proposed path and see whether it lands on 14, so a single correct sample is enough. A program that keeps any sample passing an exact checker fails only when every sample fails:
+\[
+ P(\text{some sample passes})=1-(1-q)^n.
+\]
+At $q=0.4$ that is $1-0.6^3=0.784$ for three samples and $0.922$ for five, while the majority vote falls. Asking several times and keeping a checked answer is the best-of-$n$ sampling of Chapter~\ref{ch:28}. Before reading the table, predict two things: at $q=0.4$, do five votes beat three, and what does a vote do at $q=1/2$?
 
-On a shared clock the click comes at $0.2$ seconds and the flash at $0.8$. What changes if you play the clip backward? You still count one of each. The flash time minus the click time goes from $0.6$ seconds to $-0.6$.
+\begin{center}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Majority of} & \multicolumn{2}{c}{Best checked of} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+$q$ & One sample & 3 & 5 & 3 & 5 \\
+\midrule
+0.4 & 0.4 & 0.352 & 0.317 & 0.784 & 0.922 \\
+0.5 & 0.5 & 0.500 & 0.500 & 0.875 & 0.969 \\
+0.6 & 0.6 & 0.648 & 0.683 & 0.936 & 0.990 \\
+\bottomrule
+\end{tabular}
+\end{center}
+At $q=0.4$ five votes do worse than three, $0.317$ against $0.352$. At $q=1/2$ the vote gives $3(0.5)^2(0.5)+(0.5)^3=0.5$, so extra votes cannot create an edge from fair coin flips. A checker still gains, because it does not need the right answer to be popular.
 
-\labsection{Choose a budget under imperfect feedback}
-How many programs should you try if a wrong answer can fool your checker? Run \texttt{python labs/31.py}. Each independent attempt has a $35\%$ chance of success and a $2\%$ chance of producing a persuasive error, a wrong answer that outranks every correct one. An ordinary wrong answer has probability $1-0.35-0.02=0.63$.
+Most problems have no exact checker. \textcite{cobbe2021training}\index{Cobbe, Karl} trained a verifier for grade-school math word problems: at test time they generated many candidate solutions and kept the one their verifier ranked highest. A learned verifier makes mistakes, and with more samples a wrong answer that happens to fool it gets more chances to be picked.
 
-To win, you need at least one correct program and no persuasive error. For $n$ tries, start with the chance of no persuasive error, $0.98^n$. Subtract the chance that every program is an ordinary wrong answer, $0.63^n$. The difference peaks at seven attempts among budgets 1 through 64. At seven tries, coverage is $0.951$ and selected accuracy $0.829$. At 64 tries selected accuracy falls to $0.274$. The simulation checks the predicted chances at seven budgets. Its tolerance of one percentage point is too wide to distinguish seven attempts from eight.
+A vote can still help with more than two answers. Let the right answer have probability $0.4$ and each of two wrong ones $0.3$. In three draws the right answer wins outright with probability $0.352$. It also wins a third of the three-way ties if you break ties uniformly, which adds $6(0.4)(0.3)^2/3=0.072$ and raises its chance to $0.424$, above a single draw's $0.4$. Splitting the wrong votes\index{self-consistency!more than two answers} helps when the right answer is the single most likely choice.
 
-The lab sets \texttt{GOOD} to $0.35$ and \texttt{BAD}, the chance of a persuasive error, to $0.02$. Set \texttt{BAD} to zero and selected accuracy equals coverage. The largest budget tested, 64, wins.
+\section{Training a model to think longer}\label{sec:31-longer}
+\conceptanchor{31-5}
+Voting and checking spend extra tokens on many separate answers. A model can also spend them on one answer, writing more steps and revising them before it commits. That raises two questions: how do you train a model to do it, and when is one long answer a better use of a budget than many short ones?
 
-Restore the original settings. On each later try, flip a coin to decide whether to copy the first program or draw a fresh one. Copies break independence\index{candidate coverage!correlated attempts}. With fewer fresh attempts, you have fewer chances to find a correct program. At seven tries coverage falls from $0.951$ to $0.795$ and selected accuracy falls to $0.738$. But you also have fewer chances to fool the checker. At 64 tries selected accuracy rises\index{selected accuracy!correlated attempts} from $0.274$ to $0.520$. Copy every time and selected accuracy stays near $35\%$ at all three tested budgets.
+Both questions lean on a verifier\index{verifier}, the checker of Chapter~\ref{ch:28} that scores answers. An \textbf{outcome verifier}\index{verifier!outcome} scores a finished answer. A \textbf{process verifier}\index{verifier!process} scores each step. The puzzle has toy versions of both. Replaying a path and comparing it with 14 is an exact outcome check. The backward step of Section~\ref{sec:31-backward} is an exact process check on the second move: it accepts 7 and rejects 10 and both 8s, because only 7 can still reach 14 with one move left. Distance to 14 is a rough process score that misled the search. The table sets the three checks side by side on the four second-move results.
 
-The final checks balance competing goals. Elastic weight consolidation (EWC)\index{elastic weight consolidation} penalizes changes to weights the old task relied on. Here the old task favors 0 and the new task favors 1. With penalty strength $\lambda F=3$, the weight settles at $0.25$.
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Result & Distance to 14 & Backward check & Replay after the last move \\
+\midrule
+10 & 4, ranked first & Reject & 13 or 20, fails \\
+8 (from 5) & 6 & Reject & 11 or 16, fails \\
+8 (from 4) & 6 & Reject & 11 or 16, fails \\
+7 & 7, ranked last & Accept & 10 or 14, passes \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-A door starts at 2 and the goal is 5. A push of size $u$ moves it to $2+u$. The cost $J$ adds half the squared distance left and a quarter of the squared push. The script solves for the best push $u=2$ and checks that the gradient of $J$ is zero there.
+The backward check gives its verdict one move before the replay can. For a target of 16, undoing the last move gives 13 or 8, so a perfect process verifier would accept both 8s and reject 10 and 7.
 
-For each hypothesis, keep a claim, a number and a test that could overturn it. Appendix~\ref{ch:A} has a debugging checklist. If you run a test, open an issue as described on the Contributors page. Include the claim, the test and your result.
+Learned verifiers follow the same split. \textcite{lightman2024lets}\index{Lightman, Hunter} compared a verifier trained on final answers with one trained on human labels for each step of solutions to competition math problems. Each verifier picked the best of 1,860 sampled solutions per problem. On a representative subset of the MATH test set, the step-level verifier's choices solved 78.2\%, against 72.4\% for the final-answer verifier and 69.6\% for a majority vote. They released the 800,000 step labels they had collected.
+
+OpenAI's September 2024 blog post reports that reinforcement learning taught its o1 model to use its chain of thought productively, and that accuracy rose both with more training and with more time spent thinking. The post omits the training procedure, so o1's method is unpublished \parencite{openai2024learning}.
+
+A published method shows what such training can look like. Chapter~\ref{ch:28}'s GRPO samples a group of answers and pushes each one up or down by how its reward compares with the group's. Sample four answers to the puzzle and replay each. One reaches 14 and three do not, so the rewards are $(1,0,0,0)$. Their mean is $0.25$ and their population standard deviation is about $0.433$, which gives advantages of about $(1.73,-0.58,-0.58,-0.58)$. Every token of the winning answer becomes more likely, and every token of the other three less likely. The reward looks only at the final number, never at the length. If answers that check their steps reach 14 more often, training will lengthen answers without anyone asking for length. DeepSeek-R1-Zero\index{DeepSeek-R1-Zero} trained with the accuracy and format rewards described in Chapter~\ref{ch:28}, Section~\ref{sec:28-verify}, and \textcite{guo2025deepseekr1}\index{Guo, Daya} report that its responses grew longer during training.
+
+\textcite{snell2025scaling}\index{Snell, Charlie} compared two ways to spend a fixed budget at test time: search guided by a process verifier, or a model fine-tuned to revise its own answer one attempt after another. The best choice depended on how hard the problem was. Easier problems did best with purely sequential revision, while harder ones did best with a mix of revisions and parallel samples. Verifier-guided beam search beat best-of-$n$ on harder problems, but on easy ones it got worse as the budget grew, because the search exploited the verifier's mistakes. Choosing the strategy according to each problem's estimated difficulty made the budget go more than four times as far as best-of-$n$. On problems where a smaller model already had some success, extra test-time compute let it beat a model 14 times its size at matched total compute.
+
+On the puzzle, a revision is cheap to picture. The first answer $2\to5\to10\to13$ fails the replay. A process check rejects 10 at the second move, and also 8, the other result from 5. Both results from 5 fail, so the first move is the mistake. Back up to it, and the backward check picks the rest: $2\to4\to7\to14$, which passes. Two sequential attempts cost about as many tokens as two samples in parallel, but the second attempt knows where the first went wrong. If the process verifier instead favored 10, the way distance did, revision would follow it into the same dead end.
+
+\section{How many paths can you afford?}\label{sec:31-paths}
+\conceptanchor{31-4}
+Sampling finishes whole answers before comparing them. A search can spend the same budget comparing partial solutions, as the list in the opening did. What does a width, a merge or a backward check cost before you run anything?
+
+In \textbf{Tree of Thoughts}\index{Tree of Thoughts}, Yao and colleagues had a language model propose several partial solutions, evaluate them, and decide which to extend \parencite{yao2023tree}\index{Yao, Shunyu}. A partial solution might be one arithmetic operation or a whole paragraph, and the program can return to an earlier choice. In their Game of 24 you combine four numbers using $+,-,\times,/$ to make 24. The puzzle uses exact arithmetic in place of a language model so the work can be counted.
+
+Keep at most $k$ paths at each depth, the beam search\index{beam search} of the opening with width $k$. After $t$ moves the paths occupy an array of shape $b_t\times(t+1)$, with $b_0=1$. Each candidate next move is a proposal. Generate both moves for every row, $+3$ first, sort by distance from 14, and keep the first $b_{t+1}=\min(k,2b_t)$ rows. Ties stay in generation order. The two paths to 8 occupy separate rows because each keeps its history.
+
+Two paths that reach 8 with the same moves left have the same future, so a search can merge them. A duplicate 8 takes a slot that a different number could have used, and in the lab merging is what lets width three keep 7. The condition is that the current number and the moves left must determine every possible continuation. What if the rules also limit some resource, such as the number of doublings? The last Check in this chapter asks whether the current number is then still a safe key.
+
+For $d$ moves the number of proposals\index{beam search!proposal count} is $\sum_{t=0}^{d-1}2b_t$. It reproduces the opening's counts, 10 for width two and 14 for width four, and gives $2+2+2=6$ for a single path that scores both options each turn. Width four costs as much as full search because nothing drops out before the final move. With no limit the sum is $2^{d+1}-2$, which is 2,046 proposals for ten moves. A fixed width bounds the count by $2kd$, at most 40 for width two over ten moves.
+
+The backward step changes the comparison. Give 7 and 11 priority after move two and width two keeps 7 and 10. The same ten proposals suffice, plus the two predecessor checks. That extra work helps because it answers a precise question about the last move. It plays the role of a value estimate, exact for the last move.
+
+For a language model, count tokens as well as proposals\index{inference-time compute!token cost}. Suppose each proposal takes 12 generated tokens. A single three-step answer with no search makes three proposals and scores none of them, so it costs 36 tokens. If the model's own pick happens to follow the closest-each-turn path, it ends at 13. Width one scores both moves each turn, so its six proposals cost 72 tokens. Independent proposals can run at the same time, but a check must wait for the answer it checks, so elapsed time and total work can differ greatly. The token counts are also a lower bound. Each new token attends to every earlier token on its path, and each live path needs its own key/value cache (Chapter~\ref{ch:21}) unless several paths share a prefix and reuse its cached keys and values.
+
+\Needspace{12\baselineskip}
+The table prices each choice. The counts exclude model-based scoring.
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Search & Work & Token cost & Reaches 14? \\
+\midrule
+One unscored answer & 3 proposals & 36 & Not reliably \\
+Width 1 & 6 proposals & 72 & No \\
+Width 2 & 10 proposals & 120 & No \\
+Width 2, backward & 10 proposals + 2 checks & 120 + check cost & Yes \\
+Width 4 & 14 proposals & 168 & Yes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\checkit{Both winning searches reach 14. How many tokens can the two backward checks use together before width two loses its cost advantage over width four? If each check costs as much as a proposal, 12 tokens, how much does width two save?}{The searches tie when the checks use $168-120=48$ tokens together. At 12 tokens per check, width two spends $120+24=144$ tokens and saves 24.}
+
+\labsection{Save the path through seven}
+Run \texttt{python labs/31.py} to keep the path through 7 with room for only two paths. The \textbf{width}\index{beam search!width} limits how many paths survive each turn. Every move you consider counts as a \textbf{proposal}, even if you discard it.
+
+The first line prints the four paths a width of four keeps after move two: $[2,5,10]$, $[2,5,8]$, $[2,4,8]$ and $[2,4,7]$, in the order distance and generation order put them. The next lines reproduce the proposal counts in the table of Section~\ref{sec:31-paths} from width 1 down. They include the backward hint, which gives priority to 7 and 11, the only numbers one move from 14. The hint changes the width-two list after move two from $[10,8]$ to $[7,10]$.
+
+Room for a third path does not help by itself, because both paths to 8 survive and crowd out 7. Merge equal values\index{beam search!merging paths} and the list after move two changes from $[10,8,8]$ to $[10,8,7]$. Both runs cost 12 proposals, but only the second one wins. The docstring suggests setting \texttt{WIDTH} to 3: the first line then shows which path disappears. The assertions check the paths, the lists after move two and the costs.
+
+The script then enumerates all eight endings to confirm that 15 is out of reach. It also checks the numbers quoted earlier in the chapter: the PUCT scores $0.767$ and $0.95$, then $0.776$ and $0.127$; the cross-entropy $0.693$ falling to $0.349$; every entry of the voting table; and $0.424$ for three answers. These are formula checks. The lab simulates only the beam search.
+
+\checkit{Change the target to 16 and allow at most two doublings in three moves. Both $2\to5\to8$ and $2\to4\to8$ reach 8 after two moves. If you merge them by value alone and keep $2\to4\to8$, what goes wrong?}{From $2\to5\to8$ you still have both doublings and can double to 16. From $2\to4\to8$ you've used both and can only add three, reaching 11. Keeping that copy loses the only winning move. Generation order would happen to keep $2\to5\to8$, but that is luck. A merge is safe only when the value and the remaining resources, here the moves left and the doublings left, fix every continuation, so merge on the pair (value, doublings left). The lab asserts that $2\to5\to8$ can still win and $2\to4\to8$ cannot.}
+
+So does the extra effort pay? It pays when there are alternatives to search and some way, exact or learned, to tell good from bad. The puzzle's replay was exact, so taking the best of more samples could only help. Section~\ref{sec:31-vote} warned that a learned verifier can be fooled, and so can a checker that tries a program on only a few examples. How quickly does a checker's error rate eat the gain from drawing more samples?
 
 \primaryreading
-\paper{https://proceedings.iclr.cc/paper_files/paper/2025/hash/1b623663fd9b874366f3ce019fdfdd44-Abstract-Conference.html}{Snell et al., 2025}{Scaling LLM test-time compute optimally can be more effective than scaling parameters for reasoning}{Inspect the dependence on difficulty and budget.}
-\paper{https://doi.org/10.48550/arXiv.2507.12399}{Dorner et al., 2025 preprint}{ROC-n-reroll: How verifier imperfection affects test-time scaling}{Examine how ranking errors affect selection.}
-\paper{https://doi.org/10.48550/arXiv.2608.05643}{Bilal et al., 2026 preprint}{Refining over resampling: Test-time self-correction for LLM reasoning}{Compare the compute accounting for breadth and revision.}
-\paper{https://doi.org/10.1073/pnas.1611835114}{Kirkpatrick et al., 2017}{Overcoming catastrophic forgetting in neural networks}{Locate the diagonal approximation.}
-\paper{https://doi.org/10.48550/arXiv.2609.32771}{Cho et al., 2026 preprint}{Continual learning via self-probe gradients}{Ask which previous behaviors the probes can represent.}
-\paper{https://doi.org/10.48550/arXiv.2506.09985}{Assran et al., 2025 preprint}{V-JEPA 2: Self-supervised video models enable understanding, prediction and planning}{Distinguish video pretraining from learning action-conditioned dynamics.}
+\paper{https://doi.org/10.1038/nature16961}{Silver et al., 2016}{Mastering the game of Go with deep neural networks and tree search}{Trace how a rollout and a value estimate contribute to one search.}
+\paper{https://doi.org/10.1038/nature24270}{Silver et al., 2017}{Mastering the game of Go without human knowledge}{Find how search visits become targets for the policy network.}
+\paper{https://doi.org/10.1126/science.aar6404}{Silver et al., 2018}{A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play}{Find the two training targets that come from a game of self-play.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2022/hash/9d5609613524ecf4f15af0f7b31abca4-Abstract-Conference.html}{Wei et al., 2022}{Chain-of-thought prompting elicits reasoning in large language models}{Compare the prompts for the same arithmetic task with and without intermediate steps.}
+\paper{https://openreview.net/forum?id=1PL1NIMMrw}{Wang et al., 2023}{Self-consistency improves chain of thought reasoning in language models}{Check how the authors group sampled solutions before voting.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2023/hash/271db9922b8d1f4dd7aaef84ed5ac703-Abstract-Conference.html}{Yao et al., 2023}{Tree of thoughts: Deliberate problem solving with large language models}{Follow one partial solution to the Game of 24 through proposal and evaluation.}
 
 \furtherreading
-\further{li2022competition}{AlphaCode samples up to millions of programs per problem, filters them on the example tests and clusters the survivors to choose ten submissions, so you can see resample-then-select run at scale.}
-\further{mccloskey1989catastrophic}{Trains a backpropagation network on the ones addition facts, then the twos, and measures how much of the first set it loses: the original demonstration of the forgetting that the EWC penalty limits.}
-\further{parisi2019continual}{Sorts continual-learning methods into regularization (EWC among them), growing architectures and replay; regularization and replay are both baselines in this chapter's file-format test.}
-\further[Section 22.2.2]{russell2021artificial}{Shows how an agent learns a transition model from experience and uses it to evaluate a fixed policy.}
-\further{brown2024large}{Shows how often a sample contains a correct solution that the final selection rule misses.}
-\further{chaudhry2018riemannian}{Measures both forgetting old tasks and failing to learn new ones.}
+\further{lightman2024lets}{Compares a verifier trained on final answers with one trained on human labels for each step, and shows which picks better solutions as you sample more.}
+\further{lu2024autopsv}{Labels reasoning steps automatically, from changes in a verifier's confidence, instead of asking people to label each step.}
+\further{schrittwieser2020mastering}{Shows how MuZero predicts the consequences of a move while searching with a learned model.}
+\further[Section 5.4]{russell2021artificial}{Works through Monte Carlo tree search and the tradeoff between trying new moves and revisiting promising ones.}
 
-\nocite{snell2025scaling,dorner2025rocnreroll,bilal2026refining,kirkpatrick2017overcoming,cho2026continual,assran2025vjepa}
+\nocite{silver2016mastering,silver2017masteringgo,silver2018general,wei2022chain,wang2023self,yao2023tree}
 \chapterrefs

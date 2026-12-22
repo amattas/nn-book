@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
-"""Lab 26. A toy paired retrieval task. Fit a linear image-to-text projection.
+"""Lab 26. A toy paired retrieval task, a query that reads patches and a linear Mixer.
 
-Try: Change STEPS to 10. Does every image already find its caption?
+Fit a linear image-to-text projection (only the image side is trained), copy one
+caption over another, then let a query about the chair read the patches of two photos.
+
+Try: Set STEPS to 0. Which captions does the untrained table retrieve once caption 1 is a copy of caption 0?
 """
 import numpy as np
 
@@ -40,6 +43,8 @@ for step in range(STEPS+1):
         print(f"step {step} loss {loss:.6f} retrieval {ids}")
     if step == 0:
         assert np.array_equal(ids, [1, 2, 3, 0]), f"{ids=}"
+    if step == 10:
+        assert round(loss, 4) == 0.0744 and np.array_equal(ids, np.arange(4)), f"{loss=}, {ids=}"
     if step < STEPS:
         W -= .15*grad
 if STEPS == 60:
@@ -62,6 +67,27 @@ assert np.array_equal(scores[:, 0], scores[:, 1]), f"{scores=}"
 assert np.all(probabilities[:, :2] <= 0.5), f"{probabilities=}"
 if STEPS == 60:
     assert np.all(probabilities[0, :2].round(3) == 0.496), f"{probabilities=}"
+
+# A query reads patches. Features per patch: black fur, white fur, chair edge across fur.
+photo_a = np.array([[1., 0., 1.], [0., 1., 0.], [0., 0., 0.]])
+photo_b = np.array([[1., 0., 0.], [0., 1., 1.], [0., 0., 0.]])
+query = np.array([0., 0., 2.])  # "behind the chair": look for the chair's edge
+# Averaging the patches gives both photos the same vector.
+assert np.array_equal(photo_a.mean(axis=0), photo_b.mean(axis=0)), "pooled vectors differ"
+
+def read(patches):
+    weights = softmax((patches @ query)[None, :])[0]
+    return weights, weights @ patches
+
+answers = []
+for name, photo in (("A", photo_a), ("B", photo_b)):
+    weights, result = read(photo)
+    answers.append(["black dog", "white dog"][int(np.argmax(result[:2]))])
+    print(f"photo {name} weights {weights.round(3).tolist()} read {result.round(3).tolist()} -> {answers[-1]}")
+weights_a, result_a = read(photo_a)
+assert np.array_equal(weights_a.round(3), [0.787, 0.107, 0.107]), f"{weights_a=}"
+assert np.array_equal(result_a.round(3), [0.787, 0.107, 0.787]), f"{result_a=}"
+assert answers == ["black dog", "white dog"], f"{answers=}"
 
 # Linear special case of the two residual mixing operations.
 patches = np.array([[2., 0.], [0., 4.]])

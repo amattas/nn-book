@@ -7,7 +7,7 @@ Use the imported instructions for the current release, chapter structure, access
 ## Claude Code workflow
 
 - Load the project skill `/textbook-4c` for the required 4C section workflow in `AGENTS.md`. If unavailable, read `.claude/skills/textbook-4c/SKILL.md` directly. Include that path in each chapter subagent's brief and check section coverage during consolidation. Apply 4C before the final `humanize` pass.
-- During consolidation, follow Credits and publication in the imported instructions. Verify human and model credits, the web build and the PDF together.
+- During consolidation, follow Credits and publication in the imported instructions. Verify the byline, license terms, the web build and the PDF together.
 - **Release check.** When finalizing a full release, have the main session update `manuscript/back/errata.tex` and verify the final PDF page before publishing. Follow “Finalizing a release” in the imported instructions. Exclude betas and other prereleases from both errata and change history.
 
 - When revising several chapters, assign one chapter and its matching lab to each chapter subagent. Set the model explicitly. Give each agent the relevant shared instructions, the neighboring openings up to Going deeper and the handoff points. Ask each to trace one example from basic high school CS to the technical analysis.

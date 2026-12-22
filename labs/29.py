@@ -1,64 +1,108 @@
 # SPDX-License-Identifier: MIT
-"""Lab 29. Two temporal reads and a sparse answer head. All parameters are synthetic.
+"""Lab 29. Exact writes, cross-talk, decay and a filter gradient.
 
-Try: Set OWN_SHARE to .5. Can the experts still tell which event came first?
+Try: Set KEEP to 1. What happens to the perpendicular and overlapping reads?
 """
 import numpy as np
 
-OWN_SHARE = .75
-
-def softmax(z):
-    e = np.exp(z - np.max(z, axis=-1, keepdims=True))
-    return e / e.sum(axis=-1, keepdims=True)
-
-def read_times(times, a):
-    return softmax(np.eye(2)*np.log(a/(1-a))) @ np.array(times)
+KEEP = 0.9
 
 
-def answer(times, g=np.log(3.), a=.75):
-    reads = read_times(times, a)
-    d = 2*(reads[1]-reads[0])
-    logits = np.array([g, 0., -2.])
-    active = np.argsort(-logits)[:2]
-    weights = softmax(logits[active])
-    slopes = np.array([4., 2., -1.])
-    z = weights @ (slopes[active]*d)
-    return 1/(1+np.exp(-z))
+def write(S, k, v, beta=1.0, alpha=1.0):
+    base = alpha * S
+    return base + beta * np.outer(v - base @ k, k)
 
-rows = softmax(np.array([[1000., 999.], [1., 0.]]))
-assert np.allclose(rows, [np.e / (1 + np.e), 1 / (1 + np.e)]), f"{rows=}"
 
-x = [.2, .8]
-print(f"own share {OWN_SHARE}, chance the click came first {answer(x, a=OWN_SHARE):.7f}")
-for a in (.51, .75):
-    reads = read_times(x, a)
-    assert np.isclose(reads[1]-reads[0], (2*a-1)*.6), f"{a=}, {reads=}"
-assert np.isclose(answer(x, a=0.5), 0.5), f"{x=}"
-p = answer(x)
-for times in [x, x[::-1], [0., 0.], [10.2, 10.8], [1.2, .8], [.8, .8]]:
-    print(f"times {times}, chance the click came first {answer(times):.7f}")
-tie = answer([0.8, 0.8])
-early = answer([0.79, 0.8])
-late = answer([0.81, 0.8])
-offset = answer([1.2, 0.8])
-assert np.isclose(tie, 0.5), f"{tie=}"
-assert early > 0.5, f"{early=}"
-assert late < 0.5, f"{late=}"
-assert round(offset, 3) == 0.198, offset
-assert np.isclose(offset, 1 / (1 + np.exp(1.4))), f"{offset=}"
-assert np.allclose([answer(x[::-1]), answer([0.0, 0.0]), answer([10.2, 10.8])], [1 - p, 0.5, p]), f"{p=}, {x=}"
-g, h = np.log(3.), 1e-5
-fd = (-np.log(answer(x, g+h))+np.log(answer(x, g-h)))/(2*h)
-alpha = 1/(1+np.exp(-g))
-reads = read_times(x, .75)
-d = 2*(reads[1]-reads[0])
-grad = (p-1)*(4-2)*d*alpha*(1-alpha)
-print(f"router derivative {fd:.6f} {grad:.6f}")
-before, after = answer(x, -1.9), answer(x, -2.1)
-skipped = (answer(x, -3+h)-answer(x, -3-h))/(2*h)
-print(f"crossing the boundary {before:.6f} to {after:.6f}, skipped slope {skipped:.6f}")
-assert round(before, 3) == 0.795, f"{before=}"
-assert round(after, 3) == 0.728, f"{after=}"
-assert skipped == 0, f"{skipped=}"
-assert np.isclose(fd, grad), f"{fd=}, {grad=}"
-assert np.isclose(p, 0.89090318), f"{p=}"
+# The chapter's worked numbers outside the memory itself.
+mixture = 0.8 * 0.9 + 0.2 * 0.1
+cache_gib = 2 * 32 * 32768 * 8 * 128 * 2 / 2**30
+state_mib = 32 * 8 * 128 * 128 * 2 / 2**20
+print(f"mixture {mixture:.2f}, cache {cache_gib:.0f} GiB, state {state_mib:.0f} MiB")
+assert np.isclose(mixture, 0.74) and cache_gib == 4 and state_mib == 8
+attention_cost, delta_cost = 32768 * (128 + 128), 3 * 128 * 128
+ratio = attention_cost / delta_cost
+print(f"per-token multiply-adds {attention_cost} {delta_cost}, ratio {ratio:.0f}")
+assert (attention_cost, delta_cost, round(ratio)) == (8388608, 49152, 171)
+
+leak = np.log(2)
+for step, kept, added, after_ten in [
+    (0.01, 0.993, 0.010, 1.87),
+    (0.1, 0.933, 0.097, 1.0),
+    (1.0, 0.5, 0.721, 0.002),
+    (3.0, 0.125, 1.262, 0.0),
+]:
+    A = np.exp(-leak * step)
+    B = (1 - A) / leak
+    print(
+        f"time step {step}: keeps {A:.3f}, adds {B:.3f}u, ten quiet steps leave {2*A**10:.3f}"
+    )
+    assert np.allclose(
+        [A, B, 2 * A**10], [kept, added, after_ten], atol=5e-3
+    ), f"{step=}"
+A3 = np.exp(-3 * leak)
+# Read the setting as leak * level, so a steady input reads as itself.
+level = A3 * (2 / leak) + (1 - A3) / leak * 5
+reading = leak * level
+print(f"long step from setting 2 toward input 5 reads {reading:.3f}, resting level {5/leak:.2f}")
+assert np.allclose([reading, 5 / leak], [4.625, 7.21], atol=5e-3)
+assert np.isclose(reading, 0.125 * 2 + 0.875 * 5)
+
+a = np.array([1.0, 0.0])
+S = write(np.zeros((1, 2)), a, np.array([2.0]))
+assert np.allclose(S @ a, 2), f"{S=}"
+for cosine in [-0.6, 0.0, 0.6, 1.0]:
+    b = np.array([cosine, np.sqrt(1 - cosine**2)])
+    before = (S @ b).item()
+    error = 5 - before
+    new = write(S, b, np.array([5.0]))
+    first, second = (new @ a).item(), (new @ b).item()
+    print(
+        f"cosine {cosine}: fan 2 read {before:.2f}, error {error:.2f};"
+        f" after the write fan 1 reads {first:.2f}, fan 2 reads {second:.2f}"
+    )
+    assert np.isclose(second, 5), f"{new=}, {b=}"
+    assert np.isclose(first, 2 + error * cosine), f"{new=}, {cosine=}"
+    if cosine == -0.6:
+        assert np.allclose([before, error, first], [-1.2, 6.2, -1.72]), f"{new=}"
+    if cosine == 0.6:
+        assert np.allclose([before, error, error * cosine], [1.2, 3.8, 2.28])
+        loss = (before - 5) ** 2 / 2
+        gradient = (S @ b - 5) * b
+        print(f"loss {loss:.2f}, gradient {gradient[0]}")
+        assert np.isclose(loss, 7.22) and np.allclose(S - gradient, new)
+
+perpendicular = np.array([0.0, 1.0])
+faded = write(S, perpendicular, np.array([5.0]), alpha=KEEP)
+print("perpendicular key with forgetting", faded[0])
+assert np.allclose(faded, [[2 * KEEP, 5.0]]), f"{faded=}"
+b = np.array([0.6, 0.8])
+gated = write(S, b, np.array([5.0]), alpha=KEEP)
+print("overlapping key with forgetting", gated[0])
+assert np.allclose(gated @ b, 5), f"{gated=}"
+if KEEP == 0.9:
+    assert np.allclose(faded, [[1.8, 5.0]]), f"{faded=}"
+    assert np.allclose(gated, [[4.152, 3.136]]), f"{gated=}"
+
+long_key = 2 * b
+unit = long_key / np.linalg.norm(long_key)
+read = write(S, unit, np.array([5.0])) @ unit
+print("normalized key read", read)
+assert np.allclose(read, 5), f"{read=}"
+for rate, expected in [(1.0, 12.8), (0.25, 5.0)]:
+    updated = write(S, long_key, np.array([5.0]), beta=rate)
+    assert np.allclose(updated @ long_key, expected), f"{updated=}, {long_key=}"
+    print("norm two, write strength", rate, "read", updated @ long_key)
+
+
+def filter_end(x):
+    h = 0.0
+    for u in x:
+        h = 0.5 * h + u
+    return h
+
+
+x = np.arange(4.0)
+e = np.array([1.0, 0.0, 0.0, 0.0])
+change = filter_end(x + e) - filter_end(x)
+print(f"unit change {change:.6f}")
+assert np.isclose(change, 0.5**3), f"{change=}"

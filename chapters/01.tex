@@ -1,28 +1,22 @@
-\lesson{How the branches met}{1943 to the research frontier}{A star is about to cross a fine line in your telescope. How can you check the time without looking away?}
-Listen to the clock. Astronomers once timed stars this way to chart the sky. Did the star cross just after a tick, halfway to the next one, or just before it? Two observers could report different times.
+\lesson{How the branches met}{1943 to the research frontier}{A camera and a microphone record a click and a flash. What must a program keep from the recording to answer questions about it?}
+Astronomers once timed a star crossing a fine line in the telescope by listening to the ticks of a clock, and two careful observers could report different times for the same star. In a 1906 laboratory test, Thomas H. \textcite{haines1906subjective}\index{Haines, Thomas H.} asked a related question about two senses. His observers heard a click and saw a letter on a turning disc or a brief red flash, and he shifted one against the other to find when each person could reliably tell the order. Depending on the person and the test, the span of gaps where they could not reliably tell ran from about two hundredths of a second to almost half a second.
 
-How close together can a sight and a sound come before you lose track of which came first? In one experiment, Thomas H. \textcite{haines1906subjective}\index{Haines, Thomas H.} gave five people a simpler version of the astronomer's task. They saw a brief red flash and heard a click. He varied the gap to find out when each person could reliably tell the order.
-
-Now give a computer a version of that test. A microphone records the click and a camera records the flash. Both use the same clock. Did the click come first? If someone gives you the two times, one line of code answers the question.
+Now give a computer the same test. A microphone records the click and a camera records the flash, and both use the same clock. If someone hands you the two times, one line of code says whether the click came first.
 \begin{center}
 \texttt{click\_first = click\_time < flash\_time}
 \end{center}
 
-Where do those two times come from? The microphone records changes in air pressure. The camera takes a series of pictures. If your program picks the loudest sound as the click, a cough can fool it. Could it learn to tell the two sounds apart from examples?
+Getting those times is its own problem. The microphone records changes in air pressure, and a program that picks the loudest sound as the click can be fooled by a cough. This chapter hands the program the times. Chapter~\ref{ch:7} returns to raw pictures, and Chapter~\ref{ch:19} turns sound and video into pieces a network can read.
 
-One idea came from studying the brain. \textcite{mcculloch1943logical}\index{McCulloch, Warren S.}\index{Pitts, Walter} imagined nerve cells as switches. Each could fire or stay quiet. They showed how groups of these switches could make simple decisions. Frank \textcite{rosenblatt1958perceptron}\index{Rosenblatt, Frank} described a machine that could learn from examples.
+Even with the times in hand, a program has to decide what to keep. A program that answers questions about a video must keep the flash, the click, their order and the words of your question. If it throws away the wrong thing, some questions become impossible to answer.
 
-Today's \textbf{neural networks}\index{neural networks} pass numbers through connected stages. To teach one to recognize a click, you could play it many sounds and tell it which were clicks. With each mistake it can adjust how much different parts of the sound count toward its decision.
+Keeping the right values is half the job. The other half is a rule that turns them into an answer, and one idea for such rules came from studying the brain. \textcite{mcculloch1943logical}\index{McCulloch, Warren S.}\index{Pitts, Walter} imagined nerve cells as switches that fire or stay quiet, and showed how groups of switches could make simple decisions. Frank \textcite{rosenblatt1958perceptron}\index{Rosenblatt, Frank} proposed a model that learned from examples, soon built as a machine. Today's neural networks\index{neural networks} pass numbers through connected layers, multiply them by adjustable numbers called weights, and change the weights to shrink a measured error.
 
-Recognizing the click solves only part of the problem. A program that answers questions about a video also has to spot the flash, keep track of the order and make sense of the words you type.
-
-Each \textbf{branch} on this chapter's map follows a line of research. The \emph{vision} branch follows work on recognizing patterns in pictures. The \emph{memory} branch asks how a network can use what happened earlier. The \emph{text} branch starts with a problem you can try with a few words. How do you find the right document?
+Each branch on this chapter's map follows one line of research. The \emph{vision} branch recognizes patterns in pictures. The \emph{memory} branch asks how a network can use what happened earlier. The \emph{text} branch starts with a problem you can try with a few words: finding the right document.
 
 \clearpage
-\section{What should the program remember?}
-Suppose your class filmed a hundred trials of the timing test. You need a recording where the click came first. A friend took notes, typing \emph{click} or \emph{flash} as each event happened. You could search those notes.
-
-Try counting the words. You can rule out a microphone test with ten clicks and no flashes. Would counts alone let you pick the right recording from these two?
+\section{Counting forgets the order}\label{sec:01-counts}
+Your class filmed a hundred trials of the timing test, and you need one where the click came first. A friend typed \emph{click} or \emph{flash} as each event happened. To save space, the search index stores only how many times each word appears in each set of notes. Counts can rule out some recordings. One with ten clicks and no flash can't be the one you want. Can counts pick between these two?
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -34,13 +28,13 @@ B & \emph{flash, click} & 1 click, 1 flash\\
 \end{tabular}
 \end{center}
 
-Only A matches. If the program throws away the notes after counting, it loses the order. What else could you save as each word arrives?
+Only A has the click first, yet both rows of counts are identical. A program that keeps only the counts has thrown the order away. A network asked to say yes to A and no to B would see the same input, $(1,1)$, both times.
 
-\readerpair{Could I save one more yes-or-no value?}{Try it. Can you still tell how long you waited?}
+You could save one more value as the notes arrive. A \textbf{bit}\index{bits} stores a yes or no. Save 1 for click first and 0 for flash first.
 
-A \textbf{bit}\index{bits} stores a yes or no. Use 1 for click first and 0 for flash first. The notes don't say how long the wait was. For that, go back to the recording.
+\readerpair{The bit answers which came first. Is that all we need?}{Someone might ask how long you waited. Where would that come from?}
 
-Divide it into three time slots numbered 0, 1 and 2. Suppose the events fall in slots 0 and 2. Save the click time and the flash time in that order. Which values change when you reverse the recording?
+Go back to the recording and divide it into three time slots numbered 0, 1 and 2. Save the click time and the flash time, in that order.
 \begin{center}
 \begin{tabular}{@{}lccc@{}}
 \toprule
@@ -51,30 +45,28 @@ B (flash first) & $(1,1)$ & 0 & $(2,0)$\\
 \bottomrule
 \end{tabular}
 \end{center}
+A click in slot 0 followed by a flash in slot 1 has the same order bit as A, but the gap is one slot instead of two. Only something that records the gap, such as the times, can tell them apart. The learner sees only what you saved.
 
-Could a network learn to tell A from B using only the counts? You'd be asking it to say yes to $(1,1)$ for A and no to the same $(1,1)$ for B.
+A simple network multiplies each time by its weight and adds the results. If the sum is zero or more, it answers click first. You could write this rule yourself, but a learner gets only labeled examples, not the rule. That matters when nobody can write the rule down, as with picking out a click in raw sound. Good weights can come from experience. \textcite{hebb1949organization}\index{Hebb, Donald O.} proposed that a connection between two nerve cells grows stronger when one keeps helping the other fire. Rosenblatt's rule shares the idea that experience changes connections, but it adds a teacher: it changes the weights only when the answer is wrong. Chapter~\ref{ch:3} develops it.
 
-With both times you can answer a new question, too. How long did you wait between events? A click in slot 0 followed by a flash in slot 1 gives the same order bit as A, but the wait is only one slot.
+Start with both weights at 0. Every sum is 0, so the program says click first for everything. Go through the six possible recordings, $(0,1)$, $(0,2)$, $(1,0)$, $(1,2)$, $(2,0)$ and $(2,1)$, listing the click time first. The first mistake is $(1,0)$, where the flash came first. When the program wrongly says yes, subtract the recording's times from the weights. When it wrongly says no, add them. The weights become $(0-1,\,0-0)=(-1,0)$, and $(1,0)$ now scores $-1$, a no.
 
-A simple network multiplies each time by a number called a \textbf{weight}\index{weights} and uses the sum to make its guess. During \textbf{training}\index{training}, it checks its guesses against the answers and adjusts the weights. Give it only the order bit and it has no way to tell those two waits apart.
+Two more mistakes, on $(1,2)$ and $(2,0)$, move the weights to $(0,2)$ and then $(-2,2)$. A second pass through all six makes no mistakes, so training stops. The program now subtracts twice the click time from twice the flash time and checks the sign. During training\index{training}, that is all learning means here: compare a guess with the answer and adjust the weights.
 
-\clearpage
-\section{Where do text and memory meet?}
-Suppose the last word in a longer set of notes is missing. So far you have \emph{click, flash, click, flash, click}. What would you put next?
+The same rule fails on the gap. Ask whether the events were exactly two slots apart. The yes recordings are $(0,2)$ and $(2,0)$. No choice of two weights gives both of them a sum of zero or more while every other recording gets a negative sum. Section~\ref{sec:one-decision} shows why one sum and one sign test can't do it, and Chapter~\ref{ch:6} shows what can.
 
-A flash followed each of the first two clicks. The counts alone can't tell you that. You'd get the same totals for \emph{click, click, click, flash, flash}.
+\section{Text, memory and experts}\label{sec:01-experts}
+A program that answers questions about long notes has to recall what came before. Here is a small test of that. The notes run longer, \emph{click, flash, click, flash, click}, and the next word is missing. What comes next? Counts say three clicks and two flashes. They don't say that a flash followed each earlier click.
 
-Try giving \emph{click} the number 1 and \emph{flash} the number 2. Keep those numbers in order and you get $1,2,1,2,1$. You can still see the pattern. The program has a way to represent words and a memory of their order.
+One older design reads the notes one word at a time and carries a short summary forward, called its state. For this pattern a single word of state is enough: the last word that wasn't \emph{click}. After \emph{click, flash} the state holds \emph{flash}, the next \emph{click} leaves it alone, and at the final \emph{click} the program predicts \emph{flash}. The summary has a fixed size, though. Notes with fifty kinds of events must squeeze through the same small space, and older details get overwritten.
 
-A \textbf{Transformer}\index{Transformer} uses a list of numbers for each piece of text, or \textbf{token}\index{tokens}, along with its position. Here each word is one token. To predict what follows the last \emph{click}, the network can look back at earlier words and weigh how much each matters. This is \textbf{self-attention}\index{self-attention}.
+A Transformer\index{Transformer} keeps every word. Each word, or token, gets a list of numbers along with its position, and the program can look back at all the tokens so far and weigh how much each matters. This is self-attention\index{self-attention}. In this made-up example, the last \emph{click} splits its attention over the five words, itself included, with shares 0.05, 0.40, 0.05, 0.40 and 0.10. The shares add to 1. Most of the attention goes to the two flashes, the words that came right after earlier clicks, and the prediction is \emph{flash}.
 
-\checkit{One program always guesses \emph{flash} after \emph{click}. Another repeats the last two words in order. Both predict \emph{flash} here. Change the notes so they disagree.}{Try \emph{click, beep, click, beep, click}. The first program still guesses \emph{flash}. The second starts repeating \emph{beep, click}, so it guesses \emph{beep}.}
+\checkit{The one-word state and the Transformer both predict \emph{flash} here. Now ask each program how many clicks the notes contain. Which one still has what it needs to answer?}{The Transformer kept all five words, so the information needed to count the clicks is still there. The one-word state holds only \emph{flash}, the last word that wasn't \emph{click}. The earlier words were overwritten, so that program can only guess.}
 
-On the map, squares mark text and diamonds mark memory. Both paths meet the main line of circles at the Transformer in June 2017.
+The map in Figure~\ref{fig:01-1} marks text with squares and memory with diamonds. The text path and a spur of the memory path meet the main line of circles at the Transformer in June 2017. The main memory lane runs on to April 2026.
 
-Now try searching a computer manual for \emph{click}. You might find instructions for opening a file. Should the same part of the network handle a mouse command and a sound?
-
-One branch of research explored how to divide the work. Within a stage of the network, called a \textbf{layer}\index{layers}, smaller networks called \textbf{experts}\index{experts} can each give an answer. Each has its own weights. A \textbf{gate}\index{gates} learns how much each answer counts. In this made-up example, which expert has more say when \emph{click} names a sound?
+The word \emph{click} has a second meaning. In a computer manual, \emph{click} means pressing a mouse button. One set of weights trained on both kinds of text gets pulled toward two meanings at once. One branch of research split the work among several smaller networks called \textbf{experts}\index{experts}, each giving an answer. A gate\index{gates}, a part that outputs shares between 0 and 1 that add to 1 (Chapter~\ref{ch:9}), learns how much each answer counts. Later systems put the experts inside a single layer\index{layers} of a larger network (Chapter~\ref{ch:25}). In this made-up example, which expert has more say when \emph{click} names a sound?
 \begin{center}
 \begin{tabular}{@{}lcc@{}}
 \toprule
@@ -85,47 +77,45 @@ The microphone picked up a click & 10\% & 90\%\\
 \bottomrule
 \end{tabular}
 \end{center}
+A sparse system runs only the experts with the largest shares, often one or two, to save computing, though it must still store every expert. Chapter~\ref{ch:25} shows how training keeps the gate from sending every input to the same expert.
 
-Expert B gets 90\% of the vote for the sound. In a sparse system, the gate picks just a few experts to run. If it picks only the one with the larger share here, it sends \emph{click} to B for the sound and to A for the instruction.
-
-The map also shows how networks produce text, sound or pictures (generation), learn from rewards (feedback) and repeat a group of layers called a \textbf{block} (loops).
-Follow a branch on the maps or return to the recording in \hyperref[sec:one-decision]{One subtraction answers the question} (p.~\pageref{sec:one-decision}).
+The map also follows networks that produce text, sound or pictures (generation), learn from rewards (feedback), repeat a group of layers called a block (loops), or work on connected data such as road maps or molecules (graphs). The next pages hold the main map and three companion maps. Skim them for two things: the order in which the lanes start, and the rows where two lanes join, such as the Transformer. Each row is explained in the chapter it points to. Then read \hyperref[sec:01-rejoined]{why the branches rejoined}, or return to the recording in \hyperref[sec:one-decision]{One subtraction answers the question} (p.~\pageref{sec:one-decision}).
 \clearpage
 \begingroup
 % Both pages read the same records: row, horizontal offset (mm), side (-1 left, 1 right), hue,
 % paper or release month, milestone, chapter, explanation.
 \def\milestones{%
   \itemrow{1}{0}{-1}{coral}{Dec 43}{Threshold logic}{3}{On-off switches together compute AND, OR and NOT.}%
-  \itemrow{2}{0}{1}{coral}{Nov 58}{Perceptron}{3}{A machine learns input weights from labeled examples.}%
+  \itemrow{2}{0}{1}{coral}{Nov 58}{Perceptron}{3}{A model, soon built as a machine, learns input weights from labeled examples.}%
   \itemrow{3}{-12}{-1}{sky}{Nov 75}{Vector space model}{4}{Search compares word counts to rank documents.}%
   \itemrow{4}{6}{1}{iris}{Apr 82}{Hopfield network}{5}{Part of a pattern can bring back the whole pattern.}%
   \itemrow{5}{0}{-1}{coral}{Oct 86}{Backpropagation}{6}{Trace an error back to the weights that caused it.}%
-  \itemrow{6}{6}{1}{iris}{Mar 90}{Recurrent networks}{8}{Jordan fed back outputs in 1986. Elman copies internal values to the next step.}%
+  \itemrow{6}{6}{1}{iris}{Mar 90}{Recurrent networks}{8}{Jordan (1986) fed back outputs. Elman (1990) copied internal values to the next step, a simple recurrent network.}%
   \itemrow{7}{-18}{-1}{rose}{Feb 91}{Local experts}{9}{The gate gives each expert a share of the vote. The shares add up to one.}%
   \itemrow{8}{18}{1}{lime}{May 92}{REINFORCE}{27}{An action that earns more than expected becomes more likely in the same situation.}%
   \itemrow{9}{6}{1}{iris}{Nov 97}{LSTM}{10}{Gates between 0 and 1 let none, some or all of a value through. A 2000 journal paper described a forget gate.}%
-  \itemrow{10}{-6}{-1}{jade}{Nov 98}{Convolutional networks}{7}{LeNet-5 slides a filter, a small grid of weights, over an image to detect a pattern such as an edge.}%
+  \itemrow{10}{-6}{-1}{jade}{Nov 98}{Convolutional networks}{7}{LeNet-5 slides a filter, a small grid of weights, over an image to detect a pattern such as an edge. It builds on Fukushima's 1980 neocognitron and LeCun's 1989 zip-code reader.}%
   \itemrow{11}{24}{1}{sun}{Jul 06}{Deep autoencoders}{12}{Training one layer at a time helps deep networks rebuild inputs from a short list of numbers (a code).}%
-  \itemrow{12}{-24}{-1}{slate}{Jan 09}{Graph neural networks}{19}{Each point uses messages from its neighbors.}%
+  \itemrow{12}{-24}{-1}{slate}{Jan 09}{Graph neural networks}{20}{Each node of a graph, such as an atom in a molecule, combines messages from its neighbors.}%
   \itemrow{13}{-12}{-1}{sky}{Jan 13}{word2vec}{11}{Words with similar neighbors get similar numbers.}%
   \itemrow{14}{24}{1}{sun}{Dec 13}{Variational autoencoder}{14}{Learn a range of codes for each input, pick one at random and try to rebuild that input.}%
   \itemrow{15}{24}{1}{sun}{Jun 14}{GAN}{15}{A generator learns to fool a detector of fakes.}%
-  \itemrow{16}{6}{1}{iris}{Sep 14}{Attention}{16}{A translator can look back at specific source words.}%
+  \itemrow{16}{6}{1}{iris}{Sep 14}{Attention}{17}{A translator can look back at specific source words.}%
   \itemrow{17}{0}{-1}{coral}{Dec 15}{Residual networks}{13}{A block learns a correction to add to its input.}%
-  \itemrow{18}{-12}{-1}{sky}{Aug 16}{Subword units}{18}{A tokenizer cuts text into pieces, splitting rare words into familiar parts.}%
-  \itemrow{19}{-18}{-1}{rose}{Jan 17}{Sparse experts}{24}{The gate, or router, scores the experts and picks a few for each input.}%
-  \itemrow{20}{0}{1}{coral}{Jun 17}{Transformer}{20}{Each word can draw on others in a single layer.}%
-  \itemrow{21}{12}{1}{plum}{Jul 18}{Looped Transformers}{20}{The Universal Transformer repeats one block to refine each token.}%
-  \itemrow{22}{0}{-1}{coral}{Oct 18}{BERT}{22}{Words on both sides help fill in a missing word.}%
-  \itemrow{23}{24}{1}{sun}{Jun 20}{Diffusion models}{25}{A denoising diffusion probabilistic model (DDPM) learns to turn random static into a picture in steps, building on a 2015 proposal.}%
+  \itemrow{18}{-12}{-1}{sky}{Aug 16}{Subword units}{19}{A tokenizer cuts text into pieces, splitting rare words into familiar parts.}%
+  \itemrow{19}{-18}{-1}{rose}{Jan 17}{Sparse experts}{25}{The gate, or router, scores the experts and picks a few for each input.}%
+  \itemrow{20}{0}{1}{coral}{Jun 17}{Transformer}{21}{Each word can draw on others in a single layer.}%
+  \itemrow{21}{12}{1}{plum}{Jul 18}{Looped Transformers}{21}{The Universal Transformer repeats one block to refine each token.}%
+  \itemrow{22}{0}{-1}{coral}{Oct 18}{BERT}{23}{Words on both sides help fill in a missing word.}%
+  \itemrow{23}{24}{1}{sun}{Jun 20}{Diffusion models}{16}{A denoising diffusion probabilistic model (DDPM) learns to turn random static into a picture in steps, building on a 2015 proposal.}%
   \itemrow{24}{-6}{-1}{jade}{Oct 20}{Vision Transformer}{26}{A Transformer reads image patches as tokens.}%
-  \itemrow{25}{6}{1}{iris}{Dec 23}{Mamba}{28}{Each input updates a running state, a fixed-size summary of earlier inputs.}%
-  \itemrow{26}{12}{1}{plum}{Feb 25}{Recurrent depth}{20}{A model trained to predict the next token can run extra passes through the same layers first.}%
-  \itemrow{27}{0}{-1}{coral}{Apr 26}{Speaking hybrid MoE}{29}{Qwen3.5-Omni's Thinker and Talker mix gated memory with attention in a mixture of experts (MoE) to handle long recordings.}%
-  \itemrow{28}{12}{1}{plum}{Sep 26}{Looped experts}{31}{A preprint tests how choosing a few experts affects the benefit of extra passes.}%
-  \itemrow{29}{-12}{-1}{lime}{Oct 26}{Self-revising skills}{31}{A preprint tests whether an agent, a program that acts on its own, can improve its written instructions with weights fixed.}%
-  \itemrow{30}{24}{1}{sun}{Nov 26}{Adaptive denoising}{31}{A preprint reports extra passes through the middle layers of an image generator as noise fades.}%
-  \itemrow{31}{0}{-1}{coral}{Dec 26}{Qwen4 hybrid lookup}{29}{Qwen4 combines a running memory with a search over selected earlier tokens.}%
+  \itemrow{25}{6}{1}{iris}{Dec 23}{Mamba}{29}{Each input chooses how much of a fixed-size linear state to keep, and training still runs in parallel.}%
+  \itemrow{26}{12}{1}{plum}{Feb 25}{Recurrent depth}{21}{A model trained with a varying number of passes through one repeated block can run more passes at test time.}%
+  \itemrow{27}{0}{-1}{coral}{Apr 26}{Speaking hybrid MoE}{30}{Qwen3.5-Omni's Thinker and Talker mix gated memory with attention in a mixture of experts (MoE) to handle long recordings.}%
+  \itemrow{28}{12}{1}{plum}{Sep 26}{Looped experts}{32}{A preprint tests how choosing a few experts affects the benefit of extra passes.}%
+  \itemrow{29}{-12}{-1}{lime}{Oct 26}{Self-revising skills}{32}{A preprint tests whether an agent, a program that acts on its own, can improve its written instructions with weights fixed.}%
+  \itemrow{30}{24}{1}{sun}{Nov 26}{Adaptive denoising}{32}{A preprint reports extra passes through the middle layers of an image generator as noise fades.}%
+  \itemrow{31}{0}{-1}{coral}{Dec 26}{Qwen4 hybrid lookup}{30}{Qwen4 combines a running memory with a search over selected earlier tokens.}%
 }
 % The exporter reads the same divider position and date range.
 \def\frontierrow{25.5}
@@ -178,7 +168,7 @@ Follow a branch on the maps or return to the recording in \hyperref[sec:one-deci
   \node[waypoint=#4] at (#2,#1) {};}
 \milestones
 \end{tikzpicture}
-\caption{Equal gaps can span months or decades. Small markers at the dashed line identify four paths that join the main line in April 2026. Which has its first milestone in 1991? What shape marks it?}
+\caption{Equal gaps can span months or decades. Small markers at the dashed line identify four paths that join the main line at a system described in an April 2026 technical report. Which of them has its first milestone in 1991, and what shape marks it?}\label{fig:01-1}
 \end{visual}
 \mapheading{A guide to the milestones}
 \medskip
@@ -194,29 +184,34 @@ Follow a branch on the maps or return to the recording in \hyperref[sec:one-deci
 \bottomrule
 \end{tabular*}\par
 \medskip
-Before 2013, dates mark journal issues except for Recurrent networks (first publication). Most later dates mark the first arXiv preprint. Subword units uses the conference date (preprint August 2015). April 2026 marks an arXiv report and December 2026 a model release. See \texttt{timeline-sources.csv}.
+Dates before 2013 mark journal issues. Recurrent networks is the exception: it uses the date Wiley lists for the first publication of Elman's paper (March 1990), not the issue date. Later dates mostly mark the first arXiv preprint, a paper shared before review. Subword units uses the conference date (August 2016). The April 2026 row marks an arXiv report and the December 2026 row an open-weight release. Sources: \href{https://github.com/amattas/nn-book/blob/main/sources/timeline-sources.csv}{\texttt{sources/timeline-sources.csv}} in the source download.
 \endgroup
 \input{manuscript/timelines/objectives}
 \input{manuscript/timelines/branches}
 \input{manuscript/timelines/efficiency}
 
+\section{Why the branches rejoined}\label{sec:01-rejoined}
+Why did a trick for pictures, a trick for memory and a trick for translation end up inside one model? The story starts with four ideas from the 1980s and early 1990s. Convolution reused one small detector across a whole picture, so a pattern learned in one corner could be found in any other \parencite{fukushima1980neocognitron,lecun1989backpropagation} (Chapter~\ref{ch:7}). Recurrent networks\index{recurrent networks} applied one update at every time step, so the same weights could read notes of any length (Chapter~\ref{ch:8}). An associative memory rebuilt a whole pattern from part of it \parencite{hopfield1982neural}\index{Hopfield, John J.} (Chapter~\ref{ch:5}). A trained gate weighted the answers of specialists \parencite{jacobs1991adaptive}\index{Jacobs, Robert A.}\index{Jordan, Michael I.}\index{Nowlan, Steven J.}\index{Hinton, Geoffrey E.} (Chapter~\ref{ch:9}).
+
+Convolutional nets, recurrent nets and gated experts could all learn their weights the same way: work backward from the error to find how much each weight contributed, then nudge each weight to shrink the error. Hopfield's memory is different. Chapter~\ref{ch:5} writes its weights directly from the patterns it stores. David Rumelhart, Geoffrey Hinton and Ronald Williams showed that hidden layers, the layers between input and output, learn useful features of their own when trained by working backward \parencite{rumelhart1986learning}\index{Rumelhart, David E.}\index{Hinton, Geoffrey E.}\index{Williams, Ronald J.}. Chapter~\ref{ch:6} follows their method and its earlier roots.
+
+Translation pushed text and memory together. Gated recurrent networks learned which values to keep (Chapter~\ref{ch:10}), and in an encoder--decoder system one network summarized a whole sentence for another to translate \parencite{sutskever2014sequence,cho2014learning}. Try that on the notes from Section~\ref{sec:01-experts}. If the summary holds one word, as the state there did, then after \emph{click, flash, click, flash, click} it holds \emph{flash}. That is enough to predict the next word but not to copy out all five: nothing in it says the notes began with \emph{click}. Attention let the translator look back at each source word instead \parencite{bahdanau2014neural}. To write the first word, it puts most of its weight on the first \emph{click}, then moves along (Chapter~\ref{ch:17}). The Transformer of Chapter~\ref{ch:21} made looking back the main operation \parencite{vaswani2017attention}. On Figure~\ref{fig:01-1}, Attention sits on the memory lane in September 2014, and its spur reaches the main line at the Transformer row. The last text milestone before that junction is subword units, from August 2016 (Chapter~\ref{ch:19}).
+
+Bigger datasets, faster graphics processors and residual connections, which add a block's input to its output, made deeper networks practical \parencite{krizhevsky2012imagenet,he2016deep} (Chapters~\ref{ch:7} and~\ref{ch:13}). AlexNet, on the architectures map, marks the 2012 turn. Generation (Chapters~\ref{ch:12} and~\ref{ch:14}--\ref{ch:16}) and graphs (Chapter~\ref{ch:20}) stayed on lanes of their own, and the milestone table gives their details.
+
+Once networks treated image patches and pieces of text as sequences of vectors, the same operations worked on both. Contrastive training placed matching images and captions near each other \parencite{radford2021learning}, as Chapter~\ref{ch:26} shows. People's choices between two short clips of a learner's behavior trained a reward signal \parencite{christiano2017deep}, and people's rankings of a language model's answers later tuned its replies \parencite{ouyang2022training}, as Chapter~\ref{ch:28} explains. The sparse experts of Chapter~\ref{ch:25} brought back the 1991 gate that weighted specialists, now made sparse to save computing \parencite{shazeer2017outrageous}.
+
+Qwen3.5-Omni, described in a 2026 technical report \parencite{qwenteam2026qwen35omni}, is one recent system where four lanes meet (Chapter~\ref{ch:30}). A vision encoder, the part that turns pictures into numbers, reads the video frames. A gated memory, a running summary like the state in Section~\ref{sec:01-experts}, works alongside attention inside a mixture of experts. After the main training, rewards and preferred answers tune its replies (the feedback lane). It answers questions about long audio and video recordings, and it tags its sound and pictures with timestamps, the same kind of times this chapter's opening handed to the program. Other systems had combined some of these lanes earlier, and the map traces only one route. Chapters~\ref{ch:31} and~\ref{ch:32} ask when such a system should spend more computing on an answer.
+
 \section{One subtraction answers the question}\label{sec:one-decision}
-Return to the three time slots. Put the click in slot 0 and the flash in slot 2. Subtract the click time from the flash time. You get $2$. Reverse the recording and you get $-2$. The sign alone answers the question. Can one small function do the subtraction and test the sign?
+Return to the three time slots. Put the click in slot 0 and the flash in slot 2, then subtract the click time from the flash time. You get $2$. Reverse the recording and you get $-2$. The sign alone answers the order question, and the weights $(-2,2)$ that the program learned in Section~\ref{sec:01-counts} compute twice this difference. This section shows why the same kind of test fails on the gap question, then counts how many answers any saved value can get right.
 
-Multiply the click time by $-1$ and the flash time by $1$. Add the results and test whether the sum is positive. We'll use different slots for the two events, so the sum can't be zero.
+\brush{A vector\index{vector} is an ordered list of numbers (Chapter~\ref{ch:2}). Store the click and flash times in a column $x=(0,2)^\top$. Writing $x\in\mathbb R^2$ says that $x$ holds two real numbers. With weights $w=(-1,1)^\top$, the dot product $w^\top x$ multiplies matching entries and adds them, giving $(-1)(0)+(1)(2)=2$. The $\top$ turns the column $w$ into a row so the entries line up. A sum $\sum_z$ adds one term for each value of $z$, and $\max_y$ keeps the largest term over the values of $y$. The $\arg\max_y$ returns the $y$ that gives it: if the terms are 3 at $y=0$ and 1 at $y=1$, the max is 3 and the arg max is 0. Chapter~\ref{ch:2} teaches these tools through one worked example, and Appendix~\ref{ch:A} collects them for lookup.}
 
-\brush{A \textbf{vector}\index{vector} is an ordered list of numbers. Store click and flash times in a column $x=(0,2)^\top$. With weights $w=(-1,1)^\top$, the \textbf{dot product} $w^\top x$ multiplies matching entries and adds them, giving $(-1)(0)+(1)(2)=2$. The $\top$ turns the column $w$ into a row so the entries line up. Chapter~\ref{ch:2} builds up the loss, slopes and chain rule. Appendix~\ref{ch:A} collects them.}
-
-How could a connection change with experience? \textcite{hebb1949organization}\index{Hebb, Donald O.} proposed that one cell could strengthen its connection to another by repeatedly helping it fire. In the computer model below, a weight measures the strength of a connection.
-
-A simplified \textbf{perceptron}\index{perceptron} adds up the weighted inputs and tests the score against a cutoff. Here the input $x$ and weights $w$ are two-entry columns. The bias $b$ shifts the score. The indicator $\mathbf 1$ gives the prediction $\hat y$, one if the test passes and zero otherwise.
-\[
-  \hat y=\mathbf 1[w^\top x+b\geq 0].
-\]
-Put the click time first in $x$ and the flash time second. Choose $w=(-1,1)^\top$ and $b=0$. The dot product gives $(-1)(0)+(1)(2)=2$, so the prediction is one (click first). For the reversed pair it gives $(-1)(2)+(1)(0)=-2$, so the prediction is zero. We assumed distinct slots. If ties are possible, the test above counts a tie as a yes. To ask whether the click came \emph{strictly} first, use $>0$.
+In the brush's symbols, the program computes the score $w^\top x+b$ and answers yes when the score is zero or more. The bias $b$ moves the cutoff. With $w=(-1,1)^\top$ and $b=0$, recording $(0,2)$ scores 2 and its reverse scores $-2$. Chapter~\ref{ch:3} builds this test, the perceptron\index{perceptron}, around a sorting machine with two light beams, and shows how Rosenblatt's corrections find the weights and when they are sure to stop.
 
 \Needspace{18\baselineskip}
-There are three choices for the click and two left for the flash. That gives $(0,1)$, $(0,2)$, $(1,0)$, $(1,2)$, $(2,0)$ and $(2,1)$. Plot these six recordings with click time $c$ along the horizontal axis and flash time $f$ along the vertical axis. A tie would land on the line $f=c$. The arrow shows the direction of increasing score.
+Plot the six recordings with click time $c$ along the horizontal axis and flash time $f$ along the vertical axis. For any nonzero weights, the points that score exactly zero form a straight line, and the sign of the score says which side of it a point is on. For the order question that line is $f=c$.
 
 \begin{visual}
 % figure-id: 01-recordings
@@ -232,79 +227,64 @@ There are three choices for the click and two left for the flash. That gives $(0
 \node[waypoint=sky,label=right:Click first] at (3,1.5) {};
 \node[waypoint=coral,label=right:Flash first] at (3,.8) {};
 \end{tikzpicture}
-\caption{Click-first recordings sit above the line $f=c$. Which group does the weight vector $(-1,1)$ point toward?}
+\caption{Click-first recordings sit above the line $f=c$, on the side the weight vector $(-1,1)$ points toward. The gap question says yes only to $(0,2)$ and $(2,0)$. Can you draw one straight line with those two on one side and the other four on the other?}
 \end{visual}
 
-If the input omits order, change what you record. If it retains the information but a straight line cannot separate the answers, change the computation. Chapters~\ref{ch:3} and~\ref{ch:6} explore that second problem.
-\subsection{How many answers can a program get right?}
-Suppose the program saves a value $z=\phi(x)$ for recording $x$. Let $Y$ be the right answer. For each saved value, pick the most common answer\index{classification accuracy limit} among recordings that produced it. Even if you choose randomly, your average cannot beat that best choice.
+You can't. The yes recordings $(0,2)$ and $(2,0)$ have the midpoint $(1,1)$, and so do the no recordings $(0,1)$ and $(2,1)$. A straight-line score at a midpoint is the average of the scores at the two ends, so the score at $(1,1)$ would have to be at least zero for the yes pair and below zero for the no pair. Chapter~\ref{ch:3} hits the same wall with its guide-rail job (Section~\ref{sec:03-xor}). The two failures in this chapter call for different repairs. Counts left the order out of the input, so the fix was to record more. The times keep the gap, but no line separates its answers, so the fix is to change the computation, as Section~\ref{sec:01-backprop} previews.
+
+\subsection{How many answers can a program get right?}\label{sec:01-bound}
+Section~\ref{sec:01-counts} showed that counts can't separate A from B. The best any program can do\index{classification accuracy limit} depends only on what it saved, and counting finds that best. Group the six recordings by the value the program saved. Every recording in a group looks the same to the program, so it must give them all one answer, and the best answer is the most common one in the group. Add those majority counts over the groups and divide by six. The counts encoding puts all six recordings in one group, three each way, so the best is $3/6$. Saving both times gives six groups of one recording each, and the best is $6/6$. For the gap question, the order bit makes two groups of three, each holding one yes, so always answering no gets $4/6$.
+
+Now write the count as a bound. Let $R$ be a recording chosen at random, each of the six with probability $1/6$, and let $Y$ be its right answer to the question asked (for the order question, 1 for click first and 0 otherwise). Both are random variables: their values depend on which recording is drawn. The program saves $z=\phi(R)$ and answers $g(z)$. $P$ gives the share of the six recordings that meet a condition.
 \[
- P(\text{correct})\leq\sum_z\max_y P(\phi(X)=z,Y=y).
+ P(\text{correct})=\sum_z P\bigl(\phi(R)=z,\;Y=g(z)\bigr)\leq\sum_z\max_y P\bigl(\phi(R)=z,\;Y=y\bigr).
 \]
-Choose a recording $X$ at random, with equal chances for all six. $P$ gives the share of recordings that meet a condition. The sum $\sum_z$ adds one term per saved value. For each group, $\max_y$ takes the larger answer count divided by the total number of recordings. The lab's \texttt{ceiling} returns the sum of those counts. Divide by six to get the best fraction correct.
+The equality holds because each recording falls into exactly one group, so the groups' shares add. Within group $z$ the rule picks one answer $g(z)$, and that term can't exceed the largest term over $y$. A rule that guesses at random within a group averages such terms and can't beat the largest one either. The majority rule $g(z)=\arg\max_y P(\phi(R)=z,Y=y)$ makes every term the largest, so it always reaches the bound exactly. It is called the Bayes-optimal classifier\index{Bayes-optimal classifier} for the encoding. The bound treats the six recordings as everything the program will ever see. A learner that sees only some of the recordings can, with an encoding that tells every recording apart, answer all of them correctly and still fail on recordings it hasn't met. The lab's \texttt{ceiling} returns six times the right side, the sum of the majority counts. Filling its table takes one pass over the data, with one counter per pair $(z,y)$.
 
-Check the bound against the six points in the figure. The counters put all six in one group, with three points on each side of the line. Either guess gets $3/6$ right. If you save both times, each point has its own group. Now the six terms of $1/6$ add up to one.
+\section{What a hidden layer adds}\label{sec:01-backprop}
+Both times hold the gap, yet no single sign test can read it out. The answer has to come from more computation between the input and the output. A \textbf{hidden layer}\index{hidden layers} computes intermediate values that a later layer turns into the answer, and each of those values can bend in a different place. This section builds one such layer by hand for the gap question and names what it would take to learn it.
 
-\section{The long detour through representation}
-Your friend's notes listed just the two events. Suppose your friend also wrote the word \emph{before}. Would counting that extra word let you find the recordings where the click came first?
+Feed the network the difference $x=f-c$, which is 2 for recording $(0,2)$ and $-2$ for $(2,0)$. The rectified linear unit, or ReLU\index{ReLU}, passes a positive number through and turns a negative one into zero, $\max(0,a)$. One unit computes $\max(0,x-1)$ and switches on above $x=1$. A second computes $\max(0,-x-1)$ and switches on below $x=-1$. Add the two outputs. Before you read the table, predict the sum for recording $(1,0)$.
+\begin{center}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$x=f-c$ & $-2$ & $-1$ & $1$ & $2$\\
+\midrule
+First unit & 0 & 0 & 0 & 1\\
+Second unit & 1 & 0 & 0 & 0\\
+Sum & 1 & 0 & 0 & 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+Recording $(1,0)$ has $x=-1$, so both units stay at zero. Together the two units form a V that is 1 exactly when the events were two slots apart, which no single line could do. The lab checks the pair on all six recordings.
 
-Researchers in \textbf{information retrieval}\index{information retrieval}, the study of how to find relevant documents, gave each term a coordinate. A \textbf{bag of words}\index{bag of words} keeps one counter per word. Compare the directions of the resulting vectors for \emph{click before flash} and \emph{flash before click}. Each has one click, one flash and one occurrence of \emph{before}. The angle between the vectors is zero, even though the transcripts give opposite answers.
+Here you chose the bends by hand. A learner has to find them from labeled examples, and the yes-or-no step of the previous section gives it nothing to follow: a small change to a weight changes no answer until some score crosses zero. Rosenblatt's rule gets around this by correcting mistakes directly (Chapter~\ref{ch:3}), but it trains only one layer. Training a hidden layer needs a score that moves when a weight moves, instead of a bare yes or no, and a way to work backward from the error to every weight. Chapter~\ref{ch:2} builds the chain rule\index{chain rule} that this backward pass uses. Chapter~\ref{ch:6} tells how backpropagation let networks learn features that nobody wrote in, starting from an alarm that sounds only when two checkers disagree.
 
-An \textbf{embedding}\index{embeddings} gives each word a list of numbers. Training can make those lists similar for related words. A sequence model can use the order in which those lists arrive. A \textbf{tokenizer}\index{tokenization} cuts text into pieces called tokens. Each token gets its own list of numbers. The subword algorithms of the 2010s drew on earlier work in compression and speech. For example, a tokenizer might split \emph{houseboat} into \emph{house} and \emph{boat}.
+\section{Counts in text lose the order too}\label{sec:01-words}
+Recordings A and B in Section~\ref{sec:01-counts} had the same word counts. Your friend's notes now use full sentences, \emph{click before flash} or \emph{flash before click}. Would counting the extra word \emph{before} help a search find the recordings where the click came first?
 
-What happens if you swap the pieces? A \emph{houseboat} is a boat you can live on. A \emph{boathouse} is a building where you keep a boat. Counting the pieces loses the distinction.
+Researchers in \textbf{information retrieval}\index{information retrieval}, the study of finding relevant documents, turned each document into a list of word counts. Gerard Salton, A.~Wong and C.~S. Yang ranked documents by how closely those lists matched \parencite{salton1975vector}\index{Salton, Gerard}\index{Wong, A.}\index{Yang, C. S.}. Such a \textbf{bag of words}\index{bag of words} keeps one count per vocabulary word and ignores order. Both sentences contain one \emph{click}, one \emph{flash} and one \emph{before}, so the search treats two notes with opposite answers as the same document.
 
-\section{Teaching hidden layers}
-Suppose a network keeps the order and still gives the wrong answer. Which internal calculation should change? Trace the mistake back through two multiplications to see what each weight contributed.
-
-In his 1970 master's thesis, Linnainmaa showed how to work backward once through a calculation to find how much each earlier value affects the result. This is \textbf{reverse-mode differentiation}\index{reverse-mode differentiation}. His journal article followed in 1976 \parencite{linnainmaa1976taylor}. Werbos explored its use in learning in the 1970s and later described the method in detail \parencite{werbos1982applications}. \textcite{rumelhart1986learning} demonstrated how hidden layers could learn useful internal representations.
-
-A \textbf{hidden layer}\index{hidden layers} computes values that another layer uses to make the prediction. Leave the recording for a moment and try the smallest such chain. Let $x$ be a scalar input, $w$ and $a$ two weights (now scalars), and $y$ the target. The first stage computes $u=wx$, the second predicts $v=au$, and we measure the mistake with half the squared error, $\mathcal L=(v-y)^2/2$. The \textbf{chain rule}\index{chain rule} multiplies the rates of change along that path. For the first weight it gives
-\[
- \frac{\partial\mathcal L}{\partial w}
- =\underbrace{(v-y)}_{\text{output error}}\,
-  \underbrace{a}_{\text{downstream gain}}\,
-  \underbrace{x}_{\text{local input}}.
-\]
-At $x=2,w=1,a=3,y=5$, the first stage returns 2 and the second returns 6. The slope of the loss with respect to the first weight is $(6-5)(3)(2)=6$. The other derivative is $\partial\mathcal L/\partial a=(v-y)u=2$. Together these slopes form the \textbf{gradient}\index{gradients} $(6,2)^\top$. Hold $a$ fixed and subtract the first slope times a \textbf{learning rate}\index{learning rate} of $0.01$ from $w$. The new weight is $1-0.01(6)=0.94$. The loss falls from $0.5$ to $0.2048$.
-
-\checkit{Set $a=0$ and keep $w=1$, $x=2$ and $y=5$. If you could change just one weight to reduce the loss, which would you choose?}{Change $a$. As long as $a=0$, every value of $w$ gives the same prediction, zero. The slope for $w$ is zero, but the slope for $a$ is $(0-5)(2)=-10$. Raising $a$ to $0.1$ brings the prediction up to $0.2$.}
-
-The two multiplications still reduce to one, $v=(aw)x$. Only the product $aw$ can be inferred from the predictions. Set negative values to zero between stages. The prediction's slope with respect to $x$ becomes $aw$ when $wx>0$ and zero when $wx<0$. Chapter~\ref{ch:6} shows how two units with this clipping rule can detect exactly one input being on (exclusive-or). No single straight-line test can do that.
-
-\textbf{Convolution} shared weights across locations, allowing a detector learned at one pixel to work elsewhere. \textbf{Recurrent networks} shared an update across time. An \textbf{associative memory} could settle into a familiar pattern from an incomplete cue. The 1980s and 1990s also produced a fourth idea. A learned gate could choose which predictor should handle each case.
-
-\section{Why the branches rejoined}
-Which values should a translator keep? Gated recurrent networks learned to preserve selected information. In an \textbf{encoder--decoder} system, one network could summarize a whole sentence for another to translate. Imagine needing the first word again halfway through a translation.
-
-Learned \textbf{attention} let the decoder look back at individual source states, the values saved for each input position (Chapter~\ref{ch:16}). The Transformer (Chapter~\ref{ch:20}) made attention the main way to relate positions \parencite{vaswani2017attention}. Parallel training became easier, even though generating one token at a time still imposes a sequence of dependent decisions.
-
-Larger labeled datasets, faster graphics processors, better starting weights, normalization and residual connections (Chapter~\ref{ch:13}) made deeper networks practical. Autoencoders had reconstructed inputs since the 1980s (Chapter~\ref{ch:12}). Adversarial networks trained against a detector of fakes (Chapter~\ref{ch:15}), and diffusion models learned to remove noise (Chapter~\ref{ch:25}).
-
-Graph networks shared an update across neighboring points (Chapter~\ref{ch:19}). Their branch stays separate on the map. The generation path meets only the looped models at the end.
-
-Once networks represented both image patches and text pieces as sequences of vectors, they could reuse many of the same operations. \textbf{Contrastive training} encouraged matching images and captions to be neighbors (Chapter~\ref{ch:26}). A language model trained to continue text after an image can learn to answer questions about that picture. Feedback on actions and answers shaped the behavior of the resulting systems.
-
-Sparse mixtures (Chapter~\ref{ch:24}) brought back the 1991 idea of dispatching inputs to specialists \parencite{jacobs1991adaptive}, this time partly to control computing cost. Chapter~\ref{ch:29} follows this convergence into a hybrid system described in a 2026 technical report. When should that system spend more time on an answer? Chapter~\ref{ch:30} compares search strategies and Chapter~\ref{ch:31} proposes experiments to test when extra computation helps.
-
-Try reversing our recording. A caption such as \emph{a click and a flash} still fits. To answer \emph{which came first?}, the network also needs a clue to the order. How much of the recording do you have to keep?
+Counting adjacent pairs of words keeps the order. The pairs (\emph{click}, \emph{before}) and (\emph{before}, \emph{flash}) appear only in the first sentence. The price is size: a vocabulary of 10,000 words allows $10^8$ pairs, and most never occur. Chapter~\ref{ch:4} measures how close two lists of counts are and weights the words that matter. Chapter~\ref{ch:11} gives each word a short list of learned numbers instead, called an embedding\index{embeddings}, and Chapter~\ref{ch:19} shows how a tokenizer\index{tokenization} cuts text into the pieces that get counted.
 
 \labsection{What survived the encoding?}
-You want to search recordings for a click followed by a flash. Later someone asks how far apart the two events were. If you kept only the answer to the first question, could you tell whether the events were two steps apart?
+The chapter asked what a program must keep from a recording. The lab answers for two questions. The order question asks whether the click came first. The gap question turns the gap into a yes or no: were the events exactly two slots apart? A yes-or-no question lets the lab score every encoding the same way, by counting right answers.
 
-Run \texttt{python labs/01.py}. The script builds all six recordings by picking two different times from 0, 1 and 2. Each pair lists the click time first. An \textbf{encoding}\index{encoding} specifies what you save about a recording. The classifier\index{classifiers} sees only the saved value. When several recordings share a value, its best bet is the most common answer in that group.
+Run \texttt{python labs/01.py}. The script builds all six recordings by picking two different times from 0, 1 and 2, listing the click time first. An \textbf{encoding}\index{encoding} specifies what you save about a recording. The classifier\index{classifiers} sees only the saved value. When several recordings share a value, its best bet is the most common answer in that group, as in Section~\ref{sec:01-bound}.
 
-The counters put all six recordings together. Three start with a click, so the best you can do is three right out of six. Remove one flash-first recording. Always guessing click first now gets three out of five. The fraction rose because the mix of answers changed.
+The counts encoding puts all six recordings together. Three start with a click, so the best you can do is three right out of six. Remove one flash-first recording, and always guessing click first gets three out of five. The fraction rose only because the mix of answers changed.
 
 \checkit{Save only the click time. For which of the three slots would you still have to guess the order? How many of the six recordings can you get right?}{A click in slot 0 always comes first. A click in slot 2 always comes last. That settles four recordings. In slot 1 the flash could be on either side. Either guess gets one of those two right, for five out of six.}
 
-A bit that records whether the flash came in slot 2 also gets five right. The click comes first in both recordings with a flash in slot 2. The flash comes first in three of the other four.
+A bit that records whether the flash came in slot 2 also gets five right. The click comes first in both recordings with a flash in slot 2, and the flash comes first in three of the other four. The order bit gets all six orders right. Only $(0,2)$ and $(2,0)$ are two steps apart, so always answering no to the gap question gets four of six right, with or without the order bit. With both times you can answer both questions perfectly.
 
-The order bit gets all six orders right. Only $(0,2)$ and $(2,0)$ are two steps apart, so always answering no to the gap question gets four of six right, with or without the order bit. With both times you can answer both questions perfectly. The script tests the order with weights $-1$ and $1$ chosen by hand.
+That answers the chapter's opening question for the order and the gap. Keep whatever separates recordings that need different answers. For the order, one bit is enough. For the order and the gap, keep both times, or the order bit plus a gap bit. Counts keep neither.
 
-Change \texttt{GAP = 2} to \texttt{GAP = 1} and run the lab again. Which recordings now count as a yes? All six answers to the gap question flip, yet the best scores stay the same. Each group can switch its guess and keep exactly as many right.
+The script also replays the earlier sections. It runs Rosenblatt's corrections from zero weights and asserts the three mistakes and the final weights $(-2,2)$. It tests the weights $-1$ and $1$ on all six recordings and confirms that the two ReLU units say whether the events were exactly two slots apart. That check uses gap 2 whatever \texttt{GAP} is set to. Another block previews Chapter~\ref{ch:6}. It feeds the difference $x=f-c=2$ of recording $(0,2)$ through two multiplying stages with weights 1 and 1.5, so the prediction is $1.5\times(1\times2)=3$. The target is 1, for click first, and the loss is half the squared miss, $(3-1)^2/2=2$. The slope of the loss for the first weight is the miss times the second weight times the input, $2\times1.5\times2=6$. One step of 0.1 times that slope moves the first weight to 0.4 and the prediction to 1.2, and the loss falls to 0.02. Chapter~\ref{ch:6} derives such slopes.
 
-Suppose the actual gap was two slots. One program guessed one slot and another guessed zero. Should the second mistake cost twice as much, or more?
+Change \texttt{GAP = 2} to \texttt{GAP = 1} and run the lab again. Which recordings now count as a yes? All six answers to the gap question flip, yet the best scores stay the same, because each group can switch its guess and keep exactly as many right. Any other gap skips the gap checks and prints a notice. The script's opening comment suggests a harder change, four slots instead of three. Predict the new best scores first, then see which assertion fails.
+
+The gap also has a numeric answer: how many slots apart were the events? Suppose the true gap was two slots. One program guessed one slot and another guessed zero. Chapter~\ref{ch:2} starts with an estimate that misses by some minutes and builds a loss that charges for how far off a guess is. Should the guess that was off by two cost twice as much as the guess that was off by one, or more?
 
 \primaryreading
 \paper{https://doi.org/10.1037/h0042519}{Rosenblatt, 1958}{The perceptron: A probabilistic model for information storage and organization in the brain}{Compare the original perceptual system with the modern single-unit exercise.}
@@ -315,7 +295,7 @@ Suppose the actual gap was two slots. One program guessed one slot and another g
 \furtherreading
 \further{widrow199030}{Compares the perceptron, ADALINE, MADALINE and backpropagation in one notation.}
 \further{olazaran1996sociological}{Uses interviews to revisit why funding for perceptron research fell.}
-\further{schmidhuber2015deep}{Traces how far a correction must travel through each network.}
+\further{schmidhuber2015deep}{Surveys the history through credit-assignment depth: how many steps an error signal must pass back.}
 \further{lecun2015deep}{Explains what convolution and recurrence could do in 2015.}
 \further[Section 1.3]{russell2021artificial}{Compares neural networks with symbolic AI and probability models.}
 

@@ -1,204 +1,286 @@
-\lesson{Learning on graphs}{2005--2019}{You have a list of atoms and a list of bonds. If you sort the atoms by name, should a program change its prediction about the molecule?}
-Two chemistry programs save the same molecule. One lists the atoms in the order you drew them. The other sorts them by name. Chemists use energy to compare the stability of atomic arrangements. A network could predict the total energy faster than a physics simulation. It should give the same answer for both files.
+\lesson{Tokenization across text, images, audio and video}{1990s--2022}{Your log reader knows the computer names \texttt{lab7} and \texttt{lab8}. What should it do the first time it sees \texttt{lab9}?}
+Your log reader takes crash reports from a school computer room, one machine name per line. So far it has seen \texttt{lab7} and \texttt{lab8}. If it writes \texttt{unknown} for every unfamiliar name, a crash on \texttt{lab9} looks just like one on \texttt{lab10}. Neural translation programs around 2015 had the same trouble with rare words and names: anything outside a fixed word list came out as one unknown symbol.
 
-First test the two orders with a count you can check by hand. How many bonds touch each atom in a water molecule? Label the atoms \texttt{H1}, \texttt{O}, and \texttt{H2}. Each hydrogen has a bond to the oxygen. Give every atom a counter set to zero. For each bond, add one to the counter at each end. Oxygen finishes with two and each hydrogen with one. That pass is one round.
+Keep a list of pieces instead of whole names. Each piece is a \textbf{token}\index{tokens}. A tokenizer\index{tokenization} splits the text into tokens and looks up each one's number in a vocabulary, a numbered list of pieces. Computers already store text as bytes, numbers from 0 to 255, using UTF-8\index{UTF-8}. The letter \texttt{l} is byte 108 and the digit \texttt{9} is byte 57. The accented \texttt{é} takes two bytes, 195 and 169. Start the vocabulary with all 256 byte values as pieces 0 to 255, and any name can be spelled one byte at a time. Longer pieces save space, and counting decides which ones earn entries.
 
-Number the atoms from zero. The bonds are $(0,1)$ and $(1,2)$. Sort by name to get \texttt{H1}, \texttt{H2}, \texttt{O}. Now the bonds are $(0,2)$ and $(1,2)$. As long as the bonds still point to the same atoms, the counts follow their atoms. The biggest count is still two. Adding the counts gives four in either order. Such a total can feed a prediction for the whole molecule.
+Write each known name as single characters and count the neighboring pairs. In \texttt{lab7} and \texttt{lab8}, the pairs \texttt{l a} and \texttt{a b} occur twice each, while \texttt{b 7} and \texttt{b 8} occur once. Join one of the most frequent pairs, say \texttt{a b} because it comes first alphabetically, into a new piece numbered 256, and rewrite the names as \texttt{l ab 7} and \texttt{l ab 8}. Which pair should the next merge join? List the pairs again: \texttt{l ab} and \texttt{ab 7} in the first name, \texttt{l ab} and \texttt{ab 8} in the second. Only \texttt{l ab} appears in both, so it becomes piece 257, \texttt{lab}. Starting with \texttt{l a} instead also ends at \texttt{lab}.
 
-A \textbf{graph}\index{graphs} stores items called nodes and the links between them, called edges. Here each atom is a node and each bond is an edge.
+Then the reader meets \texttt{lab9}. It applies its two merges in the order it learned them and gets \texttt{lab} followed by the byte for \texttt{9}, the list \texttt{[257, 57]}. A new name comes out as a known piece plus single bytes, so \texttt{lab10} becomes \texttt{lab}, \texttt{1}, \texttt{0}, and nothing is unknown. The IDs are addresses, not values. The list \texttt{[257, 56]} names \texttt{lab8}, because 56 is the byte for the digit 8.
 
-In a \textbf{graph neural network}\index{graph neural networks}, neighbors send each other numbers along those edges. A trained network learns what to send in place of the fixed one. One round reaches only direct neighbors. Can the two hydrogens exchange information in one round, or must a message go through oxygen first?
+\textcite{gage1994new}\index{Gage, Philip} described this counting rule in 1994 as \textbf{byte pair encoding} (BPE)\index{byte pair encoding}, a way to compress files. His compressor replaced the most frequent pair of bytes with a byte value the file never used, so the alphabet stayed at 256 codes. Rico Sennrich, Barry Haddow and Alexandra Birch kept the counting but let the vocabulary grow, one new entry per merge \parencite{sennrich2016neural}\index{Sennrich, Rico}\index{Haddow, Barry}\index{Birch, Alexandra}. Their translation system could then spell a rare word from familiar pieces, which they called subword units\index{subword units}. They merged the characters inside each word. The byte-level start came later, with a text-writing program called GPT-2.
 
-Try a second round in which each atom adds up its neighbors' old counts\index{message passing!synchronous updates}. Keep two lists of counters. Read the old list while you write the new one. If you write 2 into the first hydrogen's old counter, oxygen reads $2+1=3$ instead of $1+1=2$. With separate lists, both hydrogens receive oxygen's old count of two. One of those two came from the other hydrogen. Its message took two rounds to arrive, one per bond.
+The rule counts pairs and knows nothing about meaning. Chapter~\ref{ch:18}'s speech recognizer wrote one symbol, a letter or a blank, per audio frame. Just as AA needed a blank between its two A's, BOOK needs one between its two O's, so OO as a single symbol would save it a frame. The same count would decide whether OO earns that entry. Train it on many English words such as \texttt{water}, \texttt{later} and \texttt{paper}, and \texttt{e r} becomes a piece early because so many words end that way. In \texttt{rerun} the same merge gives \texttt{r}, \texttt{er}, \texttt{u}, \texttt{n}. It glues the \texttt{e} of \texttt{re} to the \texttt{r} of \texttt{run}, although \texttt{re} plus \texttt{run} is the split that shows what the word means. The vocabulary also allows more than one spelling. With \texttt{ab} and \texttt{lab} both in it, \texttt{lab9} could be written \texttt{l}, \texttt{ab}, \texttt{9}, and Section~\ref{sec:19-unigram} gives each spelling a probability.
 
-In a ring of six identical atoms or two separate rings of three, every atom has two neighbors. After each round, every atom in both arrangements has the same count. Even if you keep going, the counts cannot tell one ring from two. \textcite{scarselli2009graph}\index{Scarselli, F.} repeated updates until the numbers barely changed. Other networks use a fixed number of layers, one round apiece.
+A camera over the computer-room door also records video and sound, so a teacher can check a crash report against what students saw and heard. When the log reader receives a crash report, the machine's name lights up on a sign above the door and a warning light flashes. A student who sees a screen freeze can call out the name before the report arrives. In one recording the \texttt{lab9} screen freezes, a student calls out \emph{lab nine}, and the sign shows \texttt{lab9} once the report comes in. Like Chapter~\ref{ch:1}'s click and flash on one clock, the recording raises a question of order. A picture needs pieces too. One video frame, 64 pixels on a side, holds 4,096 pixels, and one position per pixel would make a single frame 4,096 positions long. Cut the frame into squares 16 pixels on a side instead. Four rows of four give 16 squares. Each square is a \textbf{patch}\index{image patches}, a small tile of the image treated as one token. The program multiplies the square's pixel values by weights, numbers that training adjusts, to make one row of numbers for the network to read.
 
-\brush{For water, the adjacency matrix is a three-by-three table. Put a one wherever a bond connects the row atom and column atom, and zero elsewhere. Multiply by a column of ones to get $(1,2,1)$, then multiply by this result to get $(2,2,2)$. The degree matrix puts the bond counts on its diagonal and zeros elsewhere. Section 19.2 uses them to limit the influence of busy nodes. For name order, build $P$ from identity rows $(1,0,0)$, $(0,0,1)$ and $(0,1,0)$. Multiplication by $P$ shuffles rows and $P^\top$ undoes the shuffle. See Appendix~\ref{ch:A} for the shapes in a matrix product.}
+Sound arrives as a long list of numbers, 16,000 per second here, each the air pressure at one instant. Cut it into windows of 320 numbers, the 20-millisecond audio frames of Chapter~\ref{ch:18}, so one second gives 50 windows. Each way of cutting keeps some details and loses others. Say the camera keeps eight frames a second, one every eighth of a second. A blink shorter than that gap, such as a twentieth of a second, can fall between two frames and never appear in the video. Did the student speak before the light flashed?
 
-Earlier networks read trees and other structured inputs \parencite{sperduti1997supervised}. In the year the journal account of the recurrent graph network appeared, \textcite{micheli2009neural}\index{Micheli, Alessio} used a stack of layers in place of the loop.
+\brush{Each ID is only an address, so the network needs a row of adjustable numbers for every entry. Number the rows of a table from zero. The opening's vocabulary has $V=258$ entries, the 256 bytes plus \texttt{ab} and \texttt{lab}. Give each entry a row of four numbers, so the embedding table $E$ (Chapter~\ref{ch:11}) has shape $258\times4$. The one-hot row $e_{257}^\top$ holds a 1 at position 257 and zeros in the other 257 places. The product $e_{257}^\top E$ is the $1\times4$ row for \texttt{lab}. If $g$ is the $1\times4$ gradient for that row, the gradient for $E$ is the outer product $e_{257}\,g$, a $258\times4$ array that is zero except in row 257. Appendix~\ref{ch:A}, Section~\ref{sec:A-shapes} lists the shape rules for these products. Section~\ref{sec:19-gradient} also uses an expected value, the average of a quantity over possible outcomes with each outcome weighted by its probability (Section~\ref{sec:A-expect} of the appendix).}
 
-\Needspace{7\baselineskip}
-\section{A network inside a neighborhood}
-In the first round each bond adds one to the counters at its ends. A prediction may depend on the kind of bond. To change what each atom sends, keep the loop over neighbors and put a small network inside it.
+\section{What counts as one token?}\label{sec:19-units}
+Go back to the recording in which the sign shows \texttt{lab9} and a student calls out \emph{lab nine}. Whether you can tell the voice came before the flash depends on what the cutting kept.
 
-The message-passing framework\index{message passing} of \textcite{gilmer2017neural}\index{Gilmer, Justin} describes many such updates in one loop. Let the column vector $h_i$ hold the current numbers at node $i$ and $e_{ji}$ the attributes of edge $j\to i$. Write $\mathcal N(i)$ for the neighbors of $i$, the two hydrogens for oxygen. The \textbf{message function} $M$ builds a message for each edge. The \textbf{update function} $U$ writes the new state from the old state and the sum $m_i$ of incoming messages.
+Text already has its pieces, and the opening cut a picture into patches and a sound track into windows. A video adds a choice. You can cut each frame into patches or take the same square from several frames at once, a block called a tubelet. The table lists one possible unit for each input, what records where the unit sits, and a way it can lose a detail. What would you need to keep for each frame and each sound window to put the voice and the flash in order?
+
+\begin{center}
+\begingroup\small\sffamily\raggedright
+\setlength\tabcolsep{3pt}\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{41mm}>{\raggedright\arraybackslash}p{38mm}>{\raggedright\arraybackslash}p{47mm}@{}}
+\toprule
+Input & One possible unit & Where it belongs & What can go wrong\\
+\midrule
+Text & A byte or a piece of a word & Place in the string & Folding case can erase a distinction.\\
+Image & A square of pixels (a patch) & Row and column & Shrinking the picture can hide small print.\\
+Audio & A short window of sound & Start time and duration & One loudness number per window can hide the start of a word.\\
+Video & A patch across frames & Row, column and time span & Skipping frames can miss the flash.\\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{center}
+
+A program may lowercase every letter, called folding case\index{case folding}, so that \texttt{Lab9} and \texttt{lab9} share an entry. That shrinks the vocabulary, but it merges two machines if the names refer to different ones. Audio has a similar shortcut. Keeping only the average loudness of each window, one number for how strong the sound is, can hide the moment the student's voice begins.
+
+Each token becomes one row of numbers, one position in the list the network reads. The ID 257 picks out the row for \texttt{lab} in the embedding table. A patch skips the vocabulary, and the opening's learned weights turn its pixel values into a row of the same length. A patch can also become an ID. A VQ-VAE\index{VQ-VAE}, a variant of the autoencoders in Chapter~\ref{ch:14}, learns a codebook, a numbered list of vectors \parencite{oord2017neural}\index{van den Oord, Aaron}. Its encoder computes features for each image region, a short list of numbers that summarizes the region, and replaces them with the index of the nearest codebook entry. Say a region's features are $(0.9,0.1,0.2)$ and the codebook holds $(0,0,0)$, $(1,0,0)$, $(0,1,0)$ and $(1,1,1)$, numbered from zero. The squared distances are $0.86$, $0.06$, $1.66$ and $1.46$, so the region becomes ID 1. A second model can then predict such IDs one at a time like words. VQ-VAE used PixelCNN for images and WaveNet for audio, both convolutional networks that predict one value at a time. Later systems such as VQGAN \parencite{esser2021taming} used a Transformer (Chapter~\ref{ch:21}). Section~\ref{sec:19-vq} shows how the codebook is trained.
+
+\section{The boundary between code and weights}
+The network sees only numbers. Nothing in its weights says that 257 means \texttt{lab}. The tokenizer always sends 257 for \texttt{lab}, and training always paired 257 with the same row of $E$. The meaning lives in the agreement between the tokenizer's IDs and the rows of $E$. The tokenizer fixes the IDs, and training fills the rows. Tracing one line through the tokenizer shows which parts must stay fixed and which can learn.
+
+A typical tokenizer runs four steps.
+\begin{enumerate}
+\item Normalize the text, for example by lowercasing.
+\item Split the text at spaces or punctuation into spans, the stretches inside which pieces may merge. This step is called pre-tokenization\index{tokenization!pre-tokenization}.
+\item Segment each span into vocabulary pieces.
+\item Emit the pieces' integer IDs.
+\end{enumerate}
+Follow \texttt{Lab9 crashed}. Lowercasing gives \texttt{lab9 crashed}, and splitting at the space gives two spans. The first span becomes \texttt{lab} and \texttt{9}, IDs 257 and 57. The capital L vanished at the first step, and no later step can bring it back.
+
+A tokenizer may also add special symbols that never come from the text, such as an end-of-document marker that keeps two crash logs from running together, or padding\index{padding}, filler IDs that make short lists as long as the longest one in a batch. During model training the tokenizer's code and its learned vocabulary or merge list stay fixed while the embedding weights keep changing. The tokenizer therefore defines the model's \textbf{input contract}\index{tokenization!input contract}, the rules for what text reaches it. The detokenizer\index{tokenization!detokenizer}, which turns IDs back into text, can recover only the distinctions that survived the four steps.
+
+For a vocabulary with $V$ entries of width $d$, let $E\in\mathbb R^{V\times d}$ be the learned embedding table. For a list of $n$ token IDs, stack their one-hot rows into a selection matrix $S\in\{0,1\}^{n\times V}$ with a single 1 per row. No program builds $S$, since indexing does the same job. Then
 \[
- m_i=\sum_{j\in\mathcal N(i)} M(h_i,h_j,e_{ji}),\qquad
- h'_i=U(h_i,m_i).
+ X=SE,\qquad \nabla_E\mathcal L=S^\top\nabla_X\mathcal L.
 \]
-For example, take a state with $d$ entries, an edge with $b$ attributes, and a message with $r$ entries. Concatenating the inputs gives $M$ a vector of length $2d+b$. The sum still has length $r$, so $U$ reads $d+r$ entries and can return $d$. With $d=4$, $b=1$, and $r=3$, the two input lengths are nine and seven regardless of how many neighbors a node has.
+The array $X\in\mathbb R^{n\times d}$ holds one embedding per position\index{word embeddings!token IDs}. As in Chapter~\ref{ch:11}, the IDs select rows and gradients add back into them. In a longer log line where \texttt{lab} appears twice, say the first and third positions both hold ID 257 and receive gradient rows $(2,-1,0,1)$ and $(-3,4,1,0)$. Row 257 of the gradient is their sum, $(-1,3,1,1)$.
+\checkit{You swap the IDs for \texttt{lab} and \texttt{9} in the tokenizer and leave the model alone. Your program can still spell \texttt{lab9}, but the model now reads it as \texttt{9lab}. What did you miss?}{The tokenizer now sends \texttt{[57, 257]}. The old table still has \texttt{9} in row 57 and \texttt{lab} in row 257, so the model reads the digit first. Swap those rows of $E$ too. If the model predicts tokens, swap the matching rows of its output layer.}
 
-$M$ and $U$ can be small multilayer networks shared across nodes. For a molecule, the message function might use a different weight matrix for each bond type. For a software dependency graph, the direction of the dependency could select a matrix. Mixing incoming and outgoing edges indiscriminately loses that distinction.
+\subsection{A codebook the network learns}\label{sec:19-vq}
+A VQ-VAE moves part of the tokenizer into the weights. Its codebook is learned, so the ID a region receives can change during training. Picking the nearest entry has no slope, so VQ-VAE uses the straight-through estimator \parencite{bengio2013estimating}. The forward pass uses the chosen entry, and the backward pass copies the gradient at the chosen entry onto the encoder's features, as if the choice were the identity. Write $z_e$ for the features, $q_k$ for the chosen entry and $\operatorname{sg}[\cdot]$ for a stop-gradient, which passes its value forward and sends no gradient back. With a squared-error reconstruction of the input $x$ by the decoder $\operatorname{dec}$, the loss is
+\[
+ \|x-\operatorname{dec}(q_k)\|^2+\|\operatorname{sg}[z_e]-q_k\|^2+\beta\,\|z_e-\operatorname{sg}[q_k]\|^2 .
+\]
+The second term moves the entry toward the features. The third, the commitment term, keeps the features near their entry, and the paper used $\beta=0.25$. For the region in Section~\ref{sec:19-units}, $\|z_e-q_1\|^2=0.06$, so the codebook term is $0.06$ and the commitment term $0.25\times0.06=0.015$. The image generator VQGAN \parencite{esser2021taming} turned pictures into grids of such IDs. The first DALL·E \parencite{ramesh2021zero} turned each picture into a $32\times32$ grid of IDs from 8,192 entries, and trained its discrete autoencoder with a smooth Gumbel-softmax relaxation instead of the straight-through copy.
 
-In round one $M$ returns one per bond and $U$ keeps the sum, giving $(1,2,1)$. In round two $M$ returns the neighbor's old count $h_j$, giving oxygen $1+1=2$ and each hydrogen two. To implement a learned version, gather source states along an edge list, apply $M$, and add each message to the destination's buffer. After $k$ synchronous local rounds\index{message passing!receptive field}, a node can use evidence from at most $k$ edges away.
+\section{Three ways to pick the pieces}
+\conceptanchor{19-3}
+The opening found two spellings of \texttt{lab9} with the same vocabulary. A tokenizer has to choose one, and three common rules can choose differently. BPE replays its merges in the order it learned them. WordPiece\index{WordPiece} encoders such as BERT's take the longest piece they can find at each step. A unigram model\index{unigram segmentation} gives each piece a probability and picks the split whose pieces have the largest product. This section shows each rule on one word and then works through how each is computed and what it costs.
 
-Water spans only two bonds. Figure~\ref{fig:19-1} shows a longer chain with nodes 0 through 4. How far from node 0 can a message start and still reach it in two rounds? Trace the path from node 2, then try starting at node 4.
+Take the string \texttt{abc} and the vocabulary \texttt{a}, \texttt{b}, \texttt{c}, \texttt{ab}, \texttt{bc}. For BPE, say training learned the merge \texttt{a b} before \texttt{b c}. For the unigram rule, give \texttt{a}, \texttt{b} and \texttt{c} probability $0.2$ each, \texttt{ab} $0.1$ and \texttt{bc} $0.3$. These numbers are invented for the example. The three possible splits have weights $0.2^3=0.008$ for \texttt{a b c}, $0.1\times0.2=0.02$ for \texttt{ab c}, and $0.2\times0.3=0.06$ for \texttt{a bc}, together $0.088$, a total that Section~\ref{sec:19-unigram} calls $F(3)$.
+
+\begin{center}
+\begingroup\small\sffamily\raggedright
+\setlength\tabcolsep{4pt}\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{54mm}l@{}}
+\toprule
+Rule & How it chooses & Result for \texttt{abc}\\
+\midrule
+BPE & Replay \texttt{a b}, then \texttt{b c} & \texttt{ab} $\cdot$ \texttt{c}\\
+WordPiece (longest match) & Take the longest piece from the left & \texttt{ab} $\cdot$ \texttt{c}\\
+Unigram & Pick the split with the largest product & \texttt{a} $\cdot$ \texttt{bc} (weight $0.06$)\\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{center}
+
+BPE and longest match agree here, and the unigram rule finds a split that is three times as likely under its own probabilities. Before reading on, predict which rule BPE would agree with if training had learned \texttt{b c} first.
+
+\subsection{BPE remembers a priority order}
+To encode a new word, BPE repeatedly applies the highest-priority merge available inside each span\index{byte pair encoding!merge order}. The order comes from training. If \texttt{b c} had come first, it would turn \texttt{abc} into \texttt{a bc}, and then \texttt{a b} would have no pair left to join. That is the unigram answer. Recounting the pairs in the new text would define a different algorithm.
+
+The machine names cannot show why order matters. They share one stem and differ only in the digit, so either tie break ends at \texttt{lab}. A stem with several endings shows that a tie break can change the vocabulary even when the training words come out the same. The script for this chapter uses an example adapted from Sennrich and colleagues, the words \texttt{low}, \texttt{low}, \texttt{lower} and \texttt{lowest}. Within words the pairs \texttt{l o} and \texttt{o w} each occur four times. Break the tie alphabetically, replace each nonoverlapping instance of \texttt{l o} by \texttt{lo}, recount, and merge \texttt{lo w}. Store those rules in order. Figure~\ref{fig:19-1} follows them on \texttt{lower}. Before you look, predict which box would change if the tie had gone to \texttt{o w}.
 
 \begin{visual}
 % figure-id: 19-1
 \begin{tikzpicture}
-\foreach \t/\name in {0/Input,1/One round,2/Two rounds}{
-\node at (5*\t,1.6) {\name};
-\foreach \i in {0,...,4}{
-\ifnum\i>\t
-\node[draw=ink!70,circle,minimum size=6mm] (v\t\i) at (5*\t+\i*.87-1.74,0) {\i};
-\else
-\node[draw=navy,thick,fill=jade!77,circle,minimum size=6mm] (v\t\i) at (5*\t+\i*.87-1.74,0) {\i};
-\fi
-}
-\foreach \i/\j in {0/1,1/2,2/3,3/4}{\draw[ink] (v\t\i)--(v\t\j);}
-\draw[flow,rust] (5*\t-1.74,1.1)--(v\t0);
-}
+\node[wordbox] (a) at (0,0) {\texttt{l o w e r}};
+\node[wordbox] (b) at (3.6,0) {\texttt{lo w e r}};
+\node[hot] (c) at (7.1,0) {\texttt{low e r}};
+\node[wordbox] (d) at (10.6,0) {$[257,101,114]$};
+\draw[flow] (a)--node[above]{merge 1}(b);
+\draw[flow] (b)--node[above]{merge 2}(c);
+\draw[flow] (c)--node[above]{lookup}(d);
+\foreach \i/\lab in {0/257,1/101,2/114}{
+\node[anchor=east] at (9.3,-1.1-.49*\i) {$E_{\lab,:}$};
+\foreach \j in {0,...,3}{
+\pgfmathtruncatemacro{\shade}{15+mod(23*\j+35*\i,75)}
+\draw[draw=navy,fill=sky!\shade] (9.4+.5*\j,-1.31-.49*\i) rectangle ++(.45,.43);
+}}
+\draw[flow] (d.south)--(10.6,-.8);
+\node[anchor=west,align=left] at (-.8,-1.5) {Rules and IDs are fixed during ordinary training.\\The four numbers in each row can change.};
 \end{tikzpicture}
-\caption{The arrow marks node 0. Filled circles mark the possible sources of information at node 0 after each round. A label at node 4 is still beyond reach after two rounds.}\label{fig:19-1}
+\caption{Two merge rules turn \texttt{lower} into three positions, and each ID selects a row of four numbers. This is a second tokenizer, trained on the \texttt{low} words, so its 256 (\texttt{lo}) and 257 (\texttt{low}) name different pieces from the opening's and select rows of a different table. The row values are illustrative.}\label{fig:19-1}
 \end{visual}
 
-\section{From a filter to a sparse multiply}
-\conceptanchor{19-2}
-A smoothing filter should keep patterns that change slowly across bonds and damp those that flip sign. How can a local sum distinguish them?
+If the tie had gone to \texttt{o w}, only the middle box would change, to \texttt{l ow e r}. The final segmentation, \texttt{low e r}, is the same either way, yet the vocabularies differ. Only one of them contains \texttt{lo}, so the string \texttt{lo} is one piece under the first order and two under the second. The script checks both. Training cost grows with the merge count. Recounting all pairs for each of $M$ merges takes $O(MN)$ time for an initial sequence of $N$ symbols. Updating only the pairs next to each merge avoids repeated full scans.
 
-For an undirected graph with adjacency $A$ and positive degrees $D_{ii}=\sum_j A_{ij}$, the \textbf{normalized Laplacian}\index{normalized Laplacian} is $L=I-D^{-1/2}AD^{-1/2}$. A real symmetric matrix has an orthonormal eigenbasis, so $L=Q\Lambda Q^\top$. Each column of $Q$ describes a pattern of values on the nodes called a \textbf{mode}. Its eigenvalue measures how sharply that pattern varies across edges. In particular,
+The original translation version began with characters and marked word boundaries. A byte-level version\index{byte pair encoding!byte vocabulary}, used by GPT-2\index{GPT-2} \parencite{radford2019language}, starts from the 256 byte values, as the opening did. GPT-2 first splits text with a pattern that keeps letters, digits and punctuation apart but lets each chunk carry the single space before it. The word \texttt{crashed} together with the space before it can therefore become one piece, and a merge never joins a word to the space or comma after it. Any Unicode character can then be encoded through its UTF-8 bytes. A single piece may hold half of a character and be invalid UTF-8 on its own, so join the bytes before decoding. ByT5\index{ByT5}, a Transformer that reads bytes directly \parencite{xue2022byt5}, drops the merges altogether. Its sequences grow long in scripts such as Thai, where a single letter takes three UTF-8 bytes.
+
+\subsection{WordPiece and longest match}
+\textcite{schuster2012japanese}\index{Schuster, Mike}\index{Nakajima, Kaisuke} built the first wordpiece inventory for Japanese and Korean voice search. Both languages use thousands of characters, and Japanese writes words without spaces, so no word list could cover what people said. Their method grew the inventory one piece at a time. Like BPE, it joined two existing pieces, but it chose the join that most raised the probability of the training text under a language model, where BPE picks the most frequent pair. Choosing by probability rather than by pair counts does not make the pieces follow meaning. Either method can cut a root in two.
+
+The BERT tokenizer \parencite{devlin2019bert}\index{Devlin, Jacob} (BERT is the subject of Chapter~\ref{ch:23}) encodes each word greedily. Its authors credit their wordpieces to Google's 2016 neural translation system, built by Yonghui Wu\index{Wu, Yonghui}, Mike Schuster and colleagues \parencite{wu2016google}, which had carried the wordpiece idea from voice search into translation. The BERT encoder takes the longest vocabulary piece that starts the word and then the longest piece that continues it. Continuation pieces are printed with \texttt{\#\#}, so \texttt{c} at the start of a word and \texttt{\#\#c} inside one are separate entries. Greedy choice can strand the rest of a word. Suppose the vocabulary holds \texttt{a}, \texttt{ab} and \texttt{\#\#bc} but not \texttt{\#\#c}. On \texttt{abc} the encoder takes \texttt{ab} and then finds no entry for the \texttt{c} that remains. A standard implementation then emits one unknown symbol, \texttt{[UNK]}, for the whole word, although \texttt{a}, \texttt{\#\#bc} would have worked. The model sees one row where three letters were, and every word that fails this way shares that row. That is a cousin of the opening's \texttt{lab9} and \texttt{lab10} problem. This vocabulary is deliberately gappy. A real BERT vocabulary holds every common character in both forms, so \texttt{[UNK]} there comes mostly from characters missing from the vocabulary.
+
+Trying every prefix length from the longest down can take time proportional to $w^2$ for a word of $w$ characters. Xinying Song and colleagues at Google made the same longest-match rule run in time linear in $w$, using a trie with extra links that avoid rereading characters \parencite{song2021fast}\index{Song, Xinying}. Vocabulary training and runtime segmentation are separate choices. Knowing that a system uses greedy lookup does not tell you how it scored candidate pieces during training.
+
+\subsection{Unigram segmentation scores complete paths}\label{sec:19-unigram}
+\textcite{kudo2018subword}\index{Kudo, Taku} gave each piece $u$ a probability $p_u$ and scored a segmentation by the product of its piece probabilities. Adding up the weights of every segmentation needs the path sum from Chapter~\ref{ch:18}, with character boundaries in place of audio frames. Let $F(j)$ be the total weight of all segmentations of the first $j$ characters of a string $s$, and let $P$ be the set of pieces. Use zero-based, half-open slices, so $s[i:j]$ holds characters $i$ through $j-1$. Every complete path to boundary $j$ has one final edge, a piece $s[i:j]$ that starts at some earlier boundary $i$. Grouping the paths by that edge gives
 \[
- x^\top Lx=\tfrac12\sum_{i,j} A_{ij}
- \left(\frac{x_i}{\sqrt{D_{ii}}}-\frac{x_j}{\sqrt{D_{jj}}}\right)^2.
+ F(0)=1,\qquad F(j)=\sum_{i<j:\ s[i:j]\in P}
+ F(i)\,p_{s[i:j]}.
 \]
-\textcite{bruna2013spectral}\index{Bruna, Joan} built graph filters\index{graph filters} from Laplacian eigenvectors. Their preprint appeared in 2013 before the 2014 conference. \textcite{defferrard2016convolutional}\index{Defferrard, Michaël} used Chebyshev polynomials\index{Chebyshev polynomials} to avoid computing the eigenvectors. \textcite{kipf2017semisupervised}\index{Kipf, Thomas N.}\index{Welling, Max} reduced each layer to a one-hop update.
 
-When a mode has a small eigenvalue, its degree-adjusted values change little across edges. We call this a low-frequency mode. Choose a function $g$ that assigns a multiplier, or gain, to each eigenvalue. The filter $Qg(\Lambda)Q^\top x$ scales each mode by its gain. A polynomial $g$ of degree $k$ gives the same result through powers of $L$ up to $k$. Repeated local operations then adjust the gain at each frequency without storing a dense eigenbasis.
-
-Writing $g$ as a polynomial, $Qg(\Lambda)Q^\top x=g(L)x=c_0x+c_1Lx+\cdots+c_kL^kx$. The squared differences above are nonnegative. Bounding each by $(a-b)^2\le 2a^2+2b^2$ gives $x^\top Lx\le 2x^\top x$. An eigenvector $x$ with eigenvalue $\lambda$ gives $x^\top Lx=\lambda x^\top x$, so $0\le\lambda\le2$.
-
-To favor smooth patterns, let the gain fall from two at $\lambda=0$ to zero at $\lambda=2$. A straight line gives $g(\lambda)=2-\lambda$, so $g(L)=I+D^{-1/2}AD^{-1/2}$. On water, the oxygen row is $(1/\sqrt2,1,1/\sqrt2)$. The smoothest mode doubles on each pass. To avoid that growth, change the operator by including self-loops before normalizing. A self-loop connects\index{self-loops} a node to itself so it reads its own old value too.
-
-\subsection{Adding self-loops before scaling}
-A \textbf{graph convolutional network} (GCN)\index{graph convolutional networks} adds these self-loops and recomputes the degrees. With $n$ nodes, row-stacked features $X\in\mathbb R^{n\times d}$, weights $W\in\mathbb R^{r\times d}$, and an elementwise activation $\sigma$,
-\[
- \tilde A=A+I,\quad \tilde D_{ii}=\sum_j\tilde A_{ij},\quad
- S=\tilde D^{-1/2}\tilde A\tilde D^{-1/2},\quad
- H=\sigma(SXW^\top).
-\]
-Why does this stop the doubling? The normalized Laplacian of the graph with loops is $I-S$. Its eigenvalues still lie in $[0,2]$ by the same squared-difference bound. The gains of $S$ therefore lie in $[-1,1]$. Repeated multiplication by $S$ alone cannot increase the length of the signal.
-
-Each edge contributes a factor $1/\sqrt{\tilde D_{ii}\tilde D_{jj}}$. The center row below sums to $1/3+2/\sqrt6\approx1.15$. An endpoint row sums to $1/2+1/\sqrt6\approx0.91$. The center weights don't sum to one. If you get $1/2$ for the center's own weight, check that you counted the self-loop in its degree. Applying them to $(1,0,2)$ gives $3/\sqrt6\approx1.22$, as in the diagram. The added self-loop also gives an isolated node a valid update.
-
-The row sums give the output for $(1,1,1)$. It keeps about $99.5\%$ of its length. By comparison, $(1,-1,1)$ becomes about $(0.09,0.48,0.09)$ and keeps just $29\%$. Neither input is a mode of $S$. The path's three gains\index{graph filters!eigenvalues} are $1$, $1/2$ and $-1/6$. Try the vector of square roots of the new degrees, $(\sqrt2,\sqrt3,\sqrt2)$. It comes back unchanged, showing that the largest gain is exactly one.
-
-For a sparse graph\index{graph convolutional networks!computational cost} with edge set $E$, propagating $d$ features costs order $(n+|E|)d$ operations, apart from the learned projection. Associativity lets you project first when $r$ is much smaller than $d$. In the three-node path below, compare the weight of the center loop with the weight of either incoming edge.
+Figure~\ref{fig:19-2} shows a smaller version of the opening's choice, one piece against two, with invented probabilities. Give \texttt{a}, \texttt{b} and \texttt{ab} probabilities $0.4$, $0.4$ and $0.2$. Then $F(1)=0.4$ and $F(2)=0.2+0.4\times0.4=0.36$. The single piece wins because $0.2>0.16$.
 
 \begin{visual}
 % figure-id: 19-2
 \begin{tikzpicture}
-\node[box] (a) at (0,0) {$x_0=1$};
-\node[hot] (b) at (3.9,0) {$x_1=0$};
-\node[box] (c) at (7.8,0) {$x_2=2$};
-\draw[flow] (a)--node[above]{$1/\sqrt 6$}(b);
-\draw[flow] (c)--node[above]{$1/\sqrt 6$}(b);
-\draw[flow] (b) to[loop below] node[below]{$1/3$} (b);
-\node[anchor=west,align=left] at (9.1,0) {Center output\\$\frac1{\sqrt6}+0\cdot\frac13+\frac2{\sqrt6}$\\$=3/\sqrt6$};
+\foreach \i in {0,1,2}{\node[wordbox] (n\i) at (4*\i,0) {\i};}
+\draw[flow] (n0)--node[above]{\texttt{a} \quad $0.4$}(n1);
+\draw[flow] (n1)--node[above]{\texttt{b} \quad $0.4$}(n2);
+\draw[flow,rust] (n0) to[bend right=28] node[below]{\texttt{ab} \quad $0.2$} (n2);
 \end{tikzpicture}
-\caption{One row of the normalized operator for a three-node path. Self-loops increase the endpoint degrees to two and the center degree to three.}
+\caption{Nodes are character boundaries in \texttt{ab}. The curved edge alone weighs $0.2$, the two straight edges together $0.4\times0.4=0.16$, and both paths sum to $F(2)=0.36$.}\label{fig:19-2}
 \end{visual}
 
-\section{Training from one labeled node}
-Suppose only the center of that path has a label. Can the endpoints still affect what the network learns? Trace their two contributions to the gradient.
+Let the input have $N$ characters and the longest piece $L$. Process the boundaries from left to right. Every edge into boundary $i$ starts earlier, so $F(i)$ is complete before any walk leaves it. From each boundary, walk forward through a dictionary tree (a trie\index{tries}) that follows one character per edge, for at most $L$ steps. Whenever the walk spells a piece, add a contribution to the boundary where it ends. For $N=100$ and $L=8$, that takes at most 800 character steps and an array of 101 prefix weights. Looking up each of the 800 substrings in a hash table would instead read the whole substring each time, $1+2+\dots+8=36$ characters per start and up to $NL(L+1)/2=3{,}600$ in all. The trie cost assumes constant average time per edge lookup, as with single-character keys in a Python dictionary.
 
-Keep the shape of water, H1--O--H2, and invent a reading for each atom, $1,0,2$. Number the nodes from zero. Only oxygen, node 1, has a target, also invented, of 1. Use the identity activation. The propagated features are $m=SX=(1/2,3/\sqrt 6,1)^\top$. A scalar weight $w$ gives
+A long product of small probabilities can round to zero. To prevent this \textbf{underflow}\index{underflow}, store $\log F(j)$. For each edge into $j$, add the log probability of the piece to $\log F(i)$, and combine those sums with the stable log-sum-exp from Chapter~\ref{ch:18}. Replacing the sum by a maximum, and remembering which predecessor won, yields the best segmentation.
+
+Kudo also used the lattice for sampling. During training, the model sees a fresh random segmentation each time a string comes up instead of always the best one, which he called subword regularization\index{subword regularization}. Sample backward from the end. At boundary $j$, choose the final edge from $i$ with probability $F(i)p_{s[i:j]}/F(j)$, then repeat from $i$. For \texttt{ab}, the edge \texttt{ab} is chosen with probability $1\times0.2/0.36=5/9$, and the split with probability $0.4\times0.4/0.36=4/9$. For exact sampling over the whole lattice Kudo used forward-filtering and backward-sampling, an existing dynamic-programming algorithm. His experiments also tried an approximate version that samples from the $l=64$ best segmentations. In both, each segmentation's probability was raised to a power $\alpha$ to sharpen or flatten the choice, and the whole-lattice version did slightly better. The sampling above is the case $\alpha=1$. With $\alpha=0.5$ the edge \texttt{ab} would get $\sqrt{0.2}/(\sqrt{0.2}+0.4)\approx0.53$ instead of $5/9\approx0.56$. BPE-dropout gets a similar effect for BPE by skipping merges at random \parencite{provilkov2020bpedropout}. SentencePiece\index{SentencePiece}, a tokenizer library \parencite{kudo2018sentencepiece}, supports several segmentation models, including unigram and BPE.
+
+\section{Differentiating the ambiguity}\label{sec:19-gradient}
+How should training change the probabilities so that real text becomes more likely? BPE merges are discrete, so no gradient says which merge to add. The unigram model is different. Its total $F(N)$ is a smooth function of the piece probabilities, so you can differentiate it. Setting the derivative to zero also gives the condition behind the update rule that Kudo's training uses.
+
+Store a score $z_u$ for each piece and set $p=\operatorname{softmax}(z)$, so the probabilities stay positive and sum to one (softmax is the rule from Chapter~\ref{ch:17} that turns scores into shares). For the three pieces \texttt{a}, \texttt{b} and \texttt{ab}, use the objective $\mathcal L=-\log F(2)$, the negative log probability of the string. Given the string, each path's probability is its weight divided by the total. The single piece has probability $0.2/0.36=5/9$ and the split $0.16/0.36=4/9$. The split uses two pieces, so the expected number of pieces is $1(5/9)+2(4/9)=13/9$.
+
+A path through a middle edge needs a way to reach it and a way to finish. Define a backward table\index{unigram segmentation!expected counts} $G(i)$, the total weight of all segmentations of the rest of the string from boundary $i$. The tables $F$ and $G$ play the roles of Chapter~\ref{ch:18}'s forward and backward tables, with characters in place of frames. Group by the first edge:
 \[
- \mathcal L=\tfrac12(wm_1-1)^2,\qquad
- \frac{d\mathcal L}{dw}=(wm_1-1)m_1.
+ G(N)=1,\qquad G(i)=\sum_{j>i:\ s[i:j]\in P}p_{s[i:j]}\,G(j).
 \]
-Here $m_1=1/\sqrt6+0/3+2/\sqrt6$. The endpoints supply about $0.41$ and $0.82$. Both factors in the derivative depend on $m_1$. At $w=1$ this derivative is $1.5-3/\sqrt6\approx0.2753$. It is positive, so a descent step reduces $w$. Change the target to two and the step reverses because $(1.225-2)\times1.225\approx-0.95$. The endpoints have no direct loss. Their features alone set the update because the center input is zero.
-
-The loss vanishes at $wm_1=1$, giving $w=1/m_1=\sqrt6/3\approx0.8165$. The endpoints then predict $w/2\approx0.41$ and $w\approx0.82$. Why do those match their contributions to the center? With zero input from the center, each endpoint keeps just half its own reading, and here $w/2=1/\sqrt6$.
-
-Training with a few labels plus the unlabeled structure is called \textbf{semi-supervised learning}\index{semi-supervised learning}. The endpoints take part in the computation during training, a setting called \textbf{transductive learning}\index{transductive learning} when those same nodes are the test cases. We tuned the weight on just the center, so nothing checks either endpoint prediction.
-
-For classification, let $Z$ contain a row of class scores per node and let $Y$ hold one-hot targets on the labeled nodes $\mathcal Y_L$. Use only those rows for the loss,
+For \texttt{ab}, $G(2)=1$, $G(1)=0.4$ and $G(0)=0.4\times0.4+0.2\times1=0.36$. That equals $F(2)$, as it must, since both count every path once. As with the backward pass for speech, the weight of all paths through an edge is the prefix weight times the step weight times the suffix weight. Let $c_u$ count occurrences of piece $u$ on a path. Dividing by the total gives
 \[
- \mathcal L=-\sum_{i\in\mathcal Y_L}\sum_c Y_{ic}\log\operatorname{softmax}(Z_i)_c.
+ \mathbb E[c_u]=\sum_{(i,j):\,s[i:j]=u}\frac{F(i)p_uG(j)}{F(N)}.
 \]
-If the only label gets probability $0.8$, the loss is $-\log 0.8\approx0.223$.
+For \texttt{a}, only the edge from 0 to 1 contributes, so $\mathbb E[c_{\mathrm a}]=1\times0.4\times0.4/0.36=4/9$. For \texttt{ab}, $\mathbb E[c_{\mathrm{ab}}]=1\times0.2\times1/0.36=5/9$.
 
-For a full layer let $G$ be the gradient at the preactivation\index{graph convolutional networks!backpropagation}, including the activation derivative. Reverse the two matrix multiplications to obtain
+Differentiate the log\index{unigram segmentation!gradients} of the sum of path weights. Each path contributes the derivative of its own log weight, multiplied by its share of the sum. Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax} derives the derivative of $\log p_u$ with respect to $z_k$, which is $\mathbf 1[u=k]-p_k$. A path with $m$ pieces, $c_k$ of them equal to piece $k$, has log weight $\sum\log p_u$ over its pieces, with derivative $c_k-mp_k$. Average over paths and reverse the sign for the loss:
 \[
- \nabla_W\mathcal L=G^\top(SX),\qquad
- \nabla_X\mathcal L=S^\top GW .
+ \frac{\partial\mathcal L}{\partial z_k}
+ =p_k\,\mathbb E[m]-\mathbb E[c_k],\qquad
+ \frac{\partial\mathcal L}{\partial z_{\mathrm{ab}}}
+ =0.2(13/9)-5/9=-4/15.
 \]
-The transpose sends credit backward across edges. On directed graphs, sending it along the original edges would confuse incoming and outgoing neighborhoods.
+Gradient descent raises the score for \texttt{ab}. For \texttt{a} the derivative is $0.4(13/9)-4/9=2/15$, and \texttt{b} matches it. Adding the same constant to every score leaves softmax unchanged, so the loss cannot change along that direction and the three derivatives must sum to zero. They do, since $-4/15+2/15+2/15=0$. If you mistakenly replaced $\mathbb E[m]$ by 1, the three derivatives would sum to $1-13/9=-4/9$, not zero, so the check catches the mistake.
 
-\section{Which distinctions survive?}
-Reordering the file should move each prediction with its atom and preserve the total energy. Check both claims by shuffling the rows with the permutation matrix $P$.
+Setting every derivative to zero gives $p_k=\mathbb E[c_k]/\mathbb E[m]$. Both sides depend on $p$, so this is a fixed point rather than a solution, and Kudo's training reaches it by repeating an update. The new probability of a piece is its expected share of all pieces used. In words, count each piece's average use over all splits, weighting each split by its probability under the current values, and then make each probability that piece's share of the counts. Computing the expected counts is the E step, and setting each $p_k$ to its share is the M step of expectation–maximization\index{expectation–maximization!unigram segmentation} (Section~\ref{sec:9-em}). For \texttt{ab} the update gives $(5/9)/(13/9)=5/13\approx0.385$, up from $0.2$, and \texttt{a} and \texttt{b} each get $4/13$. One step raises $F(2)$ from $0.36$ to $5/13+(4/13)^2=81/169\approx0.479$. On this one-string corpus, repeating the update keeps moving weight toward \texttt{ab}, since $F(2)$ is largest when $p_{\mathrm{ab}}=1$. Kudo's training starts from a large set of candidate pieces and alternates these updates with pruning. Each round it scores every piece by how much the loss rises when the piece is removed and keeps about the 80 percent whose removal would cost most, along with every single character so that any string can still be spelled. The derivative above holds the vocabulary fixed.
 
-The new operator is $PSP^\top$, since degrees are shuffled too. Applying the layer to $PX$ gives $\sigma(PSP^\top PXW^\top)=PH$. Predictions follow their nodes, a property called \textbf{equivariance}\index{equivariance!permutation}. A sum over node outputs stays fixed. This gives \textbf{invariance}\index{invariance!permutation}, suitable for a graph-level property such as total energy. A mean discards size, which can be undesirable when two copies of a system should contribute twice as much.
-
-Can the choice of summary hide a difference? The lists $(1,1,2,2)$ and $(1,2)$ both have mean $1.5$ and maximum 2. Their sums are six and three. A sum can preserve information about how many neighbors sent a message.
-
-One test of expressive power is \textbf{color refinement}\index{color refinement}, also called the one-dimensional Weisfeiler--Leman test (1-WL)\index{Weisfeiler–Leman test}. Give each node a new label for its old label together with the list of neighbor labels, ignoring order but keeping repeats. Refine both graphs together so the same inputs always get the same new label. If a color covers different numbers of nodes, no relabeling can make the graphs identical. Equal counts alone cannot prove that such a relabeling (an isomorphism) exists.
-
-Start the six-node ring and the two triangles with a single color. Every node sees two neighbors of that color, so the colors never split. With the same starting labels, a network that uses shared updates on unordered neighbor lists cannot distinguish graphs that 1-WL leaves tied. Nodes of the same color receive the same collection of messages at each step.
-
-Can a network match 1-WL? The \textbf{graph isomorphism network} (GIN)\index{graph isomorphism networks} of \textcite{xu2019powerful} feeds $(1+\epsilon)h_i+\sum_{j\in\mathcal N(i)}h_j$ to a multilayer network. The sum can preserve repeat counts that a mean loses. The scalar $\epsilon$ sets how much the node's own state contributes. To match 1-WL, the update must distinguish different combinations of a node and its neighbor list. The final graph summary must also distinguish different collections of node states. With these one-to-one (injective) maps and enough rounds, GIN can match the test.
-
-\subsection{Can attention tell a ring from two triangles?}
-\textbf{Graph attention}\index{graph attention} \parencite{velickovic2018graph} uses the weighted read from Chapter~\ref{ch:16} within a neighborhood. Project $d$ features to $r$ with an $r\times d$ matrix $W$. For each neighbor and the node itself, join two projections and score them with a vector $a$ of length $2r$,
-\[
- s_{ij}=\operatorname{LeakyReLU}(a^\top[Wh_i;Wh_j]),\quad
- \alpha_{ij}=\frac{\exp(s_{ij})}{\sum_{k\in\mathcal N(i)\cup\{i\}}\exp(s_{ik})}.
-\]
-The update is $h'_i=\sigma(\sum_j\alpha_{ij}Wh_j)$ over the same set. One set of attention scores costs $O(nrd)$ for the projections and $O((n+|E|)r)$ for scoring and mixing. Attention can favor informative neighbors. What if the neighbors look identical?
-
-In the drawing, give every node the same feature. Each sees two identical neighbors. Those neighbors get equal shares, and even changing the shares would mix identical vectors. By induction every node receives the same update in both graphs forever under the shared message rule above. Even a sum readout sees six copies of the same vector.
+\section{Count the positions in one second}\label{sec:tokenbudget}
+Every position in the list costs work, and a layer that compares all pairs of positions, like the self-attention of Chapter~\ref{ch:21}, pays for the square of the count. Return to the computer-room door and price one second of the recording in the same list as the text. Use these invented settings. Keep eight video frames from that second, each 64 pixels high and 64 wide, with three color channels. Record one second of sound from a single microphone at 16,000 samples per second. Ignore separators and any extra tokens a model adds. Figure~\ref{fig:19-3} outlines one square above the door, the square in the top row where the warning light sits, and shows how each input cuts it.
 
 \begin{visual}
-% figure-id: 19-rings
+% figure-id: 19-3
 \begin{tikzpicture}
-\foreach \x/\step in {0/60,5/120,8.5/120}{
-\begin{scope}[xshift=\x cm]
-\draw[navy,very thick] (90:1.35)
-\foreach \angle in {1,...,\the\numexpr360/\step\relax}{ -- ({90+\angle*\step}:1.35)};
-\foreach \angle in {1,...,\the\numexpr360/\step\relax}{
-\draw[navy,fill=jade,thick] ({90+\angle*\step}:1.35) circle (5pt);}
+\foreach \x/\title in {0/Text,3.4/Image,6.8/Audio,10.2/Video}{
+\node[paneltitle] at (\x+1.4,3.18) {\title};}
+\node[wordbox,minimum width=1.4cm] at (.85,1.65) {\texttt{lab}};
+\node[wordbox] at (2.15,1.65) {\texttt{9}};
+\node[note] at (1.4,.76) {257\qquad\ 57};
+\foreach \x/\y in {3.8/.5,10.54/.35,10.98/.77}{
+\begin{scope}[shift={(\x,\y)}]
+\draw[fill=sky!12,draw=navy] (0,0) rectangle (2,2);
+\draw[navy,fill=sky!65] (.55,0) rectangle (1.45,1.4);
+\fill[navy] (1.32,.56) circle (1.4pt);
+\draw[navy,fill=sun] (1.07,1.6) rectangle (1.43,1.8);
+\foreach \i in {0,.5,1,1.5,2}{\draw[guidegrid] (0,\i)--(2,\i) (\i,0)--(\i,2);}
+\draw[draw=rust,line width=1.45pt] (1,1.5) rectangle ++(.5,.5);
 \end{scope}}
-\node[below] at (0,-1.6) {One ring};
-\node[below] at (6.75,-1.6) {Two triangles};
+\node[note,anchor=east] at (3.78,2.2) {light};
+\draw[ink] (3.78,2.2)--(4.78,2.2);
+\node[note,anchor=west] at (5.82,1.05) {door};
+\draw[ink] (5.26,1.05)--(5.82,1.05);
+\draw[navy,densely dashed] (11.54,1.85) rectangle ++(.5,.5);
+\foreach \x in {11.54,12.04}{\draw[navy,densely dashed] (\x,2.35)--++(.44,.42);}
+\fill[jade!55] (7.75,.46) rectangle (8.65,2.5);
+\foreach \x in {6.85,7.75,8.65,9.55}{\draw[guidegrid] (\x,.46)--(\x,2.5);}
+\foreach \i in {0,...,52}{
+ \pgfmathsetmacro{\amp}{.09+.74*abs(sin(19*\i))*exp(-.002*(\i-22)^2)}
+ \draw[teal,thick] (6.9+.05*\i,1.5-\amp)--++(0,2*\amp);}
+\foreach \x/\textlabel in {1.4/Two IDs,4.8/One patch,8.2/One window,11.6/One tubelet}{
+\node[note] at (\x,-.04) {\textlabel};}
 \end{tikzpicture}
-\caption{Six nodes, six edges and two neighbors per node in each graph.}
+\caption{The outlined square above the door holds the warning light. The image keeps it as one patch, and the video encoder takes the same square from two frames together. The audio encoder cuts along time alone, and the text boundary follows the vocabulary.}\label{fig:19-3}
 \end{visual}
 
-\checkit{Each node knows its two neighbors. What single yes-or-no question about them would tell the ring from the triangles?}{Are the two neighbors connected to each other? In a triangle they are. In the six-node ring they aren't. You can supply that answer as an extra feature at each node.}
+\subsection{Still image}
+Take the opening's 16 nonoverlapping patches\index{tokenization!image patches}\index{image patches!tokenization}. The Vision Transformer of Chapter~\ref{ch:26} cut images this way \parencite{dosovitskiy2021image}. Flatten each patch into $16\cdot16\cdot3=768$ numbers. Multiplying the $16\times768$ array by a learned $768\times d$ matrix gives 16 rows of width $d$. Chapter~\ref{ch:26} shows how the model keeps their locations.
 
-\subsection{What does repeated smoothing erase?}
-Repeated smoothing can erase a distinction even when the first round preserves it. This is called \textbf{oversmoothing}\index{oversmoothing}. Apply $S$ to $(1,0,2)^\top$ five times on the three-node path. The ratio of the first endpoint to the last goes from $0.50$ after one round to $0.75$, $0.86$, $0.93$, and $0.96$. Each pass multiplies two modes by $1/2$ and $-1/6$. Only the component along $(\sqrt2,\sqrt3,\sqrt2)$ survives in the limit. Its endpoints agree, so the ratio tends to one.
+\subsection{Video}
+Eight frames give $8\cdot16=128$ patch positions. ViViT\index{ViViT}, a video Transformer built by Anurag Arnab and colleagues at Google \parencite{arnab2021vivit}\index{Arnab, Anurag}, also groups adjacent frames into \textbf{tubelets}\index{tubelets}. Here a tubelet covers one patch for two frames. Four time intervals give $4\cdot16=64$ positions, each with $2\cdot768=1536$ inputs before projection. You read the same number of pixels either way. A projection can preserve the order of the two frames by giving them different weights. Now suppose you keep only the average of the two frames for each square.
 
-One round can be enough. Connect a buyer with feature $+1$ to a seller with $-1$. With self-loops and unit weight, each gets half of each feature, hence zero. If neighbors tend to take opposite roles, compare your graph model with a model that uses each node's own features alone.
+\readerpair{I kept the average of the two frames. Can I tell which frame lit up?}{Swap the two frames. What happens to their average?}
 
-\labsection{Test the relabeling guarantee}
-Should reordering three atoms change the sum of their outputs? Run \texttt{python labs/19.py}. For water, H1--O--H2, the lab invents readings $X=(1,0,2)^\top$ and a target of 1 for oxygen alone. It reorders the rows of $X$ and both axes of the bond matrix $A$ together. The outputs follow their atoms and the sum stays fixed.
+ViViT had to choose how to start its tubelet weights when it copied them from a trained image model. One common start, filter inflation, copies the image weights into every frame and divides by the frame count, so at first the projection sees exactly the average of the frames. Its alternative, central-frame initialization, puts the image weights on the middle frame, the second one in a two-frame tubelet, and zeros on the rest. That is only the start. The two frames hold different pixels, so their copies of the weights get different gradients and drift apart, and the projection can learn the order. The authors' ablation used their base model on 32-frame inputs with tubelets four frames long, where the central frame is the third, and tested it on Kinetics-400, a benchmark of short action clips. The central-frame start scored 79.2 percent top-1 accuracy, meaning the model's first guess was right that often, against 77.6 percent for inflation \parencite{arnab2021vivit}.
 
-\checkit{Reorder the readings to H1, H2, O but leave the bond table alone. Which atom now has two bonds? Would checking the total catch the error?}{H2 now occupies the middle row, which still has two bonds. The counts still add to four. Check each atom's count to catch the swap.}
+\subsection{Audio}
+Take the opening's nonoverlapping windows\index{tokenization!audio windows}\index{audio!window and hop} of 320 samples, 50 positions per second. As with a patch, a learned matrix turns each window's 320 samples into one row. A short sound that straddles the border between two windows is split between them, and neither sees it whole. A click at samples 318 to 322 crosses the border at sample 320. Keep the 320-sample window but advance it by a hop of 160 samples. A new window then starts halfway through each old one, so a sound up to 10 ms long that straddles a border appears whole in the window between. The window that covers samples 160 to 479 holds the click whole. You then get $1+\lfloor(16000-320)/160\rfloor=99$ complete windows.
 
-Return to H1--O--H2. Counting each atom as its own neighbor gives three neighbors at the center and two at each end. Divide each message by the square root of the product of the two neighbor counts. The center receives $1/\sqrt6+0/3+2/\sqrt6\approx1.225$.
+An audio encoder can pass on continuous features. A codec such as SoundStream\index{SoundStream} \parencite{zeghidour2022soundstream} can instead emit IDs. Its encoder uses strided convolutions rather than raw windows, so treat one vector per 20 ms window as an illustration. Chapter~\ref{ch:18}'s wav2vec 2.0 picked one entry from each of two codebooks side by side. SoundStream stacks its codebooks, and each one encodes the remainder left by the ones before. This is \textbf{residual vector quantization}\index{residual vector quantization}\index{codebooks!residual}. For a single number $0.83$, a first codebook with entries $0$, $0.5$ and $1$ picks $1$ and leaves $-0.17$. A second codebook with entries $-0.2$, $0$ and $0.2$ picks $-0.2$, which leaves $0.03$. With four codebooks per window, the 50 windows produce 200 IDs. Adding the four embeddings at each time still gives just 50 positions. Sending each ID separately would use 200.
 
-Call the center value $m_1=3/\sqrt6$. What multiplier $w$ would bring $wm_1$ down to 1? The loss is half the squared difference between $wm_1$ and 1. Its slope in $w$ is $(wm_1-1)m_1$, about $0.275$ at $w=1$. The script checks this slope by nudging $w$ both ways by $10^{-5}$ and measuring the change in loss (a finite difference\index{finite differences}). After 20 steps at learning rate $0.3$, expect $w\approx0.8165$ and a center prediction near 1.
+\subsection{Putting the streams together}
+Use two text positions, 50 audio positions and 64 video positions. The still picture was a frame of the video, so leave it out. At a common width of 128 the combined array\index{tokenization!multimodal sequence length} has shape $116\times128$. Keeping every frame separate raises the row count to 180. A layer that compares each row with every row, including itself, computes $116^2=13{,}456$ or $180^2=32{,}400$ scores, so pairing the frames saves about 58 percent of those comparisons.
 
-Now compare a six-node ring with two separate triangles\index{message passing!distinguishing graphs}. Every node has two neighbors besides itself. With identical inputs, five rounds of tanh updates give identical states and sums. Set one node to 1 and the rest to zero. How far does that signal travel in two rounds? Including its source, it reaches five nodes on the ring but only three on the triangles.
+The projection costs more parameters. Including one bias per output, patches need $768d+d$ and tubelets need $1536d+d$. At $d=128$ those counts are 98,432 and 196,736.
 
-What if each word in a sentence could learn how much to listen to every other word?
+\checkit{You switch from patches to tubelets but also halve the audio hop to 160 samples, keeping the 320-sample window. How much shorter is the sequence than the 180-position patch sequence?}{You save $128-64=64$ video positions and add $99-50=49$ audio positions. The new sequence has $2+99+64=165$ positions, just 15 fewer than 180. A layer that compares all pairs computes $180^2-165^2=5{,}175$ fewer scores.}
+
+\subsection{What a vocabulary entry costs}
+The vocabulary sets a similar trade on the text side. The name \texttt{lab9} is plain ASCII, one byte per character, so it cannot show what a character outside ASCII costs. For that, switch to a separate toy string, \texttt{lowly café}, encoded by the second tokenizer, the one with the two \texttt{low} merges of Figure~\ref{fig:19-1}. Its 11 bytes become nine pieces: \texttt{low}, \texttt{l}, \texttt{y}, the space, \texttt{c}, \texttt{a}, \texttt{f} and the two bytes of \texttt{é}. The string \texttt{lowly cafe} needs eight. No merge touches the two bytes of \texttt{é}, so it costs two pieces where \texttt{e} costs one.
+
+Putting this string, encoded by that separate tokenizer, in place of \texttt{lab9} raises the totals from 116 to 123 positions with tubelets and from 180 to 187 with patches. A third merge that joins the two bytes of \texttt{é} brings them to 122 and 186. For a sequence that contains the string once, the tubelet version then computes $123^2-122^2=245$ fewer scores in every layer that compares all pairs.
+
+The new entry costs one row of $d=128$ embedding numbers. If the model's output layer scores every entry, it also costs another 128 weights plus a bias, and 128 more multiply-adds at every output position. The parameters are paid once, the output-layer work is paid at every output position, and the saved positions recur each time the text appears. A tokenizer whose training text rarely included a writing system spends up to one piece per UTF-8 byte, two to four for each letter outside ASCII, and lacks the merges that would cover whole words. Measurements across languages find large differences in tokens per sentence \parencite{petrov2023language} and a link between a tokenizer's fit to a language and the model's accuracy on that language \parencite{rust2021good}. Measure bytes per token separately for each language your users write.
+
+\subsection{Who spoke first?}
+The flash question from Section~\ref{sec:19-units} now has an answer under one invented simplification. Treat each kept frame as a snapshot taken at its start time, 0, 0.125, 0.25 seconds and so on. Say the student starts speaking at 0.20 seconds, and the warning light comes on at 0.30 seconds and stays lit for a tenth of a second, long enough this time for a frame to catch it. The voice begins in the audio window that covers 0.20 to 0.22 seconds. The frame at 0.25 seconds shows the light off and the frame at 0.375 seconds shows it on, so the light came on between those two times, after the voice window ended. The student spoke first.
+
+That answer used a start time for each frame, not one for the whole tubelet. Both frames sit in the tubelet that spans 0.25 to 0.50 seconds. If the projection averages them, you learn only that the light was off in the previous tubelet's frames, the last at 0.125 seconds, and on in at least one frame of this tubelet. It came on somewhere between 0.125 and 0.375 seconds. The voice at 0.20 seconds falls inside that stretch, so the question has no answer. Keep a start time with every audio window and every frame, a finer record than the time span in the table's \emph{Where it belongs} column. Separate weights for each frame of a tubelet keep which frame came first, but only those start times say when. Even then, a blink shorter than the eighth of a second between frames can fall between two snapshots and leave no trace, the failure in the table's last row. Chapter~\ref{ch:30} returns to a harder problem, aligning camera and microphone clocks that disagree.
+
+\labsection{Inspect the input contract}
+Run \texttt{python labs/19.py}. It starts with the opening's log reader. Trained on \texttt{lab7} and \texttt{lab8}, both tie breaks end at the piece \texttt{lab}. Breaking ties alphabetically merges \texttt{a b} first and the reverse order merges \texttt{l a} first. The script then encodes \texttt{lab9} as IDs 257 and 57, checks that \texttt{[257, 56]} spells \texttt{lab8}, and checks that \texttt{lab10} takes three pieces.
+
+Next come the words \texttt{low}, \texttt{low}, \texttt{lower} and \texttt{lowest}, where the pairs \texttt{l o} and \texttt{o w} tie at four each. Merging \texttt{l} with \texttt{o} first or \texttt{o} with \texttt{w} first both end at \texttt{low}. Do they agree on the string \texttt{lo}? Look at the two rule lists the script prints. The alphabetical order learns \texttt{lo} and encodes the string as one piece. With \texttt{o w} first, \texttt{lo} is never learned, and the string stays two pieces, \texttt{l} and \texttt{o}. The script also runs the three rules from the table on \texttt{abc} and checks the weights $0.06$ and $F(3)=0.088$. The script leaves out the \texttt{\#\#} prefix, so removing \texttt{c} from its vocabulary stands in for the missing \texttt{\#\#c}. With \texttt{c} removed, it checks that longest match returns \texttt{[UNK]} while the unigram rule still finds \texttt{a bc}.
+
+For the two-path lattice on \texttt{ab}, the script builds both tables, $F=(1,0.4,0.36)$ and $G=(0.36,0.4,1)$, and computes the expected counts $4/9$, $4/9$ and $5/9$ with $13/9$ pieces on average. It checks the gradient against a centered difference (Chapter~\ref{ch:2}), confirms that the derivative for \texttt{ab} is $-4/15$ and that the three sum to zero, and checks the update $5/13$ and the sampling probability $5/9$.
+
+The synthetic video has eight frames of 16 patches each. The third square from the left in the top row flashes. The script builds a second clip with the flash in the second frame instead of the first. The two-frame averages match, but the ordered pixel lists differ. Multiplying the lists by the script's random weight matrix gives different results. Reusing the same weights for both frames hides the swap.
+
+Finally the script counts 50 audio windows, or 99 with the 160-sample hop, and two text IDs for \texttt{lab9}, plus 128 patches or 64 tubelets, for totals of 180 and 116. It also checks the projection sizes 98,432 and 196,736, and that encoding \texttt{lowly café} takes nine pieces for its 11 bytes and that joining them recovers the text exactly. Swapping those nine IDs in for \texttt{lab9} gives 187 and 123 positions, and merging the two bytes of \texttt{é} gives 186 and 122.
+
+Reordering the pieces of \texttt{lab9} changes the computer's name. Reordering the atoms in a molecule file should not change the molecule. What is different?
 
 \primaryreading
-\paper{https://doi.org/10.1109/TNN.2008.2005605}{Scarselli et al., 2009}{The graph neural network model}{Compare recurrent convergence with a fixed stack of propagation layers.}
-\paper{https://openreview.net/forum?id=SJU4ayYgl}{Kipf and Welling, 2017}{Semi-supervised classification with graph convolutional networks}{Follow the spectral approximation and self-loop renormalization.}
-\paper{https://proceedings.mlr.press/v70/gilmer17a.html}{Gilmer et al., 2017}{Neural message passing for quantum chemistry}{Identify the message, update and readout in different architectures.}
-\paper{https://openreview.net/forum?id=rJXMpikCZ}{Veličković et al., 2018}{Graph attention networks}{Look at how masking limits softmax to neighbors.}
-\paper{https://openreview.net/forum?id=ryGs6iA5Km}{Xu et al., 2019}{How powerful are graph neural networks?}{Study which multisets different aggregators can distinguish.}
+\paper{https://doi.org/10.18653/v1/P16-1162}{Sennrich et al., 2016}{Neural machine translation of rare words with subword units}{Trace the changes needed to use a compression algorithm for translation.}
+\paper{https://doi.org/10.18653/v1/2021.emnlp-main.160}{Song et al., 2021}{Fast WordPiece tokenization}{Separate longest-match semantics from the runtime of the lookup algorithm.}
+\paper{https://doi.org/10.18653/v1/P18-1007}{Kudo, 2018}{Subword regularization: Improving neural network translation models with multiple subword candidates}{Compare sampling and single-best segmentation.}
+\paper{https://doi.org/10.1162/tacl_a_00461}{Xue et al., 2022}{ByT5: Towards a token-free future with pre-trained byte-to-byte models}{Check which tasks benefit from access to individual bytes.}
+\paper{https://doi.org/10.1109/ICCV48922.2021.00676}{Arnab et al., 2021}{ViViT: A video vision transformer}{Compare frame sampling with tubelet embedding. Which dimensions does each projection see?}
 
 \furtherreading
-\further{gori2005new}{The six-page conference paper that introduced the recurrent fixed-point graph network, four years before the journal version in Primary reading.}
-\further{shuman2013emerging}{Builds the graph Fourier transform from Laplacian eigenvectors and shows why a degree-$k$ polynomial filter mixes only nodes within $k$ hops.}
-\further{bronstein2017geometric}{Covers spectral graph networks, Chebyshev polynomial filters and spatial methods on graphs and meshes in one framework, with Bruna among the authors.}
-\further{morris2019weisfeiler}{Proves that message passing can tell apart no more graphs than the one-dimensional Weisfeiler--Leman test, the limit behind the six-cycle and two-triangle example, then builds higher-order networks that get past it.}
-\further[Section 6.3]{strang2023introduction}{Works through the eigendecomposition of a symmetric matrix that gives $L=Q\Lambda Q^\top$ its orthonormal basis.}
-\further{bruna2013spectral}{Builds filters from Laplacian eigenvectors alongside a locally connected spatial version. Smoothing the spectral multipliers restores some locality, but each layer still multiplies by the dense eigenvector matrix.}
+\further{schuster2012japanese}{Describes the first wordpiece inventory, grown one unit at a time by adding the piece that most raises training-data likelihood, for Japanese and Korean speech recognition.}
+\further{kudo2018sentencepiece}{Shows how SentencePiece trains BPE and unigram models straight from raw text by treating the space as an ordinary symbol, so decoding restores the normalized input exactly when the vocabulary covers every character.}
+\further{provilkov2020bpedropout}{Randomly skips BPE merges during training so the model sees several spellings of one word, the BPE counterpart to the unigram sampling in this chapter.}
+\further{bostrom2020byte}{Compares BPE and unigram vocabularies for language model pretraining and finds the unigram pieces track morphology more closely.}
+\further[Section 6.3]{knuth1998art3}{Covers tries and digital search trees, the data structures behind the fast longest-prefix lookup in WordPiece encoders.}
+\further{zeghidour2022soundstream}{Shows how successive codebooks encode what the preceding codebooks missed in a sound clip.}
 
-\nocite{scarselli2009graph,kipf2017semisupervised,gilmer2017neural,velickovic2018graph,xu2019powerful}
+\nocite{sennrich2016neural,song2021fast,kudo2018subword,xue2022byt5,arnab2021vivit}
 \chapterrefs

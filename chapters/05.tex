@@ -1,30 +1,46 @@
-\lesson{Memory as an energy landscape}{1982--1985}{A scanner reads a smudged picture. Can a network recall the original even if it doesn't know where the smudge is?}
-Draw four white squares in a row. Fill the first and third with black ink. Write 1 for black and 0 for white, giving 1010. A smudge turns one white square black. The scanner reads 1110.
+\lesson{Memory as an energy landscape}{1982--1985}{A scanner misreads a picture. Can a network recall the original even if it doesn't know which square is wrong?}
+Draw four white squares in a row and fill the first and third with black ink. Write 1 for black and 0 for white, giving 1010. A smudge can make the scanner misread any square, black as white or white as black. Suppose it reads 1110.
 
-Let the network remember only which squares matched in the clean picture. Positions 1 and 3 matched, as did 2 and 4. Pairs 1--2, 1--4, 2--3 and 3--4 differed. These six rules play the role of weights. Hide the original and let the other three bits vote on the second bit.
+A program could keep 1010 and count the differences. With many stored pictures, it would compare the scanned copy, called the cue\index{cue}, with each one in turn. In 1982 the physicist John Hopfield described a memory that works another way \parencite{hopfield1982neural}. It keeps no list of pictures, only one table of rules about pairs of squares. The same table can hold several pictures at once. When one square is wrong, wherever it is, that square repairs itself from the votes of the others. Memories built from pair rules were about ten years old by then. Hopfield showed why their repairs must come to a stop.
 
-The first bit is one and wants its opposite, zero. So does the third. The fourth bit is zero and wants a match. All three votes say zero. Change the second square back to white and the picture reads 1010 again.
+Let the network remember only which squares had the same color in the clean picture. Squares 1 and 3 were both black, and squares 2 and 4 were both white. The pairs 1--2, 1--4, 2--3 and 3--4 had different colors. These six rules play the role of weights. Hide the original and let the other three squares vote on the second.
 
-A \textbf{Hopfield network}\index{Hopfield networks} visits one position at a time. Each position is a unit holding a bit. A pair rule connects two units. The network doesn't know which bit is wrong. It asks each in turn. Bit 1 hears zero from bit 2 but one from bits 3 and 4, so it stays. After the repair at bit 2, bits 3 and 4 also stay. A full pass without a change ends the loop.
+The first and third squares are black, and each wants its partner to be the opposite, white. The fourth square is white and wants a match. All three votes say white. Change the second square back to white and the picture reads 1010 again.
 
-Each pair rule contributes $-1/4$ when it holds and $+1/4$ when it breaks. The total, called the \textbf{energy}\index{energy}, is $-1.5$ when all six hold. Each broken rule adds half a point. In 1110 the three rules involving bit 2 fail. That puts the energy at zero. Repairing bit 2 brings it back down to $-1.5$. Each flip fixes more rules than it breaks, so the energy drops every time. With only six rules to fix, the loop has to stop. How many rules does 0101 break?
+A \textbf{Hopfield network}\index{Hopfield networks} visits one square at a time. Each square is a unit holding a bit, and a pair rule links two units. The network doesn't know which bit is wrong, so it asks each unit in turn, starting with square 1. Square 2 is black and should differ from square 1, so it votes white. Square 3 should match and votes black, and square 4, white, should differ and also votes black. Two votes to one, so square 1 stays black. Square 2 comes next, hears three votes for white and flips. Squares 3 and 4 find their votes agree with their colors and stay. A second pass changes nothing, and a full pass without a change ends the loop.
 
-None. Flipping every bit keeps each agreement and disagreement intact. The network leaves 0101 alone at $-1.5$. Now try 0100. Each of the first three bits keeps its value by a vote of two to one. Bit 4 gets three votes for one and flips. The loop settles on 0101, the wrong record, with every rule satisfied.
+Keep score of the rules as the loop runs. Each rule is worth a quarter of a point, one over the number of squares. A rule that holds takes off a quarter and a broken rule adds a quarter. The total is called the \textbf{energy}\index{energy}, a name borrowed from physics, where a system settles toward low energy the way a ball rolls downhill. With all six rules holding it is $6\times(-1/4)=-1.5$. A rule that breaks moves from $-1/4$ to $+1/4$ and adds half a point. In 1110 the three rules involving square 2 are broken, so the energy is zero. A square flips only when at least two of its three rules are broken, so each flip mends more rules than it breaks and the energy drops every time. The energy can never fall below $-1.5$, and each flip lowers it by at least a half, so it can't keep dropping forever and the loop must stop.
 
-\brush{Write the six rules in a symmetric $4\times4$ table $W$. Matching bits give $+1/4$ and differing bits give $-1/4$, with zeros on the diagonal. So $W_{12}=-1/4$ and $W_{13}=+1/4$. Symmetry means the entries mirror each other, as in $W_{12}=W_{21}$. An outer product $uv^\top$ makes a matrix with entries $u_i v_j$. For $u=v=(1,-1)^\top$ the rows are $(1,-1)$ and $(-1,1)$. Appendix~\ref{ch:A} covers these array operations.}
+Picture all 16 four-square patterns as places on a map, with the energy as the height of the ground\index{energy!landscape}. Each repair is a step downhill, and 1010 lies at the bottom of a valley at $-1.5$. The loop stops at the bottom of whichever valley it walks into.
 
-\section{Use an incomplete record as the key}
-We used 1110 as both the query and the workspace. Each time a vote changes one bit, the next vote sees the corrected value. Repeat the loop until an entire pass changes nothing. In a \textbf{content-addressable memory}\index{content-addressable memory}, you supply part of the record itself in place of a storage address such as a list index. Track the energy to see which record the loop can reach.
+\readerpair{If I flip all four squares of 1010, I get 0101. How many rules break?}{Count them pair by pair.}
 
-\textcite{amari1972learning}\index{Amari, S.-I.} used correlations between bits to store patterns as stable states in a threshold network. \textcite{little1974existence}\index{Little, W. A.} studied persistent states when units update together. \textcite{hopfield1982neural}\index{Hopfield, John J.} used energy to explain why a sequence of repairs settles down. The proof relies on a restriction we built into our votes. If the first bit wants the opposite of the second, the second must also want the opposite of the first.
+In 0101, not one of the six rules breaks. Flipping every square turns a black--white pair into a white--black pair, so two squares that differed still differ, and two that matched still match. The rules store the inverted picture 0101 for free, at the bottom of a second valley exactly as deep as the first.
 
-Give each position one unit. Store a one as $+1$ and a zero as $-1$, so the state is $s\in\{-1,+1\}^n$. Use a symmetric $n\times n$ matrix $W$. In our example, set $W_{ij}$ to $1/4$ for agreement and $-1/4$ for disagreement. The diagonal is zero because a unit gets no vote on its own bit.
+Now suppose the scanner reads 0100. Which valley does this cue fall into? Work out the votes before reading on. Squares 1 to 3 each keep their color by two votes to one. Square 4 hears three votes for black and flips, and the loop stops at 0101. The cue 0100 was three squares from 1010 and one from 0101, and the votes took it to the nearer valley. Its final energy, $-1.5$, can't tell you which picture came back.
 
-A bias $b_i$ gives unit $i$ a standing preference for one sign. Here each bias is zero. Start with the damaged pattern (the cue). Visit one unit at a time and add up its weighted votes and bias\index{local field}. This sum is its \textbf{local field}
+Hopfield's energy made the settling something you could prove, and physicists soon brought their own tools to such networks \parencite{amit1985storing}. In 2024 Hopfield and Geoffrey Hinton shared the Nobel Prize in Physics for this line of work \parencite{nobel2024physics}. The proof also shows a weakness. The loop only walks downhill, so it stops in the first valley it reaches. Store several pictures in one table and some valleys belong to no picture at all. A loop that falls into one stays there. In what became known as the Boltzmann machine, Hinton and Terrence Sejnowski let a square sometimes go against its votes, so the walk could step uphill now and then and climb out \parencite{hinton1983optimal}. Its random squares never come to rest. Instead the machine runs until the share of time it spends on each pattern settles. Would an uphill step help the cue 0100, which ended in a valley exactly as deep as the one it missed?
+
+\brush{Write the six rules in a symmetric $4\times4$ table $W$. Matching squares give $+1/4$ and differing squares $-1/4$, with zeros on the diagonal. So $W_{12}=-1/4$, $W_{13}=+1/4$ and $W_{12}=W_{21}$. With each bit written as $+1$ or $-1$, the energy adds $-W_{ij}s_is_j$ for every pair, so a satisfied rule lowers it. Multiplying $W$ by a column of signs collects every unit's votes at once. For 1110, written $s=(1,1,1,-1)^\top$, the first entry of $Ws$ is $(-1/4)(1)+(1/4)(1)+(-1/4)(-1)=1/4$, square 1's two votes to one for black. The quadratic form $s^\top Ws=\sum_i\sum_j W_{ij}s_is_j$ counts each pair twice. An \textbf{outer product}\index{outer products} $uv^\top$ makes a matrix with entries $u_iv_j$. For $u=v=(1,-1)^\top$ the rows are $(1,-1)$ and $(-1,1)$. Later sections also use gradients, exponentials, logarithms, averages and the spread of a Gaussian. Appendix~\ref{ch:A} covers array shapes in Section~\ref{sec:A-shapes}, gradients in Section~\ref{sec:A-chain}, the derivative of the log of a sum of exponentials in Section~\ref{sec:A-softmax} and expectations, variance and Gaussians in Section~\ref{sec:A-expect}.}
+
+\section{Use a damaged picture as the key}\label{sec:05-key}
+In the opening, the cue 1110 was also the working state, and each vote changed it in place. The next vote sees the corrected value, and the loop repeats until a whole pass changes nothing. In a \textbf{content-addressable memory}\index{content-addressable memory}, you supply part of the item you want, or a damaged copy, in place of a storage address such as a list index. Here no picture is stored on its own. The pictures live only in the pair rules, and each unit computes its repair from its neighbors. Written as arithmetic, the votes run for any number of units.
+
+Storing patterns in correlations between bits is older than Hopfield's paper. In 1972 \textcite{amari1972learning}\index{Amari, S.-I.} used such correlations to make patterns stable states of a threshold network. In the same year Teuvo Kohonen\index{Kohonen, Teuvo}, Kaoru Nakano\index{Nakano, Kaoru} and James Anderson\index{Anderson, James A.} each published a memory that stores patterns as sums of products of their entries \parencite{kohonen1972correlation,nakano1972associatron,anderson1972simple}. \textcite{little1974existence}\index{Little, W. A.} studied persistent states when all units update together. \textcite{hopfield1982neural}\index{Hopfield, John J.} used energy to explain why a sequence of one-at-a-time repairs settles down. The proof relies on a restriction built into the votes. If the first unit wants the opposite of the second, the second also wants the opposite of the first.
+
+\historynote{john}{jade}{John Hopfield}{hopfield1982neural}{Hopfield, a physicist then at the California Institute of Technology and Bell Laboratories, wrote the 1982 paper alone. He asked whether useful computation, such as a content-addressable memory, could arise as a collective property of many simple, equivalent units. His model recalled a whole memory from any large enough part of it. He built it on aspects of neurobiology but noted that it suited integrated circuits as well, and that its behavior depended only weakly on modeling details or on the failure of single units. His simulations stored random patterns. The four squares here hold one picture.}
+
+Give each square one unit. Store a one as $+1$ and a zero as $-1$, so the state is $s\in\{-1,+1\}^n$. Use a symmetric $n\times n$ matrix $W$, so $W_{ij}=W_{ji}$, the restriction the proof needs. In the example, $W_{ij}$ is $1/4$ for agreement and $-1/4$ for disagreement. The diagonal is zero because a unit gets no vote on its own bit.
+
+A bias $b_i$ gives unit $i$ a standing preference for one sign. Here each bias is zero. Start with the cue. Visit one unit at a time and add up its weighted votes and bias\index{local field}. This sum is its \textbf{local field}
 \[
  f_i=\sum_j W_{ij}s_j+b_i.
 \]
-For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Subsequent units read the updated state immediately. The right panel plots the energy against the number of incorrect bits. Use it for the check below.
+For 1110, unit two reads $f_2=W_{21}s_1+W_{23}s_3+W_{24}s_4=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ when $f_i>0$ and $-1$ when $f_i<0$. Keep the current sign on a tie. Later units read the updated state immediately.
+
+\checkit{Compute $f_4$ for the opening's 0100, which is $s=(-1,1,-1,-1)$. What does square 4 do?}{$f_4=W_{41}s_1+W_{42}s_2+W_{43}s_3=(-1/4)(-1)+(1/4)(1)+(-1/4)(-1)=3/4$. The field is positive and the square holds $-1$, so square 4 turns black, as the votes said in the opening.}
+
+The left panel of Figure~\ref{fig:05-1} draws the six rules as links between the four units. The right panel plots the energy against $m$, the number of squares that differ from 1010. Every state with the same $m$ has the same energy, so the five plotted points cover all 16 states. Section~\ref{sec:05-write} derives the curve. The arrow marks the one repair from 1110.
 
 \begin{visual}
 % figure-id: 05-1
@@ -42,7 +58,8 @@ For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ whe
 \draw[draw=navy,fill=sun] (\x,\y) circle (2.4pt);
 \node at (\x,-.3) {$\k$};}
 \draw[flow,rust,very thick] (1.35,1.6)--(.1,.35);
-\node at (3,-.85) {incorrect bits relative to the record};
+\node[rust,right,font=\footnotesize] at (.95,.5) {one repair};
+\node at (3,-.85) {squares that differ from 1010, $m$};
 \node[above] at (3,2) {$0.5$};
 \node[right] at (.08,0) {$-1.5$};
 \node[left] at (5.92,0) {$-1.5$};
@@ -50,138 +67,199 @@ For 1110, unit two gets $f_2=(-1/4)(1)+(-1/4)(1)+(1/4)(-1)=-3/4$. Write $+1$ whe
 \node[above] at (4.5,1.62) {$0$};
 \end{scope}
 \end{tikzpicture}
-\caption{Solid diagonals favor equal signs. Dashed links favor opposite signs. With $k=1$ wrong bit, 1110 breaks three rules, adding three half points to $-1.5$ for an energy of zero. Both ends sit at $-1.5$. What does energy tell you about which end you saved?}
+\caption{Left: solid diagonals favor equal signs and dashed links favor opposite signs. Right: the energy for $m$ wrong squares. The repair takes 1110 from $m=1$ to 1010 at $m=0$. Both ends of the curve sit at $-1.5$: $m=0$ is 1010 and $m=4$ is its reverse, 0101.}\label{fig:05-1}
 \end{visual}
 
-\section{Why the loop terminates}
+\section{Why the loop terminates}\label{sec:05-converge}
 \conceptanchor{5-2}
-A single repair lowered the energy. Could a later vote undo the repair and trap us in a loop? Track the change at each flip using the energy function
+A single repair lowered the energy. Could a later vote undo the repair and trap the network in a loop? Track the change at each flip using the energy function
 \[
  E(s)=-\tfrac12s^\top W s-b^\top s.
 \]
-The factor $1/2$ compensates for the two appearances of each undirected edge. Hold all units except $i$ fixed. Symmetry makes the contributions from row $i$ and column $i$ equal. They cancel the factor $1/2$, leaving $E(s)=-s_i f_i$ plus terms independent of $s_i$. Because $W_{ii}=0$, the field stays fixed while this bit changes. Write $s_i'$ for the updated sign. The exact difference is
+The factor $1/2$ compensates for the two appearances of each pair in $s^\top Ws$. For 1010 every one of the 12 ordered pairs adds $W_{ij}s_is_j=1/4$, so $s^\top Ws=3$ and $E=-1.5$, the opening's tally. Now hold all units except $i$ fixed and collect the terms that contain $s_i$. Symmetry makes row $i$ and column $i$ contribute equally, and together they cancel the $1/2$:
+\[
+ E(s)=-s_i\Bigl(\sum_{j\ne i}W_{ij}s_j+b_i\Bigr)-\tfrac12\sum_{j\ne i}\sum_{k\ne i}W_{jk}s_js_k-\sum_{j\ne i}b_js_j
+ =-s_if_i+(\text{terms without }s_i).
+\]
+Because $W_{ii}=0$, the field stays fixed while this bit changes. Write $s_i'$ for the updated sign. The exact difference is
 \[
  \Delta E=-(s_i'-s_i) f_i.
 \]
-For 1110, flipping unit two gives $-(-1-1)(-3/4)=-1.5$. A flip requires $f_i$ to have the opposite sign to $s_i$. Then $s_i'-s_i=2s_i'$ has the sign of $f_i$, so $\Delta E=-2|f_i|<0$. Every actual flip strictly lowers energy\index{Hopfield networks!convergence}. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. This is a local minimum\index{local minima} with respect to single flips, possibly tied with some neighbors. A better state several flips away can still exist.
+For 1110, flipping unit two gives $-(-1-1)(-3/4)=-1.5$. A flip requires $f_i$ to have the opposite sign to $s_i$. Then $s_i'-s_i=2s_i'$ has the sign of $f_i$, so $\Delta E=-2|f_i|<0$. Every actual flip strictly lowers energy\index{Hopfield networks!convergence}. A finite set of $2^n$ states cannot support an endless sequence of strict decreases. If every unit keeps getting a turn, eventually a full sweep makes no change. That state is a \textbf{local minimum}\index{local minima} with respect to single flips, possibly tied with some neighbors. A lower valley several flips away can still exist.
 
-What does a sweep\index{Hopfield networks!cost per sweep} (one pass over all units) cost? Recomputing each field from scratch requires $n-1$ neighbor contributions per visit, or $n(n-1)$ per sweep in a fully connected network. Four bits cost 12 contributions per sweep. Can we do better? Save the fields. After a flip at $j$, add $2W_{ij}s'_j$ to each $f_i$. A flip now costs $O(n)$ and a visit without a flip costs $O(1)$.
+What does a sweep\index{Hopfield networks!cost per sweep} (one pass over all units) cost? Recomputing each field from scratch requires $n-1$ neighbor contributions per visit, or $n(n-1)$ per sweep in a fully connected network. Four bits cost 12 contributions per sweep. Saving the fields helps. Store them, at a one-time cost of $O(n^2)$. After a flip at $j$, add $2W_{ij}s'_j$ to each $f_i$. A flip now costs $O(n)$ and a visit without a flip costs $O(1)$.
 
-Each flip drops energy by $2|f_i|$. If $a$ is the smallest nonzero field magnitude over all states and units, the number of flips cannot exceed $(E_{\max}-E_{\min})/(2a)$. Here $a=1/4$, giving at most four flips. The bound can grow exponentially with $n$ if two votes of order one cancel to within $2^{-n}$.
+The flips can also be counted. Each flip drops the energy by $2|f_i|$. If $a$ is the smallest nonzero field magnitude over all states and units, the number of flips cannot exceed $(E_{\max}-E_{\min})/(2a)$. Here $E_{\max}=0.5$ at $m=2$ in Figure~\ref{fig:05-1}, $E_{\min}=-1.5$ and $a=1/4$, giving at most four flips. The lab never sees more than two. With integer weights and biases no larger than $M$ in magnitude, a nonzero field has magnitude at least one, so the count is at most a constant times $Mn^2$. Finely tuned real weights are another matter. \textcite{haken1988steepest}\index{Haken, Armin}\index{Luby, Michael} built symmetric networks in which even always flipping the unit with the largest drop takes a number of flips exponential in $n$.
 
 The same argument has a calculus interpretation. Temporarily let the entries of $s$ vary continuously. The two places where $s$ appears in the quadratic contribute $Ws$ and $W^\top s$, giving
 \[
  \nabla_s E=-\tfrac12(W+W^\top)s-b=-Ws-b.
 \]
-The field is the negative gradient\index{energy!gradient}. With $W_{ii}=0$, energy follows a straight line as $s_i$ moves from $-1$ to $+1$. The sign of $f_i$ picks the lower end unless they tie. No derivative of a sign function was needed.
+The field is the negative gradient\index{energy!gradient}. With $W_{ii}=0$, energy follows a straight line as $s_i$ moves from $-1$ to $+1$, and the sign of $f_i$ picks the lower end unless they tie. The sign function has no useful slope, and the argument never needs one: it only compares the two ends of a line.
 
 \subsection{When parallelism breaks the proof}
-Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. Little's simultaneous updates\index{Hopfield networks!simultaneous updates} allow this cycle. With sequential updates the first flip immediately resolves the disagreement. Visit the first unit first and both end at $-1$.
+Couple two units with $W_{12}=W_{21}=1$ and no bias. Start at $(+1,-1)$. The first unit wants to become negative, the second positive. Updating both from the same snapshot simply swaps them. Repeat and they swap back forever. Little's simultaneous updates\index{Hopfield networks!simultaneous updates} allow this cycle. The proof fails because flipping units $i$ and $j$ together changes the energy by the two single-flip terms plus a cross term $-W_{ij}(s_i'-s_i)(s_j'-s_j)$ that neither field accounts for. Here each single flip would drop the energy by 2, but the cross term is $-(1)(-2)(2)=+4$, so the swap leaves the energy at 1. With sequential updates the first flip resolves the disagreement. Visit the first unit first and both end at $-1$. Visit the second first and both end at $+1$. For symmetric weights a swap is the worst that can happen: parallel updates end in a fixed point or a cycle of length two, and \textcite{goleschacc1985decreasing}\index{Goles-Chacc, Eric}\index{Fogelman-Soulié, Françoise}\index{Pellegrin, Didier} proved it with a decreasing energy.
 
-\checkit{Start again at $(+1,-1)$ and visit the second unit first. What does the first unit see when its turn comes?}{It sees a positive neighbor and stays positive. Both units settle at $+1$. In the parallel update the first unit still reads the old negative sign, so it flips too.}
+\checkit{Take the four-square network and the two-error cue 0110, which is $s=(-1,1,1,-1)$. Update all four units at once from the same snapshot, twice. What happens?}{Unit 1 reads $(-1/4)(1)+(1/4)(1)+(-1/4)(-1)=1/4$, so it turns positive. By the same count every unit has two of its three votes against it, so all four flip to 1001, which is again two squares from 1010. From 1001 every unit flips back to 0110. The pair forms a cycle of length two, the longest cycle parallel updates allow. One unit at a time in the order 1, 2, 3, 4 instead reaches 1010.}
 
-\section{Write a memory into the weights}
-So far we chose six pair rules by hand. A product of two signs gives us the rule for any pair at once. Like signs give $+1$ and unlike signs give $-1$.
+\section{Write a memory into the weights}\label{sec:05-write}
+So far you set the six pair rules by hand. With many pictures and many units, nobody wants to set $n(n-1)/2$ rules one at a time. A product of two signs gives the rule for any pair at once: like signs give $+1$ and unlike signs give $-1$.
 
-Write 1010 as $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is the Hebbian rule\index{Hebbian learning} from Chapter~\ref{ch:3} in matrix form. Hebb's rule strengthens the link between units active together. With signs, two zero bits count as agreeing too. Dividing by four gives $+1/4$ for a match and $-1/4$ for a difference, just as in the opening. This time damage the first bit. For the corrupted state $s=(-1,-1,1,-1)^\top$, unit one reads
+Write 1010 as $\xi=(1,-1,1,-1)^\top$. Form $W=\xi\xi^\top/4$, then zero its diagonal and set $b=0$. This is the Hebbian rule\index{Hebbian learning} from Chapter~\ref{ch:3} in matrix form. Hebb's rule strengthens the link between units active together. With signs, two white squares count as agreeing too. Dividing by four gives $+1/4$ for a match and $-1/4$ for a difference, just as in the opening. This time misread the first square as white. For the cue $s=(-1,-1,1,-1)^\top$, unit one reads
 \[
  f_1=(-1/4)(-1)+(1/4)(1)+(-1/4)(-1)=3/4.
 \]
-Its flip changes the energy by $-2(3/4)=-1.5$. To check the diagram, write $W=(\xi\xi^\top-I)/4$. If $k$ bits are incorrect, $\xi^\top s=4-2k$ and $s^\top s=4$, so
+Its flip changes the energy by $-2(3/4)=-1.5$. To check the curve in Figure~\ref{fig:05-1}, write $W=(\xi\xi^\top-I)/4$. If $m$ squares are wrong, $\xi^\top s=4-2m$ and $s^\top s=4$, so
 \[
- E(s)=\frac{4-(4-2k)^2}{8}.
+ E(s)=-\frac{(\xi^\top s)^2-s^\top s}{8}=\frac{4-(4-2m)^2}{8}.
 \]
-A single error is recoverable. Three errors lead to the reversed record. With two errors the first update determines which way the network goes.
+Substituting $m=0,\dots,4$ gives $-1.5$, $0$, $0.5$, $0$ and $-1.5$, the five plotted points. One wrong square is always repaired. Three wrong squares lead to the reversed picture. With two, the first update decides which way the network goes.
 
-For multiple memories, add their outer products\index{outer products} with a $1/n$ factor and clear the diagonal. Each memory contributes a vote weighted by its overlap with the cue. To see the interference, store $P$ patterns and present one of them, $\xi^\mu$. With zero bias, expanding the sum over $j\ne i$ gives
+\subsection{Many pictures in one table}
+Stack $P$ pictures as the rows of $\Xi\in\{-1,+1\}^{P\times n}$, so row $k$ is $\xi^{(k)\top}$. Adding their outer products\index{outer products}, dividing by $n$ and clearing the diagonal gives
 \[
- f_i=\frac{n-1}{n}\xi_i^\mu+
- \frac{1}{n}\sum_{\nu\ne\mu}\xi_i^\nu
- \sum_{j\ne i}\xi_j^\nu\xi_j^\mu.
+ W=\frac{\Xi^\top\Xi-PI}{n},
 \]
-The first term votes for the stored bit. The second, called \textbf{crosstalk}\index{crosstalk}, adds $(P-1)(n-1)$ random signs for independent fair bits. Its standard deviation is $\sqrt{(P-1)(n-1)}/n$, roughly $\sqrt{(P-1)/n}$. It vanishes for our one record.
+of shape $n\times n$. Each picture puts $+1$ on every diagonal entry of its outer product, which is why $PI$ comes off. Storing $W$ takes $n^2$ numbers and building it takes $O(Pn^2)$ operations. When $P<n$ you can skip $W$ and keep $\Xi$: all $n$ fields $\Xi^\top(\Xi s)/n-(P/n)s+b$ cost $O(nP)$.
 
-An opposing vote from crosstalk can flip a bit if it outweighs the signal $(n-1)/n$, close to one. Set $P=\alpha n$. For large $n$ the noise has standard deviation about $\sqrt{\alpha}$, roughly $0.37$ at $\alpha=0.14$. This suggests that the number of memories we can recover with few errors grows in proportion to $n$. Finding the limit takes more work because early errors affect later votes.
+With zero bias, substitute $W$ into $E=-\tfrac12s^\top Ws$. The first part gives $s^\top\Xi^\top\Xi s=\sum_k(\xi^{(k)\top}s)^2$, and $s^\top s=n$, so
+\[
+ E(s)=-\frac{\sum_k(\xi^{(k)\top}s)^2-Pn}{2n}.
+\]
+The energy depends on $s$ only through its overlaps $\xi^{(k)\top}s$ with the stored pictures. With $P=1$ and $n=4$ this is the formula for $E(m)$ above.
 
-Hopfield's simulations\index{Hopfield networks!storage capacity} suggested about $0.15n$ memories before recall errors became severe. For large networks of random patterns, \textcite{amit1985storing}\index{Amit, Daniel J.} derived a sharp limit near $0.14n$ for downhill updates (zero temperature, Section 5.4). Beyond it, retrieval with few errors collapses. That suggests a scale of 14 records for 100 units. A state near a memory can count as retrieval even with a few errors.
+Each picture contributes a vote weighted by its overlap with the cue. To see the interference, present one of the stored pictures, $\xi^{(k)}$. With zero bias, expanding the sum over $j\ne i$ gives
+\[
+ f_i=\frac{n-1}{n}\xi_i^{(k)}+
+ \frac{1}{n}\sum_{k'\ne k}\xi_i^{(k')}
+ \sum_{j\ne i}\xi_j^{(k')}\xi_j^{(k)}.
+\]
+The first term votes for the stored bit. The second, called \textbf{crosstalk}\index{crosstalk}, adds $(P-1)(n-1)$ random signs for independent fair bits. Its standard deviation is $\sqrt{(P-1)(n-1)}/n$, roughly $\sqrt{(P-1)/n}$. It vanishes for a single stored picture. For $n=100$ units and $P=14$ pictures, the spread is $\sqrt{13\cdot99}/100\approx0.36$ against a signal of $0.99$.
 
-Even a stored pattern may become unstable, and a mixture that nobody stored may become a stable answer\index{Hopfield networks!spurious memories}. One such mixture beyond the lab is the bitwise majority of three stored patterns. Even with one record, substituting $k=0$ and $k=4$ gives the same energy, $-1.5$, for the record and its reversal. Both minus signs cancel in $(-s)^\top W(-s)$. To favor the stored record $\xi$, give it a bias $b=\epsilon\xi$ with $\epsilon>0$. The bias contributes $-\epsilon n$ for the record and $+\epsilon n$ for its reversal.
+Crosstalk can flip a bit when it outweighs the signal, which is close to one. Set $P=\alpha n$. For large $n$ the crosstalk is nearly Gaussian with standard deviation about $\sqrt\alpha$, which is $0.374$ at $\alpha=0.14$. Then a bit of a stored picture starts out voting the wrong way with probability about $\Phi(-1/0.374)\approx0.004$, where $\Phi$ is the standard Gaussian's cumulative probability. That suggests the number of pictures recalled with few errors grows in proportion to $n$. Finding the limit takes more work, because early errors change later votes.
 
-\section{From recall to generation}
+Hopfield's simulations\index{Hopfield networks!storage capacity} suggested about $0.15n$ pictures before recall errors became severe. Daniel Amit, Hanoch Gutfreund and Haim Sompolinsky\index{Amit, Daniel J.}\index{Gutfreund, Hanoch}\index{Sompolinsky, Haim} computed a sharp limit \parencite{amit1985storing} with the replica method, a tool built for spin glasses. A spin glass is a physical model of magnetic units, called spins, joined by random couplings of both signs, so that no state satisfies every pair. Their result holds for large networks of random patterns at zero temperature, the limit in which Section~\ref{sec:05-boltzmann}'s random units obey the sign rule. Retrieval states exist up to about $0.14n$ pictures, and near the limit they carry a small fraction of wrong bits. Beyond the limit, retrieval collapses. So the limit of about 14 pictures for 100 units counts a recall as successful even when a few bits come back wrong. If every stored picture must come back with no wrong bits, \textcite{mceliece1987capacity}\index{McEliece, Robert J.} showed that the number of pictures can grow only like $n/(4\ln n)$, about 5 for 100 units. Neither large-$n$ formula says anything useful about the four squares.
+
+\subsection{Valleys nobody dug}
+The opening's reversal is the simplest unwanted valley\index{Hopfield networks!spurious memories}. Both minus signs cancel in $(-s)^\top W(-s)$, so 0101 ties 1010 at $-1.5$. Only a bias can break the tie. Set each unit's bias to a strength $c>0$ times its bit in 1010, $b=c\,\xi$. The bias term $-b^\top s$ contributes $-4c$ for 1010 and $+4c$ for its reversal. With $c=0.1$, 1010 sits at $-1.9$ and the reversal at $-1.1$. The reversal is shallower but still a valley. At 0101 each unit reads $f_i=\xi_i(c-3/4)$, because $W\xi=(3/4)\xi$, which keeps the reversal's sign unless $c>3/4$. A bias that large outvotes the pair rules, so the bias itself has become the memory. A bias can also favor only one picture, so the trick does not extend to many stored pictures.
+
+\checkit{Keep $c=0.1$ and start from the opening's cue 0100. Where does the loop end, and at what energy?}{Units 1 and 3 read $-1/4+0.1=-0.15$ and stay white. Unit 2 reads $1/4-0.1=0.15$ and stays black. Unit 4 reads $3/4-0.1=0.65$ and turns black. The loop still ends at 0101, now at $-1.1$ instead of the $-1.9$ of 1010. A deeper valley elsewhere does not help a loop that only walks downhill.}
+
+With several pictures, valleys appear that belong to no picture. Take eight squares and three stored pictures, 11001111, 11110011 and 11111100. Each has two white squares in a different place, and every two stored pictures agree on exactly four of the eight squares, so $\xi^{(k)\top}\xi^{(k')}=0$. Majority vote square by square gives 11111111, all black, which nobody stored. Build $W$ from the three stored pictures.
+
+At the all-black state each unit's field is positive. For square 3, each picture votes its own bit there times the sum of its other seven bits. Square 3 is white only in the first picture, so the votes are $-5$, $3$ and $3$, and the field is $(-5+3+3)/8=1/8$. Every other square gets a positive field the same way, so the mixture is a fixed point. The energy formula with $P=3$ and $n=8$ gives the depths in the table. The mixture's overlaps are $4$, $4$ and $4$, so its energy is $-(3\cdot16-24)/16=-1.5$. Each stored picture has overlaps $8$, $0$ and $0$ and sits lower, at $-(64-24)/16=-2.5$.
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+State & Squares 1--8 & Overlaps & Energy\\
+\midrule
+Picture 1 & 11\textbf{00}1111 & $8,0,0$ & $-2.5$\\
+Picture 2 & 1111\textbf{00}11 & $0,8,0$ & $-2.5$\\
+Picture 3 & 111111\textbf{00} & $0,0,8$ & $-2.5$\\
+Mixture & 11111111 & $4,4,4$ & $-1.5$\\
+Cue & 11\textbf{0}11111 & $6,2,2$ & $-1.25$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The cue 11011111 is one square from picture 1, at square 4, and one square from the mixture, at square 3. The two fixes are not equal. At the cue, square 3 reads $f_3=1/8$ and square 4 reads $f_4=-5/8$. Flipping square 4 drops the energy by $2(5/8)=1.25$ to $-2.5$, the stored picture. Flipping square 3 drops it only by $2(1/8)=0.25$ to $-1.5$, the mixture. Visiting units in order, the loop reaches square 3 first, takes the small drop and stops at the all-black mixture, with energies $-1.25$ then $-1.5$. Visit square 4 first and the loop recovers 11001111 at $-2.5$. The lab checks the votes, both fields, the energies and both visiting orders.
+
+\section{From recall to generation}\label{sec:05-boltzmann}
 \conceptanchor{5-4}
-How can the loop escape a local minimum? Let it take a step uphill now and then. \textcite{ackley1985learning}\index{Ackley, David H.} studied \textbf{Boltzmann machines}\index{Boltzmann machines}, stochastic networks whose units make random choices with set probabilities. The temperature setting\index{temperature!Boltzmann machines} controls how often a unit votes against its local field.
+The eight-square loop stopped in the mixture's valley at $-1.5$, a full point above each stored picture. A loop that sometimes stepped uphill could climb out and spend far more of its time in the deeper valleys than in the mixture. Randomness can't fix the reversal, though, and that answers the opening's question about the cue 0100. Uphill steps let a loop started there leave 0101, but in the long run it visits 1010 and 0101 equally often, because both sit at $-1.5$. Any rule that depends only on energy treats them alike, and only the bias of Section~\ref{sec:05-write} separates them. There is a bigger gap. The Hebbian rule copies known pictures into pair rules. It can't learn which pictures are likely, and it has no units outside the picture. A \textbf{Boltzmann machine}\index{Boltzmann machines} learns from examples which pictures are likely, and that takes random units, hidden units and sampling.
 
-Separate the state into visible variables\index{Boltzmann machines!visible and hidden units} $v$ and hidden variables $h$. The four bits in the scanner's picture are visible. Add two hidden units outside the picture to capture patterns shared by several bits that no single pair rule can express. In a general Boltzmann machine, symmetric links can also run within each group. At temperature $\tau>0$, assign each complete state probability
+\textcite{hinton1983optimal}\index{Hinton, Geoffrey E.}\index{Sejnowski, Terrence J.} built networks whose units make random choices with set probabilities and proposed a rule for learning their weights. With David Ackley\index{Ackley, David H.} they developed and demonstrated it \parencite{ackley1985learning}. The \textbf{temperature}\index{temperature!Boltzmann machines} $\tau>0$ controls how often a unit votes against its local field. As in a spin glass, a unit with values $-1$ and $+1$ is called a \textbf{spin}\index{spins}.
+
+Separate the state into visible variables\index{Boltzmann machines!visible and hidden units} $v$ and hidden variables $h$. The scanner needs no hidden units, because pair rules already store 1010. Some patterns do. Hidden units sit outside the picture and can capture a pattern spread over several squares that no pair rule expresses. Take three squares and training pictures with an even number of black squares: 000, 110, 101 and 011. Each square is black in half of them, and each pair of squares agrees in half of them, so biases and pair rules see nothing to learn and give all eight pictures the same probability. Hidden units linked to all three squares can single out the even ones. Figure~\ref{fig:05-2} draws such a machine with one hidden unit, and the lab trains it. In a general Boltzmann machine, symmetric links can also run within each group. With $s=(v,h)$, the energy $E(v,h)$ is the same $E(s)$ as before. At temperature $\tau$, assign each complete state probability
 \[
  p(v,h)=\frac{\exp[-E(v,h)/\tau]}{Z},\qquad
  Z=\sum_{v,h}\exp[-E(v,h)/\tau].
 \]
-The normalizer $Z$, called the \textbf{partition function}\index{partition function}, makes the probabilities sum to one. Physicists call a unit with values $-1$ and $+1$ a \textbf{spin}\index{spins}. Holding the other spins fixed, the energies for $+1$ and $-1$ differ by $-2f_i$. Their odds ratio is $\exp(2f_i/\tau)$, hence
-\[
- p(s_i=+1\mid s_{\ne i})=\frac{1}{1+\exp(-2f_i/\tau)}.
-\]
-Sampling from this conditional allows uphill moves. A cold network usually follows the local field. A hot one approaches a fair coin. At $f_i=3/4$, the probability of $+1$ drops from $0.998$ at $\tau=0.25$ to $0.818$ at $\tau=1$ and $0.537$ at $\tau=10$. The factor two comes from our choice of signs instead of zero and one.
+The normalizer $Z$, called the \textbf{partition function}\index{partition function}, makes the probabilities sum to one. Lower energy means higher probability, and with zero bias 1010 and its reversal get equal probability at every temperature. In the eight-square network at $\tau=0.5$, the mixture is $e^{-(-1.5+2.5)/0.5}=e^{-2}\approx0.135$ times as likely as each stored picture.
 
-Leave every unit free and keep sampling one at a time. At equilibrium\index{Boltzmann machines!sampling} the visible bits give a sample from $p(v)$. A trained network can generate a picture it never saw in training.
+Holding the other spins fixed, the energies for $s_i=+1$ and $s_i=-1$ differ by $-2f_i$. Their odds ratio is $\exp(2f_i/\tau)$, so with the sigmoid $\sigma$ of Chapter~\ref{ch:2},
+\[
+ p(s_i=+1\mid s_{\ne i})=\frac{1}{1+\exp(-2f_i/\tau)}=\sigma(2f_i/\tau).
+\]
+Sampling from this conditional allows uphill moves. A cold network usually follows the local field, and as $\tau\to0$ the probability becomes 1 for $f_i>0$ and 0 for $f_i<0$, which is the sign rule of Section~\ref{sec:05-key} except on a tie, where it flips a fair coin. A hot network approaches a fair coin. At $f_i=3/4$, the probability of $+1$ drops from $0.998$ at $\tau=0.25$ to $0.818$ at $\tau=1$ and $0.537$ at $\tau=10$. The factor two comes from using signs instead of zero and one.
+
+Visiting units one at a time and drawing each from its conditional is \textbf{Gibbs sampling}\index{Gibbs sampling}, the sampler \textcite{geman1984stochastic} used to restore images. Run it on the four squares at $\tau=1$, starting from 1110. Square 1 reads $f_1=1/4$ and stays black with probability $\sigma(0.5)\approx0.622$. Suppose it does. Square 2 reads $-3/4$ and turns white with probability $1-\sigma(-1.5)\approx0.818$. Suppose it does, giving 1010. Squares 3 and 4 then read $+3/4$ and $-3/4$ and follow their votes with probability $0.818$ each. Even at the bottom of the valley, a square goes against its votes about one visit in five, so the sampler never stops moving. That restlessness lets it leave the eight-square mixture. In the lab, a seeded run of 2,000 sweeps at $\tau=0.5$ from the cue 11011111 spends $0.246$ of its sweeps on the three stored pictures, $0.232$ on their reversals and $0.014$ on the mixture, where the sign rule stayed for good. Summing over all 256 states gives the exact long-run shares, $0.247$ for the pictures, $0.247$ for the reversals and $0.011$ for the mixture. The reversals tie the pictures, as 0101 tied 1010, so the run's $0.246$ against $0.232$ is sampling noise. The all-white reversal of the mixture holds another $0.011$, and nearly all the remaining half of the time goes to states one or two squares from one of these eight. A sampler held at $\tau=0.5$ never stops on a picture. To recover one, cool it toward $\tau=0$.
+
+Starting hot and cooling slowly, called \textbf{simulated annealing}\index{simulated annealing} \parencite{kirkpatrick1983optimization}, lets the sampler cross between valleys early and settle into a deep one late. To sample the model rather than find its lowest valley, stop cooling at the model's own temperature, $\tau=1$ in the learning rule below, and gather statistics only after the sampler has settled there. After enough sweeps at a fixed temperature, the fraction of time spent in each state stops depending on where the sampler started. This is \textbf{equilibrium}\index{Boltzmann machines!sampling}, and from then on the visible bits are samples from $p(v)=\sum_h p(v,h)$. Reading them off is how a trained machine generates pictures.
 
 \Needspace{15\baselineskip}
-To learn a weight, compare two runs of the same network. The outline on the left marks the units that must hold their observed values during the first run.
+\subsection{Learning from two phases}
+Learning should raise $p(v)$ for the training pictures. Each weight is set by comparing two runs of the same network, shown in Figure~\ref{fig:05-2}. An expectation $\mathbb E[x]$ averages the possible values of $x$, each weighted by its probability. In the \textbf{clamped phase}\index{Boltzmann machines!clamped phase} (also called the positive phase), the visible units hold a training picture and only the hidden units are sampled. Averaging $s_is_j$ there estimates $\mathbb E_{h\mid v}[s_is_j]$, the expectation under $p(h\mid v)$ with the picture fixed. In the \textbf{free phase}\index{Boltzmann machines!free phase} (the negative phase), every unit is sampled, and the same average estimates $\mathbb E_{v,h}[s_is_j]$, the expectation under the model's $p(v,h)$.
 
 \begin{visual}
 % figure-id: 05-2
 \begin{tikzpicture}
-\foreach \u/\name in {0/clamped,6.7/free}{
+\foreach \u/\name in {0/clamped,5.8/free}{
 \begin{scope}[xshift=\u cm]
-\foreach \i in {1,2,3,4}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
-\foreach \j in {1,2}{\node[statebox] (h\j) at (1.45*\j+1.45,1.9) {$h_{\j}$};}
-\foreach \i in {1,2,3,4}{\foreach \j in {1,2}{\draw[teal,preaction={draw=white,line width=2pt}] (v\i)--(h\j);}}
-\draw[teal] (h1)--(h2) (v1)--(v2)--(v3)--(v4);
-\node at (3.625,2.68) {\name};
+\foreach \i in {1,2,3}{\node[box] (v\i) at (1.45*\i,0) {$v_{\i}$};}
+\node[statebox] (h) at (2.9,1.9) {$h$};
+\foreach \i in {1,2,3}{\draw[teal] (v\i)--(h);}
+\draw[teal] (v1)--(v2)--(v3);
+\draw[teal] (v1) to[bend right=28] (v3);
+\node at (2.9,2.68) {\name};
 \end{scope}}
-\draw[rust,rounded corners] (.8,-.49) rectangle (6.45,.49);
-\node at (3.625,-.95) {visible values fixed to data};
-\node at (10.325,-.95) {all units sampled};
+\draw[rust,rounded corners] (.8,-.85) rectangle (5,.49);
+\node at (2.9,-1.3) {visible values fixed to data};
+\node at (8.7,-1.3) {all units sampled};
 \end{tikzpicture}
-\caption{The left panel clamps the visible units to an example. The right panel frees them. Which units can change value in each panel?}
+\caption{Clamped and free runs of the parity machine, with three visible squares and one hidden unit $h$. Every pair of squares is linked, and $h$ links to all three. On the left the outline marks the squares held to a training picture, such as 110, so only $h$ changes. On the right all four units change.}\label{fig:05-2}
 \end{visual}
 
 \subsection{A gradient with two expectations}
-An expectation $\mathbb E[f]$ averages the possible values of $f$ using their probabilities. Set $\tau=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. Learning aims to raise the likelihood\index{Boltzmann machines!log likelihood} of the observed pictures. For each picture $v$, add the probabilities of all hidden states to get $p(v)=\sum_h p(v,h)$. Taking logs gives $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. For the first term,
+Set $\tau=1$ and write one shared undirected edge as $-w s_i s_j$ in the energy. Learning aims to raise the log likelihood\index{Boltzmann machines!log likelihood} of the observed pictures. For each picture $v$, add the probabilities of all hidden states to get $p(v)=\sum_h p(v,h)$. Taking logs gives $\log p(v)=\log\sum_h e^{-E(v,h)}-\log Z$. Differentiating a logarithm divides by its argument. Differentiating each exponential brings down $s_i s_j$. For the first term,
 \[
  \frac{\partial}{\partial w}\log\sum_h e^{-E(v,h)}
  =\frac{\sum_h s_i s_j e^{-E(v,h)}}{\sum_h e^{-E(v,h)}}.
 \]
-The second sums over both $v$ and $h$. Subtracting gives
+The right side is $\mathbb E_{h\mid v}[s_is_j]$. The second term, $\log Z$, differentiates the same way with the sum running over both $v$ and $h$, so $\partial\log Z/\partial w=\mathbb E_{v,h}[s_is_j]$. Subtracting gives
 \[
  \frac{\partial\log p(v)}{\partial w}
  =\mathbb E_{h\mid v}[s_i s_j]-\mathbb E_{v,h}[s_i s_j].
 \]
-For likelihood ascent\index{Boltzmann machines!weight updates}, strengthen correlations that occur more frequently under the data than under the free model. The second term is expensive. Exact enumeration doubles in size for every added bit, and sampling can remain trapped near one attractive configuration.
+For likelihood ascent\index{Boltzmann machines!weight updates} with the learning rate $\eta$ of Chapter~\ref{ch:3}, average the clamped term over the training pictures and step
+\[
+ w\leftarrow w+\eta\bigl(\mathbb E_{h\mid v}[s_is_j]-\mathbb E_{v,h}[s_is_j]\bigr),\qquad
+ b_i\leftarrow b_i+\eta\bigl(\mathbb E_{h\mid v}[s_i]-\mathbb E_{v,h}[s_i]\bigr).
+\]
+The rule strengthens correlations that occur more often under the data than under the free model. With no hidden units and one training picture $\xi$, the clamped term is $\xi_i\xi_j$, the Hebbian outer product of Section~\ref{sec:05-write}. The free term subtracts the correlations the model already produces, a kind of unlearning, so the weights stop changing once the model's correlations match the data's.
 
-To compute both averages by hand, shrink to two spins. Only four states remain. For two visible spins with one coupling and no bias, the two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\log(3)/2$. The weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
+In practice both averages come from sampling. For each training picture, clamp $v$, run $S_0$ burn-in sweeps over the hidden units, sweeps discarded while the sampler settles, then $S$ more sweeps while averaging $s_is_j$. The free average doesn't depend on the picture, so one free run per update serves every picture. Release $v$, run $S_0'$ burn-in sweeps over all units, then $S'$ sweeps while averaging. With $n$ fully connected units, $n_h$ of them hidden, a clamped sweep visits only the hidden units and costs $O(n_hn)$, while a free sweep costs $O(n^2)$. The clamped phase therefore costs $O((S_0+S)n_hn)$ per picture and the free phase $O((S_0'+S')n^2)$ per update. The free phase is the expensive one. Its sweeps cost more, and because it must wander across the whole landscape, $S_0'$ is usually much larger than $S_0$. Exact enumeration doubles in size with every added unit, and a cold sampler can stay in one valley for a long time.
 
-\checkit{Start at the same $w$ and observe $(+1,-1)$. How does the update compare with the one for $(+1,+1)$?}{The observed product drops to $-1$. The model average stays at $1/2$, so the gradient is $-1-1/2=-1.5$. At the same learning rate, the step is three times as large and weakens the coupling.}
+To compute both averages by hand, shrink to two visible spins with one coupling, no bias and no hidden unit. Only four states remain. The two matching states each weigh $e^w$ and the two mismatches each weigh $e^{-w}$. Choose $w=\log(3)/2$, so the weight ratio is three to one. Each matching state has probability $3/8$, each mismatch $1/8$. Observing $(+1,+1)$ yields gradient $1-(6/8-2/8)=1/2$. A stronger coupling increases the observation's likelihood.
+
+Now remove the visible link and add one hidden spin $h$ linked to $v_1$ with weight $w_1$ and to $v_2$ with weight $w_2$, both $\log(3)/2$. There are eight states. Observe $v=(+1,+1)$. The hidden unit's field is $w_1+w_2=\log3$, so $p(h=+1\mid v)=\sigma(2\log3)=9/10$ and the clamped average is $\mathbb E_{h\mid v}[v_1h]=0.9-0.1=0.8$. Nobody observed $h$, so the clamped term is a probability-weighted average, not the $\pm1$ product you could read off a picture. For the free average, each state weighs $\exp[h(w_1v_1+w_2v_2)]$. When the visible spins match, the hidden spin that agrees with them gives weight $3$ and the other $1/3$. When they differ, both hidden values give weight 1. So $Z=2(3+1/3)+4=32/3$, and $\mathbb E_{v,h}[v_1h]=(2\cdot3-2\cdot1/3)/(32/3)=1/2$. The gradient for $w_1$ is $0.8-0.5=0.3$. With these weights the hidden unit makes the visible squares agree with probability $(20/3)/(32/3)=5/8$, with no link between them.
+
+\checkit{Keep both weights at $\log(3)/2$ and observe $v=(+1,-1)$ instead. Does $w_1$ grow or shrink?}{The hidden unit's field is now $w_1-w_2=0$, so $p(h=+1\mid v)=1/2$ and the clamped average $\mathbb E_{h\mid v}[v_1h]$ is $0$. The free average does not depend on the observation and stays at $1/2$. The gradient is $0-0.5=-0.5$, so $w_1$ shrinks. A picture whose squares disagree gives the hidden unit nothing to agree with.}
+
+A pair rule could also make two squares agree. Parity is where the hidden unit earns its place. The lab builds the machine of Figure~\ref{fig:05-2} for the three-square even pictures, with a bias on each of the four units, all three pair rules and one hidden unit linked to every square, and computes both averages exactly over its 16 states. Without the hidden unit, the clamped and free averages of every bias and pair rule start equal, so the gradient is zero and nothing is learned. With it, the all-zero start is no better. The hidden unit is then a fair coin in both phases, so every clamped and free average agrees and nothing moves. Start the three hidden links at $0.5$ instead and everything else at zero. The even pictures then hold exactly half the probability. After 500 steps at learning rate $0.5$ they hold $0.976$. The trained machine generates pictures by Gibbs sampling. In the lab, after 200 burn-in sweeps, $0.976$ of 20,000 samples are even, within sampling error of the probability training gave the even pictures.
 
 \labsection{Break the update schedule}
-Damage two squares this time. Flip the first two bits of 1010. Will you get the same picture back if you start voting at the other end?
+Misread two squares this time, giving the cue 0110 from the exercise in Section~\ref{sec:05-converge}. There, visiting 1, 2, 3, 4 restored 1010. What does the reverse order do?
 
-Run \texttt{python labs/05.py}. The script stores a one as $+1$ and a zero as $-1$. By default it visits bits 1, 2, 3, 4. Each vote sees all the changes made so far. The program damages one bit at a time and checks that each repair takes the energy from zero to $-1.5$.
+Run \texttt{python labs/05.py}. The script stores a one as $+1$ and a zero as $-1$. By default it visits bits 1, 2, 3, 4, and each vote sees all the changes made so far. It first checks that all 16 states have the energy $E(m)$ of Section~\ref{sec:05-write}. It then misreads one square at a time and checks that each repair takes the energy from zero to $-1.5$.
 
-With the first two bits flipped, visiting positions\index{Hopfield networks!update order} from left to right restores 1010. Going right to left gives 0101. Both finish at $-1.5$. The printed table covers all 16 starting patterns. Of the six with two errors, each order repairs three, but they repair different sets. Four of the six end differently depending on the order. Compare the bits with the original to catch a reversal. The energy alone can't tell you.
+From 0110, visiting positions\index{Hopfield networks!update order} from left to right restores 1010. Going right to left gives 0101. Both finish at $-1.5$. The printed table covers all 16 starting patterns. Of the six with two errors, each order repairs three, but they repair different sets. Four of the six end differently depending on the order. No run takes more than two flips, half the bound of four from Section~\ref{sec:05-converge}. Compare the bits with the original to catch a reversal. The energy alone can't tell you.
 
-The script also links two units that want to agree. Starting with opposite signs, they swap signs when both vote at once. It then takes the two-spin model with weight $\log(3)/2$ and lists all four sign combinations to find the probability of two positive signs. It nudges the weight up and down to estimate the slope of the log probability. Comparing that slope with the learning formula in Section 5.4 gives a finite difference\index{finite differences} check of the log likelihood derivative.
+That answers the chapter's question. From any single misread square, the votes restore 1010 without knowing where the error is. From two, the visiting order decides the outcome for four of the six cues, and from three the loop always reaches 0101. Before you change anything, predict which two-error cues the order 2, 1, 4, 3 repairs. The script's header shows the lines to add.
 
-A Boltzmann machine can learn what its hidden units should do, but each update needs two expensive averages. Can a network work out how much each hidden unit contributed from one prediction and its error?
+The rest of the script checks the chapter's other claims. For the valleys of Section~\ref{sec:05-write}, it confirms the bias energies $-1.9$ and $-1.1$, that $c=0.1$ leaves the reversal in place while $c=0.8$ flips it, and the eight-square energies, with 11011111 falling into the mixture through $-1.25$ and $-1.5$. For the updates, it confirms the two-cycle from 0110 and the swap of two units coupled to agree under parallel updates. For the Boltzmann machine, it prints the probabilities $0.998$, $0.818$ and $0.537$, the ratio $0.135$ and the sampler's escape from the mixture. It sums over the four states of the two-spin model to get $P(+,+)=0.375$ and checks the gradient $0.5$ with a finite difference\index{finite differences}. A seeded Gibbs sampler run for 20,000 sweeps estimates the free correlation as $0.497$. For the hidden-unit model it computes the clamped average $0.8$ from the enumerated states and checks $P(v_1=v_2)=0.625$, the gradients $0.3$ and $-0.5$ and the parity training, from $0.5$ to $0.976$, with $0.976$ of the sampled pictures even.
+
+A Boltzmann machine can learn what its hidden units should do, but every update waits for two rounds of sampling to settle. Could a network with hidden units learn from a single pass that compares its output with the right answer?
 
 \primaryreading
-\paper{https://doi.org/10.1073/pnas.79.8.2554}{Hopfield, 1982}{Neural networks and physical systems with emergent collective computational abilities}{Trace the connection between asynchronous dynamics and content-addressable recall.}
-\paper{https://doi.org/10.1207/s15516709cog0901_7}{Ackley et al., 1985}{A learning algorithm for Boltzmann machines}{Compare the two equilibrium distributions in the learning rule and track the authors' binary convention.}
+\paper{https://doi.org/10.1073/pnas.79.8.2554}{Hopfield, 1982}{Neural networks and physical systems with emergent collective computational abilities}{Trace the connection between asynchronous dynamics and content-addressable recall. The paper writes units as 0 and 1 where this chapter uses $-1$ and $+1$, and each unit updates at random times rather than in a fixed order.}
+\paper{https://doi.org/10.1207/s15516709cog0901_7}{Ackley et al., 1985}{A learning algorithm for Boltzmann machines}{Compare the two equilibrium distributions in the learning rule. The paper writes units as 0 and 1 where this chapter uses $-1$ and $+1$.}
 
 \furtherreading
 \further{kirkpatrick1983optimization}{Shows how sampling at a slowly falling temperature escapes poor local minima on chip placement and the traveling salesman problem, the same annealing idea the Boltzmann machine borrows.}
 \further{hopfield1984neurons}{Replaces the two-state units with continuous sigmoid units driven by differential equations and proves that an energy function still decreases along every trajectory.}
-\further{geman1984stochastic}{Introduces the Gibbs sampler for image restoration and proves that a logarithmic cooling schedule reaches the lowest-energy states, which is the sampling step behind this chapter's free phase.}
-\further{amit1985storing}{Uses spin-glass methods to compute how many random patterns a Hebbian network can hold, finding that recall collapses near $0.14n$ memories for $n$ units.}
+\further{geman1984stochastic}{Introduces the Gibbs sampler for image restoration and proves that a logarithmic cooling schedule reaches the lowest-energy states, using the same single-site update as this chapter's free phase.}
+\further{amit1985storing}{Uses spin-glass methods to compute how many random patterns a Hebbian network can hold, finding that recall collapses near $0.14n$ pictures for $n$ units.}
+\further{ramsauer2021hopfield}{Shows that the softmax attention update is the retrieval step of a continuous modern Hopfield network, linking this chapter's energy view to attention.}
 \further{hinton2002training}{Replaces the expensive free-phase expectation with a few Gibbs steps started from the data, the contrastive divergence shortcut that made training practical for restricted Boltzmann machines, which drop links within each group.}
 \further[Section 13.4.2]{russell2021artificial}{Works through approximate inference in Bayesian networks by Markov chain simulation, a gentler route to the sampling this chapter uses.}
 

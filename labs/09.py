@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""Lab 09. Fit two lines with a learned constant gate by Gaussian EM.
+"""Lab 09. Fit two lines with a learned constant gate by Gaussian EM, train a
+gate that depends on x so each expert owns one side of |x|, and compare soft
+gate shares with hard dispatch counts.
 
 Try: Increase sigma in fit. When do the two fitted slopes coincide?
 """
@@ -38,6 +40,18 @@ def fit(start, sigma=0.4):
                 assert np.allclose(first[:, 0], 0.5), f"{first[:, 0]=}"
             if start == 0.3 and sigma == 0.4:
                 assert np.allclose(first[:, 0], [0.999, -0.990], atol=5e-4), f"{first[:, 0]=}"
+                # Near zero, each stray point hands the wrong expert a small credit.
+                near = np.abs(x) == 1
+                assert np.allclose(R[near & (y == x), 1], 0.023, atol=5e-4), f"{R[near, 1]=}"
+                assert np.allclose(R[near & (y == -x), 0], 0.023, atol=5e-4), f"{R[near, 0]=}"
+                weight = (R * x[:, None] ** 2).sum(axis=0)
+                assert np.allclose(weight, [83.9, 28.1], atol=0.05), f"{weight=}"
+                print(
+                    f"First fit: slopes {first[0, 0]:.3f} {first[1, 0]:.3f},",
+                    f"stray credit {R[near & (y == x), 1].mean():.3f},",
+                    "weights",
+                    weight.round(1),
+                )
     assert min(np.diff(trace)) > -1e-9, f"{min(np.diff(trace))=}"
     print(
         f"Start {start}, sigma {sigma}, gate", gate.round(4), "slopes", W[:, 0].round(4)
@@ -76,11 +90,15 @@ def local_experts():
     assert (gate[x < 0, 0] > 0.5).all(), f"{gate[x < 0, 0]=}"
     assert (gate[x > 0, 1] > 0.5).all(), f"{gate[x > 0, 1]=}"
     assert np.allclose(gate[x == 0], 0.5), f"{gate[x == 0]=}"
+    # Readout at x=1: the expert with the larger share is exact, the blend is not.
+    assert np.isclose(slopes[np.argmax(gate[16])], 1.0, atol=0.001), f"{gate[16]=}"
+    assert np.isclose(gate[16] @ slopes, 0.90, atol=0.001), f"{gate[16] @ slopes=}"
     print(
         "Absolute value: slopes",
         slopes.round(4),
-        "left expert shares at -1, 0, 1",
+        "falling expert shares at -1, 0, 1",
         gate[8:17:4, 0].round(4),
+        f"blend at 1 {gate[16] @ slopes:.2f}",
     )
 
 
@@ -97,13 +115,16 @@ if __name__ == "__main__":
     pred = np.array([2.0, 1.0]) @ W.T
     assert np.allclose(pred, [2, -2], atol=0.002), f"{pred=}"
     assert np.isclose(weights @ pred, 1, atol=0.002), f"{weights @ pred=}"
+    print("At x=2: experts", pred.round(3), f"blend {weights @ pred:.3f}")
     assert np.allclose(W[:, 1], 0, atol=1e-3), f"{W[:, 1]=}"
     assert np.allclose(slopes, [1, -1], atol=0.001), f"{slopes=}"
     assert abs(weights[0] - 0.75) < 0.001, f"{abs(weights[0] - 0.75)=}"
     swapped, gate = fit(-0.3)
     assert np.allclose(swapped, W[::-1]), f"{swapped=}"
     assert np.allclose(gate, weights[::-1]), f"{gate=}"
-    broad_slopes = fit(0.3, sigma=3)[0][:, 0]
+    broad, broad_gate = fit(0.3, sigma=3)
+    broad_slopes = broad[:, 0]
+    assert np.allclose(broad_gate, [0.5335, 0.4665], atol=5e-5), f"{broad_gate=}"
     assert np.allclose(broad_slopes, [0.5, 0.5]), f"{broad_slopes=}"
     merged, merged_gate = fit(0.0)
     assert np.allclose(merged_gate, 0.5), f"{merged_gate=}"
@@ -122,6 +143,7 @@ if __name__ == "__main__":
             G.mean(axis=0),
             "hard",
             hard,
+            f"mean row entropy {entropy(G).mean():.4f},",
             f"mutual information {information:.4f} nats",
         )
         if expected == [4, 0]:

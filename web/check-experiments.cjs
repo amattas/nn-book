@@ -1,12 +1,12 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { readFileSync, writeFileSync } = require("node:fs");
 const cases = require("./experiment-cases.json");
 const fullAlt = require("./alt.json");
 const clues = {
   "15-1": "One generated face with a smile and a yellow shirt.",
-  "21-1": "A yellow head crop, a dimmed yellow bird, a grey wing crop and a flipped grey bird.",
-  "22-1": "Both models see “the” before a missing noun.",
+  "22-1": "A yellow head crop, a dimmed yellow bird, a grey wing crop and a flipped grey bird.",
+  "23-1": "Both models see “the” before a missing noun.",
   "26-1": "A shows black and white dog heads. B reverses them.",
 };
 
@@ -23,6 +23,10 @@ async function checkCrop(page, image, id, state) {
     el.style.top = (Math.round(y) - y) + "px";
   });
   const screenshot = await image.screenshot();
+  // UPDATE_FIXTURES=22-1-hidden,22-1-revealed refreshes fixtures after an intended figure change.
+  if ((process.env.UPDATE_FIXTURES || "").split(",").includes(name)) {
+    writeFileSync(__dirname + "/experiment-fixtures/" + name + ".png", screenshot);
+  }
   await image.evaluate(el => {
     for (const prop of ["position", "left", "top"]) el.style.removeProperty(prop);
   });
@@ -44,12 +48,12 @@ async function checkCrop(page, image, id, state) {
     let changed = 0;
     for (let i = 0; i < b.data.length; i += 4) {
       // Small regions of text can leak an answer below the overall tolerance.
-      // In particular, the verb in 22-1 starts at 483/900 of the width.
+      // In particular, the verb in 23-1 starts at 483/900 of the width.
       const x = ((i / 4) % b.width) / b.width;
       const y = Math.floor(i / 4 / b.width) / b.height;
       if (b.data[i] < 240 &&
-          ((name === "21-1-hidden" && y < 0.16) ||
-           (name === "22-1-hidden" && x >= 483 / 900))) return 1;
+          ((name === "22-1-hidden" && y < 0.16) ||
+           (name === "23-1-hidden" && x >= 483 / 900))) return 1;
       if (Math.abs(a.data[i] - b.data[i]) > 32 ||
           Math.abs(a.data[i + 1] - b.data[i + 1]) > 32 ||
           Math.abs(a.data[i + 2] - b.data[i + 2]) > 32) changed++;
@@ -124,7 +128,7 @@ async function checkClue(page, id) {
         "index",
         "foreword",
         "guide",
-        ...Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")),
+        ...Array.from({ length: 32 }, (_, i) => String(i + 1).padStart(2, "0")),
         "reference",
         "concepts",
         "subject-index",
@@ -206,28 +210,28 @@ async function checkClue(page, id) {
           return problems;
         }, cases);
         errors.push(...bad);
-        if (["01", "03", "06", "18", "29", "31"].includes(k)) {
+        if (["01", "03", "06", "19", "30", "32"].includes(k)) {
           const id = {
             "01": "01-1",
             "03": "03-2",
             "06": "06-1",
-            18: "18-3",
-            29: "29-1",
-            31: "31-1",
+            19: "19-3",
+            30: "30-1",
+            32: "32-1",
           }[k];
           const pilot = page.locator('form[data-figure="' + id + '"]');
           let o = pilot.locator("output");
           assert.equal(await o.count(), 1);
           let select = pilot.locator("select").first();
-          if (k === "29") {
+          if (k === "30") {
             await select.selectOption("0.6");
             assert.match(await o.textContent(), /Tie/);
           }
-          if (k === "31") {
+          if (k === "32") {
             await select.selectOption("7");
             assert.match(await o.textContent(), /82\.9%/);
           }
-          if (k === "18") {
+          if (k === "19") {
             await select.selectOption("2");
             assert.match(await o.textContent(), /13456/);
           }
@@ -258,7 +262,7 @@ async function checkClue(page, id) {
       await page.locator("#term-backpropagation_through_time > a").first().press("Enter");
       await page.waitForURL("**/08.html#idx-backpropagation_through_time-*");
       assert.ok(await page.locator("p:has(.index-point:target)").isVisible());
-      await go("29");
+      await go("30");
       const toggle = page.locator("[aria-controls=sidebar]");
       const sidebar = page.locator("#sidebar");
       if (width === 360) {
@@ -271,7 +275,7 @@ async function checkClue(page, id) {
         }
         await toggle.click();
         await sidebar.locator('a[href="#primary-reading"]').press("Enter");
-        await page.waitForURL("**/29.html#primary-reading");
+        await page.waitForURL("**/30.html#primary-reading");
         assert.equal(await sidebar.isVisible(), false);
         await page.keyboard.press("Tab");
         assert.ok(await page.evaluate(() => {
@@ -299,7 +303,7 @@ async function checkClue(page, id) {
       javaScriptEnabled: false,
       viewport: { width: 360, height: 800 },
     });
-    for (const k of ["01", "03", "06", "15", "18", "21", "22", "26", "29", "31"]) {
+    for (const k of ["01", "03", "06", "15", "19", "22", "23", "26", "30", "32"]) {
       await noScripts.goto(
         require("node:url").pathToFileURL("site/" + k + ".html").href,
       );

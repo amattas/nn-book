@@ -4,7 +4,7 @@ Instructions for any coding agent working on this repository. `CLAUDE.md` import
 
 ## What this is
 
-*A History of Neural Networks* is a LaTeX textbook with 31 chapters and 31 matching NumPy labs. The five groups in `manuscript/front/navigation.tex` are “Decisions and representations”, “Sharing weights, routing and learning features”, “Generation, speech and attention”, “Training and adapting large models”, and “Multimodal systems, reasoning and research”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
+*A History of Neural Networks* is a LaTeX textbook with 32 chapters and 32 matching NumPy labs. The six groups in `manuscript/front/navigation.tex` are “Foundations: decisions, vectors and backpropagation”, “Convolution, recurrence and learned features”, “Generating data”, “Attention, tokens and structure”, “Pretraining and scaling up”, and “Feedback, memory, reasoning and what comes next”. Chapter order follows the ideas needed to understand each step. The timelines give publication and release dates.
 
 The current release is **Version 2027.0 Beta**. See Finalizing a release below. Preserve the author's first-person voice and biographical details in `manuscript/front/foreword.tex`. Keep changes within the requested scope. A prose edit alone should leave the template and labs alone.
 
@@ -16,9 +16,9 @@ The current release is **Version 2027.0 Beta**. See Finalizing a release below. 
 
 ## Credits and publication
 
-- Apply CC BY-SA 4.0 to the book and original artwork and MIT to the software, including labs. See `LICENSE` for scope. Review `THIRD-PARTY-NOTICES.txt` when changing fonts, citation styles, artwork or published browser assets. Preserve third-party notices, the Contributors page terms, both license texts in the reader and the MIT notice in standalone lab downloads.
+- Apply CC BY-NC-SA 4.0 to the book and original artwork and MIT to the software, including labs. See `LICENSE` for scope. Review `THIRD-PARTY-NOTICES.txt` when changing fonts, citation styles, artwork or published browser assets. Preserve third-party notices, the License and contributing page terms, both license texts in the reader and the MIT notice in standalone lab downloads.
 
-- Keep the byline “Anthony Mattas, Agents, and Friends” on the cover, in PDF metadata and in the reader. Keep “How to contribute” focused on opening issues and submitting pull requests. Ask about book credit and preferred spelling in both GitHub templates. When incorporating an issue or PR, credit each contributor who opts in once under Humans in `manuscript/back/contributors.tex`, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed. List verified model names and versions under Agents. Never infer a version from a model family.
+- Keep the byline “Anthony Mattas” on the cover, in PDF metadata and in the reader. The book lists no agent or model credits. Keep “How to contribute” focused on opening issues and submitting pull requests, and keep the permission-to-publish clause in both GitHub templates and `LICENSE`. Ask about book credit and preferred spelling in both templates. When the first outside contribution from someone who opts in is merged, add a Contributors section to `manuscript/back/contributors.tex` and credit each such person once, using their requested public name or handle. If their preference is unclear, leave the name out until confirmed.
 - The same LaTeX sources feed the web reader. Map new macros in `web/convert.py`. Update `web/alt.json` when adding, editing or reordering diagrams. Keep the timeline tables, MathML, keyboard navigation, lab downloads, version-specific PDF and citation links available.
 - After the PDF build, run `python web/build.py` and `zensical build --clean --strict`. Compare the generated web references with Biber using the built-in check. Check phone and desktop layouts and local fragment links. Keep `build/`, `site/`, `.web-build/` and `preview/local/` out of Git.
 - See README.md for Checks, Docs and Release. Pushes to main update dev. Only full releases update stable Pages versions. Run the Release dry run before tagging. Keep publication permissions out of PR builds.
@@ -66,7 +66,7 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 | `book.tex` | Root document. Loads the front matter, chapters, appendix and back matter. |
 | `book.pdf` | Compiled reading copy. Refresh after changes that affect the book. |
 | `build/` | Local XeLaTeX, Biber and MakeIndex files, including `build/book.log` and `build/book.ilg`. |
-| `manuscript/contents.tex` | Loads `chapters/01.tex` through `chapters/31.tex` in order. |
+| `manuscript/contents.tex` | Loads `chapters/01.tex` through `chapters/32.tex` in order. |
 | `chapters/NN.tex` | One chapter fragment per file, without a preamble. |
 | `manuscript/front/cover.tex` | Cover. |
 | `manuscript/front/foreword.tex` | Author's foreword. |
@@ -78,7 +78,7 @@ Tell readers in the guide that they can stop partway through a chapter and come 
 | `manuscript/back/reference.tex` | Appendix A, the working math reference and debugging checklist. |
 | `manuscript/back/concepts.tex` | Concept index linking openings, methods and labs. |
 | `manuscript/back/subject-index.tex` | Alphabetical Index and alternate names. Keep `\index{term}` or `\index{term!subentry}` next to the explanation in running text. Use plain text for both levels. |
-| `manuscript/back/contributors.tex` | Human and agent credits after the index. |
+| `manuscript/back/contributors.tex` | License and contributing page after the index: how to contribute, license terms, third-party credits. |
 | `manuscript/back/DECISIONS.md` | Notes on verifying contributor credits. |
 | `manuscript/back/errata.tex` | Final unnumbered page for errata and version history, linked from the contents. |
 | `manuscript/style/design.tex` | Shared template for page geometry, fonts, colors, TikZ styles and custom commands. |
@@ -113,7 +113,7 @@ Every chapter uses the commands defined in `manuscript/style/design.tex`. Do not
 8. `\furtherreading`: one `\further[Chapter N]{bibkey}{what the reader gets}` per entry; see below. The optional argument is for shelf-book chapter pointers.
 9. `\nocite{...}` listing the keys of the Primary reading papers, then `\chapterrefs`, which prints the chapter's numbered References section in APA style.
 
-Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 2 is a worked introduction to math and statistics. Keep its notation sheet on one page and use the same notation in Appendix A. Chapter 18 compares text, image, audio and video tokenization using the same recording. Chapter 31 separates published work from hypotheses and proposes ways to test them.
+Chapter 1 is the overview: the branching and recombining timeline from the perceptron to multimodal MoE models, plus a recap of the history. Chapter 2 is a worked introduction to math and statistics. Keep its notation sheet on one page and use the same notation in Appendix A. Chapter 19 compares text, image, audio and video tokenization using the same recording. Chapter 32 separates published work from hypotheses and proposes ways to test them.
 
 ## Further reading
 
@@ -172,9 +172,9 @@ Before reporting a change as complete, run these checks.
 - The `humanize` skill has been applied to every prose file the change touched (see "Writing style").
 - Check `build/book.log` for errors, undefined references and overfull boxes. Resolve all errors and undefined references and any overfull boxes introduced by the change.
 - Check that `build/book.ilg` reports zero rejected entries and zero warnings. The MakeIndex step in `latexmkrc` enforces both checks.
-- `python run_labs.py` ends with `All 31 labs passed.`
+- `python run_labs.py` ends with `All 32 labs passed.`
 - For any chapter with changed figures or layout, open the PDF and look at the affected pages.
-- Check all 62 Going deeper destinations and printed page numbers after pagination changes. Check linked years against the correct chapter bibliography. Compare each chapter's primary and further reading entries with its zero-padded rows in `sources/readings.csv`.
+- Check all 64 Going deeper destinations and printed page numbers after pagination changes. Check linked years against the correct chapter bibliography. Compare each chapter's primary and further reading entries with its zero-padded rows in `sources/readings.csv`.
 - Keep the lab count and release instructions in this file and `README.md` current. Verify each project skill matches its Claude copy byte for byte.
 
 ## Adding or reordering a chapter
@@ -188,7 +188,7 @@ Before reporting a change as complete, run these checks.
 ## Timeline and video
 
 - In `chapters/01.tex`, edit each `\itemrow` once inside `\milestones`. It supplies the row, horizontal offset, label side, color, month and two-digit year, improvement name, chapter number and explanation. The map and its reference table share those records. Name the improvement on the map and explain the model or experiment in the table. Identify preprints, releases and hypotheses accurately.
-- Keep the 31 milestones distinct from the 31 chapters. Several milestones can point to one chapter. If the event count or order changes, review the TikZ paths, marker positions, video scene boundaries, date range and label offsets. The exporter parses the first TikZ diagram and the literal row syntax.
+- Keep the 31 milestones distinct from the 32 chapters. Several milestones can point to one chapter. If the event count or order changes, review the TikZ paths, marker positions, video scene boundaries, date range and label offsets. The exporter parses the first TikZ diagram and the literal row syntax.
 - The dashed research frontier marks the recent work highlighted in this version. Set `\frontierrow` between two milestones and `\frontieryears` to the covered years in Chapter 1. The video exporter reads both values. Check the horizontal print divider and vertical video divider against the surrounding labels.
 - Run `python video/timeline.py` with FontTools after changes to the main map, palette or fonts. Keep `video/timeline.svg` as one wide branching diagram on a white 1920 × 1080 frame. Check the 5760 × 1080 pan and each of the three 1920 × 1080 scenes for cropped labels and continuity. Refresh the PNGs with `rsvg-convert -w 3840 video/timeline.svg -o video/timeline-4k.png` and `rsvg-convert video/timeline-pan.svg -o video/timeline-pan.png`.
 
@@ -207,10 +207,10 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 | `coral` | #FF7A33 | Part I and tinted operation boxes | Circle, main path |
 | `jade` | #2DD4BF | Solutions and tinted data boxes | Up triangle, vision |
 | `sky` | #4DA8FF | Part II and math refresher | Square, text |
-| `sun` | #FFC233 | Part IV and Try it | Hexagon, generation |
-| `iris` | #B197FC | Part III and sequence models | Diamond, memory and sequences |
-| `rose` | #F77FB4 | Part V and expert routing | Pentagon, experts |
-| `lime` | #9BD63F | Learning from outcomes | Down triangle, feedback |
+| `sun` | #FFC233 | Part V and Try it | Hexagon, generation |
+| `iris` | #B197FC | Part IV and sequence models | Diamond, memory and sequences |
+| `rose` | #F77FB4 | Part VI and expert routing | Pentagon, experts |
+| `lime` | #9BD63F | Part III and learning from outcomes | Down triangle, feedback |
 | `slate` | #9AA8BC | Graph models | Wide rectangle, graphs |
 | `plum` | #7A5C9E | Repeated blocks | Star, loops |
 | `mist` | #E2F2EF | Light background | |
@@ -228,7 +228,7 @@ Keep all cover headings white on deep navy with thin multicolored connections. K
 
 - Use `\historynote{portrait}{color}{name}{bibkey}{text}` for a sourced history note. The year links to the paper in the chapter references. Credit collaborators and distinguish the historical result from the classroom example. Keep invented dialogue out of the portraits.
 - Use `\readerpair{thought}{reply}` sparingly. Mina thinks aloud and Leo responds. Give readers a prediction to make or a small experiment to try. Cut nearby prose that gives away the answer. Keep each bubble to three short lines.
-- Use `frank` (Rosenblatt, Ch. 3), `karen` (Spärck Jones, Ch. 4), `geoffrey` (Hinton, Ch. 6) and `fei` (Li, Ch. 7) for the four portraits. Introduce fictional readers Mina and Leo in the guide. Keep bubble text selectable in the PDF.
+- Use one researcher portrait per chapter at most, from the approved cast: `frank` (Rosenblatt, Ch. 3), `karen` (Spärck Jones, Ch. 4), `john` (Hopfield, Ch. 5), `geoffrey` (Hinton, Ch. 6), `fei` (Li, Ch. 7), `jeffrey` (Elman, Ch. 8), `sepp` (Hochreiter, Ch. 10), `yoshua` (Bengio, Ch. 11), `kaiming` (He, Ch. 13), `diederik` (Kingma, Ch. 14), `ian` (Goodfellow, Ch. 15), `jascha` (Sohl-Dickstein, Ch. 16), `dzmitry` (Bahdanau, Ch. 17), `keyulu` (Xu, Ch. 20), `mathilde` (Caron, Ch. 22; a neutral figure, since no public photo was found), `ashish` (Vaswani, Ch. 21), `paul` (Christiano, Ch. 28), `albert` (Gu, Ch. 29) and `david` (Silver, Ch. 31). The author approves each new likeness; `preview/character-proposal/export_tex.py` exports only the ids in its `APPROVED` list. Introduce fictional readers Mina and Leo in the guide. Keep bubble text selectable in the PDF.
 - Edit `preview/character-proposal/draw.cjs` for changes to the cast, clothing, hair, skin tones or bubbles. From the repository root, run `node preview/character-proposal/draw.cjs` with librsvg installed, then `python3 preview/character-proposal/export_tex.py`. Commit the updated SVGs, PNGs, palette files and generated `manuscript/style/characters.tex` together. Check portrait colors, bubble fit and source links after rebuilding.
 
 ## Figures

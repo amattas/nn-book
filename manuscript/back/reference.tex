@@ -1,18 +1,19 @@
 \chapter{A working math reference}
 \label{ch:A}
 \section{Which arrays fit together?}
-Your program takes three sensor readings and should return two scores. Do you need two rows of weights or three? Trace one loop. Multiply each reading by its weight and add the products. This \textbf{dot product}\index{dot product} plus a fixed \textbf{bias}\index{bias} gives one score. Run the loop again with a second row of weights and its own bias.
+\label{sec:A-shapes}
+Your program takes three sensor readings and should return two scores. Do you need two rows of weights or three? Trace one loop. Multiply each reading by its weight and add the products. This \textbf{dot product}\index{dot product} plus a fixed \textbf{bias}\index{bias} gives one score. Run the loop again with a second row of weights and its own bias. By the end of this section you can predict the shape of any product before NumPy complains about it.
 
-The column $x\in\mathbb R^3$ holds three real numbers. The $2\times3$ matrix $W$ holds both rows of weights, and the two entries of $b$ hold the biases.
+The column $x\in\mathbb R^3$ holds three real numbers. The $2\times3$ matrix $W$ holds both rows of weights, and the two entries of $b$ hold the biases. Row $k$ of $W$ feeds score $k$, so $W$ has one row per output and one column per input.
 \[
  W=\begin{bmatrix}1&2&0\\-1&0&3\end{bmatrix},
  \quad x=\begin{bmatrix}2\\1\\-1\end{bmatrix},
  \quad b=\begin{bmatrix}1\\0\end{bmatrix},
- \quad Wx+b=\begin{bmatrix}5\\-5\end{bmatrix}.
+ \quad z=Wx+b=\begin{bmatrix}5\\-5\end{bmatrix}.
 \]
-The first output is $1\cdot2+2\cdot1+0\cdot(-1)+1=5$. Column one of $W$ tells you how both scores change if you add one to the first reading.
+The first score is $1\cdot2+2\cdot1+0\cdot(-1)+1=5$. Column one of $W$ tells you how both scores change if you add one to the first reading.
 
-Transposing ($\top$)\index{transpose} swaps rows and columns. Let $X$ hold $B$ input rows and let $g$ hold two errors. Check the output shape\index{arrays!shape} before you run each expression.
+Transposing ($\top$)\index{transpose} swaps rows and columns. The book writes one example as a column, as in $Wx$. A batch stores $B$ examples as the rows of $X$, so the same layer becomes $XW^\top+b^\top$. That matches the NumPy line \texttt{X @ W.T + b}. Let $\delta$ hold two slopes of the loss, one per score (Section~\ref{sec:A-chain}). Check the output shape\index{arrays!shape} before you run each expression.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -22,52 +23,86 @@ $x^\top x$ & scalar & \texttt{x @ x}\\
 $Wx$ & \texttt{(2,)} & \texttt{W @ x}\\
 $xx^\top$ & $3\times3$ & \texttt{np.outer(x,x)}\\
 $XW^\top+b^\top$ & $B\times2$ & \texttt{X @ W.T + b}\\
-$W^\top g$ & \texttt{(3,)} for $g\in\mathbb R^2$ & \texttt{W.T @ g}\\
+$W^\top \delta$ & \texttt{(3,)} for $\delta\in\mathbb R^2$ & \texttt{W.T @ delta}\\
 \bottomrule
 \end{tabular}
 \end{center}
-NumPy uses broadcasting\index{broadcasting} to add the same bias to every row. Try \texttt{x @ x.T} with the flat array \texttt{x = np.array([2, 1, -1])}. You get $6$, the sum of the squares. Transposing a flat array leaves its shape unchanged. For all nine products, \texttt{np.outer(x, x)} gives a matrix whose first row is $(4,2,-2)$. Use \texttt{x[:, None]} when you need a two-dimensional column. The operator $\odot$ means elementwise multiplication\index{elementwise multiplication}, written \texttt{*} in NumPy.
+NumPy uses broadcasting\index{broadcasting} to add the same bias to every row. Try \texttt{x @ x.T} with the flat array \texttt{x = np.array([2, 1, -1])}. You get $6$, the sum of the squares, because transposing a flat array leaves its shape unchanged. For all nine products, \texttt{np.outer(x, x)} gives a matrix whose first row is $(4,2,-2)$. Use \texttt{x[:, None]} when you need a two-dimensional column. The operator $\odot$ means elementwise multiplication\index{elementwise multiplication}, written \texttt{*} in NumPy.
+
+\subsection{Images and filter outputs}
+A color image is stored as channels by height by width, $C\times H\times W$. A $32\times32$ photo has shape $3\times32\times32$: one grid each for red, green and blue. A $3\times3$ filter that reads all three channels holds $3\cdot3\cdot3=27$ weights and reuses them at every position\index{convolution!parameter count}.
+
+How many positions does the filter visit along one side? Pad the edge with zeros, slide the filter in steps of the stride, and count the stops.
+\[
+ \text{out}=1+\left\lfloor\frac{\text{in}+2\cdot\text{pad}-\text{kernel}}{\text{stride}}\right\rfloor .
+\]
+The brackets $\lfloor\cdot\rfloor$\index{rounding down} round down. With 32 inputs, padding 1, a $3\times3$ kernel and stride 2, the fraction is $31/2$. It rounds down to 15, so each side has 16 outputs\index{convolution!stride}. Eight such filters turn the $3\times32\times32$ photo into an $8\times16\times16$ array. If you forget the floor and write $15.5+1$, your code will fail when it allocates a grid with a fractional side.
 
 \subsection{Length, angle and lost dimensions}
-The \textbf{Euclidean norm}\index{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle\index{cosine similarity}. The rows of $W$ have dot product $-1$ and lengths $\sqrt5$ and $\sqrt{10}$. Their cosine is $-1/\sqrt{50}\approx-0.14$, so they're nearly perpendicular. A zero vector has no direction.
+\label{sec:A-length}
+The \textbf{Euclidean norm}\index{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle\index{cosine similarity}. The rows of $W$ have dot product $-1$ and lengths $\sqrt5$ and $\sqrt{10}$. Their cosine is $-1/\sqrt{50}\approx-0.14$, so they're nearly perpendicular. A zero vector has no direction. A cosine lies between $-1$ and $1$, so a dot product can never exceed the product of the two lengths: $|x^\top y|\leq\|x\|\,\|y\|$, the \textbf{Cauchy--Schwarz inequality}\index{Cauchy--Schwarz inequality}. For the rows of $W$ that reads $1\leq\sqrt5\,\sqrt{10}\approx7.07$.
 
 The \textbf{rank}\index{rank} is the fewest columns you need to build every column by scaling and adding. It also counts independent output directions. Here the first two columns are independent, so $W$ has rank 2. The vectors that $W$ maps to zero form its \textbf{null space}\index{null space}. Here it contains just the multiples of $(-6,3,-2)^\top$. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
 
+\subsection{Which directions does a square matrix keep?}
+\label{sec:A-eigen}
 A square matrix can preserve a direction while changing length. For example,
 \[
- \begin{bmatrix}2&1\\1&2\end{bmatrix}\begin{bmatrix}1\\1\end{bmatrix}
- =\begin{bmatrix}3\\3\end{bmatrix}=3\begin{bmatrix}1\\1\end{bmatrix}.
+ C=\begin{bmatrix}2&1\\1&2\end{bmatrix},\qquad
+ C\begin{bmatrix}1\\1\end{bmatrix}
+ =\begin{bmatrix}3\\3\end{bmatrix}=3\begin{bmatrix}1\\1\end{bmatrix},\qquad
+ C\begin{bmatrix}1\\-1\end{bmatrix}=1\begin{bmatrix}1\\-1\end{bmatrix}.
 \]
-The nonzero vector $(1,1)^\top$ is an \textbf{eigenvector}\index{eigenvectors}. Its multiplier, 3, is the \textbf{eigenvalue}\index{eigenvalues}.
+The nonzero vector $(1,1)^\top$ is an \textbf{eigenvector}\index{eigenvectors}. Its multiplier, 3, is the \textbf{eigenvalue}\index{eigenvalues}. We write an eigenvector as $v$ and its eigenvalue as $\lambda$, so $Cv=\lambda v$.
+
+Because $C$ equals its transpose, its eigenvectors can be chosen perpendicular and of length one: $v_1=(1,1)^\top/\sqrt2$ and $v_2=(1,-1)^\top/\sqrt2$. Every unit vector is a mix $w=c_1v_1+c_2v_2$ with $c_1^2+c_2^2=1$. The \textbf{quadratic form}\index{quadratic forms} $w^\top Cw$ then splits into one term per direction.
+\[
+ w^\top Cw=\lambda_1c_1^2+\lambda_2c_2^2=3c_1^2+c_2^2 .
+\]
+For $w=(1,0)^\top$, $c_1=c_2=1/\sqrt2$ and the form is $3/2+1/2=2$, which matches $w^\top Cw=C_{11}=2$. Which unit vector makes the form largest? Put all the weight on the largest eigenvalue: $w=v_1$ gives 3. No calculus or multiplier is needed. With three or more eigenvalues, a middle eigenvector is a \textbf{saddle}\index{saddle points}: tilting it toward the top direction raises the form and tilting it toward the bottom direction lowers it.
+
+When every eigenvalue is positive, $w^\top Cw>0$ for every nonzero $w$ and the matrix is \textbf{positive definite}\index{positive definite matrices}. Here both are positive (3 and 1). A quadratic loss whose curvature matrix is positive definite bends up in every direction, so it has exactly one minimum. A zero eigenvalue leaves a flat direction that the data cannot pin down.
+
+\checkit{Change $C$ to $\begin{bmatrix}2&1\\1&-1\end{bmatrix}$. Is it still positive definite? Try $w=(0,1)^\top$ before computing any eigenvalue.}{$w^\top Cw=C_{22}=-1<0$, so at least one eigenvalue is negative and the matrix is not positive definite. A loss with this curvature has a saddle at its stationary point, not a minimum.}
 
 \section{How does each input affect the loss?}
-The two scores $z=Wx+b$ are $5$ and $-5$. Suppose the targets are $y=(4,-3)^\top$. The errors are $g=z-y=(1,-2)^\top$. Our loss is $\mathcal L=\tfrac12\|g\|^2=(1+4)/2=2.5$. Which score should we raise to reduce it?
+\label{sec:A-chain}
+The two scores $z=Wx+b$ are $5$ and $-5$. Suppose the targets are $y=(4,-3)^\top$. The \textbf{errors}\index{errors (prediction minus target)} are $r=z-y=(1,-2)^\top$, prediction minus target. Statistics books call $y-\hat y$ the residual\index{residuals}, with the opposite sign. Our loss is $\mathcal L=\tfrac12\|r\|^2=(1+4)/2=2.5$. Which score should we raise to reduce it?
 
-Try increasing one score by a small amount $h$. If its error was $r$, the change in loss per unit change in score is
+Try increasing one score by a small amount $h$. If its error was $r_k$, the change in loss per unit change in score is
 \[
- \frac{(r+h)^2-r^2}{2h}=r+\frac h2.
+ \frac{(r_k+h)^2-r_k^2}{2h}=r_k+\frac h2.
 \]
-As $h$ approaches zero, the slope approaches $r$. This slope is the \textbf{derivative}\index{derivatives}. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \textbf{gradient}\index{gradients}, here $g$ itself.
+As $h$ approaches zero, the slope approaches $r_k$. This slope is the \textbf{derivative}\index{derivatives}. The second score has slope $-2$, so raising it slightly helps. The list of slopes is the \textbf{gradient}\index{gradients}. We write the gradient with respect to the scores as $\delta=\nabla_z\mathcal L$. For this squared loss $\delta=r$. Other losses give other $\delta$, but every backward pass starts from one. Chapter~\ref{ch:10} puts the letter in front of any saved value, so $\delta c_t$ means $\partial\mathcal L/\partial c_t$. Optimizer formulas write the gradient at step $t$ as $\nabla_t$ (Chapter~\ref{ch:13}).
 
 How much of that change comes from each reading, weight or bias? The \textbf{differential}\index{differentials} $dz$ is the first-order change in $z$. Drop products of two small changes. Then
 \[
  dz=(dW)x+W\,dx+db,\qquad
- d\mathcal L=g^\top dz.
+ d\mathcal L=\delta^\top dz.
 \]
 Read off the coefficients of each change. The transpose appears because we are sending sensitivity from the two outputs back to the three inputs.
 \[
- \nabla_x\mathcal L=W^\top g=\begin{bmatrix}3\\2\\-6\end{bmatrix},
- \quad \nabla_b\mathcal L=g,\qquad
- \nabla_W\mathcal L=gx^\top=\begin{bmatrix}2&1&-1\\-4&-2&2\end{bmatrix}.
+ \nabla_x\mathcal L=W^\top \delta=\begin{bmatrix}3\\2\\-6\end{bmatrix},
+ \quad \nabla_b\mathcal L=\delta,\qquad
+ \nabla_W\mathcal L=\delta x^\top=\begin{bmatrix}2&1&-1\\-4&-2&2\end{bmatrix}.
 \]
-For a general vector function $f$, the \textbf{Jacobian}\index{Jacobian} $J_{ij}=\partial f_i/\partial x_j$ stores local slopes. Backpropagation needs $J^\top g$\index{backpropagation!Jacobian transpose}. For $z=Wx+b$, $J=W$. Increasing reading three by one raises score two by $J_{23}=3$. Thus $J^\top g=(3,2,-6)^\top$. For an elementwise $\tanh$, only the diagonal entries $1-\tanh^2 x_i$ survive. Multiply those entries by the incoming slopes element by element.
+We always write gradients with $\nabla$ or $\delta$. A bar over a letter, as in $\bar y$, usually means a mean; Section~\ref{sec:A-symbols} lists the exceptions.
 
-The \textbf{chain rule}\index{chain rule} multiplies local slopes along a path. If a sigmoid turns $z_1=5$ into $a=\sigma(z_1)$, then
+\subsection{Slopes along a path}
+The \textbf{chain rule}\index{chain rule} multiplies local slopes along a path. If $u$ rises 3 units per unit of $x$, and the loss rises $0.5$ per unit of $u$, the loss rises $3\cdot0.5=1.5$ per unit of $x$. Each factor is computed where the path passes. If a sigmoid turns $z_1=5$ into $a=\sigma(z_1)$, then
 \[
  \frac{\partial a}{\partial W_{11}}=\sigma(5)(1-\sigma(5))\,x_1
  \approx 0.00665\cdot2=0.0133.
 \]
-When paths meet, add their contributions\index{weight sharing!gradients}. Slide a filter with one weight $w=2$ over inputs $(1,3)$. It returns $(2,6)$. With incoming slopes $(0.5,-1)$, the two uses of $w$ contribute $0.5\cdot1+(-1)\cdot3=-2.5$ to the gradient. Store the two inputs and their incoming slopes in flat NumPy arrays named \texttt{inputs} and \texttt{slopes}. Check the sum with \texttt{(slopes * inputs).sum()}.
+
+With several inputs and outputs, the local slopes form a matrix. For a vector function $f$, the \textbf{Jacobian}\index{Jacobian} $J_{ij}=\partial f_i/\partial x_j$ stores the slope of output $i$ in input $j$. Take
+\[
+ J=\begin{bmatrix}0.5&0\\0.2&0.8\end{bmatrix},\qquad
+ J\begin{bmatrix}0.1\\0\end{bmatrix}=\begin{bmatrix}0.05\\0.02\end{bmatrix}.
+\]
+A small push of $0.1$ on the first input moves the outputs by about $(0.05,0.02)$. Backpropagation runs the other way and needs $J^\top\delta$\index{backpropagation!Jacobian transpose}. With $\delta=(1,-2)^\top$, $J^\top\delta=(0.5-0.4,\;-1.6)^\top=(0.1,-1.6)^\top$. For $z=Wx+b$, $J=W$. Increasing reading three by one raises score two by $J_{23}=3$, and $J^\top\delta$ is the $(3,2,-6)^\top$ found above. For an elementwise $\tanh$, only the diagonal entries $1-\tanh^2 x_i$ survive. Multiply those entries by the incoming slopes element by element.
+
+When paths meet, add their contributions\index{weight sharing!gradients}. Slide a filter with one weight $w=2$ over inputs $(1,3)$. It returns $(2,6)$. With incoming slopes $(0.5,-1)$, the two uses of $w$ contribute $0.5\cdot1+(-1)\cdot3=-2.5$ to the gradient. If a weight's four uses each contribute $+0.5$, its gradient is $2.0$. Store the inputs and their incoming slopes in flat NumPy arrays named \texttt{inputs} and \texttt{slopes}. Check the sum with \texttt{(slopes * inputs).sum()}.
 
 Follow the return arrows from the loss to the three readings.
 \begin{visual}
@@ -78,39 +113,43 @@ Follow the return arrows from the loss to the three readings.
 \node[hot] (l) at (10,0) {$\mathcal L\in\mathbb R$};
 \draw[flow] (x)--node[above] {$Wx+b$}(z);
 \draw[flow] (z)--node[above] {Squared error}(l);
-\draw[flow,draw=rust] (l.south) to[bend left=29] node[below] {$g=z-y$}(z.south);
-\draw[flow,draw=rust] (z.south) to[bend left=29] node[below] {$W^\top g$}(x.south);
+\draw[flow,draw=rust] (l.south) to[bend left=29] node[below] {$\delta=z-y$}(z.south);
+\draw[flow,draw=rust] (z.south) to[bend left=29] node[below] {$W^\top \delta$}(x.south);
 \end{tikzpicture}
-\caption{Which arrow takes two slopes back to the three sensor readings? Its label shows why the transpose has to be $3\times2$.}
+\caption{The lower arrows carry slopes back from the loss. The one into $x$ turns two slopes into three, so its matrix must be $3\times2$.}
 \end{visual}
 
 \subsection{Check a derivative by perturbing one weight}
 For any scalar parameter $\theta$\index{gradient checking}, compare your derivative with this centered finite difference\index{finite differences}
 \[
- \frac{\mathcal L(\theta+\epsilon)-\mathcal L(\theta-\epsilon)}{2\epsilon}.
+ \frac{\mathcal L(\theta+h)-\mathcal L(\theta-h)}{2h}.
 \]
-Try $\epsilon=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. Freeze random masks and use the same batch on both sides. Tiny steps lose precision through cancellation. Large steps blur curvature. Avoid a ReLU kink or a change in the top-$k$ set unless the discontinuity itself is the subject of the test.
+Try $h=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. Freeze random masks and use the same batch on both sides. Tiny steps lose precision through cancellation. Large steps blur curvature. Avoid a ReLU kink or a change in the top-$k$ set unless the discontinuity itself is the subject of the test.
 
-\checkit{The finite difference for $W_{21}$ is $-4$, but your backward pass returns $-2$. What would you expect if you changed the first reading from $2$ to $-1$?}{The second score becomes $1-3=-2$ and the error becomes $-2-(-3)=1$. The gradient is $g_2 x_1=1(-1)=-1$. If your code returns $+1$, check whether it skipped the multiplication by $x_1$.}
+\checkit{The finite difference for $W_{21}$ is $-4$, but your backward pass returns $-2$. What would you expect if you changed the first reading from $2$ to $-1$?}{The second score becomes $1-3=-2$ and the error becomes $-2-(-3)=1$. The gradient is $\delta_2 x_1=1(-1)=-1$. If your code returns $+1$, check whether it skipped the multiplication by $x_1$.}
+
 \section{Probability, logits and stable code}
-How do you turn scores into probabilities without overflowing a floating-point number? Start with votes you can count. Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$.
+\label{sec:A-softmax}
+How do you turn scores into probabilities without overflowing a floating-point number? Start with votes you can count. Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. This section ends with code that survives scores in the thousands.
 
-A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \textbf{logit}\index{logits}. For logits $s=(2,1,0)^\top$, the \textbf{softmax}\index{softmax} function divides each $e^{s_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. Adding the same constant to every logit multiplies numerator and denominator by the same factor.
+A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \textbf{logit}\index{logits}. For logits $z=(2,1,0)^\top$, the \textbf{softmax}\index{softmax} function divides each $e^{z_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. A pair of logits $(\log3,0)$ gives $e^{\log 3}=3$ and $e^0=1$, so the shares are $(3/4,1/4)$. Adding the same constant to every logit multiplies numerator and denominator by the same factor and leaves the shares unchanged.
+
+With two choices, fix the second logit at 0. The first share is then $e^{z}/(e^{z}+1)=1/(1+e^{-z})$, the \textbf{logistic sigmoid}\index{logistic sigmoid} $\sigma(z)$. For $z=2.1$, $e^{-2.1}\approx0.122$ and $\sigma(2.1)\approx0.891$.
 
 Subtract the largest logit in each row to prevent overflow\index{softmax!numerical stability}. The scores $(2,1,0)$ become $(0,-1,-2)$, so even the largest exponential is just one.
 
-Write $\mathbf 1[i=k]$ for one when the indices agree and zero otherwise. For true class $k$, the negative log likelihood\index{negative log likelihood} is
+Write $\mathbf 1[i=k]$ for one when the indices agree and zero otherwise. For true class $k$ and probabilities $p=\operatorname{softmax}(z)$, the negative log likelihood\index{negative log likelihood} is
 \[
- \mathcal L=-\log p_k=-s_k+\log\sum_j e^{s_j},
- \qquad \frac{\partial\mathcal L}{\partial s_i}=p_i-\mathbf 1[i=k].
+ \mathcal L=-\log p_k=-z_k+\log\sum_j e^{z_j},
+ \qquad \frac{\partial\mathcal L}{\partial z_i}=p_i-\mathbf 1[i=k].
 \]
-Differentiate the two terms separately. Only the $i$th exponential changes when $s_i$ changes.
+Differentiate the two terms separately. Only the $i$th exponential changes when $z_i$ changes.
 \[
- \frac{\partial(-s_k)}{\partial s_i}=-\mathbf 1[i=k],\qquad
- \frac{\partial}{\partial s_i}\log\sum_j e^{s_j}
- =\frac{e^{s_i}}{\sum_j e^{s_j}}=p_i.
+ \frac{\partial(-z_k)}{\partial z_i}=-\mathbf 1[i=k],\qquad
+ \frac{\partial}{\partial z_i}\log\sum_j e^{z_j}
+ =\frac{e^{z_i}}{\sum_j e^{z_j}}=p_i.
 \]
- When the second class is correct, the gradient is approximately $(.665,-.755,.090)^\top$. Descent raises the second score and lowers its rivals. The components sum to zero, as you'd expect since a common shift leaves the probabilities unchanged. Check that sum in code.
+When the second class is correct, the gradient is approximately $(.665,-.755,.090)^\top$. Descent raises the second score and lowers its rivals. The components sum to zero, as you'd expect since a common shift leaves the probabilities unchanged. Check that sum in code.
 \begin{verbatim}
 import numpy as np
 scores = np.array([2., 1., 0.])
@@ -125,6 +164,24 @@ assert np.isclose(grad.sum(), 0)
 
 For multiple examples use \texttt{axis=-1, keepdims=True} in both reductions. A mean loss\index{batch size} over $B$ examples divides the gradient by $B$. Accidentally summing instead can make the correct learning rate appear to change with batch size.
 
+\subsection{Mixing experts with softmax shares}
+The same calculation gives the slope of one log share with respect to any logit\index{softmax!log derivative}.
+\[
+ \frac{\partial\log p_j}{\partial z_k}=\mathbf 1[j=k]-p_k,
+ \qquad
+ \frac{\partial p_j}{\partial z_k}=p_j\bigl(\mathbf 1[j=k]-p_k\bigr).
+\]
+For the shares $(3/4,1/4)$, raising $z_1$ raises $\log p_1$ at rate $1/4$ and lowers $\log p_2$ at rate $3/4$.
+
+A mixture of experts\index{expert routing!gradients} writes the shares as $g_k$ and blends expert outputs $F_k$ into $\hat y=\sum_k g_kF_k$. Substitute the second formula into the sum.
+\[
+ \frac{\partial\hat y}{\partial z_j}
+ =\sum_k F_k\,g_k\bigl(\mathbf 1[k=j]-g_j\bigr)
+ =g_jF_j-g_j\sum_k g_kF_k
+ =g_j\,(F_j-\hat y).
+\]
+With shares $(3/4,1/4)$ and outputs $(2,-1)$, the blend is $1.25$. The router slopes are $0.75(2-1.25)=0.5625$ and $0.25(-1-1.25)=-0.5625$. An expert whose output beats the blend gets pushed up in proportion to its share.
+
 \subsection{How often do two events occur together?}
 Suppose 10 of 100 two-word phrases start with \emph{the}, and 5 of those 10 end with \emph{bank}. The \textbf{conditional probability}\index{conditional probability} of \emph{bank} given \emph{the} is $5/10=0.5$. The \textbf{probability chain rule}\index{probability chain rule} gives the chance of the whole phrase as $P(\text{the})P(\text{bank}\mid\text{the})=0.1\cdot0.5=0.05$.
 
@@ -133,9 +190,26 @@ Does knowing the first word change the chance of seeing \emph{bank} next? If 50 
 For three independent attempts with the same success probability $p=0.3$, all three fail with probability $(1-p)^3=0.7^3=0.343$. The chance of at least one success is $1-0.343=0.657$. Three copies of one attempt would still give you just $0.3$.
 
 \subsection{How much do readings vary?}
-Suppose a sensor reading $R$ is 1 or 3 with equal probability. Its \textbf{expectation}\index{expectation} is the probability-weighted average, $\mathbb E[R]=0.5\cdot1+0.5\cdot3=2$. Its \textbf{variance}\index{variance} averages squared distances from that mean, $(1^2+1^2)/2=1$. For a second reading $Y=2R$, the mean is 4. The \textbf{covariance}\index{covariance} averages products of deviations, $\mathbb E[(R-2)(Y-4)]=((-1)(-2)+1\cdot2)/2=2$. Both readings rise together.
+\label{sec:A-expect}
+Suppose a sensor reading $R$ is 1 or 3 with equal probability. Its \textbf{expectation}\index{expectation} is the probability-weighted average, $\mathbb E[R]=0.5\cdot1+0.5\cdot3=2$. Its \textbf{variance}\index{variance} averages squared distances from that mean, $\operatorname{Var}(R)=(1^2+1^2)/2=1$. The shortcut $\operatorname{Var}(R)=\mathbb E[R^2]-\mathbb E[R]^2=(1+9)/2-4=1$ gives the same answer. Add 3 to every reading. The mean square jumps to $(16+36)/2=26$, but the variance stays $26-5^2=1$. A shift moves the mean and the mean square, never the spread.
 
-With continuous noise we often use a bell-shaped \textbf{Gaussian} distribution\index{Gaussian distribution}. If $Z$ is a standard Gaussian with mean 0 and variance 1, then $2+3Z$ has mean 2 and variance $3^2=9$. Its standard deviation\index{standard deviation} is 3. Chapter~\ref{ch:2} works through conditional probability, independence, variance, and standard errors in detail.
+For a second reading $Y=2R$, the mean is 4. The \textbf{covariance}\index{covariance} averages products of deviations, $\operatorname{Cov}(R,Y)=\mathbb E[(R-2)(Y-4)]=((-1)(-2)+1\cdot2)/2=2$. Both readings rise together.
+
+With continuous noise we often use a bell-shaped \textbf{Gaussian} distribution\index{Gaussian distribution}, written $\mathcal N(\mu,\sigma^2)$. If $\epsilon$ is a standard Gaussian with mean 0 and variance 1, then $2+3\epsilon$ has mean 2 and variance $3^2=9$. Its standard deviation\index{standard deviation} is $\sigma=3$. (With an argument, $\sigma(z)$ is the sigmoid.) Add two independent Gaussians and you get another Gaussian whose means add and whose variances add\index{Gaussian distribution!sums}. If $U\sim\mathcal N(1,4)$ and $V\sim\mathcal N(2,9)$, then $U+V\sim\mathcal N(3,13)$, with standard deviation $\sqrt{13}\approx3.6$, not $2+3=5$. Chapter~\ref{ch:2} works through conditional probability, independence, variance, and standard errors in detail.
+
+\subsection{Averages of logs, gaps between distributions and resampling}
+\label{sec:A-jensen}
+The log bends downward, so the log of an average is at least the average of the logs. This is \textbf{Jensen's inequality}\index{Jensen's inequality}, $\log\mathbb E[U]\ge\mathbb E[\log U]$ for positive $U$. If $U$ is 1 or 4 with equal chance, $\log2.5\approx0.916$ beats $(0+\log4)/2\approx0.693$.
+
+The \textbf{Kullback--Leibler divergence}\index{Kullback–Leibler divergence} measures how much a distribution $q$ misses one we care about, $p$.
+\[
+ D_{\mathrm{KL}}(p\,\|\,q)=\sum_i p_i\log\frac{p_i}{q_i}.
+\]
+For $p=(0.5,0.5)$ and $q=(0.9,0.1)$ it is $0.5\log(0.5/0.9)+0.5\log(0.5/0.1)\approx0.511$. Swap the roles and you get about $0.368$. The divergence is never negative, it is zero only when $p=q$, and the order matters.
+
+How much would an accuracy change on a different small test set? Five problems scored $(1,1,0,1,0)$ give accuracy $0.6$. Draw five problem numbers with replacement, for example $(1,3,3,5,2)$, and rescore: $(1,0,0,0,1)$ gives $0.4$. Repeat a thousand times and the spread of these accuracies estimates the spread you'd see on new problems. This is \textbf{resampling with replacement}\index{bootstrap interval}, the bootstrap. To compare two systems, draw the same problem numbers for both.
+
+The average squared slope of a log likelihood measures how sharply one observation pins down a parameter\index{Fisher information}. For a yes/no outcome with chance $p=0.3$, the slope of $\log P(y)$ in $p$ is $y/p-(1-y)/(1-p)$. Its mean square is $1/(p(1-p))=1/0.21\approx4.76$.
 
 \subsection{A compact derivative table}
 If the loss or gradient becomes infinite, check the inputs. Which functions below\index{derivatives!table} can fail even when the input is finite?
@@ -147,12 +221,62 @@ Function & Derivative & Caveat\\
 $\log x$ & $1/x$ & $x>0$, natural log\\
 $e^x$ & $e^x$ & Can overflow\\
 $\sigma(x)=1/(1+e^{-x})$ & $\sigma(x)(1-\sigma(x))$ & At most $1/4$\\
+$\log\sigma(x)$ & $1-\sigma(x)$ & Use \texttt{-np.logaddexp(0, -x)}\\
+$\log(1-\sigma(x))$ & $-\sigma(x)$ & Equals $\log\sigma(-x)$\\
 $\tanh x$ & $1-\tanh^2 x$ & Small at large $|x|$\\
 $\max(0,x)$ & $\mathbf 1[x>0]$ for $x\ne0$ & Choose a rule at zero\\
+$a^n$ as $n$ varies & $a^n\log a$ & Negative for $0<a<1$\\
 $\frac12\|Wx-y\|^2$ & $W^\top(Wx-y)$ & Gradient in $x$\\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\section{Which letter means what?}
+\label{sec:A-symbols}
+You open a late chapter and meet $g_k$. Is it a gradient or a share? The letters below keep one meaning unless a chapter says otherwise. Learn them, note the short list of exceptions after the table, and you can read a new equation by checking only the letters a chapter defines for itself.
+
+Chapter~\ref{ch:2}'s notation sheet gives the basic symbols with their NumPy readings. The table below covers the letters that are easy to mix up.
+\begin{center}
+\small
+\begin{tabular}{@{}p{.24\linewidth}p{.70\linewidth}@{}}
+\toprule
+Symbol & Meaning throughout the book\\
+\midrule
+$x$, $X$, $d$, $n$, $B$ & one input, inputs as rows, width, number of examples, batch size\\
+$y$, $\hat y$, $\bar y$ & target, prediction, mean of $y$ (a bar marks a mean)\\
+$z$, $a$ & scores before softmax or sigmoid (logits), activation after it\\
+$r=\hat y-y$ & error, prediction minus target\\
+$\delta=\nabla_z\mathcal L$ & slopes of the loss with respect to a layer's scores\\
+$\mathcal L$, $\ell$ & loss, loss of one example\\
+$p$, $q$ & a probability or distribution, a second one to compare; in attention, $q$ is a query\\
+$\sigma(z)$, $\sigma$ & sigmoid with an argument, standard deviation without one\\
+$\lambda$ & eigenvalue of a square matrix\\
+$g_k$ & share an expert or gate receives, never a gradient\\
+$t$, $T$ & time step or position, sequence length\\
+$h$, $h_t$ & hidden state, the memory vector at step $t$\\
+$\epsilon$ & Gaussian noise or a small stabilizer\\
+$e$ & Euler's number; $e_i$ is a one-hot vector\\
+\bottomrule
+\end{tabular}
+\end{center}
+A few chapters need one of these letters for something else. Each says so where the letter first appears.
+\begin{itemize}
+\item $h$ is the small step of a finite difference in Chapters~\ref{ch:2}, \ref{ch:3} and~\ref{ch:9}, the Euler step size in Chapter~\ref{ch:13}, the number of attention heads in Chapter~\ref{ch:21} and an expert's hidden width in Chapter~\ref{ch:25}.
+\item $q$ is an eigenvector in Chapter~\ref{ch:2}, where $v$ is already a weight. Chapters~\ref{ch:12} and~\ref{ch:20} write eigenvectors as $v$. It is a unit separator in Chapter~\ref{ch:3}, the weighted search query in Chapter~\ref{ch:4}, the joined input $q_t=[x_t;h_{t-1}]$ in Chapter~\ref{ch:10} and a quantized code or codebook entry in Chapters~\ref{ch:18} and~\ref{ch:19}.
+\item $d_i$ is the inverse-document-frequency weight of term $i$ in Chapter~\ref{ch:4}, not a width, and $\sigma_i$ there is a singular value, not a sigmoid or a standard deviation.
+\item $g$ without an expert index is a decision rule in Chapter~\ref{ch:1}, a gradient in Chapters~\ref{ch:14}, \ref{ch:19} and~\ref{ch:27}, a decoder in Chapter~\ref{ch:12}, a codebook number in Chapter~\ref{ch:18}, a filter's gain function in Chapter~\ref{ch:20} and the planning goal in Chapter~\ref{ch:32}.
+\item $z$ is a code that the decoder or generator turns into an image in Chapters~\ref{ch:14} and~\ref{ch:15}. Chapters~\ref{ch:10} and~\ref{ch:15} write their logits as $a$, and Chapter~\ref{ch:10} uses $z_t$ for the GRU's update gate. In Chapter~\ref{ch:16} it is a fresh Gaussian draw, and in Chapter~\ref{ch:1} it names the group $z=\phi(R)$ a recording falls into.
+\item The bar in $\bar\alpha_t$ (Chapter~\ref{ch:16}) marks a running product of the $\alpha_j$, and the bar in $\bar A_t$ (Chapter~\ref{ch:29}) marks the keep fractions of one step. Neither is a mean.
+\item $B$ is the example term--document matrix in Chapter~\ref{ch:4}, the decoder matrix in Chapter~\ref{ch:12}, the data coefficient of a scaling law in Chapter~\ref{ch:23}, the matrix in the low-rank correction $BA$ in Chapter~\ref{ch:24}, the input matrix of a state-space model in Chapter~\ref{ch:29} and the matrix that maps actions to state changes in Chapter~\ref{ch:32}.
+\item $r$ is the reset gate $r_t$ in Chapter~\ref{ch:10}, a dropout mask entry $r_i$ in Chapter~\ref{ch:13}, the rank of a low-rank correction in Chapter~\ref{ch:24}, a learned position vector $r_i$ in Chapter~\ref{ch:26}, a reward, $r_t$ in Chapter~\ref{ch:27} or $r(x,y)$ in Chapter~\ref{ch:28}, and a copy probability in Chapter~\ref{ch:32} and its lab, which write the planning error as $e$.
+\item $e_{ji}$ holds the attributes of edge $j\to i$ in Chapter~\ref{ch:20}, not a one-hot vector.
+\item $\delta_t$ is the temporal-difference error in Chapter~\ref{ch:27}, not a gradient.
+\item $\lambda$ is a Lagrange multiplier in Chapter~\ref{ch:9}, a floor on each group's divergence in Chapter~\ref{ch:14}, a distillation mixing weight in Chapter~\ref{ch:24}, the mixing weight of generalized advantage estimation in Chapter~\ref{ch:27} and a decay rate in Chapter~\ref{ch:29}. Chapter~\ref{ch:28} writes its Lagrange multiplier as $\nu$.
+\end{itemize}
+
+Decode one line from Chapter~\ref{ch:25}: $\partial\hat y/\partial z_j=g_j(F_j-\hat y)$. The letter $z_j$ is the router's score for expert $j$, $g_j$ its share and $\hat y$ the blended prediction. Section~\ref{sec:A-softmax} derives it.
+
+\checkit{A chapter writes $\delta=W^\top\delta'\odot(1-a^2)$. Without reading the chapter, what shape does $\delta$ have if $W$ is $4\times6$, and which nonlinearity produced $a$?}{$\delta'$ has one entry per output, 4, so $W^\top\delta'$ has 6 entries and $\delta$ has shape \texttt{(6,)}. The factor $1-a^2$ is the slope of $\tanh$ from the derivative table.}
 
 \section{When a training run looks wrong}
 Choose the symptom you can reproduce\index{debugging}. Start with the value in the second column and compare it with the expected result.
@@ -161,23 +285,23 @@ Choose the symptom you can reproduce\index{debugging}. Start with the value in t
 \toprule
 Symptom & First check & Expected result & Lab\\
 \midrule
-Undefined probability & Shifted scores & Maximum 0 per row & 29\\
-Future word leaks & Attention row sum & 1 per query & 20\\
-Expert overflow & Requests vs.\ slots & Excess counts as overflow & 24\\
+Undefined probability & Shifted scores & Maximum 0 per row & \ref{ch:30}\\
+Future word leaks & Attention row sum & 1 per query & \ref{ch:21}\\
+Expert overflow & Requests vs.\ slots & Excess counts as overflow & \ref{ch:25}\\
 Poor test accuracy & Filename alone & Near a chance baseline & See below\\
 \bottomrule
 \end{tabular}
 \end{center}
 
-If a future edit changes an earlier prediction\index{causal mask!checking for leaks}, check that future positions have zero weight \emph{and} that each query's weights sum to one. The column-normalized version in Lab~\ref{ch:20} passes the first test but fails the second. An earlier output changes by about $0.10$.
+If a future edit changes an earlier prediction\index{causal mask!checking for leaks}, check that future positions have zero weight \emph{and} that each query's weights sum to one. The column-normalized version in Lab~\ref{ch:21} passes the first test but fails the second. An earlier output changes by about $0.10$.
 
-If some tokens get no expert output\index{expert routing!overflow}, compare requests, slots, and accepted assignments for each expert. Lab~\ref{ch:24} sends each token to one expert without rerouting. At capacity factor 1, three of eight requests overflow. An idle expert with no requests points to a different problem. Print the router's top choices and check the load-balancing term. If it gets requests but accepts none, check whether it has any slots.
+If some tokens get no expert output\index{expert routing!overflow}, compare requests, slots, and accepted assignments for each expert. Lab~\ref{ch:25} sends each token to one expert without rerouting. At capacity factor 1, three of eight requests overflow. An idle expert with no requests points to a different problem. Print the router's top choices and check the load-balancing term. If it gets requests but accepts none, check whether it has any slots.
 
 \subsection{Does the loss grow without bound?}
 Halve the learning rate\index{learning rate!stability} $\eta$. Print each feature's scale and compare the size of each update with the weight it changes. For the quadratic loss in Chapter~\ref{ch:2}, a component along the steepest eigenvector shrinks only if $0<\eta<2/\lambda_{\max}$. When $\lambda_{\max}=100$, a step of $0.02$ flips that component's sign without shrinking it.
 
 \subsection{Does the signal fade with depth?}
-Print the mean square\index{vanishing gradients} of the activations and gradients at each layer or time step. Halving a mean square at every step leaves $2^{-20}$ of it after 20 steps, about one millionth. Chapter~\ref{ch:13} shows how the initial weights affect that ratio.
+Print the mean square\index{vanishing gradients} of the activations and gradients at each layer or time step. Halving a mean square at every step leaves $2^{-20}$ of it after 20 steps, about one millionth, as in Chapter~\ref{ch:10}. Chapter~\ref{ch:13} shows how the initial weights affect that ratio.
 
 \subsection{Can it memorize four examples?}
 Turn off augmentation, regularization and dropout. Pick four distinct inputs\index{debugging!memorization test} with consistent labels and a model capable of fitting them. Train repeatedly on that batch. Loss should fall close to zero. If it stalls, print gradient norms and the actual change to one parameter after the optimizer step. A nonzero gradient and an unchanged weight often mean the optimizer owns the wrong parameter object. Successful memorization says nothing about generalization.
@@ -192,6 +316,6 @@ Train using only lengths, filenames or acquisition times\index{data leakage}. If
 
 \Needspace{13\baselineskip}
 \subsection{Is the comparison fair?}
-Use the same held-out inputs for both systems. Record latency, peak memory, generated tokens and the accuracy of the answers each system finally selects (Chapter~\ref{ch:31}). Vary seeds when the effect is small. For paired binary outcomes\index{paired comparisons}, count the cases where only one system is correct. A large shared set of easy examples can hide where two systems actually differ.
+Use the same held-out inputs for both systems. Record latency, peak memory, generated tokens and the accuracy of the answers each system finally selects (Chapter~\ref{ch:32}). Vary seeds when the effect is small. For paired binary outcomes\index{paired comparisons}, count the cases where only one system is correct. A large shared set of easy examples can hide where two systems actually differ.
 
 \checkit{Two models each solve 90 of the same 100 problems. You have a way to verify their answers. How many extra problems could you solve by trying the second model whenever the first fails?}{Compare the lists of mistakes. If both miss the same ten, you gain nothing. If they share three mistakes, the second model solves seven more. If the lists have no overlap, you solve all 100.}

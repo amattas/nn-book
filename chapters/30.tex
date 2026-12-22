@@ -1,195 +1,250 @@
-\lesson{Reasoning, search and inference-time compute}{2016--2024}{Start at 2. You can add 3 or double the number. Can you reach 14 in exactly three moves?}
+\lesson{Inside a multimodal mixture of experts}{2025--2026}{An operator points at a fan and says \emph{set that one to 5}. What if the sound and the picture are a second out of step?}
+Chapter~\ref{ch:29}'s operator now says\index{multimodal timing} \emph{that}, points at fan 1 at 0.8 seconds and moves the hand to fan 2 at 1.8 seconds. The program attaches the word to the first gesture that follows it. Pair the word with the wrong frame and it changes the wrong fan. Before it tries to recognize words or gestures, mark the two moments with test signals: a click on the soundtrack for the word and a flash in the video for the first pointing frame. Everything now rests on putting the click and the flash in the right order.
 
-In Chapter~\ref{ch:29}, guessing again couldn't tell you how far off the clock was. Here you can check every move on a whiteboard. Give the program one extra second. Should it follow its first guess or try both starts, 5 and 4?
+Record a click at 0.2 seconds and a flash at 0.8 seconds on clocks that agree. The click leads by six tenths of a second, and adding ten seconds to both times leaves that gap alone. To put the events in order, sort them by time\index{multimodal timing!merging streams}. The order is only as good as the clocks. Set the microphone clock a second ahead\index{clock offset} and it stamps the same click 1.2. Now the flash sorts first, and nothing in the two time stamps shows the mistake.
 
-Try getting as close to 14 as you can at each turn. You pick 5, then 10. The last move gives you 13 or 20. You can check the arithmetic as many times as you like. Neither answer wins.
+A multimodal network (Chapter~\ref{ch:26}) receives lists of numbers for short stretches of sound and patches of pictures, the small squares of pixels of Chapter~\ref{ch:19}, each tagged with a time. Mark the click and the flash by hand and follow what the network does with their times.
 
-Leave yourself room on the board for the other first move. From 4 you can get to 7, and doubling 7 lands on 14. Starting with 4 leaves you a little farther from the goal than 5 would. It also leaves you a way to win.
+Attention (Chapter~\ref{ch:21}) lets each event look at the other before deciding what it means. A click on its own could be a switch or a dropped pen; heard next to a flash, it is more likely the signal. The toy below freezes that judgment, so only the times matter. The click gives its own time three votes and the flash's one, a four-way average, for $(3\times0.2+0.8)/4=0.35$ s. The flash reverses the votes and gets $(0.2+3\times0.8)/4=0.65$ s. Call these mixed times \textbf{reads}\index{attention!weighted event times}. The click still comes first, but mixing has halved the gap, from $0.6$ to $0.65-0.35=0.3$ seconds. This toy is built by hand, and its votes were chosen so the repair is simple: each read kept three quarters of its own time, so the gap shrank by half. The next step doubles the difference between the reads, flash minus click, back to $0.6$. A trained network would have to learn that correction.
 
-Here the arithmetic rules supply the moves. A trained model could suggest moves or rate them. For example, it might suggest doubling 7 or rate 8 unlikely to lead to 14. Our puzzle uses distance to 14 as a stand-in for that rating. In either case a program can keep both starts in a list. Each turn it extends the paths on the list, rates them, and decides which ones to keep. Every extra path adds work while you wait. We call the work a trained system does to answer a question \textbf{inference-time compute}\index{inference-time compute}. The weights can stay fixed throughout. Here \textbf{reasoning}\index{reasoning} means writing intermediate steps or trying alternatives before answering. We can observe those actions without knowing how the network chose them.
-
-\section{What do you write on the board?}
-Work backward from 14\index{search by working backward}. Undoing $+3$ gives 11. Undoing a double gives 7. Two moves from 2 reach 10, 8 and 7, so only 7 works. One line about the last move gives us a target for the second.
-
-\Needspace{16\baselineskip}
-Another option is to keep several paths alive. If your list holds two paths and you keep the two closest to 14, will you solve the puzzle? Try writing out all four second moves and compare them with the diagram.
+\Needspace{18\baselineskip}
+A mixture of experts (Chapter~\ref{ch:25}) holds several small subnetworks, the experts, and a router that picks which of them handle each input. Here the router picks two. Each multiplies the doubled gap by a fixed number of its own, its \textbf{gain}\index{mixture of experts!expert gain}. A larger gain casts a more confident vote. The chosen gains are 4 and 2, and the router gives the first expert three quarters of the say and the second one quarter. Both gains are positive, so a positive gap, flash after click, votes for click first. The combined score is $0.75\times4\times0.6+0.25\times2\times0.6=1.8+0.3=2.1$. A squashing function, the sigmoid, turns any score into a chance between 0 and 1: a score of 0 gives 50 percent, and 2.1 gives about 89 percent. So the program gives the click about an 89 percent chance of coming first and attaches the word to fan 1. The figure shows the click on both clocks.
 
 \begin{visual}
 % figure-id: 30-1
 \begin{tikzpicture}
-\node[box] (s) at (0,0) {2};
-\node[box] (a) at (2.5,1.2) {5};
-\node[box] (b) at (2.5,-1.2) {4};
-\node[box] (c) at (5,1.8) {10};
-\node[box] (d) at (5,.6) {8};
-\node[box] (e) at (5,-.6) {8};
-\node[box] (f) at (5,-1.8) {7};
-\node[rewardbox] (g) at (8,-1.8) {14};
-\draw[flow,thick] (s.east) to[out=0,in=180] node[above=4pt,near end] {$+3$} (a.west);
-\draw[flow,thick] (s.east) to[out=0,in=180] node[below=4pt,near end] {$\times2$} (b.west);
-\draw[flow,thick] (a.east) to[out=0,in=180] node[above=4pt] {$\times2$} (c.west);
-\draw[flow,thick] (a.east) to[out=0,in=180] node[below=4pt] {$+3$} (d.west);
-\draw[flow,thick] (b.east) to[out=0,in=180] node[above=4pt] {$\times2$} (e.west);
-\draw[flow,thick] (b.east) to[out=0,in=180] node[below=4pt] {$+3$} (f.west);
-\draw[flow,thick] (f.east) -- node[above]{$\times2$} (g.west);
+\draw[navy,densely dashed] (5.6,-.5)--(5.6,2.53);
+\foreach \y/\x/\t/\title in {1.95/1.4/0.2/Clocks agree,0/8.4/1.2/Microphone ahead}{
+ \node[paneltitle,anchor=east] at (-.35,\y) {\title};
+ \draw[trace] (0,\y)--(9.5,\y);
+ \draw[draw=sky,edged=1.45pt,line join=round] (\x-.56,\y)--++(.29,0)--++(.08,.16)--++(.08,-.42)--++(.11,.69)--++(.12,-.62)--++(.12,.19)--++(.38,0);
+ \node[note,anchor=south] at (\x,\y+.62) {Click \t\ s};
+ \node[mark plum,draw=navy,fill=sun,minimum size=14pt,inner sep=0pt] at (5.6,\y) {};
+ \node[note,anchor=east] at (5.48,\y+.48) {Flash 0.8 s};}
 \end{tikzpicture}
-\caption{All four second moves. Which two would a width-two list keep, and can either reach 14 in one more move?}
+\caption{The dashed line marks the flash. On the lower line, which event does a sort put first, and which actually happened first?}
 \end{visual}
 
-The list keeps 10 and 8. From 10 you get 13 or 20. From 8 you get 11 or 16. The search lost the solution when it discarded 7.
+With the click stamped 1.2, the reads become $(3\times1.2+0.8)/4=1.1$ and $(1.2+3\times0.8)/4=0.9$. Doubling their difference gives $2(0.9-1.1)=-0.4$, and both experts vote for the flash. Whatever experts you add, they all see the same wrong times. In this hand-built toy, attention and the experts add nothing beyond one multiplication: the combined score is always 3.5 times the gap. Attention chooses what each event reads and routing chooses which experts compute, but neither can add information that the timestamps lack. The score becomes $3.5\times(-0.4)=-1.4$, and the sigmoid turns it into about a 20 percent chance that the click came first. The first gesture after the click now seems to be the one at fan 2, so the program pairs \emph{that} with fan 2.
 
-\brush{Starting from 2, the two choices per turn give $2^3=8$ complete paths in three moves. Only one reaches 14. A path chosen with independent fair coin flips wins with probability $1/8$. The probabilities of all paths sum to 1. The mean of $+1$ and $-1$ is 0. The square root of 9 is 3. Appendix~\ref{ch:A} reviews sums, probabilities and logarithms.}
+Timestamps alone cannot reveal the offset, because every layer works from the same wrong times. The content can. A clap, or one hardware clock shared by both devices, bounds the error before the recording starts. A clap close to the microphone works because it is one instant, both seen and heard, so any gap between its sound and its picture is clock error. The click and the flash cannot do that job: they really are 0.6 seconds apart, so nothing in them reveals the offset. Without a clap or a shared clock, a network can compare the sound with the picture. \textcite{chung2017out}\index{Chung, Joon Son}\index{Zisserman, Andrew} trained a network to judge whether a speaker's lips match the voice and by how much they are off. \textcite{owens2018audiovisual}\index{Owens, Andrew}\index{Efros, Alexei A.} trained another to notice when a video's soundtrack had been shifted. When neither check is available, the honest answer to a close call is a tie. The next section follows the audio and timing design of Qwen3.5-Omni, a 2026 model from Alibaba's Qwen team that tags its sound and pictures with recording times, and shows why those tags carry whatever error the clocks have. Its report leaves out some details. Where the chapter fills one in from Qwen4, a related model from the same team, or from another source, it says so.
 
-\section{How a board game guides the search}
+\brush{The three-to-one vote is a softmax (Chapter~\ref{ch:17}). Because $e^{\log 3}=3$ and $e^0=1$, the scores $(\log 3,0)$ give shares $3/4$ and $1/4$: a score higher by $\log 3$ makes one share three times the other. Such a weighted average of two times lies between them. The opening's combined score of 2.1 becomes a probability through the sigmoid of Chapter~\ref{ch:2}, $\sigma(2.1)=1/(1+e^{-2.1})\approx0.891$. Training uses the loss $-\log\sigma(a)$. Its derivative is $-\sigma'(a)/\sigma(a)$, and since $\sigma'=\sigma(1-\sigma)$ the slope with respect to $a$ is $-(1-\sigma(a))=\sigma(a)-1$. Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax} works through softmax and the router gradient, and Section~\ref{sec:A-jensen} defines the Kullback--Leibler divergence used in Section~\ref{sec:30-sparse}. Sections~\ref{sec:30-toy} and~\ref{sec:30-blame} derive the 89 percent and cover everything the lab uses. Sections~\ref{sec:30-system} and~\ref{sec:30-cost} describe a real system and its costs, and you can skip them on a first pass.}
+
+\section{How a working system lines up sound and pictures}\label{sec:30-system}
 \conceptanchor{30-2}
-Distance to 14 made the losing move look good. In Go, two players take turns placing stones to surround territory. Counting the stones on the board makes a poor guide to who will win. A player can sacrifice stones to secure territory. How can a program learn which moves deserve another look?
+Qwen3.5-Omni\index{Qwen3.5-Omni} listens, watches and reads, then answers in text or speech. Feed it the click and the first surprise is that its audio encoder never sees the click as an event of its own. It emits one audio entry every 160 milliseconds, and the click is folded into one of them \parencite{qwenteam2026qwen35omni}. The model descends from Qwen2.5-Omni\index{Qwen2.5-Omni} and Qwen3-Omni\index{Qwen3-Omni}, which introduced and then kept the Thinker-Talker split\index{Thinker-Talker architecture} described below \parencite{xu2025qwen25omni,xu2025qwen3omni}.
 
-AlphaGo's policy network\index{AlphaGo}, like the actor in Chapter~\ref{ch:27}, gave each move a probability. Its value network\index{value network}, like the critic, estimated the outcome from each position. That gave a learned alternative to our distance rule. AlphaGo also played quick games to the end, called rollouts, much like sampling complete responses. Training drew on expert games and games the system played against itself \parencite{silver2016mastering}\index{Silver, David}.
+Inside that encoder, the Audio Transformer (AuT)\index{Audio Transformer}, the recording is resampled to 16,000 samples a second and cut into windows of 25 milliseconds, with a new one starting every 10 milliseconds. Chapter~\ref{ch:19} cut a 16 kHz recording into nonoverlapping 20-millisecond windows of 320 samples, then asked what happens if each window starts only 160 samples after the last. Qwen's encoder overlaps its longer windows the same way. Its 10-millisecond step, the hop\index{audio!window and hop}\index{tokenization!audio windows}, is those 160 samples. For each window the encoder records how much energy falls in each of 128 frequency bands, from low hum to high hiss. A 10-millisecond hop gives 100 windows a second. Four convolution blocks then shrink the sequence by a factor of 16, leaving $100/16=6.25$ entries a second, one per 160 milliseconds, before self-attention mixes information across time \parencite{qwenteam2026qwen35omni}. The click at 0.2 s lands in the entry for roughly 0.16 to 0.32 s.
 
-AlphaGo Zero started\index{AlphaGo Zero} from the rules of Go and learned entirely through self-play\index{self-play} \parencite{silver2017masteringgo}. It combined both jobs in one network with two outputs, move probabilities and a value estimate. It scored new positions with that value alone and dropped the rollouts. The team extended this approach to chess and shogi (Japanese chess) with AlphaZero\index{AlphaZero} \parencite{silver2018general}.
+Chapter~\ref{ch:26} described TMRoPE\index{TMRoPE}, which rotates queries and keys by time so that a sound and a frame recorded at the same moment share a time position. Qwen2.5-Omni used one time step per 40 milliseconds. Qwen3.5-Omni gives each audio entry a temporal ID every 160 milliseconds and puts video IDs on the same 160-millisecond grid. Its authors found that IDs built from absolute time alone grew excessively sparse for the patches of a long video, which weakened the model's grip on long stretches of time. So they also put a timestamp\index{multimodal timing!timestamps}, written as text in seconds, in front of each video or audio-video patch \parencite{qwenteam2026qwen35omni}. The table applies that grid to both events: divide the stamp by 0.16 and round down, $\lfloor t/0.16\rfloor$, so $0.2/0.16=1.25$ gives ID 1.
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Clocks agree} & \multicolumn{2}{c}{Microphone 1 s ahead}\\
+Event & Stamp & Temporal ID & Stamp & Temporal ID\\
+\midrule
+Click (audio) & 0.2 s & 1 & 1.2 s & 7\\
+Flash (video) & 0.8 s & 5 & 0.8 s & 5\\
+\bottomrule
+\end{tabular}
+\end{center}
+In the real model a video entry covers a short temporal patch of frames, sampled at a rate that changes with the video. The example treats it as one frame sampled at 0.8 s, an idealization; Section~\ref{sec:30-cost} shows that a slower camera can miss it. With the microphone ahead, the click's entry arrives with ID 7, after the flash's 5. If the click falls inside an audio-video patch, the timestamp written in front of that patch reads 1.2 seconds. Every tag agrees with every other tag. Nothing in the input marks the error, so only the sound and the picture themselves could expose it. The toy network in Section~\ref{sec:30-toy} feeds times as plain values rather than positions, which keeps the arithmetic visible. In both cases the times come from where each event sits in its recorded stream, so an offset between the device clocks, or an error when the streams are combined, shifts them.
 
-Represent the search as a \textbf{tree}. The starting position is the root, as 2 was in the puzzle tree. Each move adds a branch leading to a new position. A visit means following a path from the root to evaluate a position. \textbf{Monte Carlo tree search}\index{Monte Carlo tree search} repeats these visits, carrying each result back up its path. That last step updates the visit counts and average results for moves along the path. Monte Carlo methods estimate quantities by averaging trials. Each visit is one trial. AlphaGo combined the network value with a rollout result.
-
-In a two-player game where one player's gain is the other's loss, a result of $+1$ for the player to move becomes $-1$ from the previous player's perspective. For each move, $Q$ records the mean result and $S$ is the score used to choose which move to try next. In the diagram, follow the opponent's win back to the move's new mean.
+The operator's spoken command enters through the AuT with the rest of the sound. A typed follow-up question would arrive as text tokens. Follow the question in the figure into the Thinker. The Thinker writes the text answer and passes the Talker the audio and video features and its text, and the Talker generates speech. Both are hybrid mixtures of experts (MoE). Their layers mix attention with the Gated DeltaNet memory updates of Chapter~\ref{ch:29}, which fade old memory and correct the entry at the current address, and each token is sent to a few experts \parencite{qwenteam2026qwen35omni}.
 
 \begin{visual}
 % figure-id: 30-2
 \begin{tikzpicture}
-\node[statebox] (root) at (0,0) {Position\\9 visits};
-\node[box] (a) at (4,1.1) {8 visits\\$S=0.767$};
-\node[hot] (b) at (4,-1.1) {1 visit\\$S=0.95$};
-\node[rewardbox] (v) at (8,-1.1) {New position\\opponent $+1$};
-\draw[flow,dashed] (root.east) to[out=0,in=180] (a.west);
-\draw[flow,very thick] (root.east) to[out=0,in=180] (b.west);
-\draw[flow,very thick] (b.east) -- (v.west);
-\draw[flow,draw=rust,thick] (v.south) to[out=-90,in=-90,looseness=1.1] node[below]{$-1$ for us, $Q\colon 0.2\to-0.4$, now 2 visits} (b.south);
+\node[box] (a) at (0,1.6) {Audio (AuT)\\Click 0.2 s};
+\node[box] (v) at (0,0) {Video\\Flash 0.8 s};
+\node[wordbox] (t) at (0,-1.6) {Typed question\\Text tokens};
+\node[hot] (i) at (3.6,.8) {Interleave\\with times};
+\node[expertbox] (m) at (6.9,0) {Thinker\\Hybrid MoE};
+\node[wordbox] (l) at (10.8,1.3) {Text answer};
+\node[expertbox] (s) at (10.8,-1.25) {Talker\\Hybrid MoE};
+\node[samplebox] (o) at (10.8,-2.9) {Speech codes};
+\draw[flow,thick] (a.east) to[out=0,in=160] (i.west);
+\draw[flow,thick] (v.east) to[out=0,in=-160] (i.west);
+\draw[flow,very thick] (i.east) to[out=0,in=160] (m.west);
+\draw[flow] (t.east) to[out=0,in=-115] (m.south west);
+\draw[flow,thick] (m.east) to[out=20,in=180] (l.west);
+\draw[flow,line width=1.4pt] (m.south) to[out=-90,in=180] node[below=2pt,note,pos=.64] {Audio and video\\features, earlier\\text tokens} (s.west);
+\draw[flow] (l.south) to[bend left=18] node[right,note] {Current\\text} (s.north);
+\draw[flow] (s.south) to[bend right=14] (o.north);
 \end{tikzpicture}
-\caption{Why does search pick the one-visit move? What happens to its mean after the opponent wins?}
+\caption{The thickest paths carry the time-tagged audio and video into the Thinker and their features on to the Talker. The thin path from the text answer brings the Talker the words being written. The sketch omits buffering and the waveform decoder.}
 \end{visual}
 
-Monte Carlo tree search guided Go programs well before AlphaGo \parencite{coulom2007efficient}. Its exploration bonus draws on bandit rules such as upper confidence bounds applied to trees (UCT)\index{UCT} \parencite{kocsis2006bandit}. Here is AlphaGo Zero's PUCT-style rule\index{PUCT}, omitting details such as noise added to root probabilities. At a position with $N$ visits, move $a$ has prior probability $P_a$ (the network's probability $p_a$ before search), visit count $N_a$ and mean result $Q_a$ from the current player's perspective. Pick the move with the largest score
+Qwen3-Omni stopped passing the Thinker's internal text representations to the Talker. Its authors argue that discrete text tokens carry the same information about the words, while speech that fits the scene needs the audio and video \parencite{xu2025qwen3omni}. So the Talker conditions on audio and visual features and on the earlier and current text tokens. Hearing the conversation itself lets it match tone and pacing, which a plain transcript would flatten. The Qwen3.5-Omni report describes the Talker's conditioning as context from the Thinker: earlier text tokens, multimodal representations and the text of the current turn as it streams. It also adds a step, ARIA, that aligns text and speech units before interleaving them \parencite{qwenteam2026qwen35omni}.
+
+Speech comes out as several codebook IDs\index{speech generation} for each short frame of sound, the residual codes of Chapter~\ref{ch:19}. The first ID captures the coarse sound and each later one encodes part of what the earlier ones left out, so more codebooks give finer acoustic detail \parencite{zeghidour2022soundstream}. In Qwen3.5-Omni the Talker handles the leading codebook of each frame and a small multi-token prediction (MTP) module predicts the residual codebooks for that frame. The Code2Wav renderer then turns the codes into audible samples, frame by frame \parencite{qwenteam2026qwen35omni}.
+
+\section{How many scores does a longer recording cost?}\label{sec:30-cost}
+A longer recording means more tokens, and full attention scores every earlier token for each new one, so doubling the length roughly quadruples the scores. A layer that reads only some earlier tokens pays far less, if it can choose the right ones.
+
+\subsection{Which earlier tokens should a layer read?}\label{sec:30-sparse}
+Return to the operator. When the model starts its answer, after the command has ended, a query at the answer position must find the word \emph{that} and the frame with the pointing hand among thousands of earlier positions. A running state such as Gated DeltaNet's may have blurred them. Full attention can check every position, but most of the recording has nothing to do with the gesture. The Omni report says its layers mix attention with Gated DeltaNet, not which earlier tokens each attention layer reads. The lab does not depend on this section, so you can skip to Section~\ref{sec:30-toy} for the timing arithmetic.
+
+A separate model from the same team documents one answer. Qwen4-35B-A3B\index{Qwen4-35B-A3B} takes text, images and video but not audio, so read what follows as a design an omni model could use, not as a description of Qwen3.5-Omni. Its model card says about 3 billion of its 35 billion main parameters are used for each token and lists a 20-billion-parameter n-gram embedding table and a 2-billion-parameter multi-token prediction module, which drafts tokens ahead \parencite{qwenteam2026qwen4}. The Hugging Face blog gives slightly larger figures, about 3.8 billion active parameters and 20.5 billion in what it calls a per-layer embedding table \parencite{huggingface2026qwen4}.
+
+Its 40 layers come in ten repeats of three Gated DeltaNet\index{Gated DeltaNet} layers followed by one sparse attention layer, each followed in turn by an expert layer. Each Gated DeltaNet layer has 32 value heads and 16 query-key heads, each 128 numbers wide. In the sparse layer\index{attention!sparse blocks} a small indexer, a cheap skim, chooses which earlier tokens to read. It groups the tokens in fours, averages each group's keys and scores every group against the current token with four cheap query heads and one shared key head, each 128 numbers wide. It keeps the best 512 groups, or 2,048 tokens. The tokens in the last, unfinished group are read as well, at most three more \parencite{qwenteam2026qwen4,huggingface2026qwen4}. Neither source writes out how the four head scores combine. If they follow DeepSeek-V3.2's indexer \parencite{deepseekai2025deepseekv32}, token $t$ scores group $s$ as
 \[
- S_a=Q_a+cP_a\frac{\sqrt{N}}{1+N_a}.
+ I_{t,s}=\sum_{j=1}^{4}\omega_{t,j}\,\mathrm{ReLU}\bigl(q_{t,j}\cdot\bar k_s\bigr),
 \]
-The constant $c$ controls how much to explore. With $c=1$, $N=9$ and equal priors, $cP_a\sqrt N=1(0.5)(3)=1.5$. A move with $Q_a=0.6$, $P_a=0.5$ and eight visits scores $0.6+1.5/9\approx0.767$. Another with mean $0.2$, equal prior and one visit scores $0.2+1.5/2=0.95$. Search tries the less familiar move. A new result of $-1$ from the network's value estimate brings its mean down to $(0.2-1)/2=-0.4$.
+where $q_{t,j}$ is indexer query head $j$ for token $t$, $\omega_{t,j}$ is a weight computed from the same token, $\bar k_s$ is the averaged key of group $s$ and ReLU replaces negative numbers with zero.
 
-How would the first move fare on the next visit? The root now has ten visits. The first move scores $0.6+\sqrt{10}/18\approx0.776$, ahead of $-0.4+\sqrt{10}/6\approx0.127$.
-
-\subsection{What does the network learn from a game?}
-
-The network started by giving both moves equal chances. Search tests what happens after each move and tends to revisit promising ones. Training the policy on the final visit counts\index{Monte Carlo tree search!policy targets} lets the next search start with some of that experience. A temperature $\tau>0$ controls how strongly to favor large counts. The training target for move $a$ is
-\[
- \pi_a=\frac{N_a^{1/\tau}}{\sum_b N_b^{1/\tau}}.
-\]
-Here $\pi$ is the search target, distinct from Chapter~\ref{ch:27}'s policy. The network proposes $p_a$ and search produces $\pi_a$. At $\tau=1$ with visits $(8,1)$, the shares are $(8/9,1/9)$. If you include the extra visit just traced, they become $(8/10,2/10)$. At $\tau=0.5$ the original visits $(8,1)$ give $(64,1)/65\approx(0.985,0.015)$. Lower temperature sharpens the target (Chapter~\ref{ch:23}). The eventual game result teaches the value estimate.
-
-Let $p$ be the network's move probabilities, $z\in\{-1,0,+1\}$ the game result (0 for a draw in chess), and $v\in[-1,1]$ the predicted value for the same player. With weight penalty $\lambda$, train the parameters $\theta$ on
-\[
- \mathcal L=(z-v)^2-\sum_a\pi_a\log p_a+\lambda\|\theta\|^2.
-\]
-For target $(8/9,1/9)$ the middle term falls from $\log 2\approx0.693$ at $p=(0.5,0.5)$ to about $0.349$ at $p=(8/9,1/9)$. Training favors the search shares. With $z=+1$ and $v=0.4$ the value term is $(1-0.4)^2=0.36$. During play the weights stay fixed. Search updates the tree's counts and means.
-
-\checkit{You try a move and your opponent replies. The new position scores $+1$ for you. Your code credits both moves with $+1$. Which move will the search overrate?}{Your opponent's reply. It should get $-1$ from your opponent's perspective. Change the sign again for your move, which gets $+1$.}
-
-\section{Should you sample another answer?}
-\conceptanchor{30-3}
-A language model can try our puzzle several times without building a search tree. If you ask it for the first move three times, when should you trust a majority vote?
-
-\textcite{wei2022chain}\index{Wei, Jason} showed language models examples with intermediate steps before the answer. In this \textbf{chain-of-thought prompting}\index{chain-of-thought prompting}, the model can refer to an earlier result such as the pair 11 and 7 from Section 30.1 while generating the next token. Each new token takes another decoding step, one more pass through the layers. With full attention each token also looks back over a longer history. A convincing written explanation can still contain a mistake, and the text alone cannot establish how the model arrived at its answer.
-
-\textcite{wang2023self}\index{Wang, Xuezhi} sampled several continuations and counted their final answers. Each run draws tokens at random from the model's probabilities (Chapter~\ref{ch:22}), so two runs can follow different paths. They called this \textbf{self-consistency}\index{self-consistency}. For the question about the first move, collect the answers $4,5,4$. Two votes choose 4, even if the two explanations differ. Asking for a final number in a fixed format makes it easier to count equivalent answers together.
-
-Suppose there are two possible answers and independent samples are right with probability $p$ on this puzzle. Independence means one sample leaves the chances for another unchanged. Three votes win\index{majority vote} with exactly two successes or all three. There are three places for a single mistake, so
-\[
- P(\text{correct majority})=3p^2(1-p)+p^3,\qquad
- P(\text{correct majority})-p=p(1-p)(2p-1).
-\]
-At $p=0.6$ the vote succeeds with probability $0.648$, a gain of $0.6(0.4)(0.2)=0.048$. At $p=0.4$ it drops to $0.352$. With only two answers, if the model usually chooses 5, voting reinforces that error. Repeating a deterministic answer three times also buys you nothing.
-
-\subsection{What changes with more votes?}
-
-For any odd number $n$ of independent votes on two answers, count the ways to place $j$ correct votes among $n$ draws. Write this count as $\binom{n}{j}$. For $n=3$ and $j=2$ it is 3, the three places for one mistake. A majority needs more than half.
-\[
- P(\text{correct majority})=\sum_{j>n/2}^{n}\binom{n}{j}p^j(1-p)^{n-j}.
-\]
-As $n$ grows, the fraction correct concentrates near $p$. The chance of a correct majority approaches one for $p>1/2$ and zero for $p<1/2$. Shared mistakes can erode the gain. Drawing $n$ answers of the same length costs $n$ times the tokens. What happens at an even split?
-
+Does the answer query find \emph{that} and the pointing hand? Try invented numbers small enough to check by hand: one indexer head with weight $\omega=1$, keys of two numbers, and an answer query $q=(1,1)$. The group holding \emph{that} has averaged key $(1,0)$. In the group of four video patches, only one patch shows the hand, with key $(0,2)$, and the other three have zero keys, so the average is $(0,0.5)$. A group of fan noise averages to $(0.4,-0.2)$. Each score is a dot product passed through ReLU. The budget in this toy is two groups.
 \begin{center}
-\begin{tabular}{@{}rrrr@{}}
+\begin{tabular}{lrrl}
 \toprule
-$p$ & One vote & Majority of three & Majority of five \\
+Group & Averaged key $\bar k_s$ & $I_{t,s}=\mathrm{ReLU}(q\cdot\bar k_s)$ & Kept?\\
 \midrule
-0.4 & 0.4 & 0.352 & 0.317 \\
-0.5 & 0.5 & 0.500 & 0.500 \\
-0.6 & 0.6 & 0.648 & 0.683 \\
+Word \emph{that} & $(1,0)$ & $1.0$ & yes\\
+Pointing hand & $(0,0.5)$ & $0.5$ & yes\\
+Fan noise & $(0.4,-0.2)$ & $0.2$ & no\\
 \bottomrule
 \end{tabular}
 \end{center}
-At $p=0.5$, $3(0.5)^2(0.5)+(0.5)^3=0.5$. Extra votes cannot create an edge from fair coin flips.
+The indexer keeps the word and the hand, so the answer position can read both. Averaging is the weak point. On its own the hand patch would score 2, but sharing a group with three empty patches cuts it to 0.5. Change the noise key to $(0.8,-0.2)$ and predict the result before reading on: the noise scores $0.6$, beats the hand and takes the second slot, so the answer is computed without the gesture.
 
-Now let each independent draw have three possible answers. The right one has probability $0.4$, each wrong one $0.3$. Would picking the most popular answer beat a single draw? The right answer still wins outright with probability $0.352$ in three draws. It also wins a third of the three-way ties if we break ties uniformly. That adds $6(0.4)(0.3)^2/3=0.072$, raising its chance to $0.424$. That beats $0.4$. Splitting wrong votes\index{self-consistency!more than two answers} can help when the right answer is the single most likely choice.
+DeepSeek-V3.2 used a similar lightning indexer in 2025, choosing 2,048 individual earlier tokens for each query, rather than groups or blocks \parencite{deepseekai2025deepseekv32}. Native sparse attention \parencite{yuan2025native}\index{Yuan, Jingyang} chose whole blocks instead and combined compressed summaries, selected blocks and a local window, trained end to end. Mixture of block attention (MoBA), from Enzhe Lu\index{Lu, Enzhe} and colleagues \parencite{lu2025moba}, lets each query pick its top-$k$ blocks by their averaged keys, the way a router picks experts, and always reads the query's own block. The indexer's scores decide only which tokens are read and never scale what is read, so the main loss sends them no gradient through the top-$k$ choice. The router differs: Section~\ref{sec:30-blame} shows that the experts it keeps pass a gradient back through their shares. DeepSeek trained its indexer on a separate signal. During a dense warm-up, the main model's attention weights for query $t$, summed over heads and rescaled to sum to one, form a target $p_t$ over earlier tokens. DeepSeek's indexer scores each earlier token with the formula above, using a key from that token's own small indexer projection in place of a group average, and collects the scores in $I_t$. It minimizes
+\[
+ \mathcal L_I=\sum_t D_{\mathrm{KL}}\bigl(p_t\,\|\,\operatorname{softmax}(I_t)\bigr),
+\]
+the Kullback--Leibler divergence of Appendix~\ref{ch:A}, Section~\ref{sec:A-jensen}. Once sparse attention was on, it kept training on the same loss restricted to the selected tokens. Its input is detached, so the indexer loss does not change the main model. The main loss still cannot reach the indexer. Neither Qwen source says how its indexer is trained.
 
-A model can also learn to spend more tokens on one answer. \textcite{openai2024learning} describes reinforcement learning for longer reasoning but omits the full training procedure. Chapter~\ref{ch:27} describes DeepSeek-R1-Zero's\index{DeepSeek-R1-Zero} accuracy and format rewards. \textcite{guo2025deepseekr1}\index{Guo, Daya} report that responses grew longer during training. \textcite{snell2025scaling}\index{Snell, Charlie} tried two ways to spend extra time on a math problem. A verifier could score individual steps during search, or a model could revise its own answer. How best to spend a fixed budget depended on the difficulty of the problem.
+The indexer chooses where to read. A separate router chooses which experts process the result. In each expert layer of Qwen4-35B-A3B the router scores 256 experts for every token and keeps eight, and one shared expert runs on every token. Each expert has a hidden width of 512 \parencite{qwenteam2026qwen4}.
 
-\section{How many paths can you afford?}
-\conceptanchor{30-4}
-You could spend the same budget comparing partial solutions before finishing any of them. How many moves would you have to consider to save the path through 7?
+\checkit{In an omni model you notice that the router sends most speech tokens to one expert. How could you test whether that expert helps more with spoken questions than with written ones?}{Ask the same questions aloud and in writing. Score the answers with the expert on and off. To switch it off, set its router score to $-\infty$ before the top-$k$ step, so the next-best expert takes its slot. A larger drop for spoken questions suggests specialization. Check whether token frequency, position or expert load could explain the difference.}
 
-In \textbf{Tree of Thoughts}\index{Tree of Thoughts}, a program proposes several partial solutions, evaluates them, and decides which to extend \parencite{yao2023tree}\index{Yao, Shunyu}. A partial solution might be an arithmetic operation or an entire paragraph. The program can return to an earlier choice. In the Game of 24 you combine four numbers using $+,-,\times,/$ to make 24. Our puzzle uses exact arithmetic in place of a language model so we can count the work.
+\subsection{Pricing one invented recording}
+Fewer video frames save work, and they also miss events. This subsection prices both for one invented recording, using Qwen3.5-Omni's audio rate and, as if an omni model used them, Qwen4's widths and sparse budget.
 
-Keep at most $k$ paths at each depth. This is the beam search named\index{beam search} in Chapter~\ref{ch:16}, here with width $k$. After $t$ moves the paths occupy an array of shape $b_t\times(t+1)$, with $b_0=1$. Each candidate next move is a proposal. Generate both moves for every row, sort by distance from 14, and keep the first $b_{t+1}=\min(k,2b_t)$ rows. Ties stay in generation order. The two paths to 8 occupy separate rows because we keep their histories. To save space, merge paths ending at the same number when that number and the moves left determine every possible continuation.
-
-For $d$ moves the number of proposals\index{beam search!proposal count} is $\sum_{t=0}^{d-1}2b_t$. In three moves a single path with both options scored costs $2+2+2=6$ proposals. Width two costs $2+4+4=10$ and still fails. Width four costs $2+4+8=14$ and finds the solution. Nothing drops out before the final move, so this costs as much as full search.
-
-With no limit the sum is $2^{d+1}-2$. For ten moves that's 2,046 proposals. A fixed width bounds the count by $2kd$, at most 40 for width two over ten moves.
-
-What if we first work backward one step? Give 7 and 11 priority\index{search by working backward} after move two. Width two now keeps 7 and 10. The same ten proposals suffice, plus the cost of computing and checking the two possible predecessors. That extra line helps because it answers a precise question about the last move. This check plays the role of a value estimate and is exact for the last move. AlphaGo needs a learned estimate much earlier in a game.
-
-For a language model, count tokens as well as proposals\index{inference-time compute!token cost}. Suppose each proposal takes 12 generated tokens. A single three-step answer costs 36 tokens. Writing one more 12-token check brings it to 48. Width one tries both moves each turn. Its six proposals cost 72 tokens. Independent proposals can run at the same time, but a final check must wait for the answer. Elapsed time and total work can differ greatly.
-
-\Needspace{11\baselineskip}
-What does each extra slot or check buy? The counts exclude model-based scoring.
-
+At 6.25 audio entries a second \parencite{qwenteam2026qwen35omni}, 80 seconds contribute 500 entries. Imagine a visual encoder that yields 64 vectors per sampled frame at two frames per second, and add 60 text positions. Ignoring timestamp strings and boundary tokens, the sequence has
+\[
+ T=500+80\cdot 2\cdot64+60=10{,}800.
+\]
+Halving the frame rate gives $T=500+80\cdot64+60=5{,}680$, a cut of 47\%. Causal full attention\index{attention!computational cost} scores every query against itself and every earlier key, $T(T+1)/2$ pairs per head, so one head's count falls to about $(5{,}680/10{,}800)^2\approx0.28$ of the original, a 72\% saving. Sparse attention keeps the frames. A query at position $n$, counting from 1, reads up to 512 complete groups of four among the first $n$ tokens, plus the zero to three tokens of the unfinished last group, at most 2,051 in all. The first 2,051 queries have no more tokens than that and read them all. The sum is about 20.0 million pairs, 34\% of the causal count.
 \begin{center}
-\begin{tabular}{@{}llll@{}}
+\begin{tabular}{lrrr}
 \toprule
-Width & Work & Token cost & Reaches 14? \\
+Setup & Positions $T$ & Causal pairs per head & Share of first row\\
 \midrule
-1 & 6 proposals & 72 & No \\
-2 & 10 proposals & 120 & No \\
-2, backward & 10 proposals + 2 checks & 120 + check cost & Yes \\
-4 & 14 proposals & 168 & Yes \\
+2 frames/s, full attention & 10,800 & 58,325,400 & 100\%\\
+1 frame/s, full attention & 5,680 & 16,134,040 & 28\%\\
+2 frames/s, sparse & 10,800 & 20,035,400 & 34\%\\
 \bottomrule
 \end{tabular}
 \end{center}
+At two frames a second starting from 0, the camera takes frames at 0.5 and 1 s, so the frame at 0.8 s assumed in Section~\ref{sec:30-system} never exists. A flash lasting from 0.8 to 0.9 seconds\index{video frame sampling} falls between those two frames, and between 0 and 1 s at one frame a second. Even perfectly synchronized clocks can't supply an image the camera never took. The sparse row keeps every frame; its risk is that the indexer skips the one that matters.
 
-\checkit{Both winning searches reach 14. How many tokens can the two backward checks use together before width two loses its cost advantage?}{The searches tie at $168-120=48$ tokens for the checks. At 12 tokens per check, width two spends $120+24=144$ tokens and saves 24.}
+\checkit{A recording is full of flashes lasting 0.1 seconds. Which row of the table would you choose, and what does a fix cost?}{None of the rows is safe. At two frames a second a 0.1-second flash can fall between frames, as the one at 0.8 s does. If each frame is an instant, only at ten frames a second or more is a frame sure to land inside every such flash. Sampling the whole recording that fast gives $T=500+80\cdot10\cdot64+60=51{,}760$ positions. Full causal attention would score $51{,}760\cdot51{,}761/2\approx1.34$ billion pairs per head, 23 times the first row. Sparse attention still reads at most 2,051 tokens per query, about 104 million pairs, so the sparse budget is what makes the faster frame rate affordable. Sampling faster only around likely events would cost less.}
 
-\labsection{Save the path through seven}
-Can you keep the path through 7 with room for only two paths? Run \texttt{python labs/30.py}. The \textbf{width}\index{beam search!width} limits how many paths survive each turn. Every move you consider counts as a \textbf{proposal}, even if you discard it.
+The sparse row does not avoid quadratic work. With groups of four, a query near the end of the sequence scores up to 2,700 groups, and over the whole causal sequence the indexer computes about 14.6 million group scores per indexer head. That is comparable to the selected pairs and still grows with $T^2$. The saving comes from the expensive step. A dot product of two lists of $n$ numbers takes $n$ multiply-adds. Each indexer score uses 128 numbers per head and four heads, about 7.5 billion multiply-adds per layer. The selected attention uses 16 heads of 256 numbers for both the scores and the weighted sum, about 164 billion. Dense causal attention at the same widths would need about 478 billion. Summed over the sequence, the indexer's $T^2$ term overtakes the selected attention only past about 262,000 tokens. At this length, then, sparse reading cuts the attention arithmetic to about a third. Latency also depends on causal masks, how the work is fused into kernels and the cached states the layers keep.
 
-Widths one and two spend 6 and 10 proposals and both end at 13. Width four spends 14 and finds 14.
+\subsection{Shapes through one sparse layer and one expert layer}
+The table follows the 10,800 positions through one sparse-attention layer and one expert layer. The widths come from the Qwen4 card \parencite{qwenteam2026qwen4}; the sequence is invented for this example. Each of the two key and value heads is shared by eight query heads. The table shows one hidden-state stream. Qwen4 starts each token with four copies of its 2,048-number embedding and mixes them with gates before each block \parencite{huggingface2026qwen4}, so the four streams together hold about 88.5 million numbers.
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Step & Shape & Size\\
+\midrule
+Hidden states & $10{,}800\times2{,}048$ & 22.1 million\\
+Queries & $10{,}800\times16\times256$ & 44.2 million\\
+Keys, values (each) & $10{,}800\times2\times256$ & 5.5 million\\
+Indexer queries & $10{,}800\times4\times128$ & 5.5 million\\
+Group keys & $2{,}700\times128$ & 0.35 million\\
+Chosen groups & $10{,}800\times512$ indices & up to 2,051 tokens per query\\
+Router scores & $10{,}800\times256$ & 2.8 million\\
+Routed pairs & $10{,}800\times8$ & 86,400 token-expert pairs\\
+Each expert & $2{,}048\to512\to2{,}048$ & per routed token\\
+\bottomrule
+\end{tabular}
+\end{center}
+Selection saves arithmetic and memory reads, not memory capacity. Any earlier group could be chosen later, so each sparse layer must keep every key and value. Ten sparse layers store $10\times10{,}800\times2\times256\times2\approx110.6$ million numbers, about 221 MB at two bytes each, plus about 3.5 million numbers in the indexer's 27,000 group keys. A Gated DeltaNet layer instead updates a fixed state with the same work at every token. Each of its 32 value heads keeps a $128\times128$ state, so the 30 such layers hold about 15.7 million numbers whether the recording lasts one second or eighty. Forty full-attention layers with the same key and value heads would cache about 442 million numbers. The expert layers trade the other way. Each token uses 9 of the 257 expert blocks in a layer, but all 257 must stay in memory. The experts explain most of the gap between the 35 billion main parameters and the 3 to 4 billion used per token, and the n-gram table adds about 20 billion more to storage. In memory terms, the DeltaNet layers stay flat, the attention cache grows with the recording and the expert weights dominate.
 
-With one move left, you can win only from 7 or 11. At width two this hint changes the list after move two from $[10,8]$ to $[7,10]$. The script works backward from 14, checking two possible last moves in addition to the ten forward proposals.
+\section{One answer position by hand}\label{sec:30-toy}
+Return to the toy network. The two weighted averages turned the times $0.2$ and $0.8$ seconds into reads of $0.35$ and $0.65$, closer together. Doubling the difference got the gap back. When does that recovery work, and what does it do to a clock error?
 
-Does a third slot help? Both paths to 8 survive, crowding out 7. Merge equal values\index{beam search!merging paths} and the list after move two changes from $[10,8,8]$ to $[10,8,7]$. Both runs cost 12 proposals, but only the second one wins. The assertions check the paths, lists after move two and costs.
+In attention each position offers a key, saying what it holds, and a value, the content it passes on. A query says what a position is looking for, and its dot product with each key sets a score. Give the click and the flash keys $k_c=(1,0)^\top$, $k_f=(0,1)^\top$ and scalar values equal to their times $t_c,t_f$. Think of these as positions already processed by encoders. The keys have $d_k=2$ entries, and attention divides each dot product by $\sqrt{d_k}=\sqrt2$. Let the click's and the flash's queries be $q_c=(\sqrt2\log 3,0)^\top$ and $q_f=(0,\sqrt2\log 3)^\top$. Their scaled dot products with the keys give scores $(\log 3,0)$ and $(0,\log 3)$, which softmax turns into the three-to-one votes. For simplicity each event reads the other in both directions. Causal attention, used in Section~\ref{sec:30-cost}, lets a position read only itself and earlier ones. Under that mask the earlier event reads only its own time and the later one keeps three quarters of its own, so $r_f-r_c=0.75(t_f-t_c)$ in either order. That is still a pure rescaling, so the conclusions below hold. The two-way reads are
+\[
+ \begin{bmatrix}r_c\\r_f\end{bmatrix}
+ =\begin{bmatrix}0.75&0.25\\0.25&0.75\end{bmatrix}
+ \begin{bmatrix}t_c\\t_f\end{bmatrix},\qquad
+ d=2(r_f-r_c)=t_f-t_c.
+\]
+Subtract the first row from the second. The coefficients are $(-0.5,0.5)$, so doubling cancels the mixing exactly, but only because each event kept three quarters of its own time. Let each query give its own event the weight $w$ and the other event $1-w$. Then
+\[
+ r_f-r_c=(w-(1-w))t_f+((1-w)-w)t_c=(2w-1)(t_f-t_c).
+\]
+A clock shift shared by both devices cancels for every $w$. To recover the gap\index{multimodal timing!recovering a time gap}, divide by $2w-1$. At $w=0.51$ that multiplies any error in the difference by $50$. A trained network would have to learn this rescaling, and the factor of 50 shows how fragile it can be. At $w=0.5$ the rows coincide and the gap disappears. (Optional, with Appendix~\ref{ch:A}, Section~\ref{sec:A-eigen}: the matrix has eigenvectors $(1,1)^\top$ and $(1,-1)^\top$, with eigenvalue 1 for a common shift and $2w-1$ for a difference.)
 
-\checkit{Change the target to 16 and allow at most two doublings in three moves. Both paths reach 8 after two moves. What could go wrong if you kept only the first path you found?}{From $2\to5\to8$ you can double to reach 16. From $2\to4\to8$ you've used both doublings and can only add three. If you keep just this second path, you lose the winning move. Track the number of doublings left as well as the current value.}
+Now shift only the click by $\delta$. The difference $t_f-t_c$ falls by $\delta$ before any weight acts, and every later step only rescales that difference. The recovered gap is $t_f-t_c-\delta$ for every $w$, and no choice of downstream weights can separate $\delta$ from the true gap. With $\delta=1$, $d=0.6-1=-0.4$, the opening's result. This is the formal answer to the chapter's question: a network that reads only timestamps inherits the offset whole.
 
-Here we can check a finished path by replaying three moves. What if the only way to check a proposed program is to run it on a handful of examples?
+\subsection{Which experts decide the answer?}
+Return to $w=0.75$. For $t_c=0.2$ and $t_f=0.8$ seconds, $d=0.6$. Supply it to three experts with gains $4,2,-1$. As in Chapter~\ref{ch:25}, let a fixed router give the scores\index{mixture of experts!temporal reasoning} $(\log 3,0,-2)$, keep the top two and normalize over those two. The shares $0.75$ and $0.25$ match the attention weights only because both calculations start with $\log 3$ and zero. They come from different parts of the model, and a real router computes its scores from the hidden state. The answer logit is
+\[
+ a=0.75(4d)+0.25(2d)=3.5d=2.1,\qquad p=\sigma(a)\simeq 0.891.
+\]
+The model gives the click about an 89 percent chance of coming first. The gains are hand-picked, and nothing shows that this probability is calibrated on real recordings. Trace the two solid paths in the figure.
+
+Because $a=3.5d=3.5(t_f-t_c)$, the whole toy is one multiplication followed by a sigmoid, $p=\sigma(3.5(t_f-t_c))$. As the opening warned, attention and routing collapse into that one multiplication, so the toy cannot show their benefit. In a trained model they would not collapse. Queries come from each token's hidden state, so the share $w$ depends on the content, and router scores depend on the token, so different inputs reach different experts. Those content-dependent choices are what would let a model compare lips with voice and notice a shift. The toy freezes them to keep the arithmetic visible.
+
+\begin{visual}
+% figure-id: 30-3
+\begin{tikzpicture}
+\node[box] (q) at (0,0) {Two reads\\$0.35,\ 0.65$};
+\node[hot] (d) at (3,0) {Double gap\\$d=0.6$};
+\node[expertbox] (a) at (6.8,1.7) {$4d=2.4$\\Score $\log 3$};
+\node[expertbox] (b) at (6.8,0) {$2d=1.2$\\Score 0};
+\node[expertbox,fill=white,dashed] (c) at (6.8,-1.7) {$-d$ skipped\\Score $-2$};
+\node[hot] (o) at (10.8,0) {Logit $2.1$};
+\draw[flow] (q.east) to[bend left=12] (d.west);
+\draw[flow,thick] (d.east) to[out=20,in=180] (a.west);
+\draw[flow] (d.east) to[bend right=10] (b.west);
+\draw[dashed,ink] (d.east) to[out=-35,in=180] (c.west);
+\draw[flow,line width=2.4pt] (a.east) to[out=0,in=140] node[note,above=5pt,sloped] {$0.75$}(o.west);
+\draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$0.25$}(o.west);
+\end{tikzpicture}
+\caption{Attention combines evidence from two times. The router uses the two highest scores to mix the experts' answers. How much does the third gain contribute?}
+\end{visual}
+
+\section{Which parameters receive blame?}\label{sec:30-blame}
+The first expert favored the correct answer more strongly. Training has to decide whether to raise or lower its router score, so look at what happens when the two experts share the vote differently.
+
+The click came first, so the loss is $\mathcal L=-\log p=-\log 0.891\approx0.116$, a penalty that grows as $p$ falls. Its gradient says which way to nudge each score to shrink it. Inside a fixed selected set\index{expert routing!gradient}, $\partial\mathcal L/\partial a=-(1-\sigma(a))=p-1$. Call the first router score $z_1$, with the second fixed at zero. The first expert's share, $g_1$ in Chapter~\ref{ch:25}, is then $g=\sigma(z_1)$. Since $a=4dg+2d(1-g)$, a change in $g$ changes $a$ at rate $2d$. Multiplying by the sigmoid's slope $g(1-g)$ and the loss derivative gives
+\[
+ \frac{\partial\mathcal L}{\partial z_1}
+ =(p-1)(4d-2d)\,g(1-g)\approx(-0.109)(1.2)(0.1875)\approx -0.02455.
+\]
+A descent step subtracts this negative number. The first expert gains weight because it favors the correct answer more strongly.
+
+That derivative holds only away from a routing boundary\index{expert routing!selection boundary}. The other two scores are 0 and $-2$. If $z_1$ falls below $-2$, the first expert drops out and the $-1$ expert takes its slot, so the answer jumps. Just above the tie the shares $(0.119,0.881)$ give $a\approx1.343$ and $p\approx0.793$. Just below, experts 2 and 3 give $a\approx0.986$ and $p\approx0.728$. At the tie itself the derivative is undefined. The gains learn the same way. A kept gain's gradient is the loss slope times its share times $d$, so the first gain gets $(p-1)(0.75)d$. While the third expert sits out, its gain gets zero task gradient, although the expert might still help. The lab checks both. Noise and load balancing in Chapter~\ref{ch:25} give rarely selected experts a chance to train.
+
+\checkit{Suppose training produced experts for which, at $d=0.6$, changing the first expert's share from $75\%$ to $50\%$ leaves the logit unchanged. What does that tell you about the two active experts?}{They give the same answer. For a nonzero gap, that means their gains are equal. Moving weight between them has no effect, so even a wrong prediction gives the router zero gradient here.}
+
+\labsection{Break the alignment}
+Which change will fool the experts, shifting both clocks or just one? Run \texttt{python labs/30.py}. The lab builds the toy model from Section~\ref{sec:30-toy}. The click and the flash each give their own time three votes and the other one vote. The script doubles the difference between those reads, multiplies it by the gains $4,2,-1$ and lets the router keep the two highest scores in $(\log 3,0,-2)$. It reports the model's chance that the click came first, then swaps the times and finally sets both to zero.
+
+The answer probability should move from about $0.891$ to $0.109$ to $0.5$. Adding the same offset to both clocks leaves the answer at $0.891$, since only the difference matters. Move just the click\index{clock offset} to 1.2 seconds and the probability drops to $0.198$, which is $\sigma(3.5\times(-0.4))$. The microphone error has reversed the prediction. The script builds the queries and keys of Section~\ref{sec:30-toy} and checks that their scaled scores are $(\log 3,0)$. It checks at three pairs of times that the whole toy equals $\sigma(3.5(t_f-t_c))$, and that moving only the click by $\delta$ moves the recovered gap by $-\delta$ at $w=0.51$ and at $w=0.75$. At $w=0.51$ it also checks that the reads differ by only $0.02\times0.6$, the source of the factor of 50. To see the gap vanish, set \texttt{OWN\_SHARE} to $0.5$ and the first line prints $0.5$.
+
+The script tests delays on either side of a tie and checks that softmax handles large scores without overflow. It prints $-0.024547$ twice, once from the centered difference of Chapter~\ref{ch:2} and once from the formula. Then it watches the first expert lose its slot. Dropping its score from $-1.9$ to $-2.1$ moves the answer from about $0.795$ to $0.728$, and right at the tie the printout shows the jump from $0.793$ to $0.728$. At $-3$ the skipped derivative is zero, and the expert stays out of the mixture.
+
+The microphone only needs to run $0.6$ seconds ahead to make the recorded times equal, and the model then returns $0.5$. If one clock slowly gains or loses time against the other, the offset changes during the recording. When clocks drift, have the program report a tie whenever the gap is smaller than the likely timing error. A shared sync event or a check against the content, like the lip and voice checks at the start of the chapter, is the better repair.
+
+For every $w$ the recovered gap is the true gap minus $\delta$; the derivation shows it, and the lab checks $w=0.51$ and $0.75$. No amount of extra computation on these two times can recover an offset the data never recorded. A puzzle whose every step can be checked is a different matter. Could a fixed network answer better if it spent more work before it committed?
 
 \primaryreading
-\paper{https://doi.org/10.1038/nature16961}{Silver et al., 2016}{Mastering the game of Go with deep neural networks and tree search}{Trace how a rollout and a value estimate contribute to one search.}
-\paper{https://doi.org/10.1038/nature24270}{Silver et al., 2017}{Mastering the game of Go without human knowledge}{Find how search visits become targets for the policy network.}
-\paper{https://doi.org/10.1126/science.aar6404}{Silver et al., 2018}{A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play}{Find the two training targets that come from a game of self-play.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2022/hash/9d5609613524ecf4f15af0f7b31abca4-Abstract-Conference.html}{Wei et al., 2022}{Chain-of-thought prompting elicits reasoning in large language models}{Compare the prompts for the same arithmetic task with and without intermediate steps.}
-\paper{https://openreview.net/forum?id=1PL1NIMMrw}{Wang et al., 2023}{Self-consistency improves chain of thought reasoning in language models}{Check how the authors group sampled solutions before voting.}
-\paper{https://proceedings.neurips.cc/paper_files/paper/2023/hash/271db9922b8d1f4dd7aaef84ed5ac703-Abstract-Conference.html}{Yao et al., 2023}{Tree of thoughts: Deliberate problem solving with large language models}{Follow one partial solution to the Game of 24 through proposal and evaluation.}
+\paper{https://doi.org/10.48550/arXiv.2509.17765}{Xu, Guo, Hu, et al., 2025 preprint}{Qwen3-Omni technical report}{Find what the Talker uses and why the authors stopped feeding it the Thinker's text representations.}
+\paper{https://doi.org/10.48550/arXiv.2604.15804}{Qwen Team, 2026a preprint}{Qwen3.5-Omni technical report}{Read Section 2.4 for what the Talker receives, since the Figure 2 caption words it differently, then the sections on audio, timestamps and hybrid MoE. Separate reported measurements from architectural descriptions.}
+\paper{https://doi.org/10.18653/v1/2025.acl-long.1126}{Yuan et al., 2025}{Native sparse attention: Hardware-aligned and natively trainable sparse attention}{Compare the blocks chosen for detailed attention with the blocks summarized by compression.}
 
 \furtherreading
-\further{lu2024autopsv}{Trains a verifier to judge intermediate reasoning steps and tests how well it selects a solution.}
-\further{schrittwieser2020mastering}{Shows how MuZero predicts the consequences of a move while searching with a learned model.}
-\further[Section 5.4]{russell2021artificial}{Works through Monte Carlo tree search and the tradeoff between trying new moves and revisiting promising ones.}
+\further{tian2026roma}{Builds a streaming assistant that aligns dense audio with discrete video frames and uses a separate head to decide when to speak.}
+\further{zeghidour2022soundstream}{Builds a streaming neural audio codec on residual vector quantization, where each codebook encodes what the earlier ones left out, the same coarse-then-detail idea as the Talker's speech codes.}
+\further{gao2019coseparating}{Uses objects visible in a video to separate the sounds they make.}
+\further{owens2018audiovisual}{Trains a network to detect a shift in a video's soundtrack, the same kind of timing error the lab introduces.}
 
-\nocite{silver2016mastering,silver2017masteringgo,silver2018general,wei2022chain,wang2023self,yao2023tree}
+\nocite{xu2025qwen3omni,qwenteam2026qwen35omni,yuan2025native}
 \chapterrefs
