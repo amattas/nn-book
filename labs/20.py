@@ -52,7 +52,7 @@ if __name__ == "__main__":
     assert np.allclose(gains, [-1 / 6, 0.5, 1.0]), gains
     d = a.sum(axis=1) ** (-0.5)
     plain = np.linalg.eigvalsh(d[:, None] * a * d[None, :])
-    print("gains without self-loops", plain.round(4))
+    print("gains without self-loops", plain.round(4) + 0.0)  # + 0.0 prints -0 as 0
     assert np.allclose(plain, [-1.0, 0.0, 1.0]), plain
     for v, kept in [(np.ones(3), 0.995), (np.array([1.0, -1.0, 1.0]), 0.29)]:
         ratio = np.linalg.norm(s @ v) / np.linalg.norm(v)
