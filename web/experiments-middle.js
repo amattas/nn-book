@@ -6,8 +6,8 @@
     [['History', ['the cat', 'the the']]], history => {
       const repeated = history === 'the the';
       return repeated
-        ? 'the: −1 + 0.4 = −0.6 → add 0.06. The cat row stays put.'
-        : 'the: −1 → add 0.10. cat: 0.4 → subtract 0.04.';
+        ? 'the: (−0.225, 0) + (0, 0.225) = (−0.225, 0.225) → add (0.02, −0.02). The cat row stays put.'
+        : 'the: (−0.615, 0) → add (0.06, 0). cat: (0, 0.615) → subtract (0, 0.06).';
     });
 
   experiment('12-1', 'Can the average tell you which sensor ran hot?',
@@ -170,7 +170,7 @@
 
   experiment('19-1', 'How many embedding rows does lower need?',
     [['Merges applied', [0, 1, 2]]], count => {
-      const ids = {l: 1, o: 2, w: 3, e: 5, r: 9, lo: 11, low: 12};
+      const ids = {l: 108, o: 111, w: 119, e: 101, r: 114, lo: 256, low: 257};
       const pieces = [...'lower'];
       for (let i = 0; i < Number(count); i++) pieces.splice(0, 2, pieces[0] + pieces[1]);
       return pieces.join(' · ') + ' → ' + pieces.length + ' pieces. Example IDs: ' +

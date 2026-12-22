@@ -313,6 +313,21 @@ if __name__ == "__main__":
     learned = averages(theta)[2]
     print(f"parity: even pictures hold {start:.3f} before, {learned:.3f} after 500 steps")
     assert np.isclose(start, 0.5) and round(learned, 3) == 0.976, f"{start=}, {learned=}"
+    # The learned rules: hidden links and bias near 4.25, everything visible near -2.
+    print(f"parity: hidden links and bias {theta[:4].round(2)}, visible biases and pairs {theta[4:].round(2)}")
+    assert np.allclose(theta[:4], 4.25, atol=0.01), f"{theta[:4]=}"
+    assert np.allclose(theta[4:], -2, atol=0.01), f"{theta[4:]=}"
+    log_weight = {
+        tuple(x): np.log(np.exp(features[(V == x).all(axis=1)] @ theta).sum())
+        for x in product((-1, 1), repeat=3)
+    }
+    even_logs = [log_weight[tuple(x)] for x in even]
+    one_black = [log_weight[x] for x in [(1, -1, -1), (-1, 1, -1), (-1, -1, 1)]]
+    all_black = log_weight[1, 1, 1]
+    assert np.allclose(even_logs, 8.5, atol=0.05), f"{even_logs=}"
+    assert np.allclose(one_black, 4.7, atol=0.05), f"{one_black=}"
+    assert np.isclose(all_black, 5.0, atol=0.05), f"{all_black=}"
+    assert np.exp(min(even_logs) - max(*one_black, all_black)) > 30
     # Generate: Gibbs-sample the trained machine and count even samples.
     rng = np.random.default_rng(0)
     pair_index = [(0, 1), (0, 2), (1, 2)]

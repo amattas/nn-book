@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MIT
 """Lab 04. A tiny lexical index, its cosine gradient, and a rank-one projection.
 
-Try: Add a fourth column, [1, 1], to B so a second report uses both words.
-Print the singular values. Does the gap between them grow?
+Try: At the end of the script, add a second report that uses both words:
+    B4 = np.column_stack((B, [1, 1]))
+    print(np.linalg.svd(B4, compute_uv=False))
+Compare with the singular values of B printed above. Does the gap between
+them grow?
 """
 
 import numpy as np

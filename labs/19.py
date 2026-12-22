@@ -2,7 +2,9 @@
 """Lab 19. Learn byte merges, compare three segmentation rules, then
 differentiate a two-path unigram lattice and count multimodal positions.
 
-Try: Add lowly to the low words and learn three merges. Which merge comes third, and why?
+Try: At the end of the script, add lowly to the low words and learn three merges:
+    print(learn(["low", "low", "lower", "lowest", "lowly"], 3)[0])
+Which merge comes third, and why?
 """
 
 from collections import Counter

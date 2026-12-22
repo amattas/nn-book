@@ -32,6 +32,7 @@ def words(value):
         (r"\&", "&"),
         (r"\ln", "ln"),
         (r"\bar", ""),
+        (r"\dot h", "dh/dt"),
     ]:
         value = value.replace(tex, plain)
     return "".join(c for c in value.casefold() if c.isalnum())

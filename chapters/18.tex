@@ -108,6 +108,7 @@ The first three columns reappear in Figure~\ref{fig:18-2}. In general, for a pre
 \item Repeating $c$ adds $p_{nb}(\ell)\,p_t(c)$ to $p_{nb}(\ell)$ and $p_b(\ell)\,p_t(c)$ to $p_{nb}(\ell c)$.
 \item Any other letter $k$ adds $(p_b(\ell)+p_{nb}(\ell))\,p_t(k)$ to $p_{nb}(\ell k)$.
 \end{itemize}
+Before the first frame the empty prefix has $p_b=1$ and $p_{nb}=0$, and it is the only prefix. It has no last letter, so only the first and third rules apply to it. After each frame, keep the prefixes with the largest $p_b+p_{nb}$, as many as the beam width.
 
 A beam of width two keeps the empty prefix and A at every frame and finds A at $0.688$. A beam of width one drops A after frame 1, because $0.6$ beats $0.4$. Only the empty prefix survives, and a fresh A started from it gets $0.6\times0.4=0.24$ at frame 2 and $0.36\times0.4=0.144$ at frame 3, losing each time. The search returns the empty text at $0.216$, the same mistake as best-path decoding. The lab checks both widths.
 
@@ -221,7 +222,7 @@ with terms outside the table set to zero. The product $f_{t,s}\beta_{t,s}$ is th
 
 For A, the backward row at frame 2 is $(0.4,1,0.6)$. Before A, the last frame must bring the A. While writing A, either symbol finishes the job. After A, only a blank does. The products with the forward row $(0.36,0.4,0.24)$ are $0.144$, $0.4$ and $0.144$. Their sum is $0.688$, as it must be at every frame, and the middle cell gives the posterior $0.4/0.688$ found above.
 
-On the 3000-frame recording, $\beta$ underflows just as $f$ does, and $f_{t,s}\beta_{t,s}/P(y\mid x)$ becomes $0/0$. Run the backward table in log space with the same log-sum-exp. Then add $\log f_{t,s}+\log\beta_{t,s}-\log P(y\mid x)$, combine the positions $s$ that bear symbol $k$ with log-sum-exp, and exponentiate only the result, a posterior between 0 and 1. \textcite{graves2006connectionist} instead rescaled each row of both tables to sum to one and kept track of the scale factors.
+On the 3000-frame recording, $\beta$ sticks at the floor just as $f$ does. In almost every frame the products $f_{t,s}\beta_{t,s}$ round to zero while the stored $P(y\mid x)$ stays near $1.5\times10^{-323}$, so the posteriors there come out 0 and the gradient is wrong without any error or NaN. Run the backward table in log space with the same log-sum-exp. Then add $\log f_{t,s}+\log\beta_{t,s}-\log P(y\mid x)$, combine the positions $s$ that bear symbol $k$ with log-sum-exp, and exponentiate only the result, a posterior between 0 and 1. \textcite{graves2006connectionist} instead rescaled each row of both tables to sum to one and kept track of the scale factors.
 
 Both tables cost $O(T(U+1))$ time and memory, and spreading the posteriors over the $T\times K$ gradient adds $O(TK)$. At each frame, a symbol's score rises when its share among the paths that spell the transcript exceeds the model's own probability for it, and falls when the share is smaller.
 
@@ -233,7 +234,14 @@ The opening named two limits of CTC. AA needs a separator frame, and each frame'
 
 Could a single frame now spell AA? Trace it before reading on. The grid has $1\times3$ cells, one for each count $u=0,1,2$ of letters written. The only path writes A at cell $(t,u)=(1,0)$, writes A again at $(1,1)$, then writes a blank at $(1,2)$, which ends the frame. With made-up outputs of $0.8$, $0.5$ and $0.9$ for those three steps, $P(\mathrm{AA}\mid x)=0.8\times0.5\times0.9=0.36$, while CTC gives AA zero on one frame. The second A's $0.5$ comes from a cell whose prediction network has already seen one A, so the model can make a repeat more or less likely than a first letter.
 
-The sums run over a $T\times(U+1)$ grid with forward and backward tables like CTC's, but every grid cell needs its own $K$-way softmax, so training holds a $T\times(U+1)\times K$ array. \textcite{graves2013speech}\index{Mohamed, Abdelrahman}\index{Hinton, Geoffrey E.} trained deep bidirectional LSTMs on TIMIT with CTC and with a transducer. Their lowest phoneme error, $17.7\%$, came from a transducer that started from the weights of a CTC-trained network and a pretrained prediction network. In 2019 Yanzhang He and 19 colleagues at Google ran a transducer entirely on a phone, writing text as the user spoke without sending audio to a server \parencite{he2019streaming}.
+One common way to combine the networks scores cell $(t,u)$ with $z_{t,u}=W_z\tanh(W_hh_t+W_gg_u)$, where $h_t$ is the encoder row written as a column, $g_u$ is the prediction network's state after $u$ letters and the three matrices are learned. The result has $K$ entries. Let $P_{t,u}$ be the softmax of $z_{t,u}$, and let $a_{t,u}$ be the total probability of reaching cell $(t,u)$ before its next output. Start with $a_{1,0}=1$ and treat entries outside the grid as zero. For every other cell,
+\[
+ a_{t,u}=a_{t-1,u}P_{t-1,u}(\_)+a_{t,u-1}P_{t,u-1}(y_u),\qquad
+ P(y\mid x)=a_{T,U}P_{T,U}(\_).
+\]
+In the example $a_{1,1}=0.8$ and $a_{1,2}=0.4$, and the last blank gives $0.4\times0.9=0.36$.
+
+The sums run over a $T\times(U+1)$ grid with a forward table like this one and a matching backward table, but every grid cell needs its own $K$-way softmax, so training holds a $T\times(U+1)\times K$ array. \textcite{graves2013speech}\index{Mohamed, Abdelrahman}\index{Hinton, Geoffrey E.} trained deep bidirectional LSTMs on TIMIT with CTC and with a transducer. Their lowest phoneme error, $17.7\%$, came from a transducer that started from the weights of a CTC-trained network and a pretrained prediction network. In 2019 Yanzhang He and 19 colleagues at Google ran a transducer entirely on a phone, writing text as the user spoke without sending audio to a server \parencite{he2019streaming}.
 
 \Needspace{8\baselineskip}
 \section{How much can you learn without careful transcripts?}\label{sec:18-hide}
@@ -246,7 +254,7 @@ Alexei Baevski\index{Baevski, Alexei}, Yuhao Zhou\index{Zhou, Yuhao}, Abdelrahma
 
 Learned filters slide along the waveform, as in the convolutions of Chapter~\ref{ch:7}, and produce one 512-wide vector per stretch, about 20 milliseconds or 320 samples apart, the same spacing as the toy's frames. To hide stretches, the authors chose about $6.5\%$ of positions as starting points and covered each start and the nine positions after it. The spans overlap, and about half of all positions end up hidden. Every hidden position receives the same learned mask vector. A context network then lets every position score and read every other, like the translator of Chapter~\ref{ch:17} reading its notes but within one sequence. This is self-attention, previewed here and taught in Chapter~\ref{ch:21} as part of the Transformer. It outputs a context vector $c$ of width $d$ at each position and has to infer a hidden stretch from the sound around it. In shapes, a clip of $N$ samples becomes $T\approx N/320$ rows of width 512, masking replaces about half of those rows, and the context network returns a $T\times d$ array.
 
-A separate branch reads the original, uncovered vectors and turns each into a code. This \textbf{quantization}\index{quantization!speech} step picks one entry from each of two learned lists of 320 representative vectors called \textbf{codebooks}\index{codebooks}, joins the two entries and maps them linearly to width $d$. The result $q$ is a vector, not the second distribution $q$ of other chapters. Two lists of 320 give $320^2=102{,}400$ possible codes. Picking an entry is a discrete choice with no slope. The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. Adding random noise from a Gumbel distribution to each entry's score and taking the largest picks entries in proportion to their softmax probabilities. The forward pass uses that hard pick. The backward pass uses the slopes of a softened pick, the softmax of the noisy scores divided by a temperature $\tau_G$, which the base model lowered from 2 to 0.5 during training. Figure~\ref{fig:18-3} follows one hidden stretch through both branches.
+A separate branch reads the original, uncovered vectors and turns each into a code. This \textbf{quantization}\index{quantization!speech} step picks one entry from each of two learned lists of 320 representative vectors called \textbf{codebooks}\index{codebooks}, joins the two entries and maps them linearly to width $d$. The result $q$ is a vector, not the second distribution $q$ of other chapters. Two lists of 320 give $320^2=102{,}400$ possible codes. A learned linear map turns each 512-wide vector into $2\times320$ scores, one per entry in each codebook, and softmax within a codebook turns those scores into probabilities. Picking an entry is a discrete choice with no slope. The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. Adding random noise from a Gumbel distribution to each entry's score and taking the largest picks entries in proportion to their softmax probabilities. The forward pass uses that hard pick. The backward pass uses the slopes of a softened pick, the softmax of the noisy scores divided by a temperature $\tau_G$, which the base model lowered from 2 to 0.5 during training. Figure~\ref{fig:18-3} follows one hidden stretch through both branches.
 
 \begin{visual}
 % figure-id: 18-3
@@ -272,7 +280,7 @@ A separate branch reads the original, uncovered vectors and turns each into a co
 \node[left=1mm of q2,font=\sffamily\footnotesize] {target};
 \node[right=1mm of q5,font=\sffamily\footnotesize] {distractors};
 \node[hot,align=center,minimum width=30mm] (pick) at (8.3,-0.9) {Score $\cos(c,\cdot)/\tau$\\softmax over candidates\\loss $-\log$ share of $q$};
-\draw[flow] (c.east) to[out=0,in=90] (pick.north);
+\draw[flow] (c.east) -- (7.2,3.2) to[out=0,in=90] (pick.north);
 \draw[flow,dashed] (q5.south) .. controls (4.4,-3.0) and (7.4,-3.0) .. (7.4,-1.8 |- pick.south);
 \draw[flow,dashed] (q4.south) .. controls (3.3,-3.6) and (8.0,-3.6) .. (8.0,-1.8 |- pick.south);
 \draw[flow,draw=rust,very thick] (q2.south) .. controls (1.1,-4.0) and (8.6,-4.0) .. (8.6,-1.8 |- pick.south);

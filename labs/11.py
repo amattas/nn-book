@@ -12,7 +12,7 @@ contexts = ["eats", "sleeps", "stops", "parks"]
 counts = np.array([[9, 7, 1, 1], [7, 9, 1, 1], [1, 1, 9, 7], [1, 1, 7, 9.0]])
 
 
-def fit(width, counts, keep=None):
+def fit(width, counts, keep=None, steps=1000):
     """Return the loss before and after training, the cosines and the scores.
 
     keep is a 0/1 mask; a 0 removes that (word, context) cell from both the
@@ -37,7 +37,7 @@ def fit(width, counts, keep=None):
         ).sum() / total
 
     before = objective()
-    for _ in range(1000):
+    for _ in range(steps):
         scores = E @ U.T
         gradient = keep * ((counts + neg) / (1 + np.exp(-scores)) - counts) / total
         E, U = E - 0.5 * (gradient @ U), U - 0.5 * (gradient.T @ E)
@@ -99,6 +99,9 @@ if __name__ == "__main__":
     print("dog scores with dog-sleeps counted as zero", unseen[1].round(3))
     assert np.allclose(unseen[1], [0.989, -3.768, -1.067, -1.067], atol=0.001), unseen[1]
     assert unseen[1, 1] < unseen[1, 2:].min(), unseen[1]
+    # Its best score is log(0), so more steps push it lower still.
+    longer = fit(2, zero, steps=2000)[3]
+    assert longer[1, 1] < unseen[1, 1] - 0.5, longer[1]
 
     swapped = counts.copy()
     swapped[[1, 2]] = swapped[[2, 1]]
