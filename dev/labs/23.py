@@ -1,100 +1,182 @@
 # SPDX-License-Identifier: MIT
-"""Lab 23. Can a rank-one correction restore the route for a lost bag?
-
-Try: Set RANK to 16. What happens to adapter storage for the large layer?
-"""
+"""Lab 23. What one clue is worth, what pretraining hands to a new task, and
+how a fixed compute budget splits between weights and tokens."""
 import numpy as np
 
-RANK = 8
+STEPS = 200
 
-# Rows are desks (train, bus, ferry). Columns count coach, platform, dock.
-W = np.array([[.49, 1., 0.], [.51, 0., 0.], [0., 0., 1.]])
-x = np.array([1., 0., 0.])
-step = .25
-
-
-def quantize(matrix):
-    return np.clip(np.rint(matrix / step), -8, 7).astype(np.int8)
-
-
-q = quantize(np.array([3., -3.]))
-assert q.tolist() == [7, -8], f"{q=}"
-assert np.isclose(3 - q[0]*step, 1.25), f"{q=}"
-codes = quantize(W)
-base = codes * step  # Emulate four-bit values, without packing them.
-assert np.allclose(W @ x, [0.49, 0.51, 0.0]), f"{W=}, {x=}"
-assert np.allclose(base @ x, [0.5, 0.5, 0.0]), f"{base=}, {x=}"
-assert np.argmax(W @ x) == 1, f"{W=}, {x=}"
-assert np.argmax(base @ x) == 0, f"{base=}, {x=}"
-print("Coach scores:", W @ x, "rounded:", base @ x)
-
-# Fit the original scores on this one example by squared error.
-A = np.array([[1., 0., 0.]])
-B = np.zeros((3, 1))
+# Part 1. Two fixed-context probes on a balanced disambiguation task.
+# ('the', hidden word, right clue), class 0 = bat, 1 = bank
+samples = [("the", "bat", "flew"), ("the", "bank", "lent")] * 16
+y = np.array([int(word == "bank") for left, word, right in samples])
+t = np.eye(2)[y]
+left = np.ones((len(y), 1))
+right = np.array([[1 if clue == "lent" else -1] for _, _, clue in samples])
 
 
-def grads(A, B):
-    error = base @ x + B @ (A @ x) - W @ x
-    return np.outer(error, A @ x), np.outer(B.T @ error, x)
+def softmax(z):
+    p = np.exp(z - z.max(axis=1, keepdims=True))
+    return p / p.sum(axis=1, keepdims=True)
 
 
-dB0, dA0 = grads(np.zeros_like(A), np.zeros_like(B))
-assert not dB0.any(), f"{dB0=}"
-assert not dA0.any(), f"{dA0=}"
-dB, dA = grads(A, B)
-assert np.allclose(dB[:, 0], [0.01, -0.01, 0.0]), f"{dB=}"
-assert not dA.any(), f"{dA=}"
-B -= dB
-A -= dA
-corrected = base + B @ A
-assert A.size + B.size == 6, f"{A=}, {B=}"
-assert W.size == 9, f"{W=}"
-assert np.allclose(corrected, W), f"{corrected=}, {W=}"
-assert np.argmax(corrected @ x) == 1, f"{corrected=}, {x=}"
-print("After one step:", corrected @ x)
-
-# A second independent rounding error survives the same training example.
-target = W.copy()
-target[2, 2] = .94
-assert np.allclose(quantize(target) * step, base), f"{base=}, {step=}"
-assert np.allclose(target @ x, corrected @ x), f"{target=}, {x=}"
-assert np.linalg.matrix_rank(target - base) == 2, f"{target=}, {base=}"
-dock = np.array([0., 0., 1.])
-gap = (corrected @ dock - target @ dock)[2]
-assert np.isclose(gap, 0.06), f"{gap=}"
-print(f"Remaining dock error: {gap:.2f}")
-
-# Keep only the largest singular direction, this time fitting all columns.
-delta = target - base
-u, s, vt = np.linalg.svd(delta)
-best = s[0] * np.outer(u[:, 0], vt[0])
-residual = np.linalg.norm(delta - best)
-assert np.allclose(best @ dock, delta @ dock), f"{best=}, {dock=}"
-assert np.allclose(best @ x, 0), f"{best=}, {x=}"
-assert np.isclose(residual, np.sqrt(2) * 0.01), f"{residual=}"
-print(f"Best rank-one residual {residual:.5f}")
+def evaluate(x, w, y=y):
+    p = softmax(x @ w.T)
+    return p, -np.log(p[np.arange(len(y)), y]).mean()
 
 
-def storage(m, n, block=64, r=1):
-    weights = m*n
-    packed = (weights+1)//2
-    steps = 2*((weights+block-1)//block)
-    adapter = 2*r*(m+n)
-    total = packed + steps + adapter
-    print(f"{m} by {n} bytes: unpacked codes {weights}, packed {packed}, "
-          f"steps {steps}, adapter {adapter}, total {total}, dense {2*weights}")
-    return total, 2*weights
+for name, x in [("prefix", left), ("both_sides", np.hstack([left, right]))]:
+    w = np.array([[1.0], [0.0]]) if name == "prefix" else np.zeros((2, x.shape[1]))
+    for step in range(STEPS + 1):
+        p, loss = evaluate(x, w)
+        if step == 0 and name == "prefix":
+            print(f"initial prefix loss {loss:.5f} nats")
+            assert np.array_equal(w[:, 0], [1.0, 0.0]), w
+            assert round(loss, 3) == 0.813, f"{loss=}"
+        if step < STEPS:
+            w -= 0.5 * (p - t).T @ x / len(y)
+    print(f"{name} {loss:.5f} nats, {np.exp(loss):.5f} effective alternatives")
+    if name == "prefix":
+        accuracy = np.mean(p.argmax(axis=1) == y)
+        print(f"prefix accuracy {accuracy:.3f}")
+        assert accuracy == 0.5, f"{accuracy=}"
+        assert abs(loss - np.log(2)) < 1e-3, f"{loss=}"
+    else:
+        assert round(loss, 3) == 0.005, f"{loss=}"
+        assert round(np.exp(loss), 3) == 1.005, f"{loss=}"
+        swapped = x.copy()
+        swapped[:, 1] *= -1
+        wrong, wrong_loss = evaluate(swapped, w)
+        print(f"swapped verbs: {wrong_loss:.3f} nats")
+        assert np.all(wrong.argmax(axis=1) != y), f"{wrong=}"
+        assert round(wrong_loss, 3) == 5.294, f"{wrong_loss=}"
+        # Keep training on the original verbs, then test both sets again.
+        for _ in range(STEPS):
+            w -= 0.5 * (p - t).T @ x / len(y)
+            p, longer_loss = evaluate(x, w)
+        _, longer_wrong = evaluate(swapped, w)
+        print(
+            f"after {2*STEPS} steps: original {longer_loss:.5f}, swapped {longer_wrong:.3f} nats"
+        )
+        assert longer_loss < loss and longer_wrong > wrong_loss
+        assert round(longer_loss, 5) == 0.00251, longer_loss
+        assert round(longer_wrong, 3) == 5.988, longer_wrong
+
+# Part 2. Pretrain word vectors by guessing a hidden verb, then reuse them.
+words = [
+    "bank",
+    "loan",
+    "interest",
+    "deposit",
+    "mortgage",
+    "river",
+    "flood",
+    "fish",
+    "cleanup",
+]
+verbs = ["lent", "charged", "flooded", "eroded"]
+finance, environment = words[1:5], words[5:]
+index = {w: i for i, w in enumerate(words)}
+# Unlabeled sentences such as "the bank ___ the loan": each context word
+# appears with every verb of its topic; "bank" appears with all four.
+pairs = (
+    [(c, v) for c in finance for v in verbs[:2]]
+    + [(c, v) for c in environment for v in verbs[2:]]
+    + [("bank", v) for v in verbs]
+)
+context = np.array([index[c] for c, _ in pairs])
+hidden = np.array([verbs.index(v) for _, v in pairs])
+rng = np.random.default_rng(0)
+E = rng.normal(0, 0.5, (len(words), 2))  # one 2-number vector per word
+W = np.zeros((len(verbs), 2))  # verb scores from a word vector
+for step in range(301):
+    p, pre_loss = evaluate(E[context], W, hidden)
+    p[np.arange(len(hidden)), hidden] -= 1
+    p /= len(hidden)  # p is now dL/dz for each sentence
+    if step == 0:
+        print(f"pretraining loss {pre_loss:.3f} nats at the start")
+        assert np.isclose(pre_loss, np.log(4))
+    if step < 300:
+        grad_h = p @ W
+        W -= p.T @ E[context]  # step size 1 on the mean gradient
+        np.add.at(E, context, -grad_h)
+print(f"pretraining loss {pre_loss:.3f} nats after 300 steps")
+assert round(pre_loss, 3) == 0.833, pre_loss
+# Floor: a topic word cannot separate its two verbs, and bank cannot separate four.
+floor = (16 * np.log(2) + 4 * np.log(4)) / len(pairs)
+print(f"best possible pretraining loss {floor:.4f} nats")
+assert len(pairs) == 20 and round(floor, 3) == 0.832, floor
+assert 0 < pre_loss - floor < 0.002, (pre_loss, floor)
+first = {w: E[index[w], 0] for w in words}
+print("first coordinate: " + ", ".join(f"{w} {v:.2f}" for w, v in first.items()))
+assert all(first[w] > 1.5 for w in finance), first
+assert all(first[w] < -1.5 for w in environment), first
+assert abs(first["bank"]) < 0.1, first
 
 
-small = storage(3, 3)
-assert small == (19, 18), f"Small layer bytes: {small}"
-total, dense = storage(4096, 4096, r=RANK)
-if RANK == 8:
-    assert round(total/dense, 3) == .270, f"{total=}, {dense=}"
+def counts(story):
+    x = np.zeros(len(words))
+    for w in story:
+        x[index[w]] += 1
+    return x
+
+
+def pretrained(story):
+    return E[[index[w] for w in story]].mean(axis=0)
+
+
+# The teacher labels two stories. The test stories use other topic words.
+labeled = [(["bank", "loan"], 0), (["bank", "river"], 1)]
+test = [(["bank", w], 0) for w in finance[1:]] + [
+    (["bank", w], 1) for w in environment[1:]
+]
+results = {}
+for name, features in [("scratch", counts), ("pretrained", pretrained)]:
+    X = np.array([features(s) for s, _ in labeled])
+    labels = np.array([c for _, c in labeled])
+    head = np.zeros((2, X.shape[1] + 1))  # weights and bias
+    X1 = np.hstack([X, np.ones((len(X), 1))])
+    for _ in range(STEPS):
+        p, _ = evaluate(X1, head, labels)
+        head -= 0.5 * (p - np.eye(2)[labels]).T @ X1 / len(labels)
+    Xt = np.array([features(s) for s, _ in test])
+    Xt = np.hstack([Xt, np.ones((len(Xt), 1))])
+    truth = np.array([c for _, c in test])
+    p, test_loss = evaluate(Xt, head, truth)
+    accuracy = np.mean(p.argmax(axis=1) == truth)
+    if name == "scratch":
+        # Every test story gets an even split; argmax files each tie as finance.
+        assert np.allclose(p, 0.5) and np.all(p.argmax(axis=1) == 0), p
+    results[name] = (head.size, accuracy, test_loss)
+    print(
+        f"{name} head: {head.size} parameters, test accuracy {accuracy:.3f}, "
+        f"loss {test_loss:.4f} nats"
+    )
+assert results["scratch"][:2] == (20, 0.5), results
+assert np.isclose(results["scratch"][2], np.log(2)), results
+assert results["pretrained"][:2] == (6, 1.0), results
+assert round(results["pretrained"][2], 4) == 0.0075, results
+
+# Part 3. Illustrative equal-exponent compute allocation.
+budget = 6e18
+# Search a log grid before comparing with the analytic prediction.
+sizes = np.logspace(7, 11, 81)
+tokens = budget / (6 * sizes)
+penalty = sizes ** (-0.5) + tokens ** (-0.5)
+opt_n = sizes[penalty.argmin()]
+assert np.isclose(opt_n, np.sqrt(budget / 6)), f"{opt_n=}"
+opt_d = budget / (6 * opt_n)
+print(f"illustrative optimal parameters {opt_n:,.0f}, tokens {opt_d:,.0f}")
+assert np.isclose(opt_n, 1e9), f"{opt_n=}"
+assert np.isclose(opt_d, 1e9), f"{opt_d=}"
+best = opt_n**-0.5 + opt_d**-0.5
+big = (4 * opt_n) ** -0.5 + (budget / (6 * 4 * opt_n)) ** -0.5
+print(f"excess loss {best:.3g} at the best size, {big:.3g} at four times it")
+assert round(best, 7) == 6.32e-5 and round(big, 7) == 7.91e-5, (best, big)
+assert np.isclose(big / best, 1.25)
 
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

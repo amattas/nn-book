@@ -10,6 +10,7 @@ noise = np.array([-1.0, 1.0])
 real = noise + 2.0
 STEPS = 20000
 
+
 def sigmoid(a):
     return np.exp(-np.logaddexp(0.0, -a))
 
@@ -18,12 +19,12 @@ def train(eta=0.1, steps=1200, saturating=False, theta0=0.0, w0=0.0):
     w, b, theta = w0, 0.0, theta0
     for step in range(steps):
         fake = theta + noise
-        p, q = sigmoid(w * real + b), sigmoid(w * fake + b)
-        w += eta * np.mean((1 - p) * real - q * fake)
-        b += eta * np.mean(1 - p - q)
+        d_real, d_fake = sigmoid(w * real + b), sigmoid(w * fake + b)
+        w += eta * np.mean((1 - d_real) * real - d_fake * fake)
+        b += eta * np.mean(1 - d_real - d_fake)
         # Refresh scores with updated discriminator; differentiate w.r.t. theta.
-        q = sigmoid(w * fake + b)
-        theta += eta * w * np.mean(q if saturating else 1 - q)
+        d_fake = sigmoid(w * fake + b)
+        theta += eta * w * np.mean(d_fake if saturating else 1 - d_fake)
     return theta, w, b
 
 
@@ -44,12 +45,31 @@ def spread_test(steps=20000):
     for i in range(steps):
         fake = noise + theta
         real_x, fake_x = features(data), features(fake)
-        p, q = sigmoid(real_x @ coef), sigmoid(fake_x @ coef)
-        coef += 0.1 * ((1 - p) @ real_x - q @ fake_x) / len(data)
+        d_real, d_fake = sigmoid(real_x @ coef), sigmoid(fake_x @ coef)
+        coef += 0.1 * ((1 - d_real) @ real_x - d_fake @ fake_x) / len(data)
         slope = coef[0] + 2 * coef[1] * fake
         theta += 0.1 * np.mean((1 - sigmoid(fake_x @ coef)) * slope)
         history[i] = theta
     return history[-500:], coef
+
+
+def collapse_test(steps=500):
+    # Freeze a discriminator that rates the middle highest: logit 2 - (x-2)^2/2.
+    # The generator G(z) = theta + s*z may now scale as well as shift.
+    def logit(x):
+        return 2 - (x - 2) ** 2 / 2
+
+    theta, s = 2.0, 4.0
+    after_ten = None
+    for step in range(steps):
+        fake = theta + s * noise
+        # Non-saturating loss: d(-log D)/dx = -(1 - D) * logit'(x).
+        push = (1 - sigmoid(logit(fake))) * -(fake - 2)
+        theta += 0.1 * np.mean(push)
+        s += 0.1 * np.mean(push * noise)
+        if step == 9:
+            after_ten = theta + s * noise
+    return after_ten, theta + s * noise
 
 
 if __name__ == "__main__":
@@ -82,10 +102,21 @@ if __name__ == "__main__":
         assert 3.3 < recent.max() < 3.5, recent.max()
         assert abs(recent.mean() - 3) < 0.1, recent.mean()
         assert coef[1] > 0, coef
+    after_ten, collapsed = collapse_test()
+    print(
+        "frozen discriminator, fakes after 10 steps:", *(f"{x:.2f}" for x in after_ten)
+    )
+    print(
+        "frozen discriminator, fakes after 500 steps:", *(f"{x:.3f}" for x in collapsed)
+    )
+    # Near the real pair 0 and 4 after ten steps, but the generator keeps going.
+    assert np.allclose(after_ten, [0.18, 3.82], atol=0.005), after_ten
+    # Both noise values now land on the discriminator's favorite point, 2.
+    assert np.allclose(collapsed, [1.997, 2.003], atol=0.0005), collapsed
 
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

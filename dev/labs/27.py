@@ -1,128 +1,202 @@
 # SPDX-License-Identifier: MIT
-"""Lab 27. Compare reward gradients, preference fitting and hill climbing.
+"""Lab 27. Learn action values, then steady a policy gradient with a baseline.
 
-Try: Set STEPS to 80. How far apart do the two reward runs end up?
+Try: Set GAMMA to 0.5. How much is the first move toward the ball worth now?
 """
 from math import exp, log
 
-STEPS = 40
+import numpy as np
+
+GAMMA = 0.9
+
 
 def sigmoid(z):
-    return 1/(1+exp(-z))
+    return 1 / (1 + exp(-z))
 
+
+# Worked updates from Section 27.1: one temporal-difference step and one
+# deep Q-network target, before and after the game ends.
+v_new = 3 + 0.5 * (1 + 0.9 * 4 - 3)
+assert abs(v_new - 3.8) < 1e-12, f"{v_new=}"
+for done, target in ((0, 4.6), (1, 1.0)):
+    y = 1 + 0.9 * (1 - done) * 4
+    assert abs(y - target) < 1e-12, f"{y=}, {done=}"
+    print(f"done {done}: target {y:.1f}, derivative of the loss {3 - y:+.1f}")
+print(f"temporal-difference step moves 3 to {v_new:.1f}")
+
+# A game of catch. The ball lands after three moves and the paddle starts
+# three cells away, so it must move toward the ball every time. The state is
+# (move number, distance). The point arrives only after the third move.
+TOWARD, STAY = 0, 1
+
+
+def play(state, action):
+    step, distance = state
+    distance -= action == TOWARD
+    if step == 3:
+        return None, float(distance == 0)
+    return (step + 1, distance), 0.0
+
+
+q = {(t, d): np.zeros(2) for t in (1, 2, 3) for d in range(4)}
+rng = np.random.default_rng(27)
+for episode in range(300):
+    state = (1, 3)
+    while state is not None:
+        if rng.random() < 0.3:  # epsilon-greedy exploration
+            action = int(rng.integers(2))
+        else:
+            action = int(np.argmax(q[state]))
+        nxt, reward = play(state, action)
+        target = reward if nxt is None else reward + GAMMA * q[nxt].max()
+        q[state][action] += 0.5 * (target - q[state][action])
+        state = nxt
+for state in ((1, 3), (2, 2), (3, 1)):
+    print(
+        f"move {state[0]}, distance {state[1]}: "
+        f"toward {q[state][TOWARD]:.3f}, stay {q[state][STAY]:.3f}"
+    )
+if GAMMA == 0.9:
+    for state, value in (((1, 3), 0.81), ((2, 2), 0.9), ((3, 1), 1.0)):
+        assert abs(q[state][TOWARD] - value) < 1e-6, f"{state=}, {q[state]=}"
+        assert abs(q[state][STAY]) < 1e-12, f"{state=}, {q[state]=}"
+
+
+# REINFORCE for one choice between A (reward 1) and B (reward 0).
 def reward_gradient(z, baseline, rewards):
     p = sigmoid(z)
-    return p*(rewards[0]-baseline)*(1-p)+(1-p)*(rewards[1]-baseline)*(-p)
+    return p * (rewards[0] - baseline) * (1 - p) + (1 - p) * (rewards[1] - baseline) * (
+        -p
+    )
+
 
 tie = reward_gradient(log(3), 0.5, (1.0, 1.0))
 assert abs(tie) < 1e-12, f"{tie=}"
-for b in (-2., 0., .25, .75, 3.):
-    g = reward_gradient(log(3), b, (1.,0.))
-    variance = .75*((1-b)*.25-g)**2 + .25*(b*.75-g)**2
+for b in (-2.0, 0.0, 0.25, 0.75, 3.0):
+    g = reward_gradient(log(3), b, (1.0, 0.0))
+    variance = 0.75 * ((1 - b) * 0.25 - g) ** 2 + 0.25 * (b * 0.75 - g) ** 2
     print(f"baseline {b}, gradient {g:.4f}, variance {variance:.6f}")
     assert abs(variance - 3 / 16 * (b - 0.25) ** 2) < 1e-12, f"{variance=}, {b=}"
     assert abs(g - 3 / 16) < 1e-12, f"{g=}"
 
-# A is correct. The flawed checker prefers B. DPO uses a fixed A>B pair.
-for method in ("exact", "flawed", "preference"):
-    z = 0.
-    no_baseline = 0.
-    for step in range(STEPS):
-        if method == "preference":
-            beta, z_ref = 1.,0.
-            grad = beta*sigmoid(-beta*(z-z_ref))
-        else:
-            rewards = (1.,0.) if method=="exact" else (0.,1.)
-            grad = reward_gradient(z, .5, rewards)
-            no_baseline += .5 * reward_gradient(no_baseline, 0., rewards)
-        if step == 0:
-            assert grad == {"exact": .25, "flawed": -.25, "preference": .5}[method], grad
-        z += .5*grad
-        if method != "preference":
-            assert abs(sigmoid(z) - sigmoid(no_baseline)) < 1e-12, (method, step, z, no_baseline)
-    print(f"{method} true success probability {sigmoid(z):.6f}")
-    if STEPS == 40:
-        assert round(sigmoid(z), 3) == {'exact': 0.938, 'flawed': 0.062, 'preference': 0.949}[method], f"{z=}"
+# Sample REINFORCE with a fixed seed. Each draw gives (R - b) times the log
+# derivative: 1 - p = 0.25 for A, -p = -0.75 for B.
+rng = np.random.default_rng(27)
+drew_a = rng.random(20000) < 0.75
+for b in (0.0, 0.25, 0.75):
+    estimates = np.where(drew_a, (1 - b) * 0.25, (0 - b) * (-0.75))
+    mean, var = estimates.mean(), estimates.var()
+    print(f"sampled baseline {b}, mean {mean:.4f}, variance {var:.4f}")
+    assert abs(mean - 3 / 16) < 0.005, f"{mean=}, {b=}"
+    assert abs(var - 3 / 16 * (b - 0.25) ** 2) < 0.002, f"{var=}, {b=}"
 
-# Two-token extension. Only AB pays. B as first token leads to a fair coin.
-def expected(z, w):
+# Sampled training: 2,000 seeded runs of 40 REINFORCE steps from even odds.
+# The baseline leaves the average path alone but changes the spread.
+spread = {}
+for b in (0.25, 0.75):
+    rng = np.random.default_rng(27)
+    zs = np.zeros(2000)
+    for step in range(40):
+        ps = 1 / (1 + np.exp(-zs))
+        drew = rng.random(2000) < ps
+        zs += 0.5 * (drew - b) * np.where(drew, 1 - ps, -ps)
+    final = 1 / (1 + np.exp(-zs))
+    spread[b] = final.std()
+    print(
+        f"sampled runs, baseline {b}: mean success {final.mean():.3f}, spread {final.std():.3f}"
+    )
+    assert abs(final.mean() - 0.938) < 0.01, f"{final.mean()=}, {b=}"
+assert spread[0.75] > 3 * spread[0.25], f"{spread=}"
+assert (
+    abs(spread[0.25] - 0.005) < 0.001 and abs(spread[0.75] - 0.021) < 0.001
+), f"{spread=}"
+
+
+# Three tokens. C first means "compare the numbers", S means skip it;
+# L after C means "return the larger", F "return the first". After S the
+# program returns input 1 or input 2 at random (S1, S2) and fails one order.
+# A name token, big with chance u or m, never affects the reward. The opening
+# writes it between C and the return; its position does not change the gradients.
+# Only CL pays.
+def path_probs(z, w):
     p, q = sigmoid(z), sigmoid(w)
-    paths = {"AA": p*(1-q), "AB": p*q, "BA": (1-p)/2, "BB": (1-p)/2}
-    assert abs(sum(paths.values()) - 1) < 1e-12, f"{paths=}"
-    return paths["AB"]
+    return {"CF": p * (1 - q), "CL": p * q, "S1": (1 - p) / 2, "S2": (1 - p) / 2}
 
-for z, w in [(0., 0.), (-6., 0.)]:
+
+def score_function(z, w, v):
+    """Sequence REINFORCE: sum over paths and names of P(path) R(path) times
+    the sum of per-token log derivatives with respect to z, w and v."""
+    p, q, u = sigmoid(z), sigmoid(w), sigmoid(v)
+    dlog = {"CF": (1 - p, -q), "CL": (1 - p, 1 - q), "S1": (-p, 0.0), "S2": (-p, 0.0)}
+    probs = path_probs(z, w)
+    reward = {"CF": 0.0, "CL": 1.0, "S1": 0.0, "S2": 0.0}
+    grads = [0.0, 0.0, 0.0]
+    for name, chance, dname in (("big", u, 1 - u), ("m", 1 - u, -u)):
+        for k in probs:
+            weight = probs[k] * chance * reward[k]
+            grads[0] += weight * dlog[k][0]
+            grads[1] += weight * dlog[k][1]
+            grads[2] += weight * dname
+    return grads
+
+
+def expected(z, w):
+    paths = path_probs(z, w)
+    assert abs(sum(paths.values()) - 1) < 1e-12, f"{paths=}"
+    return paths["CL"]
+
+
+for z, w in [(0.0, 0.0), (-6.0, 0.0)]:
     h = 1e-5
-    dz = (expected(z+h,w)-expected(z-h,w))/(2*h)
-    dw = (expected(z,w+h)-expected(z,w-h))/(2*h)
+    dz = (expected(z + h, w) - expected(z - h, w)) / (2 * h)
+    dw = (expected(z, w + h) - expected(z, w - h)) / (2 * h)
     p, q = sigmoid(z), sigmoid(w)
     assert abs(dz - p * (1 - p) * q) < 1e-09, f"{dz=}, {q=}"
     assert abs(dw - p * q * (1 - q)) < 1e-09, f"{dw=}, {p=}"
-    expected_dw = {0.: .125, -6.: 6.18e-4}[z]
+    sz, sw, sv = score_function(z, w, 1.0)
+    assert abs(sz - dz) < 1e-9 and abs(sw - dw) < 1e-9, f"{sz=}, {sw=}"
+    assert abs(sv) < 1e-12, f"name token gradient {sv=}"
+    expected_dw = {0.0: 0.125, -6.0: 6.18e-4}[z]
     assert abs(dw - expected_dw) < 1e-6, f"{dw=}"
     if z == 0:
-        assert abs(dz - .125) < 1e-9, f"{dz=}"
-    print(f"two tokens {z} {w} gradients {dz:.6g} {dw:.6g}")
+        assert abs(dz - 0.125) < 1e-9, f"{dz=}"
+    print(f"tokens {z} {w}: gradients {dz:.6g} {dw:.6g}, name {abs(sv):.6f}")
 
-# Post-training by local search. Store the probability of A as a count
-# of tickets out of four. The evaluator can inspect every ticket.
-def climb(start, neighbors, score):
-    path = [start]
-    while True:
-        current = path[-1]
-        best = max([current, *neighbors(current)], key=score)
-        if score(best) <= score(current):
-            return path
-        path.append(best)
-
-
-def nearby(k):
-    return [j for j in (k-1, k+1) if 0 <= j <= 4]
-
-
-def comparison_share(k):
-    return k / 4
+# Worked numbers for PPO: generalized advantage and three clipped terms.
+# The first error is the 1.6 of the temporal-difference step. The next move
+# misses (reward 0) and reaches a state also valued at 4, where the rollout
+# is cut off.
+delta2 = 0 + 0.9 * 4 - 4
+gae = 1.6 + 0.9 * 0.5 * delta2  # lambda = 0.5
+gae_full = 1.6 + 0.9 * 1.0 * delta2  # lambda = 1
+assert abs(delta2 + 0.4) < 1e-12, f"{delta2=}"
+assert abs(gae - 1.42) < 1e-12, f"{gae=}"
+assert abs(gae_full - 1.24) < 1e-12, f"{gae_full=}"
+two_step_return = 1 + 0.9 * 0 + 0.9**2 * 4
+assert abs(two_step_return - 4.24) < 1e-12, f"{two_step_return=}"
+assert abs(gae_full - (two_step_return - 3)) < 1e-12, f"{gae_full=}"
 
 
-def reversed_reward(k):
-    return 1 - comparison_share(k)
+def ppo_term(rho, adv, eps=0.2):
+    return min(rho * adv, min(max(rho, 1 - eps), 1 + eps) * adv)
 
 
-for checker, target in [(comparison_share, [2, 3, 4]),
-                        (reversed_reward, [2, 1, 0]),
-                        (lambda k: 1, [2])]:
-    path = climb(2, nearby, checker)
-    assert path == target, f"{path=}, {target=}"
-    print("A tickets out of four", path, "checker", [checker(k) for k in path],
-          "passes both tests", [comparison_share(k) for k in path])
-
-# Select the better of two independent proposals. Fitting the winner
-# distribution exactly is possible here because there are only two choices.
-p = .5
-for expected_share in (.75, .9375):
-    pairs = [(a, b, pa*pb) for a, pa in [('A', p), ('B', 1-p)]
-             for b, pb in [('A', p), ('B', 1-p)]]
-    winner_share = sum(mass for a, b, mass in pairs if 'A' in (a, b))
-    assert winner_share == 1 - (1 - p) ** 2 == expected_share, f"{winner_share=}"
-    print("Before fitting", p, "after fitting pair winners", winner_share)
-    # Fit the log odds so a new single draw has the winners' distribution.
-    z_fit = log(winner_share / (1 - winner_share))
-    assert abs(z_fit - log(3 if p == 0.5 else 15)) < 1e-12, f"{z_fit=}, {p=}"
-    assert abs(sigmoid(z_fit) - winner_share) < 1e-12, f"{winner_share=}"
-    p = winner_share
-
-# Each bit toggles one of two changes. A joint change can cross a valley.
-tests_passed = {(0, 0): 3, (1, 0): 2, (0, 1): 2, (1, 1): 4}
-def flip_one(bits):
-    a, b = bits
-    return [(1-a, b), (a, 1-b)]
-
-assert climb((0, 0), flip_one, tests_passed.get) == [(0, 0)], f"{tests_passed=}"
-assert climb((0, 0), lambda bits: list(tests_passed), tests_passed.get) == [(0, 0), (1, 1)], f"{tests_passed=}"
+cases = [(1.1, 2.0, 2.2, 2.0), (1.5, 2.0, 2.4, 0.0), (0.7, -2.0, -1.6, 0.0), (1.3, -2.0, -2.6, -2.0)]
+for rho, adv, value, slope in cases:
+    h = 1e-6
+    d = (ppo_term(rho + h, adv) - ppo_term(rho - h, adv)) / (2 * h)
+    assert abs(ppo_term(rho, adv) - value) < 1e-12, f"{rho=}, {adv=}"
+    assert abs(d - slope) < 1e-6, f"{rho=}, {adv=}, {d=}"
+    print(
+        f"PPO ratio {rho}, advantage {adv:+}: term {ppo_term(rho, adv):.1f}, slope {d:.1f}"
+    )
+print(f"second temporal-difference error {delta2:+.1f}")
+print(f"generalized advantage {gae:.2f} with lambda 0.5, {gae_full:.2f} with lambda 1")
+print(f"two-step return {two_step_return:.2f} minus value 3 gives {two_step_return - 3:.2f}")
 
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

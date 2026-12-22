@@ -1,10 +1,85 @@
 # SPDX-License-Identifier: MIT
 """Lab 10. A one-cell LSTM holds a pulse with fixed, programmable gates.
 
-Try: Raise the flag threshold from 0.01 to 0.1. Which headers can you read?
+Try: Raise THRESHOLD from 0.01 to 0.1. No flag survives at keep 0.99. Which of
+the three keep fractions in the slope runs would still clear it?
 """
 
 import numpy as np
+
+# A flag counts as readable only when |h| exceeds this. The largest output the
+# cell can show is 0.5, so 0.01 is 2% of it.
+THRESHOLD = 0.01
+
+
+def sigmoid(a):
+    return 1 / (1 + np.exp(-a))
+
+
+def lstm_step(a, c_prev):
+    """One LSTM coordinate from raw scores a = (a_f, a_i, a_o, a_g)."""
+    f, i, o = sigmoid(a[:3])
+    g = np.tanh(a[3])
+    c = f * c_prev + i * g
+    return c, o * np.tanh(c)
+
+
+def lstm_scores_gradient(a, c_prev):
+    """Analytic gradient of the loss -h_t with respect to the four raw scores."""
+    f, i, o = sigmoid(a[:3])
+    g = np.tanh(a[3])
+    c = f * c_prev + i * g
+    dh = -1.0
+    dc = dh * o * (1 - np.tanh(c) ** 2)
+    return np.array([
+        dc * c_prev * f * (1 - f),
+        dc * g * i * (1 - i),
+        dh * np.tanh(c) * o * (1 - o),
+        dc * i * (1 - g**2),
+    ]), dc
+
+
+def check_worked_cell():
+    """The chapter's worked step: keep 0.95, write 0.1 of -0.6, show half."""
+    logit = lambda p: np.log(p / (1 - p))
+    a = np.array([logit(0.95), logit(0.1), logit(0.5), np.arctanh(-0.6)])
+    c, h = lstm_step(a, 0.8)
+    assert np.isclose(c, 0.70) and np.isclose(h, 0.30218, atol=5e-6), f"{c=}, {h=}"
+    grad, dc = lstm_scores_gradient(a, 0.8)
+    step = 1e-6
+    numeric = np.array([
+        (-lstm_step(a + step * e, 0.8)[1] + lstm_step(a - step * e, 0.8)[1]) / (2 * step)
+        for e in np.eye(4)
+    ])
+    assert np.allclose(grad, numeric, atol=1e-9), f"{grad=}, {numeric=}"
+    assert np.allclose(
+        grad, [-0.01206, 0.01714, -0.15109, -0.02031], atol=5e-6
+    ), f"{grad=}"
+    assert np.isclose(dc, -0.31737, atol=5e-6), f"{dc=}"
+    print(f"Worked step: cell {c:.2f}, output {h:.5f}, score gradients (f, i, o, g)", np.round(grad, 5))
+    # The same leaky write repeated: the saved number turns negative on reading 10.
+    cells = [0.8]
+    for _ in range(10):
+        cells.append(lstm_step(a, cells[-1])[0])
+    assert cells[9] > 0 > cells[10], f"{cells=}"
+    assert round(cells[9], 4) == 0.0605 and round(cells[10], 4) == -0.0025, f"{cells=}"
+    print(f"Leaky writes: after 9 readings {cells[9]:.4f}, after 10 {cells[10]:.4f}")
+
+
+def check_gru_step():
+    """GRU step with h_prev = 0.8, keep z = 0.95 and candidate 0.3, loss -h_t."""
+    def h_of(a_z, cand=0.3, h_prev=0.8):
+        z = sigmoid(a_z)
+        return z * h_prev + (1 - z) * cand
+
+    a_z = np.log(0.95 / 0.05)
+    assert np.isclose(h_of(a_z), 0.775), f"{h_of(a_z)=}"
+    step = 1e-6
+    numeric = -(h_of(a_z + step) - h_of(a_z - step)) / (2 * step)
+    assert np.isclose(numeric, -0.02375, atol=1e-8), f"{numeric=}"
+    # The Try it: reset nearly closed, proposal -0.8, z = 0.99 keeps Celsius.
+    assert np.isclose(h_of(np.log(99), cand=-0.8), 0.784), "GRU check"
+    print(f"GRU step: output {h_of(a_z):.3f}, update-score gradient {numeric:.5f}")
 
 
 def run(pulse, f, steps=100, close=False, feedback=False, retentions=None):
@@ -45,6 +120,8 @@ def compare_feedback(pulse):
 
 
 if __name__ == "__main__":
+    check_worked_cell()
+    check_gru_step()
     a = np.arctanh(0.8)
     for f in (0.90, 0.99, 0.999):
         # The pulse stores 0.5 * 0.8 = 0.4 before 100 retention steps.
@@ -67,7 +144,7 @@ if __name__ == "__main__":
             assert np.isclose(fd, 0.07163, atol=5e-6), f"{fd=}"
 
     # Use a read threshold so tiny residuals cannot count as usable memory.
-    threshold = 0.01
+    threshold = THRESHOLD
     observed = []
     for keep in (0.90, 0.99):
         output = np.array([run(a, keep), run(-a, keep)])
@@ -93,7 +170,7 @@ if __name__ == "__main__":
 
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

@@ -1,63 +1,175 @@
 # SPDX-License-Identifier: MIT
 """Lab 13. Trace signal and gradient power through identically seeded ReLU stacks.
 
-Try: Set GAIN to 0.1. How much do the smaller corrections still amplify the signal?
+Try: Set BRANCH_GAIN to 2, full He scale inside every pre-activation branch.
+Each block now adds a correction about as strong as its input. How large does
+the forward ratio grow over twenty blocks?
 """
 
 import numpy as np
 
-GAIN = 1
+GAIN = 1  # weight variance GAIN / d in the post-activation runs
+BRANCH_GAIN = 0.1  # weight variance BRANCH_GAIN / d in the pre-activation branch
 
-def trace(gain, residual=False, depth=20, width=64, seed=123, return_masks=False):
+
+def trace(
+    gain, residual=False, depth=20, width=64, seed=123, order="post", return_masks=False
+):
+    """Return (forward ratio, backward ratio) for one seeded stack.
+
+    order="post": each layer computes ReLU(W x). With residual=True this is a
+    branch that ends in a rectifier, so every correction is nonnegative
+    (real ResNets avoid this).
+    order="pre": each branch computes W ReLU(x), so it ends in a weight layer
+    and its corrections have mean zero (the pre-activation order).
+    """
     rng = np.random.default_rng(seed)
-    # Rows are examples. W is output by input.
+    # Rows are examples. W is output by input, so a batch is x @ W.T.
     x = rng.normal(size=(32, width))
+    start_power = np.mean(x**2)
     tape = []
-    initial = np.mean(x**2)
     for _ in range(depth):
         w = rng.normal(size=(width, width)) * np.sqrt(gain / width)
-        z = x @ w.T
-        tape.append((w, z > 0))
-        x = np.maximum(z, 0) + (x if residual else 0)
-    g = rng.normal(size=x.shape)  # derivative of a fixed linear readout
-    final = np.mean(g**2)
+        if order == "post":
+            z = x @ w.T
+            tape.append((w, z > 0))
+            correction = np.maximum(z, 0)
+        else:
+            tape.append((w, x > 0))
+            correction = np.maximum(x, 0) @ w.T
+        x = correction + (x if residual else 0)
+    # Slopes of a fixed random linear readout of the final scores.
+    g = rng.normal(size=x.shape)
+    output_grad_power = np.mean(g**2)
     for w, active in reversed(tape):
-        g = (g * active) @ w + (g if residual else 0)
-    ratios = np.mean(x**2) / initial, np.mean(g**2) / final
+        if order == "post":
+            branch = (g * active) @ w
+        else:
+            branch = (g @ w) * active
+        g = branch + (g if residual else 0)
+    input_grad_power = np.mean(g**2)
+    # Forward: power at the output over power at the input.
+    # Backward: gradient power at the input over gradient power at the output.
+    ratios = np.mean(x**2) / start_power, input_grad_power / output_grad_power
     if return_masks:
         return ratios, [mask for _, mask in tape]
     return ratios
+
+
+def mean_share(gain, depth=20, width=64, seed=123):
+    """Share of the final stream's power held by its squared feature means.
+
+    Uses the same forward draws as trace(gain, True) with order="post".
+    """
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(32, width))
+    for _ in range(depth):
+        w = rng.normal(size=(width, width)) * np.sqrt(gain / width)
+        x = np.maximum(x @ w.T, 0) + x
+    return np.mean(x.mean(axis=0) ** 2) / np.mean(x**2)
+
+
+def weight_grad_rms(gain, depth=20, width=64, seed=123):
+    """Return the RMS weight gradient of each layer in a plain ReLU(W x) stack.
+
+    Uses the same random draws as trace(gain). Layer k's weight gradient is
+    its masked backward signal times its input: (g * active).T @ x_in.
+    """
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(32, width))
+    tape = []
+    for _ in range(depth):
+        w = rng.normal(size=(width, width)) * np.sqrt(gain / width)
+        z = x @ w.T
+        tape.append((w, z > 0, x))
+        x = np.maximum(z, 0)
+    g = rng.normal(size=x.shape)
+    rms = []
+    for w, active, x_in in reversed(tape):
+        gz = g * active
+        rms.append(np.sqrt(np.mean((gz.T @ x_in) ** 2)))
+        g = gz @ w
+    return np.array(rms[::-1])
+
 
 if __name__ == "__main__":
     a, masks1 = trace(1, return_masks=True)
     b, masks2 = trace(2, return_masks=True)
     for layer, (x, y) in enumerate(zip(masks1, masks2), start=1):
-        assert np.array_equal(x, y), f"Layer {layer}: {np.count_nonzero(x != y)} mask changes"
-    print("forward and backward power ratios")
+        assert np.array_equal(
+            x, y
+        ), f"Layer {layer}: {np.count_nonzero(x != y)} mask changes"
+    print("plain stacks: forward and backward power ratios")
     print("gain 1", *(f"{value:.6g}" for value in a))
     print("gain 2", *(f"{value:.6g}" for value in b))
-    zero_branch = trace(0, True)
-    print("zero residual branch", *zero_branch)
     assert np.allclose(np.array(a) * 2**20, b), (a, b)
-    assert zero_branch == (1.0, 1.0), f"{zero_branch=}"
     assert np.allclose(a, [1.287e-6, 5.731e-7], rtol=0.001, atol=0), a
     assert np.allclose(b, [1.3494, 0.6009], rtol=0.001), b
-    residual = trace(GAIN, True)
-    print(f"residual gain {GAIN}", *(f"{value:.6g}" for value in residual))
-    if GAIN == 1:
-        assert residual[0] > 1e6, residual
-        assert 1.9 < residual[0] ** (1 / 20) < 2.3, residual
-        assert 1.7 < residual[1] ** (1 / 20) < 1.9, residual
     gain4 = trace(4)
     assert np.allclose(gain4, np.array(b) * 2**20), f"{gain4=}, gain 2: {b}"
     runs = np.array([trace(2, seed=i) for i in range(20)])
-    print("gain 2 range", runs.min(0).round(2), runs.max(0).round(2))
+    print("gain 2 range over seeds 0-19", runs.min(0).round(2), runs.max(0).round(2))
     assert np.allclose(runs.min(0), [0.11, 0.25], atol=0.005), runs.min(0)
     assert np.allclose(runs.max(0), [1.87, 1.50], atol=0.005), runs.max(0)
 
+    # Weight gradients: backward signal times layer input, layer by layer.
+    wg1, wg2 = weight_grad_rms(1), weight_grad_rms(2)
+    print("weight-gradient RMS, last layer over first, gain 1 and gain 2",
+          f"{wg1[-1] / wg1[0]:.3g}", f"{wg2[-1] / wg2[0]:.3g}")
+    print("weight-gradient RMS, gain 2 over gain 1, every layer",
+          f"{(wg2 / wg1).min():.3g}", f"{(wg2 / wg1).max():.3g}")
+    # The input gradient shrinks about 1,300-fold in size, the weight gradients do not.
+    assert np.isclose(wg1[-1] / wg1[0], 1.55, atol=0.005), wg1
+    assert np.isclose(wg2[-1] / wg2[0], 1.55, atol=0.005), wg2
+    # Every layer's weight gradient is 2**9.5, about 724, times smaller at gain 1.
+    assert np.allclose(wg2 / wg1, 2**9.5, rtol=1e-6), wg2 / wg1
+
+    print("residual stacks")
+    zero_branch = trace(0, True)
+    print("zero branch", *zero_branch)
+    assert zero_branch == (1.0, 1.0), f"{zero_branch=}"
+
+    # Branches that end in a rectifier add only nonnegative corrections.
+    post = trace(GAIN, True)
+    print(f"post-activation branch, gain {GAIN}", *(f"{value:.3g}" for value in post))
+    if GAIN == 1:
+        assert post[0] > 1e6, post
+        assert np.allclose(post, [2.554e6, 1.029e5], rtol=0.001), post
+        assert 1.9 < post[0] ** (1 / 20) < 2.3, post
+        assert 1.7 < post[1] ** (1 / 20) < 1.9, post
+    small_post = trace(0.1, True)
+    print("post-activation branch, gain 0.1", *(f"{value:.3g}" for value in small_post))
+    assert np.allclose(small_post, [51.0, 4.23], rtol=0.002), small_post
+    # Nonnegative corrections build a shared positive mean in every feature.
+    shares = mean_share(1), mean_share(0.1)
+    print("squared-mean share of power after 20 blocks, gain 1 and gain 0.1",
+          *(f"{value:.3g}" for value in shares))
+    assert min(shares) > 0.9, shares
+
+    # Branches that end in a weight layer add corrections with mean zero.
+    pre = trace(BRANCH_GAIN, True, order="pre")
+    print(
+        f"pre-activation branch, gain {BRANCH_GAIN}", *(f"{value:.3g}" for value in pre)
+    )
+    if BRANCH_GAIN == 0.1:
+        # Each block adds about 1/20 of the power: (1 + 1/20)**20 is about 2.65.
+        assert np.allclose(pre, [2.77, 2.88], atol=0.005), pre
+        pre_runs = np.array([trace(0.1, True, seed=i, order="pre") for i in range(20)])
+        print(
+            "pre-activation range over seeds 0-19",
+            pre_runs.min(0).round(2),
+            pre_runs.max(0).round(2),
+        )
+        assert np.allclose(pre_runs.min(0), [2.15, 2.18], atol=0.005), pre_runs
+        assert np.allclose(pre_runs.max(0), [2.98, 3.06], atol=0.005), pre_runs
+    # The Try it answer: printed above only when BRANCH_GAIN is 2.
+    full_pre = trace(2, True, order="pre")
+    assert np.allclose(full_pre, [7.83e5, 1.034e6], rtol=0.002), full_pre
+    assert 1.9 < full_pre[0] ** (1 / 20) < 2.0, full_pre
+
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

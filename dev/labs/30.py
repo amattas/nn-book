@@ -1,72 +1,126 @@
 # SPDX-License-Identifier: MIT
-"""Lab 30. Count proposed moves, including those the search discards.
+"""Lab 30. Two temporal reads and a sparse answer head. All parameters are synthetic.
 
-Try: Change WIDTH to 3. Which path disappears after move two?
+Try: Set OWN_SHARE to .5. Can the experts still tell which event came first?
 """
 import numpy as np
 
-WIDTH = 4
-
-def solve(width, backward=False, dedup=False, target=14):
-    checks = 0
-    paths = np.array([[2]])
-    work = 0
-    kept = []
-    parents = []
-    for turn in range(1, 4):
-        x = paths[:, -1]
-        moves = np.column_stack((x + 3, 2 * x)).ravel()
-        work += moves.size
-        candidates = np.column_stack((np.repeat(paths, 2, axis=0), moves))
-        distance = np.abs(target - moves)
-        priority = distance
-        if backward and turn == 2:
-            # Invert both move types once, separately from forward proposals.
-            parents = [target - 3]
-            checks += 1  # subtract three
-            checks += 1  # check parity and halve if possible
-            if target % 2 == 0:
-                parents.append(target // 2)
-            priority = np.where(np.isin(moves, parents), 0, distance + 1)
-        order = np.argsort(priority, kind="stable")
-        if dedup:
-            _, first = np.unique(moves[order], return_index=True)
-            order = order[np.sort(first)]
-        paths = candidates[order[:width]]
-        if turn == 2:
-            after_two = paths.tolist()
-        kept.append(paths[:, -1].tolist())
-    return paths[0].tolist(), work, kept, checks, parents, after_two
+OWN_SHARE = 0.75
+GAINS = np.array([4.0, 2.0, -1.0])
 
 
-print(f"width {WIDTH}, paths after move two", solve(WIDTH)[-1])
+def softmax(z):
+    e = np.exp(z - np.max(z, axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
 
 
-for width, backward, merge, expected, cost, middle in [
-    (1, False, False, [2, 5, 10, 13], 6, [10]),
-    (2, False, False, [2, 5, 10, 13], 10, [10, 8]),
-    (2, False, True, [2, 5, 10, 13], 10, [10, 8]),
-    (3, False, False, [2, 5, 10, 13], 12, [10, 8, 8]),
-    (3, False, True, [2, 4, 7, 14], 12, [10, 8, 7]),
-    (4, False, False, [2, 4, 7, 14], 14, [10, 8, 8, 7]),
-    (2, True, False, [2, 4, 7, 14], 10, [7, 10]),
-]:
-    path, work, kept, checks, parents, after_two = solve(width, backward, merge)
-    if backward:
-        assert sorted(parents) == [7, 11], f"{parents=}"
-    elif width == 2:
-        assert after_two == [[2, 5, 10], [2, 5, 8]], f"{after_two=}"
-    elif width == 4:
-        assert after_two == [[2, 5, 10], [2, 5, 8], [2, 4, 8], [2, 4, 7]], f"{after_two=}"
-    assert checks == (2 if backward else 0), f"{checks=}, {backward=}"
-    assert path == expected, f"{path=}"
-    assert work == cost, f"{work=}, {cost=}"
-    assert kept[1] == middle, f"{middle=}, {kept=}"
-    print(f"width {width}, backward {backward}, merge {merge}: list after move two {kept[1]}, path {path}, {work} proposals, {checks} predecessor checks")
+KEYS = np.eye(2)  # click key (1, 0), flash key (0, 1); d_k = 2
+
+
+def attention_scores(w):
+    """Scaled dot products of the click and flash queries with both keys."""
+    queries = np.sqrt(2) * np.log(w / (1 - w)) * np.eye(2)
+    return queries @ KEYS.T / np.sqrt(KEYS.shape[1])
+
+
+def read_times(times, w):
+    """Each event keeps share w of its own time and gives 1-w to the other."""
+    return softmax(attention_scores(w)) @ np.array(times)
+
+
+def doubled_gap(times, w=0.75):
+    reads = read_times(times, w)
+    return 2 * (reads[1] - reads[0])
+
+
+def answer(times, z1=np.log(3.0), w=0.75, gains=GAINS):
+    d = doubled_gap(times, w)
+    scores = np.array([z1, 0.0, -2.0])
+    active = np.argsort(-scores)[:2]
+    shares = softmax(scores[active])
+    a = shares @ (gains[active] * d)
+    return 1 / (1 + np.exp(-a))
+
+
+assert np.allclose(
+    attention_scores(0.75), [[np.log(3.0), 0.0], [0.0, np.log(3.0)]]
+), "scores"
+
+rows = softmax(np.array([[1000.0, 999.0], [1.0, 0.0]]))
+assert np.allclose(rows, [np.e / (1 + np.e), 1 / (1 + np.e)]), f"{rows=}"
+
+x = [0.2, 0.8]
+print(
+    f"own share {OWN_SHARE}, chance the click came first {answer(x, w=OWN_SHARE):.7f}"
+)
+for w in (0.51, 0.75):
+    reads = read_times(x, w)
+    assert np.isclose(reads[1] - reads[0], (2 * w - 1) * 0.6), f"{w=}, {reads=}"
+    # Moving only the click by delta moves the recovered gap by -delta (checked here at
+    # w=0.51 and 0.75; the chapter derives it for every w).
+    for delta in (0.3, 1.0):
+        shifted = read_times([x[0] + delta, x[1]], w)
+        recovered = (shifted[1] - shifted[0]) / (2 * w - 1)
+        assert np.isclose(recovered, 0.6 - delta), f"{w=}, {delta=}, {recovered=}"
+assert np.isclose(answer(x, w=0.5), 0.5), f"{x=}"
+p = answer(x)
+for times in [x, x[::-1], [0.0, 0.0], [10.2, 10.8], [1.2, 0.8], [0.8, 0.8]]:
+    print(f"times {times}, chance the click came first {answer(times):.7f}")
+# With these fixed weights the whole network is p = sigmoid(3.5 * (flash - click)).
+for times in [x, [1.2, 0.8], [0.3, 1.7]]:
+    assert np.isclose(
+        answer(times), 1 / (1 + np.exp(-3.5 * (times[1] - times[0])))
+    ), f"{times=}"
+tie = answer([0.8, 0.8])
+early = answer([0.79, 0.8])
+late = answer([0.81, 0.8])
+offset = answer([1.2, 0.8])
+assert np.isclose(tie, 0.5), f"{tie=}"
+assert early > 0.5, f"{early=}"
+assert late < 0.5, f"{late=}"
+assert round(offset, 3) == 0.198, offset
+assert np.isclose(offset, 1 / (1 + np.exp(1.4))), f"{offset=}"
+assert np.isclose(doubled_gap([1.2, 0.8]), -0.4), "shifted gap"
+assert np.allclose(
+    [answer(x[::-1]), answer([0.0, 0.0]), answer([10.2, 10.8])], [1 - p, 0.5, p]
+), f"{p=}, {x=}"
+z1, h = np.log(3.0), 1e-5
+fd = (-np.log(answer(x, z1 + h)) + np.log(answer(x, z1 - h))) / (2 * h)
+g = 1 / (1 + np.exp(-z1))
+d = doubled_gap(x)
+grad = (p - 1) * (4 - 2) * d * g * (1 - g)
+print(f"router derivative {fd:.6f} {grad:.6f}")
+before, after = answer(x, -1.9), answer(x, -2.1)
+edge_in, edge_out = answer(x, -1.999), answer(x, -2.001)
+skipped = (answer(x, -3 + h) - answer(x, -3 - h)) / (2 * h)
+print(
+    f"crossing the boundary {before:.6f} to {after:.6f}, at the tie {edge_in:.6f} to {edge_out:.6f}, skipped derivative {skipped:.6f}"
+)
+assert round(before, 3) == 0.795, f"{before=}"
+assert round(after, 3) == 0.728, f"{after=}"
+assert (
+    round(edge_in, 3) == 0.793 and round(edge_out, 3) == 0.728
+), f"{edge_in=}, {edge_out=}"
+assert skipped == 0, f"{skipped=}"
+
+
+# Gain gradients of the loss -log p: (p-1)*share*d for a kept expert, zero for the skipped one.
+def gain_grad(j):
+    up, down = GAINS.copy(), GAINS.copy()
+    up[j] += h
+    down[j] -= h
+    return (-np.log(answer(x, gains=up)) + np.log(answer(x, gains=down))) / (2 * h)
+
+
+assert np.isclose(gain_grad(0), (p - 1) * 0.75 * d), f"{gain_grad(0)=}"
+assert gain_grad(2) == 0, f"{gain_grad(2)=}"
+assert np.isclose(fd, grad), f"{fd=}, {grad=}"
+assert np.isclose(p, 0.89090318), f"{p=}"
+assert round(-np.log(p), 3) == 0.116, f"{p=}"
 
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

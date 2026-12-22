@@ -1,83 +1,155 @@
 # SPDX-License-Identifier: MIT
-"""Lab 21. Contrastive pairing with an intentionally misleading photo tag.
+"""Lab 21. Two causal heads, explicit backward pass and a prefix-invariance test.
 
-Try: Set TEMPERATURE to 1. How much does the swapped tag cost now?
+Try: Change PERTURBATION, the amount added to each entry of the last token.
+Do earlier outputs stay fixed with row normalization? What changes with columns?
 """
+
 import numpy as np
 
-TEMPERATURE = 0.5
+rng = np.random.default_rng(42)
+n, d, heads = 5, 4, 2
+k = d // heads
+x = rng.normal(size=(n, d))
+wq, wk, wv, wo = rng.normal(size=(4, d, d)) / np.sqrt(d)
+target = rng.normal(size=(n, d))
+PERTURBATION = 10
 
 
-def objective(scores):
-    rows = np.arange(len(scores))
-    # Consecutive pairs (0, 1), (2, 3), ... are views of the same file. Rows 0,1,2,3 get partners 1,0,3,2.
-    partners = rows.reshape(-1, 2)[:, ::-1].ravel()
-    logits = scores.copy()
-    np.fill_diagonal(logits, -np.inf)
-    weights = np.exp(logits - logits.max(axis=1, keepdims=True))
-    probs = weights / weights.sum(axis=1, keepdims=True)
-    losses = -np.log(probs[rows, partners])
-    grad = probs.copy()
-    grad[rows, partners] -= 1
-    return losses, grad
+def forward(x, wq, wk=wk, wv=wv, wo=wo, *, causal=True, axis=1):
+    y = np.empty_like(x)
+    tape = []
+    for head in range(heads):
+        sl = slice(head * k, (head + 1) * k)
+        q, key, v = [x @ w[sl].T for w in (wq, wk, wv)]
+        scores = q @ key.T / np.sqrt(k)
+        if causal:
+            # Block j > i so position i cannot see later positions.
+            scores[np.triu_indices(len(x), 1)] = -np.inf
+        a = np.exp(scores - scores.max(axis=axis, keepdims=True))
+        a /= a.sum(axis=axis, keepdims=True)
+        y[:, sl] = a @ v
+        tape.append((sl, q, key, v, a))
+    out = x + y @ wo.T
+    return out, tape, y
 
-# Four rows of two features. Each row serves as query and candidate.
-birds = np.eye(2)[[0, 0, 1, 1]]
-original = birds @ birds.T / TEMPERATURE
-losses, ds = objective(original)
-partner = np.exp(-losses[0])
-if TEMPERATURE == 0.5:
-    assert np.isclose(partner, 0.787, atol=0.0005), partner
-uniform = np.exp(-objective(np.ones((16, 16)))[0])
-assert np.allclose(uniform, 1/15), f"{uniform=}"
-h = 1e-5
-for axis in range(2):
-    step = np.zeros_like(birds)
-    step[0, axis] = h
-    plus = objective((birds+step) @ (birds+step).T / TEMPERATURE)[0]
-    minus = objective((birds-step) @ (birds-step).T / TEMPERATURE)[0]
-    slopes = (plus-minus)/(2*h)
-    assert np.isclose(slopes[0], (ds @ birds / TEMPERATURE)[0, axis]), slopes
-    if TEMPERATURE == 0.5:
-        assert np.isclose(slopes[0], [-.426, .426][axis], atol=.0005), slopes
-    # The transpose adds the losses in which the moving row is a candidate.
-    assert np.isclose(slopes.sum(), ((ds + ds.T) @ birds / TEMPERATURE)[0, axis]), slopes.sum()
-pair = np.zeros_like(original)
-pair[0, 1] = pair[1, 0] = h
-both = (objective(original+pair)[0].sum()-objective(original-pair)[0].sum())/(2*h)
-assert np.isclose(both, 2 * (partner - 1)), both
-views = np.column_stack([birds, birds])
-for_view = {"bird": slice(0, 2), "tag": slice(2, 4)}
-for swapped in (False, True):
-    if swapped:
-        views[[1, 3], 2:] = views[[3, 1], 2:]
-    for name, columns in for_view.items():
-        features = views[:, columns]
-        scores = features @ features.T / TEMPERATURE
-        loss, grad = objective(scores)
-        print(f'{name}, swapped={swapped}: {loss.mean():.3f}')
-        expected = np.log1p(2 * np.exp(-1 / TEMPERATURE))
-        if swapped and name == "tag":
-            expected += 1 / TEMPERATURE
-        assert np.allclose(loss, expected), loss
-        if TEMPERATURE == 0.5:
-            printed = "2.240" if swapped and name == "tag" else "0.240"
-            assert f"{loss.mean():.3f}" == printed, f"{name=}, {swapped=}, {loss.mean()=}"
-        step = np.zeros_like(scores)
-        step[0, 1] = 1e-5
-        numerical = (objective(scores+step)[0][0]-objective(scores-step)[0][0])/2e-5
-        assert np.isclose(numerical, grad[0, 1]), (numerical, grad[0, 1])
-# A damaged crop can also break the bird match.
-views[1, :2] = views[2, :2]
-features = views[:, :2]
-damaged = objective(features @ features.T / TEMPERATURE)[0][0]
-assert np.isclose(damaged, np.log(3)), damaged
-tied_losses = objective(np.ones((4, 4)))[0]
-assert np.allclose(tied_losses, np.log(3)), f"{tied_losses=}"
+
+def loss(wq, wk, wv, wo=wo, x=x, *, causal=True):
+    return 0.5 * np.sum((forward(x, wq, wk, wv, wo, causal=causal)[0] - target) ** 2)
+
+
+def check_projection(index, analytic, *, causal):
+    weights = [wq.copy(), wk.copy(), wv.copy(), wo.copy(), x.copy()]
+    numeric = np.zeros_like(analytic)
+    for idx in np.ndindex(analytic.shape):
+        delta = np.zeros_like(analytic)
+        delta[idx] = 1e-5
+        weights[index] += delta
+        upper = loss(*weights, causal=causal)
+        weights[index] -= 2 * delta
+        lower = loss(*weights, causal=causal)
+        weights[index] += delta
+        numeric[idx] = (upper - lower) / 2e-5
+    assert np.allclose(analytic, numeric, atol=1e-8, rtol=0), np.max(
+        np.abs(analytic - numeric)
+    )
+
+
+def checked_pass(causal):
+    out, tape, y = forward(x, wq, causal=causal)
+    dx = out - target  # The residual gives the input a direct gradient.
+    dwo = (out - target).T @ y
+    dy = (out - target) @ wo
+    dwq, dwk, dwv = np.zeros((3, d, d))
+    for sl, q, key, v, a in tape:
+        if causal:
+            assert np.all(np.triu(a, 1) == 0), a
+            assert np.allclose(a.sum(axis=1), 1), a.sum(axis=1)
+        # da and ds have shape (n,n). Each head sends back three (n,k) arrays.
+        da = dy[:, sl] @ v.T
+        ds = a * (da - (a * da).sum(axis=1, keepdims=True))
+        dq = ds @ key / np.sqrt(k)
+        dk = ds.T @ q / np.sqrt(k)
+        dv = a.T @ dy[:, sl]
+        dwq[sl] = dq.T @ x
+        dwk[sl] = dk.T @ x
+        dwv[sl] = dv.T @ x
+        dx += dq @ wq[sl] + dk @ wk[sl] + dv @ wv[sl]
+        assert np.allclose(ds.sum(axis=1), 0.0), ds.sum(axis=1)
+    for index, gradient in enumerate((dwq, dwk, dwv, dwo, dx)):
+        check_projection(index, gradient, causal=causal)
+    return out, dwq, dwk, dwv
+
+
+def two_key_lookup():
+    """The chapter's hand-worked row: books (plural, 1) and window (singular, 0)."""
+    q = np.array([np.sqrt(2), 0.0])
+    keys = np.array([[np.log(3), 0.0], [0.0, 1.0]])
+    values = np.array([1.0, 0.0])
+    z = keys @ q / np.sqrt(2)
+    a = np.exp(z - z.max())
+    a /= a.sum()
+    y_hat = a @ values
+    assert np.allclose(a, [0.75, 0.25]) and np.isclose(y_hat, 0.75), (a, y_hat)
+    # Squared loss against the target 1 ("certain plural").
+    dy = y_hat - 1.0
+    da = dy * values
+    delta = a * (da - a @ da)  # Gradient with respect to the scores z.
+    dvalues = dy * a
+    assert np.allclose(delta, [-0.046875, 0.046875]), delta
+    assert np.allclose(dvalues, [-0.1875, -0.0625]), dvalues
+    # Masking window and renormalizing returns 1; zeroing its share without
+    # renormalizing leaves 0.75.
+    masked = np.exp(z[:1] - z[:1].max())
+    assert np.isclose((masked / masked.sum()) @ values[:1], 1.0)
+    assert np.isclose(a[0] * values[0], 0.75)
+    print("two-key lookup: weights", a.round(4), "output", round(float(y_hat), 4))
+    print("score gradients", delta.round(6), "value gradients", dvalues.round(4))
+
+
+if __name__ == "__main__":
+    two_key_lookup()
+    out, dwq, dwk, dwv = checked_pass(causal=True)
+    print("projection and input gradient errors at most 1e-8")
+    after = loss(wq - 0.001 * dwq, wk - 0.001 * dwk, wv - 0.001 * dwv)
+    assert after < loss(wq, wk, wv), after
+    changed = x.copy()
+    changed[-1] += PERTURBATION
+    changed_prefix = forward(changed, wq)[0][:-1]
+    assert np.allclose(
+        out[:-1], changed_prefix
+    ), f"Prefix change: {changed_prefix - out[:-1]}"
+    unmasked = checked_pass(causal=False)[0]
+    delta = unmasked - forward(changed, wq, causal=False)[0]
+    if PERTURBATION:
+        assert not np.allclose(delta[:-1], 0), f"{delta[:-1]=}"
+        print("unmasked model: gradients correct, prefix leaks")
+    print(
+        "largest earlier change without mask", round(float(np.abs(delta[:-1]).max()), 6)
+    )
+    if PERTURBATION == 10:
+        assert np.isclose(
+            np.abs(delta[:-1]).max(), 2.45, atol=0.005
+        ), f"{np.abs(delta[:-1]).max()=}"
+    # A column denominator lets future queries affect earlier rows.
+    column_out, tape, _ = forward(x, wq, axis=0)
+    for _, _, _, _, a in tape:
+        assert np.all(np.triu(a, 1) == 0), a
+        assert np.allclose(a.sum(axis=0), 1), a.sum(axis=0)
+        assert not np.allclose(a.sum(axis=1), 1), a.sum(axis=1)
+    leak = column_out - forward(changed, wq, axis=0)[0]
+    print(
+        "largest earlier change with column normalization",
+        round(float(np.abs(leak[:-1]).max()), 6),
+    )
+    if PERTURBATION == 10:
+        assert np.isclose(
+            np.abs(leak[:-1]).max(), 0.10, atol=0.005
+        ), f"{np.abs(leak[:-1]).max()=}"
 
 # MIT License
 #
-# Copyright (c) 2026 Anthony Mattas and contributors
+# Copyright (c) 2026 Anthony Mattas
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
