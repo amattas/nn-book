@@ -185,11 +185,11 @@ Since $\partial(-E)/\partial W_{ji}=h_jv_i$, differentiating the first term divi
 \]
 The first average is cheap, because the hidden units are independent given $v$. The second is not. $Z$ sums over $2^{d+k}$ states, more than $2^{1{,}000}$ for a layer of 784 pixels and 500 hidden units, and a sampling chain may need many steps to forget where it started.
 
-One-step \textbf{contrastive divergence}\index{contrastive divergence} replaces the free run with a short chain started at the data. If the model already matched the data, a chain started there would stay put on average, so the drift after one step shows which way the model is wrong. Sample the hidden units, rebuild the visible units, and sample the hidden units again. For data and hidden sample $(v^{(0)},h^{(0)})$ and rebuilt pair $(v^{(1)},h^{(1)})$, one sampled update with learning rate $\eta$ is
+One-step \textbf{contrastive divergence}\index{contrastive divergence} replaces the free run with a short chain started at the data. If the model already matched the data, a chain started there would stay put on average, so the drift after one step shows which way the model is wrong. Sample the hidden units, rebuild the visible units, and sample the hidden units again. For data and hidden sample $(v^{+},h^{+})$ and rebuilt pair $(v^{-},h^{-})$, one sampled update with learning rate $\eta$ is
 \[
- \Delta W=\eta(h^{(0)}v^{(0)\top}-h^{(1)}v^{(1)\top}).
+ \Delta W=\eta(h^{+}v^{+\top}-h^{-}v^{-\top}).
 \]
-The biases change by $\Delta c=\eta(v^{(0)}-v^{(1)})$ and $\Delta b=\eta(h^{(0)}-h^{(1)})$. In practice the update often uses the probabilities $\sigma(\cdot)$ in place of sampled bits for the rebuilt statistics, which lowers the noise. With one unit each and $\eta=0.1$, start at $v^{(0)}=1$ and suppose the draws come out $h^{(0)}=1$, $v^{(1)}=0$, then $h^{(1)}=1$. The data had the visible unit on and the rebuild turned it off, so the weight and visible bias each rise by $0.1$, pulling the model toward the data. Both hidden samples were on, so the hidden bias stays fixed. For a batch of $n$ examples the three passes and the two products in $\Delta W$ cost about $5ndk$ multiply-adds, the same order as one autoencoder step.
+The biases change by $\Delta c=\eta(v^{+}-v^{-})$ and $\Delta b=\eta(h^{+}-h^{-})$. In practice the update often uses the probabilities $\sigma(\cdot)$ in place of sampled bits for the rebuilt statistics, which lowers the noise. With one unit each and $\eta=0.1$, start at $v^{+}=1$ and suppose the draws come out $h^{+}=1$, $v^{-}=0$, then $h^{-}=1$. The data had the visible unit on and the rebuild turned it off, so the weight and visible bias each rise by $0.1$, pulling the model toward the data. Both hidden samples were on, so the hidden bias stays fixed. For a batch of $n$ examples the three passes and the two products in $\Delta W$ cost about $5ndk$ multiply-adds, the same order as one autoencoder step.
 
 The shortcut has a price. A one-step chain stays close to the data, so its update is biased, and \textcite{sutskever2010convergence}\index{Sutskever, Ilya}\index{Tieleman, Tijmen} showed that the contrastive divergence update is in general not the gradient of any objective. It was still good enough to give each layer of a stack a useful start. Persistent contrastive divergence keeps one chain running between updates instead of restarting it at the data, which reduces the bias \parencite{tieleman2008training}. The autoencoder, by contrast, follows the exact gradient of its squared reconstruction error.
 
@@ -224,6 +224,8 @@ Train the first RBM, transform the data through it, and train another on those r
 \end{visual}
 
 The decoder starts with the transposes of the encoder's weight matrices. Then the two halves are untied, and backpropagation adjusts every layer separately to reduce reconstruction loss.
+
+The layer-by-layer idea had earlier roots. \textcite{schmidhuber1992complex}\index{Schmidhuber, Jürgen} described a hierarchy of recurrent networks in which each level learned to predict its own next input and passed only what it failed to predict to the level above.
 
 The benchmark was \textbf{MNIST}\index{MNIST}, 70,000 pictures of handwritten digits (60,000 for training and 10,000 for testing), each $28\times28=784$ ink values between 0 and 1. The 2006 encoder had layers of 1,000, 500, 250 and 30 units, and the 30 code units were linear, so the code could take any real values. Count its weights before reading on. The total is $784\cdot1{,}000+1{,}000\cdot500+500\cdot250+250\cdot30=1{,}416{,}500$. Untying the decoder doubles the stored weights to about 2.8 million.
 

@@ -91,7 +91,7 @@
     [['Position labels', ['Removed', 'Attached']], ['Guess', ['Choose', 'A', 'B', 'C', 'D', 'E', 'F']]],
     (labels, guess) => {
       const order = [3, 6, 1, 5, 4, 2];
-      const pieces = order.map((position, i) => 'ABCDEF'[i] + (labels === 'Attached' ? ' (e' + position + ')' : ''));
+      const pieces = order.map((position, i) => 'ABCDEF'[i] + (labels === 'Attached' ? ' (r' + position + ')' : ''));
       const prompt = pieces.join(' · ') + '\n';
       if (guess === 'Choose') return prompt + (labels === 'Attached' ? 'Find position 4.' : 'Without labels, all 720 arrangements fit.');
       return prompt + (guess === 'E' ? 'Correct. ' : 'Try E. ') + 'Original grid, top row C F A, bottom row E D B.';
@@ -188,6 +188,6 @@
       const first = [+a, 2 * a, 0], second = [-b, 0, 3 * b];
       const total = first.map((x, i) => x + second[i]);
       return 'First row contribution [' + first.join(', ') + ']. Second row [' + second.join(', ') +
-        ']. Add them to get Wᵀg = [' + total.join(', ') + '].';
+        ']. Add them to get Wᵀδ = [' + total.join(', ') + '].';
     });
 })();
