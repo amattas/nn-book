@@ -425,7 +425,7 @@ def convert(key, tex, next_page, bibliography, subject_index):
 
     html = re.sub(r"<table\b.*?</table>|<pre>.*?</pre>", scrollable, html, flags=re.S)
     if key == "guide":
-        html = html.replace("Download the source", '<a download href="labs.zip">Download all 31 labs and the runner</a> or get the source')
+        html = html.replace("Download the source", '<a download href="labs.zip">Download all 32 labs and the runner</a> or get the source')
         html = html.replace("<code>results.txt</code>", '<a download href="labs.zip"><code>results.txt</code> in the lab archive</a>')
     if key == "01":
         html = html.replace("<code>timeline-sources.csv</code>", '<a href="timeline-sources.csv">timeline-sources.csv</a>')

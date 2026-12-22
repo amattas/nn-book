@@ -1,236 +1,316 @@
-\lesson{Inside a multimodal mixture of experts}{2025--2026}{An operator points at a fan and says \emph{set that one to 5}. What if the sound and the picture are a second apart?}
-Chapter~\ref{ch:28}'s operator now says\index{multimodal timing} \emph{that}, points at fan 1 a moment later and moves the hand to fan 2 a second after the first gesture. The program attaches the word to the first gesture that follows it. Pair the word with the wrong frame and it changes the wrong fan. Before it tries to recognize words or gestures, mark the two moments with test signals: a click on the soundtrack for the word and a flash in the video for the first pointing frame. Everything now rests on putting the click and the flash in the right order.
+\lesson{What should a model remember?}{2020--2025}{An operator corrects a fan setting halfway through a long recording. What must be saved to recover both the current setting and the original words?}
+A microphone in a control room records an operator who says \emph{Set the fan to 2} and, a few minutes later, \emph{Correction, set the fan to 5}. A program that keeps one variable, \texttt{speed}, overwrites 2 with 5. At the end of the shift someone asks why the fan ran slowly at first, and the program has nothing to quote.
 
-Record a click at 0.2 seconds and a flash at 0.8 seconds on clocks that agree. The click leads by six tenths of a second, and adding ten seconds to both times leaves that gap alone. To put the events in order, sort them by time\index{multimodal timing!merging streams}. The order is only as good as the clocks. Set the microphone clock a second ahead\index{clock offset} and it stamps the same click 1.2. Now the flash sorts first, and nothing in the two time stamps shows the mistake.
+Save every line in a list instead. A backward search for the latest fan line finds 5, and the first line is still there to read. Keeping the words themselves, in a list or in a log you can search, answers both questions. The price is space that grows with every line. Cap the list at ten lines and let ten unrelated messages arrive, and the correction disappears along with the original.
 
-A multimodal network (Chapter~\ref{ch:26}) receives lists of numbers for short stretches of sound and patches of pictures, the small squares of pixels of Chapter~\ref{ch:19}, each tagged with a time. Mark the click and the flash by hand and follow what the network does with their times.
+A model faces the same choice. It can search a saved log, look back at every earlier word of the current conversation, or update a compact summary\index{memory!recurrent state} after every word. That summary is a state (Chapter~\ref{ch:8}), a fixed-size list of numbers, like \texttt{speed} but longer. Only the first two keep the original words.
 
-Attention (Chapter~\ref{ch:21}) lets each event look at the other before deciding what it means. A click on its own could be a switch or a dropped pen; heard next to a flash, it is more likely the signal. The toy below freezes that judgment, so only the times matter. The click gives its own time three votes and the flash's one, a four-way average, for $(3\times0.2+0.8)/4=0.35$ s. The flash reverses the votes and gets $(0.2+3\times0.8)/4=0.65$ s. Call these mixed times \textbf{reads}\index{attention!weighted event times}. The click still comes first, but mixing has halved the gap, from $0.6$ to $0.65-0.35=0.3$ seconds. This toy is built by hand, and its votes were chosen so the repair is simple: each read kept three quarters of its own time, so the gap shrank by half. The next step doubles the difference between the reads, flash minus click, back to $0.6$. A trained network would have to learn that correction.
+A compact state has troubles of its own. A state that keeps a fixed fraction of itself at each step fades fast, as Chapter~\ref{ch:10} showed. At half per step, ten filler messages shrink a setting of 2 to about $0.002$. If it keeps all of itself, filler piles up and is never cleared. Chapter~\ref{ch:10}'s Keep control already let each line choose how much survives, but it also read the network's previous output, so that network had to process its lines one at a time, even in training. In December 2023 Albert Gu and Tri Dao posted Mamba\index{Mamba}, a layer in which each step sets how much of the old state survives from the incoming input, never from the state, so training can still process a whole sequence in parallel. A filler message can keep $0.993$ of the state, so after ten of them the setting of 2 still reads about $1.87$. A correction can keep only an eighth, so one step moves the reading from 2 to about $4.6$, most of the way to the new 5.
 
-\Needspace{18\baselineskip}
-A mixture of experts (Chapter~\ref{ch:25}) holds several small subnetworks, the experts, and a router that picks which of them handle each input. Here the router picks two. Each multiplies the doubled gap by a fixed number of its own, its \textbf{gain}\index{mixture of experts!expert gain}. A larger gain casts a more confident vote. The chosen gains are 4 and 2, and the router gives the first expert three quarters of the say and the second one quarter. Both gains are positive, so a positive gap, flash after click, votes for click first. The combined score is $0.75\times4\times0.6+0.25\times2\times0.6=1.8+0.3=2.1$. A squashing function, the sigmoid, turns any score into a chance between 0 and 1: a score of 0 gives 50 percent, and 2.1 gives about 89 percent. So the program gives the click about an 89 percent chance of coming first and attaches the word to fan 1. The figure shows the click on both clocks.
+Deciding how much to keep is half the problem. The other half is where to keep each setting, because a compact state must hold many settings in the same few numbers. Give the state two numbers and give each fan an \textbf{address}\index{memory!addresses}, a list of numbers saying where its setting goes. Fan 1 gets the address $(1,0)$. Writing 2 there leaves the memory $[2,0]$. To read a fan, multiply each memory entry by the matching address entry and add, so fan 1 reads $2\times1+0\times0=2$. If fan 2 had the address $(0,1)$, its write would touch only the second entry and leave fan 1 alone.
+
+Two numbers have room for only two such separate addresses. A third fan, or addresses that a network learns instead of a programmer assigning them, will overlap. Give fan 2 the address $(0.6,0.8)$. Before anything is written for fan 2, it already reads $2\times0.6+0\times0.8=1.2$, a guess borrowed from fan 1. One way to write fan 2's setting looks only at fan 2: find its shortfall, $5-1.2=3.8$, and spread it along fan 2's own address. Add $3.8\times0.6$ to the first entry and $3.8\times0.8$ to the second, and fan 2 reads exactly 5. This write never looks at fan 1's address. Will fan 1 still read 2?
+
+It does not. Fan 1 reads only the first entry, and the write added $3.8\times0.6=2.28$ there, so fan 1 now reads $4.28$. With two fans a more careful write could spare fan 1, but once there are more fans than numbers, some sets of settings can no longer be stored without disturbing one another.
+
+\historynote{albert}{iris}{Albert Gu}{gu2024mamba}{Gu\index{Gu, Albert} had built S4 with Karan Goel\index{Goel, Karan} and Christopher Ré\index{Ré, Christopher}, a state-space layer whose update rule, keep fraction included, stayed the same at every position. With Tri Dao\index{Dao, Tri} he made the rule depend on the input, so the layer could choose what to keep. One test they used, selective copying, scatters the tokens to remember among filler tokens, much like the fan line among unrelated messages. Their Mamba models skip attention entirely, and their cost grows linearly with the length of the sequence. Real Mamba layers learn these choices from data for thousands of numbers at once, where the example sets one number by hand.}
+
+\brush{The read in the opening is a dot product (Chapter~\ref{ch:2}). Addresses are orthogonal when their dot product is zero, and a unit address has length one: $(0.6,0.8)$ has length $\sqrt{0.36+0.64}=1$. The outer product from Chapter~\ref{ch:5}, $vk^\top$, is the matrix with entries $v_ik_j$. Acting on a vector $x$ it returns $v(k^\top x)$, so the dot product $k^\top x$ sets how much of $v$ passes through. A quantity decaying at rate $\lambda$ keeps the fraction $e^{-\lambda\Delta}$ of itself after a time $\Delta$. With $\lambda=\ln 2$ and $\Delta=1$ that fraction is $1/2$. Section~\ref{sec:29-tank} derives one update with the product rule $(fg)'=f'g+fg'$ and an integral. You can skip that derivation and keep its result. Appendix~\ref{ch:A} reviews derivatives, and Section~\ref{sec:A-shapes} reviews array shapes.}
+
+\section{Three ways to keep the fan instructions}\label{sec:29-three}
+\conceptanchor{29-1}
+At the end of the shift the operator asks two questions: what is the fan set to now, and what were the original words? This section runs both questions through a search over the saved log, an attention layer that looks back over the conversation, and a compact state.
+
+\subsection{Searching a log}
+
+Suppose a search over the saved log returns both fan lines and rates how well each one matches the question \emph{What is the fan set to?} The correction gets a share of $0.8$ and the first instruction $0.2$. A generator, the model that writes the answer, then reads one line at a time. Given only the correction, it answers 5 with probability $0.9$. Given only the first line, it answers 5 with probability $0.1$. Weight each answer by its line's share and add: $0.8(0.9)+0.2(0.1)=0.74$. These values are illustrative.
+
+That weighted average is how \textcite{lewis2020retrieval}\index{Lewis, Patrick} combined search with generation in \textbf{retrieval-augmented generation}\index{retrieval-augmented generation} (RAG). Given a query $x$, let $\mathcal Z_K(x)$ be the $K$ highest-scoring passages. Let $\tilde p(z\mid x)$ be passage $z$'s share, with the scores renormalized so the $K$ shares sum to one. The tilde marks that renormalization. A generator with parameters $\theta$ gives each candidate answer $y$ a probability. RAG-Sequence uses one passage for the whole answer and averages over passages,
+\[
+ p(y\mid x)\approx \sum_{z\in \mathcal Z_K(x)} \tilde p(z\mid x)\,p_\theta(y\mid x,z).
+\]
+RAG-Token lets each generated token $y_i$ draw on a different passage,
+\[
+ p(y\mid x)\approx \prod_i\ \sum_{z\in \mathcal Z_K(x)} \tilde p(z\mid x)\,p_\theta(y_i\mid x,z,y_{1:i-1}).
+\]
+For the one-token answer \emph{5} the two formulas agree and give $0.74$.
+
+The mixture falls short of $0.9$ because it scores each line separately. It never sees that the second line overrides the first. Of the $26\%$ that goes to answers other than 5, $0.2(1-0.1)=0.18$ comes from the outdated line. If you put both lines in one prompt, the model can read them together and recognize the second as a correction. The original wording, on the other hand, is easy: the log still holds the first line, and the answer can quote it.
+
+Both questions depend on the search finding the right lines. If the search misses the correction, neither the weighted mixture nor the single prompt can supply it. Measure \textbf{retrieval recall}\index{retrieval recall}, the fraction of needed passages that the search found. If you need both lines and find one, recall is $1/2$ even if you happen to guess the right speed.
+
+\subsection{What stays in memory?}
+
+An attention layer keeps its own record of the conversation. Chapter~\ref{ch:21}'s key/value cache\index{key/value cache!memory cost} stores a key and a value for every earlier token, layer and key/value head, $2LTh_{kv}d_kb$ bytes for one sequence. For $32$ layers, $32{,}768$ tokens, eight key/value heads, width $128$ and two-byte entries, that is $4$ GiB ($4\times2^{30}$ bytes). The count excludes weights, temporary buffers and allocator overhead.
+
+The time per token grows too. At position $t$, each head compares the new query with $t$ cached keys and mixes $t$ cached values, about $t(d_k+d_v)$ multiply-adds. At $t=32{,}768$ and width 128 that is about 8.4 million per head per layer. In exchange a new query can address any earlier entry, including the first instruction. It can still pick the wrong one. If a query scores both fan lines equally, softmax gives each half the weight and the layer reads $(2+5)/2=3.5$, a setting nobody asked for. \textcite{liu2024lost}\index{Liu, Nelson F.} found that accuracy falls when the passage holding an answer sits in the middle of a long prompt, even though attention can reach every position.
+
+A compact recurrent layer\index{memory!matrix storage} instead keeps one $d_v\times d_k$ matrix per head, as in the matrix memory of Section~\ref{sec:29-delta}. With 32 layers, eight heads, $d_v=d_k=128$ and two bytes per number, that state takes 8 MiB at any sequence length, and each token updates it with a fixed amount of work. With no decay it can hold the current setting indefinitely, and Section~\ref{sec:29-ssm} shows why practical layers let old values fade. Either way, the 8 MiB holds no copy of the first instruction.
 
 \begin{visual}
 % figure-id: 29-1
 \begin{tikzpicture}
-\draw[navy,densely dashed] (5.6,-.5)--(5.6,2.53);
-\foreach \y/\x/\t/\title in {1.95/1.4/0.2/Clocks agree,0/8.4/1.2/Microphone ahead}{
- \node[paneltitle,anchor=east] at (-.35,\y) {\title};
- \draw[trace] (0,\y)--(9.5,\y);
- \draw[draw=sky,edged=1.45pt,line join=round] (\x-.56,\y)--++(.29,0)--++(.08,.16)--++(.08,-.42)--++(.11,.69)--++(.12,-.62)--++(.12,.19)--++(.38,0);
- \node[note,anchor=south] at (\x,\y+.62) {Click \t\ s};
- \node[mark plum,draw=navy,fill=sun,minimum size=14pt,inner sep=0pt] at (5.6,\y) {};
- \node[note,anchor=east] at (5.48,\y+.48) {Flash 0.8 s};}
+\foreach \y/\title/\out in {3.25/Retrieval/Find both instructions,1.65/Attention/Read earlier positions,.05/One state/Keep only the latest}{
+\node[paneltitle,anchor=west] at (0,\y) {\title};
+\node[note,anchor=west] at (9.65,\y) {\out};}
+\foreach \x/\word/\val in {3.16/First/2,6.35/Correction/5}{
+\node[wordbox,minimum width=2.55cm,minimum height=1.11cm] at (\x+1.275,3.265) {};
+\node[note] at (\x+1.28,3.48) {\word};
+\node[paneltitle] at (\x+1.28,3.04) {Fan to \val};
+\foreach \i in {0,1,2,3}{\node[box,inner sep=0pt,minimum width=.57cm,minimum height=.57cm] at (\x+.66*\i+.285,1.655) {};}
+\node[note] at (\x+2.26,1.65) {\val};
+\node[statebox] at (\x+1.28,.05) {speed $=\val$};}
+\node[note] at (6.03,1.12) {cached keys and values, one square per token};
+\draw[trace] (5.57,.05)--(6.55,.05);
+\draw[rust,very thick] (3.43,-.25)--(5.39,.35);
+\node[note,below] at (4.4,-.35) {overwritten};
+\draw[trace,dashed] (9.48,2.05) .. controls (8.95,2.65) and (6.1,2.65) .. (5.42,1.96);
+\draw[trace,preaction={draw=white,line width=3pt}] (9.48,1.75) to[out=120,in=60] (8.61,1.96);
 \end{tikzpicture}
-\caption{The dashed line marks the flash. On the lower line, which event does a sort put first, and which actually happened first?}
+\caption{The Retrieval row keeps both lines of the log. In the Attention row, each square is a cached key and value. The solid arrow reaches the correction's cached setting, 5, and the dashed arrow reaches the first instruction's, 2. In the One state row, \texttt{speed} has overwritten its only copy of 2. Which rows can still quote the first instruction?}
 \end{visual}
 
-With the click stamped 1.2, the reads become $(3\times1.2+0.8)/4=1.1$ and $(1.2+3\times0.8)/4=0.9$. Doubling their difference gives $2(0.9-1.1)=-0.4$, and both experts vote for the flash. Whatever experts you add, they all see the same wrong times. In this hand-built toy, attention and the experts add nothing beyond one multiplication: the combined score is always 3.5 times the gap. Attention chooses what each event reads and routing chooses which experts compute, but neither can add information that the timestamps lack. The score becomes $3.5\times(-0.4)=-1.4$, and the sigmoid turns it into about a 20 percent chance that the click came first. The first gesture after the click now seems to be the one at fan 2, so the program pairs \emph{that} with fan 2.
-
-Timestamps alone cannot reveal the offset, because every layer works from the same wrong times. The content can. A clap, or one hardware clock shared by both devices, bounds the error before the recording starts. A clap close to the microphone works because it is one instant, both seen and heard, so any gap between its sound and its picture is clock error. The click and the flash cannot do that job: they really are 0.6 seconds apart, so nothing in them reveals the offset. Without a clap or a shared clock, a network can compare the sound with the picture. \textcite{chung2017out}\index{Chung, Joon Son}\index{Zisserman, Andrew} trained a network to judge whether a speaker's lips match the voice and by how much they are off. \textcite{owens2018audiovisual}\index{Owens, Andrew}\index{Efros, Alexei A.} trained another to notice when a video's soundtrack had been shifted. When neither check is available, the honest answer to a close call is a tie. The rest of this chapter follows Qwen3.5-Omni, a 2026 model from Alibaba's Qwen team that tags its sound and pictures with recording times, and shows why those tags carry whatever error the clocks have. Its report leaves out some details. Where the chapter fills one in from Qwen4, a related model from the same team, or from another source, it says so.
-
-\brush{The three-to-one vote is a softmax (Chapter~\ref{ch:17}). Because $e^{\log 3}=3$ and $e^0=1$, the scores $(\log 3,0)$ give shares $3/4$ and $1/4$: a score higher by $\log 3$ makes one share three times the other. Such a weighted average of two times lies between them. The opening's combined score of 2.1 becomes a probability through the sigmoid of Chapter~\ref{ch:2}, $\sigma(2.1)=1/(1+e^{-2.1})\approx0.891$. Training uses the loss $-\log\sigma(a)$. Its derivative is $-\sigma'(a)/\sigma(a)$, and since $\sigma'=\sigma(1-\sigma)$ the slope with respect to $a$ is $-(1-\sigma(a))=\sigma(a)-1$. Appendix~\ref{ch:A}, Section~\ref{sec:A-softmax} works through softmax and the router gradient, and Section~\ref{sec:A-jensen} defines the Kullback--Leibler divergence used in Section~\ref{sec:29-sparse}. Sections~\ref{sec:29-toy} and~\ref{sec:29-blame} derive the 89 percent and cover everything the lab uses. Sections~\ref{sec:29-system} and~\ref{sec:29-cost} describe a real system and its costs, and you can skip them on a first pass.}
-
-\section{How a working system lines up sound and pictures}\label{sec:29-system}
+\section{How fast should a state forget?}\label{sec:29-ssm}
 \conceptanchor{29-2}
-Qwen3.5-Omni\index{Qwen3.5-Omni} listens, watches and reads, then answers in text or speech. Feed it the click and the first surprise is that its audio encoder does not see the click as one entry. It emits one audio entry every 160 milliseconds \parencite{qwenteam2026qwen35omni}. The model descends from Qwen2.5-Omni\index{Qwen2.5-Omni} and Qwen3-Omni\index{Qwen3-Omni}, which introduced and then kept the Thinker-Talker split\index{Thinker-Talker architecture} described below \parencite{xu2025qwen25omni,xu2025qwen3omni}.
+The opening's state kept half of itself at each step and lost the fan setting after ten filler messages. Where does a keep fraction such as one half come from, and how could a model raise it during filler and lower it for a correction? This section builds the update from a leaky tank, unrolls it into a filter and then lets each input choose its own time step.
 
-Inside that encoder, the Audio Transformer (AuT)\index{Audio Transformer}, the recording is resampled to 16,000 samples a second and cut into windows of 25 milliseconds, with a new one starting every 10 milliseconds. Chapter~\ref{ch:19} cut a 16 kHz recording into nonoverlapping 20-millisecond windows of 320 samples, then asked what happens if each window starts only 160 samples after the last. Qwen's encoder overlaps its longer windows the same way. Its 10-millisecond step, the hop\index{audio!window and hop}\index{tokenization!audio windows}, is those 160 samples. For each window the encoder records how much energy falls in each of 128 frequency bands, from low hum to high hiss. A 10-millisecond hop gives 100 windows a second. Four convolution blocks then shrink the sequence by a factor of 16, leaving $100/16=6.25$ entries a second, one per 160 milliseconds, before self-attention mixes information across time \parencite{qwenteam2026qwen35omni}. The click at 0.2 s lands in the entry for roughly 0.16 to 0.32 s.
+\subsection{A leaky tank}\label{sec:29-tank}
 
-Chapter~\ref{ch:26} described TMRoPE\index{TMRoPE}, which rotates queries and keys by time so that a sound and a frame recorded at the same moment share a time position. Qwen2.5-Omni used one time step per 40 milliseconds. Qwen3.5-Omni gives each audio entry a temporal ID every 160 milliseconds. Its authors found that absolute time in the position IDs alone left the IDs too sparse, so they also put a timestamp\index{multimodal timing!timestamps}, written as text in seconds, in front of each video or audio-video patch \parencite{qwenteam2026qwen35omni}. The table applies the same 160-millisecond grid to both events, $\lfloor t/0.16\rfloor$ for an event stamped at $t$ seconds.
+Picture a tank\index{state-space model!leaky tank} that fills at rate $u$ and leaks at rate $\lambda h$, where $h$ is its level. The level changes at rate $\dot h=-\lambda h+u$. Hold the input constant for a time step $\Delta$. The exact update is
+\[
+ h(t+\Delta)=e^{-\lambda\Delta}h(t)
+ +\frac{1-e^{-\lambda\Delta}}{\lambda}u,\qquad \lambda>0.
+\]
+To derive it, move the decay term left to get $\dot h+\lambda h=u$. Multiplying by $e^{\lambda t}$ turns the left side into the derivative of a product, $(e^{\lambda t}h(t))'=u e^{\lambda t}$. Integrating over the interval gives $e^{\lambda(t+\Delta)}h(t+\Delta)-e^{\lambda t}h(t)=u(e^{\lambda(t+\Delta)}-e^{\lambda t})/\lambda$. Divide by the final exponential to recover the update.
+
+The tank keeps a fraction $\bar A=e^{-\lambda\Delta}$ of the old level and adds $\bar Bu$ with $\bar B=(1-\bar A)/\lambda$. A bar marks a quantity for one discrete step, and from here on unbarred $A$ and $B$ are continuous rates. With $\lambda=\ln 2$ and $\Delta=1$, $\bar A=1/2$ and $\bar B\approx0.721$. The Mamba paper computes its keep fraction this way, holding the input constant across each step, a rule called a zero-order hold. Its reference code simplifies the input term, as shown below. S4 used a close relative, the bilinear method.
+
+\subsection{Unrolling the state}
+
+A linear \textbf{state-space model}\index{state-space model} (SSM) applies this kind of step to a stream of inputs $x_t$. With a state $h_t$ of width $N$ and scalar inputs and outputs $o_t$,
+\[
+ h_t=\bar Ah_{t-1}+\bar Bx_t,\qquad o_t=C^\top h_t,
+ \quad \bar A\in\mathbb R^{N\times N},\quad \bar B,C\in\mathbb R^N.
+\]
+Take the tank with $\bar A=0.5$, rescale the input so $\bar B=1$, and read the level with $C=1$. The rescaling only changes units, and the time-step table below keeps the tank's own $\bar B$. With $h_0=0$, feed the fan setting 2 and then two quiet steps.
+
 \begin{center}
-\begin{tabular}{lrrrr}
+\begin{tabular}{@{}rrrr@{}}
 \toprule
- & \multicolumn{2}{c}{Clocks agree} & \multicolumn{2}{c}{Microphone 1 s ahead}\\
-Event & Stamp & Temporal ID & Stamp & Temporal ID\\
+$t$ & $x_t$ & $h_t$ & $o_t$ \\
 \midrule
-Click (audio) & 0.2 s & 1 & 1.2 s & 7\\
-Flash (video) & 0.8 s & 5 & 0.8 s & 5\\
+1 & 2 & 2 & 2 \\
+2 & 0 & 1 & 1 \\
+3 & 0 & 0.5 & 0.5 \\
 \bottomrule
 \end{tabular}
 \end{center}
-A video entry takes the time of its sampled frame, and the example assumes the camera sampled one at 0.8 s, an idealization; Section~\ref{sec:29-cost} shows that a slower camera can miss it. With the microphone ahead, the click's entry arrives with ID 7, after the flash's 5. If the click falls inside an audio-video patch, the timestamp written in front of that patch reads 1.2 seconds. Every tag agrees with every other tag. Nothing in the input marks the error, so only the sound and the picture themselves could expose it. The toy network in Section~\ref{sec:29-toy} feeds times as plain values rather than positions, which keeps the arithmetic visible. In both cases the times come from where each event sits in its recorded stream, so an offset between the device clocks, or an error when the streams are combined, shifts them.
+After two quiet steps the fan setting reads 0.5. Expanding three steps gives the same value, $o_3=C^\top \bar A^2\bar Bx_1+C^\top \bar A\bar Bx_2+C^\top \bar Bx_3=0.5^2(2)+0.5(0)+0=0.5$.
 
-The operator's spoken command enters through the AuT with the rest of the sound. A typed follow-up question would arrive as text tokens. Follow the question in the figure into the Thinker, which writes the text answer, then the Thinker's output to the Talker, which generates speech. Both are hybrid mixtures of experts (MoE). Their layers mix attention with the Gated DeltaNet memory updates of Chapter~\ref{ch:28}, which fade old memory and correct the entry at the current address, and each token is sent to a few experts \parencite{qwenteam2026qwen35omni}.
+The weights $0.25,0.5,1$ depend only on how far back each input lies, so this weighted sum is a \textbf{causal convolution}\index{causal convolution}. For fixed parameters the lag-$j$ coefficient is $C^\top \bar A^j\bar B$. The same coefficient gives the derivative $\partial o_t/\partial x_i=C^\top \bar A^{t-i}\bar B$ for $i\le t$, which tells you both what the filter remembers and how far a learning signal can travel back. S4\index{S4} \parencite{gu2022efficiently} kept its learned $A$, $B$ and $C$ the same at every position and structured $A$ so that the kernel $K_j=C^\top \bar A^j\bar B$ for all $T$ lags of a length-$T$ sequence could be computed at once. The whole output is then one convolution, which the fast Fourier transform applies in $O(T\log T)$ time. A fixed kernel treats a filler message and a correction at the same lag identically, so the fan setting fades on schedule whatever arrives.
+
+\subsection{Can you slow the decay during irrelevant messages?}
+
+In Mamba, \textcite{gu2024mamba} keep the tank's formula but stop reading $\Delta$ off a clock. A small learned layer computes $\Delta_t$ from the current input, along with $B_t$ and $C_t$. The time step becomes a forget knob: a small $\Delta_t$ keeps the state, and a large one replaces it. For the tank with $\lambda=\ln 2$, which row would you want for filler, and which for a correction?
+
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Time step $\Delta$ & Fraction kept & New contribution & 2 after ten quiet steps \\
+\midrule
+0.01 & 0.993 & $0.010u$ & 1.87 \\
+0.1 & 0.933 & $0.097u$ & 1.00 \\
+1 & 0.500 & $0.721u$ & 0.002 \\
+3 & 0.125 & $1.26u$ & 0.000 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Even the step of $0.1$ loses half the setting over ten messages, because ten steps of $0.1$ add up to one half-life. Filler needs a step near $0.01$, which keeps $0.993$ per message and leaves $1.87$ of the original 2. Filler with a nonzero input also adds $\bar Bu$ each step. Because Mamba makes $B_t$ depend on the input as well, a filler token can shrink $B_t$ toward zero and add almost nothing. A large step lets a correction through. Under a steady input of 5 the level heads for $u/\lambda\approx7.21$, not for 5, so read the setting as $\lambda h$, a readout $C=\lambda=\ln2\approx0.69$. A steady input then reads as itself, and a setting of 2 sits at level $2/\lambda\approx2.89$. Multiplying the update by $\lambda$ gives the setting's own update, $\lambda h(t+\Delta)=e^{-\lambda\Delta}\lambda h(t)+(1-e^{-\lambda\Delta})u$, a weighted average of the old setting and the input. The step of 3 gives $0.125(2)+0.875(5)=4.625$. The old setting keeps only $12.5\%$ of its weight. The table's last column holds in either units, because a readout only rescales the level.
+
+In a Mamba layer each of $D$ channels has its own state of $N$ entries, so the state $h_t$ has shape $D\times N$. Each token brings an input $x_t\in\mathbb R^D$, a step $\Delta_t\in\mathbb R^D$ and $B_t,C_t\in\mathbb R^N$. For channel $d$ and state entry $n$,
+\[
+ h_{t,dn}=e^{\Delta_{t,d}A_{dn}}\,h_{t-1,dn}+\Delta_{t,d}B_{t,n}x_{t,d},\qquad o_{t,d}=\sum_{n=1}^N C_{t,n}h_{t,dn}.
+\]
+Here $A\in\mathbb R^{D\times N}$ holds continuous rates, the diagonal of each channel's state matrix, and $A_{dn}$ plays the role of the tank's $-\lambda$. Each rate is learned and stored as $-e^{a_{dn}}$ for a free parameter $a_{dn}$, so it stays negative and the keep fraction $e^{\Delta A}$ stays below 1. Learned linear maps of $x_t$ give $B_t$, $C_t$ and a score $z_t$, and $\Delta_t=\operatorname{softplus}(z_t)=\ln(1+e^{z_t})$ is always positive. The added term $\Delta B x$ stands in for the tank's $(1-e^{-\lambda\Delta})u/\lambda$, which is close to $\Delta u$ for a small step. Mamba's reference code uses this simpler form. For the long step of 3 the two differ, $3u$ against $1.26u$, and the learned $B_t$ and $C_t$ absorb the scale. An update costs $O(DN)$ operations whatever the position.
+
+The same lag now carries different weights at different positions, so a single fixed convolution kernel no longer describes the layer. Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto \bar A_th+b_t$, where $\bar A_t$ holds step $t$'s keep fractions and $b_t$ its added term. Apply $(\bar A_1,b_1)$ then $(\bar A_2,b_2)$ to obtain $(\bar A_2\bar A_1,\bar A_2b_1+b_2)$. A \textbf{parallel prefix scan}\index{parallel prefix scan} groups such compositions in a tree and takes $O(\log T)$ rounds in parallel for $T$ inputs. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $N\times N$ matrices by ordinary multiplication costs $O(N^3)$ operations per combination. With diagonal $\bar A_t$ each coordinate decays independently, and composing the matrix parts takes only $N$ products. Training also needs memory. A plain scan stores every intermediate state for the backward pass, $TDN$ numbers per layer. At $T=32{,}768$, $D=4{,}096$ and $N=16$ that is $2^{31}$, about 2.1 billion numbers or 4 GiB at two bytes each. Mamba's kernel keeps the states in fast on-chip memory, writes out only the outputs and recomputes the states during the backward pass. An LSTM cannot use this scan. Its gates read $h_{t-1}$ through a sigmoid, so its step is not an affine map of the previous state.
+
+The unrolled recurrence can also be written as one matrix acting on all the inputs. For the table above,
+\[
+ \begin{pmatrix}o_1\\o_2\\o_3\end{pmatrix}=
+ \begin{pmatrix}1&0&0\\0.5&1&0\\0.25&0.5&1\end{pmatrix}
+ \begin{pmatrix}2\\0\\0\end{pmatrix}
+ =\begin{pmatrix}2\\1\\0.5\end{pmatrix}.
+\]
+With selection, entry $(t,i)$ becomes $C_t^\top(a_t\cdots a_{i+1})B_i$ when each step's decay is a scalar $a_t$. The factor $C_t^\top B_i$ resembles a query–key score, the product of decays acts as a mask, and the zeros above the diagonal keep the layer causal. \textcite{dao2024transformers}\index{Dao, Tri} proved that for decays of this scalar form, applying the masked, attention-like matrix\index{state-space model!attention equivalence} and running the recurrence give the same outputs. They named the correspondence structured state space duality and built Mamba-2\index{Mamba-2} on it, so the same layer can train with matrix multiplications and generate with a recurrence.
+
+\Needspace{7\baselineskip}
+\section{An old learning rule inside the forward pass}\label{sec:29-delta}
+\conceptanchor{29-3}
+Correcting fan 1 itself is easy. Writing 5 at fan 1's own address turns the 2 into 5 exactly and changes only the first entry. Overlap is what costs. The opening left fan 2 reading 1.2 before anything had been written for it. That reading is the memory's guess, borrowed from fan 1 because the two addresses overlap. Now write fan 2's setting and measure how far fan 1 moves.
+
+From here on, as in attention, an address is called a key $k$, a setting a value $v$, and the memory is a matrix $S$. A read multiplies each memory entry by the matching key entry and adds, so it is the product $Sk$. With one number per setting and two-entry keys, $S=[2,0]$ is a $1\times2$ matrix ($d_v=1$, $d_k=2$), and fan 1's read is $S(1,0)^\top=2$. To write fan 2's setting, read it, compare the read with 5 and correct the memory by the difference.
+
+In general $S\in\mathbb R^{d_v\times d_k}$ maps a key $k\in\mathbb R^{d_k}$ to a prediction $Sk$ of a value $v\in\mathbb R^{d_v}$. So $S$ is the weight matrix of a one-layer linear model from keys to values. Fit it to the current pair with one gradient-descent step on $\ell=\|Sk-v\|^2/2$. In the $1\times2$ case, $Sk=S_1k_1+S_2k_2$ and $\ell=(Sk-v)^2/2$, so $\partial\ell/\partial S_j=(Sk-v)k_j$, and the gradient is the row $(Sk-v)k^\top$. For any $d_v$, $d\ell=(Sk-v)^\top(dS)k$ gives the same matrix gradient $(Sk-v)k^\top$. A step of size $\beta$ gives
+\[
+ S'=S+\beta(v-Sk)k^\top.
+\]
+The write strength\index{memory!write strength} $\beta$ controls how far a write moves the memory. This is the delta rule\index{delta rule!matrix memory} of Chapter~\ref{ch:3}, used to edit temporary state while the network runs. The network parameters that produced the key and value can stay frozen. Each write trains the tiny model $S$ by one step, at prediction time. The model can learn the key and value projections and the write strengths by backpropagating through these updates.
+
+For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$, an exact write. For another key $q$, the read changes by $\beta(v-Sk)(k^\top q)$. Reads at orthogonal keys do not change\index{memory!interference}. Similar keys interfere, the crosstalk of Chapter~\ref{ch:5}. A space of dimension $d_k$ allows at most $d_k$ mutually perpendicular nonzero keys.
+
+Fan 1 stores 2 at $(1,0)^\top$. Write 5 at $(0.6,0.8)^\top$ for fan 2, with $\beta=1$, and follow the gradient step to the opening's $4.28$. Could a different write have spared fan 1?
+
+The read for fan 2 is $1.2$, so the loss is $(1.2-5)^2/2=7.22$ and the gradient is $-3.8(0.6,0.8)=(-2.28,-3.04)$. Stepping against it adds $3.8k^\top$ and gives $S'=[4.28,3.04]$. Fan 2 now reads $4.28(0.6)+3.04(0.8)=5$, as intended. Fan 1 reads the first entry, $2+3.8(0.6)=4.28$. Fan 1 was set to 2 and now reads 4.28: the delta-rule write for fan 2 moved fan 1 by the error times the overlap $k^\top q=0.6$. Some other write could have spared fan 1. Putting 4.75 in the second entry alone gives fan 2 the reading $2(0.6)+4.75(0.8)=5$. The delta rule sees only the key it is writing, so it moves the memory along that key, the smallest change that fixes fan 2. A third overlapping fan would leave no free entry to use. The figure traces the write.
 
 \begin{visual}
 % figure-id: 29-2
 \begin{tikzpicture}
-\node[box] (a) at (0,1.6) {Audio (AuT)\\Click 0.2 s};
-\node[box] (v) at (0,0) {Video\\Flash 0.8 s};
-\node[wordbox] (t) at (0,-1.6) {Typed question\\Text tokens};
-\node[hot] (i) at (3.6,.8) {Interleave\\with times};
-\node[expertbox] (m) at (6.9,0) {Thinker\\Hybrid MoE};
-\node[wordbox] (l) at (10.8,1.3) {Text answer};
-\node[expertbox] (s) at (10.8,-1.25) {Talker\\Hybrid MoE};
-\node[samplebox] (o) at (10.8,-2.9) {Speech codes};
-\draw[flow,thick] (a.east) to[out=0,in=160] (i.west);
-\draw[flow,thick] (v.east) to[out=0,in=-160] (i.west);
-\draw[flow,very thick] (i.east) to[out=0,in=160] (m.west);
-\draw[flow] (t.east) to[out=0,in=-115] (m.south west);
-\draw[flow,thick] (m.east) to[out=20,in=180] (l.west);
-\draw[flow,line width=1.4pt] (m.south) to[out=-90,in=180] node[below=2pt,note,pos=.64] {Audio and video\\features, earlier\\text tokens} (s.west);
-\draw[flow] (l.south) to[bend left=18] node[right,note] {Current\\text} (s.north);
-\draw[flow] (s.south) to[bend right=14] (o.north);
+\node[statebox] (s) at (0,0) {Old $S$\\$[2,0]$};
+\node[box] (k) at (3.4,1.55) {Key $k=(0.6,0.8)^\top$};
+\node[box] (p) at (3.4,0) {Read $Sk$\\$1.2$};
+\node[hot] (e) at (7,0) {Error $5-1.2$\\$3.8$};
+\node[box] (w) at (10.8,0) {Add $3.8k^\top$\\$[2.28,3.04]$};
+\node[statebox] (o) at (7,-2) {New $S'$\\$[4.28,3.04]$};
+\draw[flow,thick] (s.east) to[bend right=12] (p.west);
+\draw[flow] (k.south) -- (p.north);
+\draw[flow,thick] (k.east) to[out=0,in=90] (w.north);
+\draw[flow,thick] (p.east) to[bend left=12] (e.west);
+\draw[flow,thick] (e.east) to[bend left=12] (w.west);
+\draw[flow,very thick] (w.south) to[out=-90,in=0] (o.east);
+\draw[flow,dashed,thick] (s.south) to[out=-90,in=180] node[below,note,pos=.6]{Carry old state} (o.west);
 \end{tikzpicture}
-\caption{The thickest paths carry the time-tagged audio and video into the Thinker and their features on to the Talker. The thin path from the text answer brings the Talker the words being written. The sketch omits buffering and the waveform decoder.}
+\caption{Fan 1's address reads the first entry of the new state, $4.28$, although fan 1 was set to 2. Check fan 2's new reading: $4.28(0.6)+3.04(0.8)=5$.}
 \end{visual}
 
-Qwen3-Omni stopped passing the Thinker's internal text representations to the Talker. Its authors argue that discrete text tokens carry the same information about the words, while speech that fits the scene needs the audio and video \parencite{xu2025qwen3omni}. So the Talker conditions on audio and visual features and on the earlier and current text tokens. Hearing the conversation itself lets it match tone and pacing, which a plain transcript would flatten. The Qwen3.5-Omni report lists the same inputs \parencite{qwenteam2026qwen35omni}.
+\subsection{Why a matrix can replace the cache}
 
-The Talker emits several codebook IDs\index{speech generation} per step, the residual codes of Chapter~\ref{ch:19}. The first ID captures the coarse sound and each later one encodes part of what the earlier ones left out, so more codebooks give finer acoustic detail \parencite{zeghidour2022soundstream}. A waveform decoder turns the codes into audible samples.
-
-\section{How many scores does a longer recording cost?}\label{sec:29-cost}
-A longer recording means more tokens, and full attention scores every earlier token for each new one, so doubling the length roughly quadruples the scores. A layer that reads only some earlier tokens pays far less, if it can choose the right ones.
-
-\subsection{Which earlier tokens should a layer read?}\label{sec:29-sparse}
-Return to the operator. When the model starts its answer, after the command has ended, a query at the answer position must find the word \emph{that} and the frame with the pointing hand among thousands of earlier positions. A running state such as Gated DeltaNet's may have blurred them. Full attention can check every position, but most of the recording has nothing to do with the gesture. The Omni report says its layers mix attention with Gated DeltaNet, not which earlier tokens each attention layer reads. The lab does not depend on this section, so you can skip to Section~\ref{sec:29-toy} for the timing arithmetic.
-
-A separate model from the same team documents one answer. Qwen4-35B-A3B\index{Qwen4-35B-A3B} takes text, images and video but not audio, so read what follows as a design an omni model could use, not as a description of Qwen3.5-Omni. About 3 billion of its 35 billion main parameters are used for each token. It also stores a 20-billion-parameter n-gram embedding table and a 2-billion-parameter multi-token prediction module, which drafts tokens ahead \parencite{qwenteam2026qwen4}.
-
-Its 40 layers come in ten repeats of three Gated DeltaNet\index{Gated DeltaNet} layers followed by one sparse attention layer, each followed in turn by an expert layer. Each Gated DeltaNet layer has 32 value heads and 16 query-key heads, each 128 numbers wide. In the sparse layer\index{attention!sparse blocks} a small indexer, a cheap skim, chooses which earlier tokens to read. It groups the tokens in fours, averages each group's keys and scores every group against the current token with four cheap query heads and one shared key head, each 128 numbers wide. It keeps the best 512 groups, or 2,048 tokens. The tokens in the last, unfinished group are read as well, at most three more \parencite{qwenteam2026qwen4,huggingface2026qwen4}. Neither source writes out how the four head scores combine. If they follow DeepSeek-V3.2's indexer \parencite{deepseekai2025deepseekv32}, token $t$ scores group $s$ as
+A $d_v\times d_k$ matrix can stand in for the cache if attention gives up its softmax. Drop the softmax from Chapter~\ref{ch:21}'s attention. The output for a query $q$ becomes
 \[
- I_{t,s}=\sum_{j=1}^{4}\omega_{t,j}\,\mathrm{ReLU}\bigl(q_{t,j}\cdot\bar k_s\bigr),
+ \sum_i v_i(k_i^\top q)=\Bigl(\sum_i v_ik_i^\top\Bigr)q .
 \]
-where $q_{t,j}$ is indexer query head $j$ for token $t$, $\omega_{t,j}$ is a weight computed from the same token, $\bar k_s$ is the averaged key of group $s$ and ReLU replaces negative numbers with zero.
+The bracket is a running sum, $S_t=S_{t-1}+v_tk_t^\top$, so one matrix replaces the whole cache. Katharopoulos\index{Katharopoulos, Angelos} and colleagues\index{Vyas, Apoorv}\index{Pappas, Nikolaos}\index{Fleuret, François} \parencite{katharopoulos2020transformers} called this \textbf{linear attention}\index{linear attention} and showed that it lets a Transformer generate like a recurrent network. Their version keeps a normalizer. It passes each query and key through a positive feature map $\phi$, such as $\phi(x)=\operatorname{elu}(x)+1$, and divides by $\phi(q)^\top\sum_i\phi(k_i)$. The fan examples drop both. The running sum is exact, but reading back each stored value exactly needs orthogonal keys, at most $d_k=128$ of them, while the cache keeps all $32{,}768$ tokens.
 
-DeepSeek-V3.2 used a similar lightning indexer in 2025, choosing 2,048 individual earlier tokens for each query, rather than groups or blocks \parencite{deepseekai2025deepseekv32}. Native sparse attention \parencite{yuan2025native}\index{Yuan, Jingyang} chose whole blocks instead and combined compressed summaries, selected blocks and a local window, trained end to end. Mixture of block attention (MoBA), from Enzhe Lu\index{Lu, Enzhe} and colleagues \parencite{lu2025moba}, routes blocks the way a mixture routes experts. It averages each block's keys into one key, lets each query pick its top-$k$ blocks by that score, and always attends to the query's own block. A top-$k$ choice has no gradient, the same problem the router faces. DeepSeek trained its indexer on a separate signal. During a dense warm-up, the main model's attention weights for query $t$, summed over heads and rescaled to sum to one, form a target $p_t$ over earlier tokens. DeepSeek's indexer scores each earlier token with the formula above, using that token's own key in place of a group average, and collects the scores in $I_t$. It minimizes
+Outer-product storage goes back to the associative memories of Chapter~\ref{ch:5}. \textcite{schmidhuber1992control}\index{Schmidhuber, Jürgen} used it for fast weights\index{fast weight programmers}, the rapidly changing weights that one network programs for another. \textcite{schlag2021linear}\index{Schlag, Imanol}\index{Irie, Kazuki} showed that linear attention is such a fast weight programmer. Its additive write piles values on top of one another at overlapping keys. In the fan example it adds $5(0.6,0.8)$ to $[2,0]$ and leaves $[5,4]$, so fan 2 reads $5(0.6)+4(0.8)=6.2$ instead of 5, and fan 1 reads 5 instead of the delta rule's 4.28. Schlag and colleagues replaced it with the delta rule, which makes the new write exact for a unit key at full write strength and leaves only the overlap damage.
+
+\subsection{Forgetting, then writing}
+
+In Gated DeltaNet\index{Gated DeltaNet}, Yang\index{Yang, Songlin} and colleagues\index{Kautz, Jan}\index{Hatamizadeh, Ali} \parencite{yang2025gated} first shrink the memory, then write as before:
 \[
- \mathcal L_I=\sum_t D_{\mathrm{KL}}\bigl(p_t\,\|\,\operatorname{softmax}(I_t)\bigr),
+ S_t=\alpha_t S_{t-1}+\beta_t(v_t-\alpha_t S_{t-1}k_t)k_t^\top .
 \]
-the Kullback--Leibler divergence of Appendix~\ref{ch:A}, Section~\ref{sec:A-jensen}. Once sparse attention was on, it kept training on the same loss restricted to the selected tokens. Its input is detached, so the indexer loss does not change the main model. The main loss cannot reach the indexer anyway, because the top-$k$ choice passes no gradient. Neither Qwen source says how its indexer is trained.
+They present the layer as an improvement on Mamba-2. One head works as follows.
+\begin{itemize}
+\item Token input $x_t\in\mathbb R^d$. Learned matrices give the query $q_t=W_qx_t$ and key $k_t=W_kx_t$ in $\mathbb R^{d_k}$ and the value $v_t=W_vx_t\in\mathbb R^{d_v}$.
+\item Normalize $q_t$ and $k_t$ to unit length, so an exact write needs no rescaling.
+\item Small learned layers compute the decay $\alpha_t\in(0,1)$ and the write strength $\beta_t\in(0,1)$ from $x_t$, with a sigmoid squashing $\beta_t$.
+\item Update $S_t\in\mathbb R^{d_v\times d_k}$ as above and output $o_t=S_tq_t\in\mathbb R^{d_v}$. The read uses the query, not the key just written.
+\end{itemize}
+Each token costs three products with a $d_v\times d_k$ matrix (read $S_{t-1}k_t$, add the outer product, read $S_tq_t$), about $3d_kd_v$ multiply-adds. At width 128 that is $49{,}152$, compared with $8.4$ million for attention at position $32{,}768$, about 170 times fewer, and the gap widens as the sequence grows.
 
-The indexer chooses where to read. A separate router chooses which experts process the result. In each expert layer of Qwen4-35B-A3B the router scores 256 experts for every token and keeps eight, and one shared expert runs on every token. Each expert has a hidden width of 512 \parencite{qwenteam2026qwen4}.
+Take fixed values $\alpha=0.9$ and $\beta=1$ for the fan example, reading with the keys. Shrinking the memory takes fan 1's reading to $1.8$ and fan 2's to $0.9(1.2)=1.08$. The error is $5-1.08=3.92$, so fan 1 ends at $1.8+3.92(0.6)=4.152$. That is below 4.28 only because fan 1's own 2 shrank first. Decay does not repair overlap. It trades old values for room, and with $\alpha=0.9$ even a perpendicular key's reading loses $10\%$ per token.
 
-\checkit{In an omni model you notice that the router sends most speech tokens to one expert. How could you test whether that expert helps more with spoken questions than with written ones?}{Ask the same questions aloud and in writing. Score the answers with the expert on and off. To switch it off, set its router score to $-\infty$ before the top-$k$ step, so the next-best expert takes its slot. A larger drop for spoken questions suggests specialization. Check whether token frequency, position or expert load could explain the difference.}
-
-\subsection{Pricing one invented recording}
-Fewer video frames save work, and they also miss events. This subsection prices both for one invented recording, using Qwen3.5-Omni's audio rate and, as if an omni model used them, Qwen4's widths and sparse budget.
-
-At 6.25 audio entries a second \parencite{qwenteam2026qwen35omni}, 80 seconds contribute 500 entries. Imagine a visual encoder that yields 64 vectors per sampled frame at two frames per second, and add 60 text positions. Ignoring timestamp strings and boundary tokens, the sequence has
+Training needs the parallel scan of Section~\ref{sec:29-ssm}, and here it gets expensive. Rewrite the update as an affine map of the state,
 \[
- T=500+80\cdot 2\cdot64+60=10{,}800.
+ S_t=S_{t-1}M_t+\beta_tv_tk_t^\top,\qquad M_t=\alpha_t\bigl(I-\beta_tk_tk_t^\top\bigr)\in\mathbb R^{d_k\times d_k}.
 \]
-Halving the frame rate gives $T=500+80\cdot64+60=5{,}680$, a cut of 47\%. Causal full attention\index{attention!computational cost} scores every query against itself and every earlier key, $T(T+1)/2$ pairs per head, so one head's count falls to about $(5{,}680/10{,}800)^2\approx0.28$ of the original, a 72\% saving. Sparse attention keeps the frames and reads at most 2,051 tokens per query: 2,048 from its chosen groups and up to three from the unfinished last group. The first two thousand or so queries have fewer tokens behind them and read them all. The sum is about 20.0 million pairs, 34\% of the causal count.
-\begin{center}
-\begin{tabular}{lrrr}
-\toprule
-Setup & Positions $T$ & Causal pairs per head & Share of first row\\
-\midrule
-2 frames/s, full attention & 10,800 & 58,325,400 & 100\%\\
-1 frame/s, full attention & 5,680 & 16,134,040 & 28\%\\
-2 frames/s, sparse & 10,800 & 20,035,400 & 34\%\\
-\bottomrule
-\end{tabular}
-\end{center}
-At two frames a second starting from 0, the camera takes frames at 0.5 and 1 s, so the frame at 0.8 s assumed in Section~\ref{sec:29-system} never exists. A flash lasting from 0.8 to 0.9 seconds\index{video frame sampling} falls between those two frames, and between 0 and 1 s at one frame a second. Even perfectly synchronized clocks can't supply an image the camera never took. The sparse row keeps every frame; its risk is that the indexer skips the one that matters.
+Unlike Mamba's diagonal decay, $M_t$ is dense: the identity minus a rank-one matrix. A scan that multiplies such matrices pays $O(d_k^3)$ per combination, about two million multiply-adds at width 128, and stores a $d_k\times d_k$ matrix for each partial product. In earlier work, Yang and colleagues\index{Wang, Bailin}\index{Zhang, Yu}\index{Shen, Yikang}\index{Kim, Yoon} \parencite{yang2024parallelizing} avoided forming those products. They kept a product of identity-minus-rank-one matrices in a compact form, processed chunks of tokens with ordinary matrix multiplications and passed only $S$ from one chunk to the next.
 
-\checkit{A recording is full of flashes lasting 0.1 seconds. Which row of the table would you choose, and what does a fix cost?}{None of the rows is safe. At two frames a second a 0.1-second flash can fall between frames, as the one at 0.8 s does. Only at ten frames a second or more is a frame sure to land inside every such flash. Sampling the whole recording that fast gives $T=500+80\cdot10\cdot64+60=51{,}760$ positions. Full causal attention would score $51{,}760\cdot51{,}761/2\approx1.34$ billion pairs per head, 23 times the first row. Sparse attention still reads at most 2,051 tokens per query, about 104 million pairs, so the sparse budget is what makes the faster frame rate affordable. Sampling faster only around likely events would cost less.}
+A model that places a few attention layers among many recurrent ones is called a \textbf{hybrid}\index{hybrid models}. Chapter~\ref{ch:30} meets one with a sparse attention layer after every three Gated DeltaNet layers. Its attention layers still keep a cache, so the first instruction stays reachable, though the sparse layer reads it only if its indexer picks that stretch of tokens. Published comparisons back the trade. \textcite{jelassi2024repeat}\index{Jelassi, Samy} proved that a model with a fixed-size state cannot copy an arbitrarily long string word for word, and in their experiments Transformers learned to copy where state space models failed. \textcite{arora2024zoology}\index{Arora, Simran} traced most of the language-modeling gap between attention and several efficient models to recall of earlier tokens. In a preprint, \textcite{waleffe2024empirical}\index{Waleffe, Roger} found that pure Mamba-2 models lagged on copying and in-context tasks, while a hybrid with a few attention layers matched or beat a Transformer on every standard task they tested.
 
-The sparse row does not avoid quadratic work. With groups of four, a query near the end of the sequence scores up to 2,700 groups, and over the whole causal sequence the indexer computes about 14.6 million group scores per indexer head. That is comparable to the selected pairs and still grows with $T^2$. The saving comes from the expensive step. A dot product of two lists of $n$ numbers takes $n$ multiply-adds. Each indexer score uses 128 numbers per head and four heads, about 7.5 billion multiply-adds per layer. The selected attention uses 16 heads of 256 numbers for both the scores and the weighted sum, about 164 billion. Dense causal attention at the same widths would need about 478 billion. Summed over the sequence, the indexer's $T^2$ term overtakes the selected attention only past about 262,000 tokens. At this length, then, sparse reading cuts the attention arithmetic to about a third. Latency also depends on causal masks, how the work is fused into kernels and the cached states the layers keep.
+\checkit{Start again at $[2,0]$ without shrinking. Swap the entries of fan 2's key to get $(0.8,0.6)^\top$. Will writing 5 at full strength disturb fan 1 more or less?}{More. The error shrinks to $5-2(0.8)=3.4$, but more of the correction reaches fan 1. It now reads $2+3.4(0.8)=4.72$, up from $4.28$ with the original key.}
 
-\subsection{Shapes through one sparse layer and one expert layer}
-The table follows the 10,800 positions through one sparse-attention layer and one expert layer. The widths come from the Qwen4 card \parencite{qwenteam2026qwen4}; the sequence is invented for this example. Each of the two key and value heads is shared by eight query heads.
-\begin{center}
-\begin{tabular}{lll}
-\toprule
-Step & Shape & Size\\
-\midrule
-Hidden states & $10{,}800\times2{,}048$ & 22.1 million\\
-Queries & $10{,}800\times16\times256$ & 44.2 million\\
-Keys, values (each) & $10{,}800\times2\times256$ & 5.5 million\\
-Indexer queries & $10{,}800\times4\times128$ & 5.5 million\\
-Group keys & $2{,}700\times128$ & 0.35 million\\
-Chosen groups & $10{,}800\times512$ indices & up to 2,051 tokens per query\\
-Router scores & $10{,}800\times256$ & 2.8 million\\
-Routed pairs & $10{,}800\times8$ & 86,400 token-expert pairs\\
-Each expert & $2{,}048\to512\to2{,}048$ & per routed token\\
-\bottomrule
-\end{tabular}
-\end{center}
-Selection saves arithmetic and memory reads, not memory capacity. Any earlier group could be chosen later, so each sparse layer must keep every key and value. Ten sparse layers store $10\times10{,}800\times2\times256\times2\approx110.6$ million numbers, about 221 MB at two bytes each, plus about 3.5 million group keys for the indexer. A Gated DeltaNet layer instead updates a fixed state with the same work at every token. Each of its 32 value heads keeps a $128\times128$ state, so the 30 such layers hold about 15.7 million numbers whether the recording lasts one second or eighty. Forty full-attention layers with the same key and value heads would cache about 442 million numbers. The expert layers trade the other way. Each token uses 9 of the 257 expert blocks in a layer, but all 257 must stay in memory. The experts explain most of the gap between the 35 billion main parameters and the roughly 3 billion used per token, and the n-gram table adds about 20 billion more to storage. In memory terms, the DeltaNet layers stay flat, the attention cache grows with the recording and the expert weights dominate.
+\section{What if the model changes its own weights?}\label{sec:29-ttt}
+\conceptanchor{29-4}
+So far memory has lived in two places: in saved tokens, as in the log and the cache, and in a state that each token rewrites. Section~\ref{sec:29-delta}'s write already treats that state as the weights of a tiny model and takes one gradient step on them. A network's ordinary weights are a third place. They hold everything it learned in training, but they normally stay frozen once it is deployed. Can they keep learning from what arrives? The idea started with images. Besides the microphone, the fan room has a camera, and a classifier trained on sharp frames tells which fans are spinning. When the lens slips out of focus, the classifier starts to fail, and nobody is there to label the blurry frames.
 
-\section{One answer position by hand}\label{sec:29-toy}
-Return to the toy network. The two weighted averages turned the times $0.2$ and $0.8$ seconds into reads of $0.35$ and $0.65$, closer together. Doubling the difference got the gap back. When does that recovery work, and what does it do to a clock error?
+\subsection{A task that brings its own label}
 
-In attention each position offers a key, saying what it holds, and a value, the content it passes on. A query says what a position is looking for, and its dot product with each key sets a score. Give the click and the flash keys $k_c=(1,0)^\top$, $k_f=(0,1)^\top$ and scalar values equal to their times $t_c,t_f$. Think of these as positions already processed by encoders. The keys have $d_k=2$ entries, and attention divides each dot product by $\sqrt{d_k}=\sqrt2$. Let the click's and the flash's queries be $q_c=(\sqrt2\log 3,0)^\top$ and $q_f=(0,\sqrt2\log 3)^\top$. Their scaled dot products with the keys give scores $(\log 3,0)$ and $(0,\log 3)$, which softmax turns into the three-to-one votes. For simplicity each event reads the other in both directions. Causal attention, used in Section~\ref{sec:29-cost}, lets a position read only itself and earlier ones. The reads are
+Yu Sun\index{Sun, Yu} and colleagues\index{Wang, Xiaolong}\index{Liu, Zhuang}\index{Miller, John}\index{Efros, Alexei A.}\index{Hardt, Moritz} \parencite{sun2020testtime} called their answer \textbf{test-time training}\index{test-time training}. They first posted it as a preprint in 2019. Their network has a Y shape. A shared feature extractor with parameters $\theta_e$ turns an image $x$ of shape $3\times H\times W$ into features. A class head $\theta_m$ reads the features and names the object. A rotation head $\theta_s$ reads the same features and says which of four angles, $0^\circ$, $90^\circ$, $180^\circ$ or $270^\circ$, the image was turned by\index{test-time training!rotation prediction}. Training on labeled images minimizes the sum
 \[
- \begin{bmatrix}r_c\\r_f\end{bmatrix}
- =\begin{bmatrix}0.75&0.25\\0.25&0.75\end{bmatrix}
- \begin{bmatrix}t_c\\t_f\end{bmatrix},\qquad
- d=2(r_f-r_c)=t_f-t_c.
+ \mathcal L=\ell_m(x,y;\theta_e,\theta_m)+\ell_s(x;\theta_e,\theta_s),
 \]
-Subtract the first row from the second. The coefficients are $(-0.5,0.5)$, so doubling cancels the mixing exactly, but only because each event kept three quarters of its own time. Let each query give its own event the weight $w$ and the other event $1-w$. Then
+where $\ell_m$ is the class cross-entropy and $\ell_s$ averages the cross-entropy over the four rotated copies of $x$.
+
+A blurry test frame $\tilde x$ has no class label, but its rotation labels are free. Turn the frame to all four angles yourself and you know each answer. Hold both heads fixed and take a gradient step on the extractor alone,
 \[
- r_f-r_c=(w-(1-w))t_f+((1-w)-w)t_c=(2w-1)(t_f-t_c).
+ \theta_e\leftarrow\theta_e-\eta\,\nabla_{\theta_e}\ell_s(\tilde x;\theta_e,\theta_s),
 \]
-A clock shift shared by both devices cancels for every $w$. To recover the gap\index{multimodal timing!recovering a time gap}, divide by $2w-1$. At $w=0.51$ that multiplies any error in the difference by $50$. A trained network would have to learn this rescaling, and the factor of 50 shows how fragile it can be. At $w=0.5$ the rows coincide and the gap disappears. (Optional, with Appendix~\ref{ch:A}, Section~\ref{sec:A-eigen}: the matrix has eigenvectors $(1,1)^\top$ and $(1,-1)^\top$, with eigenvalue 1 for a common shift and $2w-1$ for a difference.)
-
-Now shift only the click by $\delta$. The difference $t_f-t_c$ falls by $\delta$ before any weight acts, and every later step only rescales that difference. The recovered gap is $t_f-t_c-\delta$ for every $w$, and no choice of downstream weights can separate $\delta$ from the true gap. With $\delta=1$, $d=0.6-1=-0.4$, the opening's result. This is the formal answer to the chapter's question: a network that reads only timestamps inherits the offset whole.
-
-\subsection{Which experts decide the answer?}
-Return to $w=0.75$. For $t_c=0.2$ and $t_f=0.8$ seconds, $d=0.6$. Supply it to three experts with gains $4,2,-1$. As in Chapter~\ref{ch:25}, let a fixed router give the scores\index{mixture of experts!temporal reasoning} $(\log 3,0,-2)$, keep the top two and normalize over those two. The shares $0.75$ and $0.25$ match the attention weights only because both calculations start with $\log 3$ and zero. They come from different parts of the model, and a real router computes its scores from the hidden state. The answer logit is
-\[
- a=0.75(4d)+0.25(2d)=3.5d=2.1,\qquad p=\sigma(a)\simeq 0.891.
-\]
-The model gives the click about an 89 percent chance of coming first. The gains are hand-picked, and nothing shows that this probability is calibrated on real recordings. Trace the two solid paths in the figure.
-
-Because $a=3.5d=3.5(t_f-t_c)$, the whole toy is one multiplication followed by a sigmoid, $p=\sigma(3.5(t_f-t_c))$. As the opening warned, attention and routing collapse into that one multiplication, so the toy cannot show their benefit. In a trained model they would not collapse. Queries come from each token's hidden state, so the share $w$ depends on the content, and router scores depend on the token, so different inputs reach different experts. Those content-dependent choices are what would let a model compare lips with voice and notice a shift. The toy freezes them to keep the arithmetic visible.
+then classify $\tilde x$ with the updated extractor. In this chapter's simplified version, one step uses only the four turned copies, a batch of shape $4\times3\times H\times W$, and costs one forward and one backward pass over it. The original recipe differs. Sun and colleagues built each batch from randomly cropped and flipped copies of $\tilde x$, the same augmentations used in training, and computed the rotation loss on those copies. Their standard version takes ten such steps per test image. Their online version takes one step per image and keeps the update.
 
 \begin{visual}
-% figure-id: 29-3
+% figure-id: 29-ttt
 \begin{tikzpicture}
-\node[box] (q) at (0,0) {Two reads\\$0.35,\ 0.65$};
-\node[hot] (d) at (3,0) {Double gap\\$d=0.6$};
-\node[expertbox] (a) at (6.8,1.7) {$4d=2.4$\\Score $\log 3$};
-\node[expertbox] (b) at (6.8,0) {$2d=1.2$\\Score 0};
-\node[expertbox,fill=white,dashed] (c) at (6.8,-1.7) {$-d$ skipped\\Score $-2$};
-\node[hot] (o) at (10.8,0) {Logit $2.1$};
-\draw[flow] (q.east) to[bend left=12] (d.west);
-\draw[flow,thick] (d.east) to[out=20,in=180] (a.west);
-\draw[flow] (d.east) to[bend right=10] (b.west);
-\draw[dashed,ink] (d.east) to[out=-35,in=180] (c.west);
-\draw[flow,line width=2.4pt] (a.east) to[out=0,in=140] node[note,above,sloped] {$0.75$}(o.west);
-\draw[flow,line width=.8pt] (b.east) to[bend right=10] node[note,below] {$0.25$}(o.west);
+\node[box,align=center] (x) at (0,0) {Blurry frame\\four turned copies};
+\node[hot,align=center] (e) at (4.1,0) {Shared extractor $\theta_e$\\updated};
+\node[box,align=center] (s) at (8.4,1.15) {Rotation head $\theta_s$\\fixed};
+\node[box,align=center] (m) at (8.4,-1.15) {Class head $\theta_m$\\fixed};
+\node[note,anchor=west] (ls) at (10.35,1.15) {angle loss $\ell_s$};
+\node[note,anchor=west] (lm) at (10.35,-1.15) {fan spinning?};
+\draw[flow,thick] (x.east) -- (e.west);
+\draw[flow,thick] (e.east) to[out=0,in=180] (s.west);
+\draw[flow,thick] (e.east) to[out=0,in=180] (m.west);
+\draw[flow] (s.east) -- (ls.west);
+\draw[flow] (m.east) -- (lm.west);
+\draw[trace,dashed,->] (ls.north) to[out=110,in=60] node[note,above,pos=.5]{gradient reaches only $\theta_e$} (e.north);
 \end{tikzpicture}
-\caption{Attention combines evidence from two times. The router uses the two highest scores to mix the experts' answers. How much does the third gain contribute?}
+\caption{Test-time training on one blurry frame. The dashed path carries the rotation loss back to the shared extractor; both heads keep their trained weights. The class head reads the adjusted features without ever seeing a label.}
 \end{visual}
 
-\section{Which parameters receive blame?}\label{sec:29-blame}
-The first expert favored the correct answer more strongly. Training has to decide whether to raise or lower its router score, so look at what happens when the two experts share the vote differently.
+Predicting angles helps with naming because the rotation head can tell the four copies apart only if the features still capture edges and shapes, the same features the class head was trained on. A step that restores the angle predictions pushes the shared features back toward that familiar range. Sun and colleagues proved a version of this for convex models and small steps: the update lowers the class loss when the gradients of the two losses point in similar directions. Shrink the extractor to one weight, $\theta_e=1$, and suppose that on the blurry frame the rotation loss has slope $-2$ and the class loss slope $-1.5$. A step with $\eta=0.1$ moves the weight to $1-0.1(-2)=1.2$. Both slopes are negative, so to first order the class loss falls by $1.5\times0.2=0.3$. With a class slope of $+1.5$ the same step would raise it by about $0.3$. These numbers are illustrative.
 
-The click came first, so the loss is $\mathcal L=-\log p=-\log 0.891\approx0.116$, a penalty that grows as $p$ falls. Its gradient says which way to nudge each score to shrink it. Inside a fixed selected set\index{expert routing!gradient}, $\partial\mathcal L/\partial a=-(1-\sigma(a))=p-1$. Call the first router score $z_1$, with the second fixed at zero. The first expert's share, $g_1$ in Chapter~\ref{ch:25}, is then $g=\sigma(z_1)$. Since $a=4dg+2d(1-g)$, a change in $g$ changes $a$ at rate $2d$. Multiplying by the sigmoid's slope $g(1-g)$ and the loss derivative gives
-\[
- \frac{\partial\mathcal L}{\partial z_1}
- =(p-1)(4d-2d)\,g(1-g)\approx(-0.109)(1.2)(0.1875)\approx -0.02455.
-\]
-A descent step subtracts this negative number. The first expert gains weight because it favors the correct answer more strongly.
+The same argument shows where it fails. A fan with four identical blades seen head-on looks the same after a quarter turn, so the fan itself gives no clue to the angle. The rotation loss can then be lowered only by something else in the frame, such as a non-square border or a timestamp in one corner, and the update rewards that clue.
 
-That derivative holds only away from a routing boundary\index{expert routing!selection boundary}. The other two scores are 0 and $-2$. If $z_1$ falls below $-2$, the first expert drops out and the $-1$ expert takes its slot, so the answer jumps. Just above the tie the shares $(0.119,0.881)$ give $a\approx1.343$ and $p\approx0.793$. Just below, experts 2 and 3 give $a\approx0.986$ and $p\approx0.728$. At the tie itself the derivative is undefined. While the third expert sits out, its gain receives zero task gradient, although it might still help. Noise and load balancing in Chapter~\ref{ch:25} give rarely selected experts a chance to train.
+\subsection{Weights as a memory}
 
-\checkit{Suppose training produced experts for which, at $d=0.6$, changing the first expert's share from $75\%$ to $50\%$ leaves the logit unchanged. What does that tell you about the two active experts?}{They give the same answer. For a nonzero gap, that means their gains are equal. Moving weight between them has no effect, so even a wrong prediction gives the router zero gradient here.}
+Section~\ref{sec:29-delta} followed the same pattern on a smaller scale. There the model was $S$, the self-supervised task was predicting $v$ from $k$, and every token took one gradient step. Here the model is the extractor and the task is naming an angle. Sun returned to the idea with Xinhao Li, Karan Dalal and colleagues \parencite{sun2025learning}\index{test-time training!layers} and built sequence layers on that analogy. A layer's hidden state is the weight matrix $W$ of a small model. In the simplest form each token takes a gradient step on a self-supervised loss $\|Wk_t-v_t\|^2/2$ built from learned projections of the token, and a query reads the result. For a linear model that step is the delta-rule write of Section~\ref{sec:29-delta}. Behrouz\index{Behrouz, Ali} and colleagues \parencite{behrouz2025titans} added momentum and a forgetting gate to such a memory and called the result Titans.
 
-\labsection{Break the alignment}
-Which change will fool the experts, shifting both clocks or just one? Run \texttt{python labs/29.py}. The lab builds the toy model from Section~\ref{sec:29-toy}. The click and the flash each give their own time three votes and the other one vote. The script doubles the difference between those reads, multiplies it by the gains $4,2,-1$ and lets the router keep the two highest scores in $(\log 3,0,-2)$. It reports the model's chance that the click came first, then swaps the times and finally sets both to zero.
+Back in the camera's classifier, the adjusted extractor remembers the blurry frames it adapted to, so decide how long the change should last. Restoring the original weights\index{test-time training!resetting weights} after each frame isolates mistakes. Keeping the update, as Sun and colleagues' online version did across a stream of test images, lets a run of blurry frames improve the next prediction, and also lets a bad update linger. Evaluate both policies on the same sequence, including the first clear frame after the blur ends.
 
-The answer probability should move from about $0.891$ to $0.109$ to $0.5$. Adding the same offset to both clocks leaves the answer at $0.891$, since only the difference matters. Move just the click\index{clock offset} to 1.2 seconds and the probability drops to $0.198$, which is $\sigma(3.5\times(-0.4))$. The microphone error has reversed the prediction. The script asserts that the whole toy equals $\sigma(3.5(t_f-t_c))$, and that moving only the click by $\delta$ moves the recovered gap by $-\delta$ at $w=0.51$ and at $w=0.75$. At $w=0.51$ it also checks that the reads differ by only $0.02\times0.6$, the source of the factor of 50. To see the gap vanish, set \texttt{OWN\_SHARE} to $0.5$ and the first line prints $0.5$.
+\checkit{You meant to reset the weights after each image. How could you use one blurry frame and one clear frame to catch a missed reset?}{Run the frames in both orders, starting each run with the original weights. With a reset after each frame and no randomness, the clear frame should get the same scores both times. If they differ, check what carried over from the blurry frame.}
 
-The script tests delays on either side of a tie and checks that softmax handles large scores without overflow. It prints $-0.024547$ twice, once from the centered difference of Chapter~\ref{ch:2} and once from the formula. Then it watches the first expert lose its slot. Dropping its score from $-1.9$ to $-2.1$ moves the answer from about $0.795$ to $0.728$, and right at the tie the printout shows the jump from $0.793$ to $0.728$. At $-3$ the skipped derivative is zero, and the expert stays out of the mixture.
+\section{What each memory can recover}\label{sec:29-recover}
+Go back to the operator's two questions: what is the fan set to now, and what were the original words? Before reading the table, decide which mechanisms could still quote the first instruction. The table collects each mechanism's answer and the cost this chapter measured.
 
-The microphone only needs to run $0.6$ seconds ahead to make the recorded times equal, and the model then returns $0.5$. If one clock slowly gains or loses time against the other, the offset changes during the recording. When clocks drift, have the program report a tie whenever the gap is smaller than the likely timing error. A shared sync event or a check against the content, like the lip and voice checks at the start of the chapter, is the better repair.
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.21\linewidth}>{\raggedright\arraybackslash}p{.16\linewidth}>{\raggedright\arraybackslash}p{.19\linewidth}>{\raggedright\arraybackslash}p{.32\linewidth}@{}}
+\toprule
+Memory & Current setting & Original words & Cost and failure \\
+\midrule
+Saved log and search & yes, if found & yes, quoted & grows with the log; recall $1/2$ misses a line \\
+Attention cache & yes, if attended & yes, while in context & 4 GiB at 32,768 tokens; equal scores read 3.5 \\
+Decaying state & yes, if kept & no & fixed size; keeping $1/2$ per message, a 2 reads $0.002$ after ten \\
+Delta-rule matrix & yes, at its key & no & 8 MiB; overlapping keys move fan 1 to 4.28 \\
+Weights updated per token (test-time-training layers) & yes, at its key & no & a gradient step per token; keys can still interfere \\
+\bottomrule
+\end{tabular}
+\end{center}
+To recover both the current setting and the original words, keep the words: a log you can search, or the attention cache while the conversation lasts. A compact state answers only the first question, at a fixed cost per token. A hybrid keeps a few attention layers for the second question and pays for their cache. Test-time-training layers answer like the delta-rule matrix, since their weights are the state that each token writes. The camera's adapted classifier remembers how recent frames looked, not what anyone said.
 
-For every $w$ the recovered gap is the true gap minus $\delta$; the derivation shows it, and the lab checks $w=0.51$ and $0.75$. No amount of extra computation on these two times can recover an offset the data never recorded. A puzzle whose every step can be checked is a different matter. Could a fixed network answer better if it spent more work before it committed?
+\labsection{What a second fan's write costs}
+The lab writes a second fan's setting and measures what it does to the first. Run \texttt{python labs/29.py}. The script first checks the chapter's other worked numbers: the mixture $0.74$, the 4 GiB cache and 8 MiB state, the per-token counts $8{,}388{,}608$ and $49{,}152$, each row of the time-step table, and the long step's reading $4.625$ against the tank's resting level $7.21$.
+
+Then it writes 2 at fan 1's key $(1,0)^\top$ and 5 at second keys\index{memory!overlapping keys} with cosines $-0.6$, $0$, $0.6$ and $1$ to the first. For keys of length one the cosine is just their dot product, the overlap $k^\top q$. The line for cosine $0.6$ repeats Section~\ref{sec:29-delta}'s trace: read $1.2$, error $3.8$, loss $7.22$, and a gradient step identical to the write, leaving fan 1 at $4.28$. Look for \texttt{cosine -0.6}. The read is $-1.2$ and the error is $6.2$, so fan 1 moves by $6.2(-0.6)=-3.72$, from 2 to $-1.72$, while the second fan reads 5 as intended. With the perpendicular key $(0,1)^\top$, fan 1 stays at 2. With cosine 1 the second key is fan 1's own, the write is an ordinary correction, and both reads are 5. With the perpendicular key $(0,1)^\top$ and only $90\%$ of the old state kept, fan 1 falls to 1.8 while fan 2 still reads 5 (the \texttt{with forgetting} line). With the overlapping key and the same decay, the state becomes $[4.152,3.136]$.
+
+The lab also feeds the four numbers $0,1,2,3$ into a filter that halves its state each step. Change the first number by one unit. Three halvings later the output changes by $1/8=0.125$.
+
+\checkit{Start at $[2,0]$ and try to write 5 for fan 2 using the longer key $(1.2,1.6)^\top$, twice $(0.6,0.8)^\top$. The read starts at $2.4$. How much of the usual correction should you add to hit 5 exactly?}{A quarter. The full correction adds $2.6(1.2,1.6)$ and makes the next read $2.4+2.6\times4=12.8$. Add $0.65(1.2,1.6)$ instead and you read $2.4+0.65\times4=5$. The key enters twice, once in the write and once in the read, so divide the correction by the key's squared length, here 4. Dividing the delta rule's step by the input's squared length is the normalized least-mean-squares rule, and normalizing the keys, as Gated DeltaNet does, makes the divisor 1.}
+
+The camera that watched the fans in Section~\ref{sec:29-ttt} and the microphone that recorded the operator keep their own clocks. What if the operator names neither fan and points instead? Can you still tell which one to update if the microphone and camera disagree about the time?
 
 \primaryreading
-\paper{https://doi.org/10.48550/arXiv.2509.17765}{Xu, Guo, Hu, et al., 2025 preprint}{Qwen3-Omni technical report}{Find what the Talker uses and why the authors stopped feeding it the Thinker's text representations.}
-\paper{https://doi.org/10.48550/arXiv.2604.15804}{Qwen Team, 2026a preprint}{Qwen3.5-Omni technical report}{Read Figure 2 and the sections on audio, timestamps and hybrid MoE. Separate reported measurements from architectural descriptions.}
-\paper{https://doi.org/10.18653/v1/2025.acl-long.1126}{Yuan et al., 2025}{Native sparse attention: Hardware-aligned and natively trainable sparse attention}{Compare the blocks chosen for detailed attention with the blocks summarized by compression.}
+\paper{https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html}{Lewis et al., 2020}{Retrieval-augmented generation for knowledge-intensive NLP tasks}{Compare the sequence and token marginalizations.}
+\paper{https://doi.org/10.52202/087200-0020}{Gu and Dao, 2024}{Mamba: Linear-time sequence modeling with selective state spaces}{Identify which parameters depend on input.}
+\paper{https://proceedings.mlr.press/v235/dao24a.html}{Dao and Gu, 2024}{Transformers are SSMs: Generalized models and efficient algorithms through structured state space duality}{Study the structured matrices linking recurrence and attention.}
+\paper{https://openreview.net/forum?id=r8H7xhYPwz}{Yang et al., 2025}{Gated delta networks: Improving Mamba2 with delta rule}{Separate memory decay from the correction of a particular key.}
 
 \furtherreading
-\further{tian2026roma}{Builds a streaming assistant that matches audio to less frequent video frames and uses a separate head to decide when to speak.}
-\further{zeghidour2022soundstream}{Builds a streaming neural audio codec on residual vector quantization, where each codebook encodes what the earlier ones left out, the same coarse-then-detail idea as the Talker's speech codes.}
-\further{gao2019coseparating}{Uses objects visible in a video to separate the sounds they make.}
-\further{owens2018audiovisual}{Trains a network to detect a shift in a video's soundtrack, the same kind of timing error the lab introduces.}
+\further{kwon2023efficient}{Stores the key/value cache in fixed-size pages so a server can fit more requests in memory. Pair it with the estimate $2LTh_{kv}d_kb$ from Chapter~\ref{ch:21} for the cache size of one sequence.}
+\further{liu2024lost}{Moves the document that holds the answer through a long prompt and shows accuracy falling when it sits in the middle, even though attention can reach every position.}
+\further{blelloch1989scans}{Treats the scan over any associative operator as a primitive parallel operation and shows how a tree computes it with linear work and logarithmic depth, the pattern that lets Mamba compose its affine updates in parallel.}
+\further{yang2024parallelizing}{Rewrites the delta-rule update $S'=S+\beta(v-Sk)k^\top$ as a product of Householder-like matrices so training runs in parallel chunks instead of one token at a time.}
+\further[Sections 6.2 and 6.5]{strang2023introduction}{Diagonalizing $\bar A$ turns the lag coefficient $C^\top \bar A^j\bar B$ into a sum of eigenvalue powers, and solving $\dot h=Ah$ gives the continuous decay that the tank discretizes, so you can read off which modes of the state decay and how fast.}
 
-\nocite{xu2025qwen3omni,qwenteam2026qwen35omni,yuan2025native}
+\nocite{lewis2020retrieval,gu2024mamba,dao2024transformers,yang2025gated}
 \chapterrefs

@@ -24,7 +24,7 @@ The build leaves [book.pdf](book.pdf) beside [book.tex](book.tex) and writes log
 | To change | Open |
 |---|---|
 | A chapter or its lab | Match the numbers in [chapters/](chapters/) and [labs/](labs/), for example [Chapter 1](chapters/01.tex) and [Lab 1](labs/01.py). |
-| Chapter order or groups | [manuscript/contents.tex](manuscript/contents.tex) loads Chapters 1 through 31. [Navigation](manuscript/front/navigation.tex) groups them on the contents page. |
+| Chapter order or groups | [manuscript/contents.tex](manuscript/contents.tex) loads Chapters 1 through 32. [Navigation](manuscript/front/navigation.tex) groups them on the contents page. |
 | Opening pages | [Cover](manuscript/front/cover.tex), [foreword](manuscript/front/foreword.tex) and [reading guide](manuscript/front/guide.tex) in [manuscript/front/](manuscript/front/). |
 | Timelines | [Chapter 1](chapters/01.tex) contains the main map. [Training targets](manuscript/timelines/objectives.tex), [architectures](manuscript/timelines/branches.tex) and [computing costs](manuscript/timelines/efficiency.tex) have companion maps. Check dates against [the timeline sources](sources/timeline-sources.csv). |
 | Appendix and indexes | [Math and debugging](manuscript/back/reference.tex), [Concept index](manuscript/back/concepts.tex) and [alphabetical Index](manuscript/back/subject-index.tex) in [manuscript/back/](manuscript/back/). |
@@ -52,7 +52,7 @@ Use Python 3.10 or later with NumPy 1.24 or later. CI runs every lab on Python 3
     python labs/19.py
     python run_labs.py
 
-The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. A successful run ends with `All 31 labs passed.` The comparison is exact. Even a rounding difference in the last digit can fail it when every assertion passes. Below the first `@@` line, `-` marks the saved output and `+` marks your run. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.
+The runner starts a fresh process with assertions enabled for each chapter. Use `python run_labs.py --check` to compare the output with `results.txt`, recorded on Python 3.14.10 with NumPy 2.5.4. A successful run ends with `All 32 labs passed.` The comparison is exact. Even a rounding difference in the last digit can fail it when every assertion passes. Below the first `@@` line, `-` marks the saved output and `+` marks your run. The labs isolate mechanisms and often use hand-chosen weights to make the math visible. They do not reproduce the full research training runs.
 
 ## Extend the book
 Copy a chapter fragment, change its `\lesson` heading and supply a matching lab. Update [the chapter list](manuscript/contents.tex) and [the grouped contents page](manuscript/front/navigation.tex). The runner checks the lab numbers against the chapter list. When adding chapters, update the final chapter number in the [Going deeper cue](manuscript/style/design.tex) and the [reading guide](manuscript/front/guide.tex).

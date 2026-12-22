@@ -128,7 +128,7 @@ async function checkClue(page, id) {
         "index",
         "foreword",
         "guide",
-        ...Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")),
+        ...Array.from({ length: 32 }, (_, i) => String(i + 1).padStart(2, "0")),
         "reference",
         "concepts",
         "subject-index",
@@ -210,24 +210,24 @@ async function checkClue(page, id) {
           return problems;
         }, cases);
         errors.push(...bad);
-        if (["01", "03", "06", "19", "29", "31"].includes(k)) {
+        if (["01", "03", "06", "19", "30", "32"].includes(k)) {
           const id = {
             "01": "01-1",
             "03": "03-2",
             "06": "06-1",
             19: "19-3",
-            29: "29-1",
-            31: "31-1",
+            30: "30-1",
+            32: "32-1",
           }[k];
           const pilot = page.locator('form[data-figure="' + id + '"]');
           let o = pilot.locator("output");
           assert.equal(await o.count(), 1);
           let select = pilot.locator("select").first();
-          if (k === "29") {
+          if (k === "30") {
             await select.selectOption("0.6");
             assert.match(await o.textContent(), /Tie/);
           }
-          if (k === "31") {
+          if (k === "32") {
             await select.selectOption("7");
             assert.match(await o.textContent(), /82\.9%/);
           }
@@ -262,7 +262,7 @@ async function checkClue(page, id) {
       await page.locator("#term-backpropagation_through_time > a").first().press("Enter");
       await page.waitForURL("**/08.html#idx-backpropagation_through_time-*");
       assert.ok(await page.locator("p:has(.index-point:target)").isVisible());
-      await go("29");
+      await go("30");
       const toggle = page.locator("[aria-controls=sidebar]");
       const sidebar = page.locator("#sidebar");
       if (width === 360) {
@@ -275,7 +275,7 @@ async function checkClue(page, id) {
         }
         await toggle.click();
         await sidebar.locator('a[href="#primary-reading"]').press("Enter");
-        await page.waitForURL("**/29.html#primary-reading");
+        await page.waitForURL("**/30.html#primary-reading");
         assert.equal(await sidebar.isVisible(), false);
         await page.keyboard.press("Tab");
         assert.ok(await page.evaluate(() => {
@@ -303,7 +303,7 @@ async function checkClue(page, id) {
       javaScriptEnabled: false,
       viewport: { width: 360, height: 800 },
     });
-    for (const k of ["01", "03", "06", "15", "19", "22", "23", "26", "29", "31"]) {
+    for (const k of ["01", "03", "06", "15", "19", "22", "23", "26", "30", "32"]) {
       await noScripts.goto(
         require("node:url").pathToFileURL("site/" + k + ".html").href,
       );

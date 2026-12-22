@@ -23,9 +23,9 @@ const cast=[
  ['jascha','Jascha Sohl-Dickstein','Side part','Shirt & tie',0,1,'lime','16','2015','Diffusion models'],
  ['dzmitry','Dzmitry Bahdanau','Short crop','Open collar shirt',0,1,'iris','17','2014','Attention for translation'],
  ['ashish','Ashish Vaswani','Tied back','Open collar shirt',3,0,'iris','21','2017','The Transformer'],
- ['paul','Paul Christiano','Receding crop','Open collar shirt',0,3,'rose','27','2017','Learning from preferences'],
- ['albert','Albert Gu','Swept up','Blazer',1,0,'rose','28','2024','Selective state spaces'],
- ['david','David Silver','Receding crop','Crew neck',0,3,'rose','30','2016','AlphaGo'],
+ ['paul','Paul Christiano','Receding crop','Open collar shirt',0,3,'rose','28','2017','Learning from preferences'],
+ ['albert','Albert Gu','Swept up','Blazer',1,0,'rose','29','2024','Selective state spaces'],
+ ['david','David Silver','Receding crop','Crew neck',0,3,'rose','31','2016','AlphaGo'],
  ['keyulu','Keyulu Xu','Swept fringe','Crew neck',0,0,'iris','20','2019','Graph isomorphism network'],
  ['mathilde','Mathilde Caron','Shoulder length (placeholder)','Crew neck',0,1,'sun','22','2021','Self-distillation (DINO)']]
 // Per-portrait drawing choices. Every part is one named variant, so a new portrait is data, not a new branch.

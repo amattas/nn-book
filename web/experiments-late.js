@@ -108,7 +108,7 @@
         ' = ' + fixed(mean, 4) + '. Variance ' + fixed(variance, 6) + '.';
     });
 
-  experiment('28-1', 'Which store still knows the answer?',
+  experiment('29-1', 'Which store still knows the answer?',
     [['Request', ['Current speed', 'Original speed']], ['Later messages', [0, 9, 10]]],
     (request, count) => {
       const original = request === 'Original speed';
@@ -118,12 +118,12 @@
         (+count < (original ? 9 : 10) ? 'still include ' + value + '.' : 'have lost the requested line.');
     });
 
-  experiment('28-2', 'How much does the new write disturb the old key?',
+  experiment('29-2', 'How much does the new write disturb the old key?',
     [['Key cosine', [-0.6, 0, 0.6, 0.8, 1], 0.6]],
     c => 'Before writing, the new key reads ' + fixed(2 * c) + '. Error ' + fixed(5 - 2 * c) +
       '. Old key now reads ' + fixed(2 + c * (5 - 2 * c)) + ' instead of 2. New key reads 5.');
 
-  experiment('29-3', 'Which weights change the time readings?',
+  experiment('30-3', 'Which weights change the time readings?',
     [['Attention share', [0.25, 0.5, 0.75, 1], 0.75], ['First expert share', [0, 0.5, 0.75, 1], 0.75]],
     (a, w) => {
       const first = 0.8 - 0.6 * a, second = 1 - first;
@@ -134,7 +134,7 @@
         '. Click-first probability ' + fixed(1 / (1 + Math.exp(-z)), 3) + '.';
     });
 
-  experiment('30-1', 'Which paths survive the second move?',
+  experiment('31-1', 'Which paths survive the second move?',
     [['Width', [1, 2, 3, 4], 2], ['Backward hint', ['Off', 'On']], ['Merge equal states', ['No', 'Yes']], revealControl],
     (width, hint, merge, show) => {
       if (show === 'Hidden') return 'Predict which second moves survive, then choose Reveal.';
@@ -159,7 +159,7 @@
         proposals + ' proposals' + (hint === 'On' ? ' and 2 predecessor checks.' : '.');
     });
 
-  experiment('30-2', 'Which branch wins the next visit?',
+  experiment('31-2', 'Which branch wins the next visit?',
     [['New result for the current player', [-1, 0, 1]]],
     result => {
       const mean = (0.2 + Number(result)) / 2;
@@ -169,7 +169,7 @@
         '. Next visit goes to branch ' + (first > second ? 'one.' : 'two.');
     });
 
-  experiment('31-2', 'What would you do after observing the motor?',
+  experiment('32-2', 'What would you do after observing the motor?',
     [['First action', [0, 1, 2, 3], 2], ['Observation', ['Hidden', 'Normal motor', 'Reversed motor']]],
     (u, mode) => {
       const prediction = 2 + Number(u);

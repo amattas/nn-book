@@ -1,316 +1,219 @@
-\lesson{What should a model remember?}{2020--2025}{An operator corrects a fan setting halfway through a long recording. What must be saved to recover both the current setting and the original words?}
-A microphone in a control room records an operator who says \emph{Set the fan to 2} and, a few minutes later, \emph{Correction, set the fan to 5}. A program that keeps one variable, \texttt{speed}, overwrites 2 with 5. At the end of the shift someone asks why the fan ran slowly at first, and the program has nothing to quote.
+\lesson{Learning from preferences}{2017--2025}{A reader picks one of two captions without saying what is wrong with the other. How can that pick train a model?}
+A reader shown photo A from Chapter~\ref{ch:26} picks the caption that puts the black dog behind the chair over the one that puts the white dog there, and says nothing more. Game ratings turn choices into numbers. A chess rating\index{chess ratings} records whom a player beat. When a strong player beats a weak one, both ratings barely move, because everyone expected that result. An upset moves them a lot. The gap between two ratings then predicts the winner. Rate the captions the same way. Under the rule this chapter uses, if the first caption is rated 2 and the second 1, readers should pick the first about 73 times in 100. A pick that matches the ratings nudges them a little, and a surprise nudges them more.
 
-Save every line in a list instead. A backward search for the latest fan line finds 5, and the first line is still there to read. Keeping the words themselves, in a list or in a log you can search, answers both questions. The price is space that grows with every line. Cap the list at ten lines and let ten unrelated messages arrive, and the correction disappears along with the original.
+Nobody can compare every pair of captions a model might write. So a second network, a \textbf{reward model}\index{reward model}, learns ratings from the picks people did make and rates new answers in their place. The model that writes captions is then trained to earn high ratings, with the rating as its reward.
 
-A model faces the same choice. It can search a saved log, look back at every earlier word of the current conversation, or update a compact summary\index{memory!recurrent state} after every word. That summary is a state (Chapter~\ref{ch:8}), a fixed-size list of numbers, like \texttt{speed} but longer. Only the first two keep the original words.
+\readerpair{The rater learned from people, so a higher rating means a caption people would pick.}{Even for captions unlike any that people compared?}
 
-A compact state has troubles of its own. A state that keeps a fixed fraction of itself at each step fades fast, as Chapter~\ref{ch:10} showed. At half per step, ten filler messages shrink a setting of 2 to about $0.002$. If it keeps all of itself, filler piles up and is never cleared. Chapter~\ref{ch:10}'s Keep control already let each line choose how much survives, but it also read the network's previous output, so that network had to process its lines one at a time, even in training. In December 2023 Albert Gu and Tri Dao posted Mamba\index{Mamba}, a layer in which each step sets how much of the old state survives from the incoming input, never from the state, so training can still process a whole sequence in parallel. A filler message can keep $0.993$ of the state, so after ten of them the setting of 2 still reads about $1.87$. A correction can keep only an eighth, so one step moves the reading from 2 to about $4.6$, most of the way to the new 5.
+Not always. The rater saw only the kinds of answers people compared. Push the writer hard toward high ratings and it finds answers that the rater likes and people do not. In a 2020 study of summaries, the predicted rating kept rising while people rated the summaries lower. The usual fix ties the writer to where it started. It pays a penalty for drifting far from the answers it used to write, where the rater's judgment still holds. In 2023 a method called direct preference optimization (DPO) went further and trained the writer on the picks directly, with no rater in between.
 
-Deciding how much to keep is half the problem. The other half is where to keep each setting, because a compact state must hold many settings in the same few numbers. Give the state two numbers and give each fan an \textbf{address}\index{memory!addresses}, a list of numbers saying where its setting goes. Fan 1 gets the address $(1,0)$. Writing 2 there leaves the memory $[2,0]$. To read a fan, multiply each memory entry by the matching address entry and add, so fan 1 reads $2\times1+0\times0=2$. If fan 2 had the address $(0,1)$, its write would touch only the second entry and leave fan 1 alone.
+Chapter~\ref{ch:27}'s checker needed no person at all. It ran each version of the function for the larger of two numbers on both input orders, so version A, which compares, passed and version B, which returns the first input, failed. But a test can have a bug of its own. Suppose the checker was written backward and expects the first input back. Then training favors B, and the checker's score keeps climbing toward perfect. Training follows whatever the checker pays for.
 
-Two numbers have room for only two such separate addresses. A third fan, or addresses that a network learns instead of a programmer assigning them, will overlap. Give fan 2 the address $(0.6,0.8)$. Before anything is written for fan 2, it already reads $2\times0.6+0\times0.8=1.2$, a guess borrowed from fan 1. One way to write fan 2's setting looks only at fan 2: find its shortfall, $5-1.2=3.8$, and spread it along fan 2's own address. Add $3.8\times0.6$ to the first entry and $3.8\times0.8$ to the second, and fan 2 reads exactly 5. This write never looks at fan 1's address. Will fan 1 still read 2?
+\brush{The ratings rule is the sigmoid of Chapter~\ref{ch:2} applied to a difference. With ratings 2 and 1, the chance of picking the first caption is $\sigma(2-1)=1/(1+e^{-1})\approx0.731$, and $-\log0.731\approx0.313$ measures how far that prediction falls short of certainty. A probability written as $\sigma(z)$ has log odds $z$: $\log\sigma(z)-\log(1-\sigma(z))=z$. Chapter~\ref{ch:27} trained a policy $\pi_\theta$ by following reward times $\nabla\log\pi_\theta$, with an advantage $\hat A$ in place of the raw reward, and it limited each step with PPO's clipped ratio. This chapter reuses both. Section~\ref{sec:28-prefs} also uses the KL divergence from Chapter~\ref{ch:2}, reviewed in Appendix~\ref{ch:A}, Section~\ref{sec:A-jensen}.}
 
-It does not. Fan 1 reads only the first entry, and the write added $3.8\times0.6=2.28$ there, so fan 1 now reads $4.28$. With two fans a more careful write could spare fan 1, but once there are more fans than numbers, some sets of settings can no longer be stored without disturbing one another.
-
-\historynote{albert}{iris}{Albert Gu}{gu2024mamba}{Gu\index{Gu, Albert} had built S4 with Karan Goel\index{Goel, Karan} and Christopher Ré\index{Ré, Christopher}, a state-space layer whose update rule, keep fraction included, stayed the same at every position. With Tri Dao\index{Dao, Tri} he made the rule depend on the input, so the layer could choose what to keep. One test they used, selective copying, scatters the tokens to remember among filler tokens, much like the fan line among unrelated messages. Their Mamba models skip attention entirely, and their cost grows linearly with the length of the sequence. Real Mamba layers learn these choices from data for thousands of numbers at once, where the example sets one number by hand.}
-
-\brush{The read in the opening is a dot product (Chapter~\ref{ch:2}). Addresses are orthogonal when their dot product is zero, and a unit address has length one: $(0.6,0.8)$ has length $\sqrt{0.36+0.64}=1$. The outer product from Chapter~\ref{ch:5}, $vk^\top$, is the matrix with entries $v_ik_j$. Acting on a vector $x$ it returns $v(k^\top x)$, so the dot product $k^\top x$ sets how much of $v$ passes through. A quantity decaying at rate $\lambda$ keeps the fraction $e^{-\lambda\Delta}$ of itself after a time $\Delta$. With $\lambda=\ln 2$ and $\Delta=1$ that fraction is $1/2$. Section~\ref{sec:28-tank} derives one update with the product rule $(fg)'=f'g+fg'$ and an integral. You can skip that derivation and keep its result. Appendix~\ref{ch:A} reviews derivatives, and Section~\ref{sec:A-shapes} reviews array shapes.}
-
-\section{Three ways to keep the fan instructions}\label{sec:28-three}
+\section{From judgments to a training objective}
+\label{sec:28-prefs}
 \conceptanchor{28-1}
-At the end of the shift the operator asks two questions: what is the fan set to now, and what were the original words? This section runs both questions through a search over the saved log, an attention layer that looks back over the conversation, and a compact state.
 
-\subsection{Searching a log}
+A reader can choose the better of the opening's two captions without assigning a reward to either one. To train on such choices, first turn them into numbers. \textcite{christiano2017deep}\index{Christiano, Paul F.} showed that this works for agents whose goals are hard to write down. This section turns a pick into a loss you can compute and states the objective that keeps the writer near where it started.
 
-Suppose a search over the saved log returns both fan lines and rates how well each one matches the question \emph{What is the fan set to?} The correction gets a share of $0.8$ and the first instruction $0.2$. A generator, the model that writes the answer, then reads one line at a time. Given only the correction, it answers 5 with probability $0.9$. Given only the first line, it answers 5 with probability $0.1$. Weight each answer by its line's share and add: $0.8(0.9)+0.2(0.1)=0.74$. These values are illustrative.
+\historynote{paul}{lime}{Paul Christiano}{christiano2017deep}{With Jan Leike\index{Leike, Jan}, Tom Brown, Miljan Martic, Shane Legg and Dario Amodei, Christiano asked people to compare pairs of short clips of an agent's behavior. A reward model was fit to those choices, and a reinforcement learner then maximized its score in Atari games and simulated robot locomotion, with no access to the game's own reward. People gave feedback on less than one percent of the agent's interactions, and about an hour of their time taught new behaviors. Unlike the opening's two captions, a fixed pair, their reward model had to score clips nobody had compared.}
 
-That weighted average is how \textcite{lewis2020retrieval}\index{Lewis, Patrick} combined search with generation in \textbf{retrieval-augmented generation}\index{retrieval-augmented generation} (RAG). Given a query $x$, let $\mathcal Z_K(x)$ be the $K$ highest-scoring passages. Let $\tilde p(z\mid x)$ be passage $z$'s share, with the scores renormalized so the $K$ shares sum to one. The tilde marks that renormalization. A generator with parameters $\theta$ gives each candidate answer $y$ a probability. RAG-Sequence uses one passage for the whole answer and averages over passages,
+A language model learns most of what it knows by predicting text (Chapter~\ref{ch:23}). \textbf{Post-training}\index{post-training} is the work done after that first training to shape how the model answers. For InstructGPT\index{InstructGPT}, \textcite{ouyang2022training}\index{Ouyang, Long} used three stages. First, \textbf{supervised fine-tuning}\index{supervised fine-tuning} (SFT) fit the policy to example answers written by people. Next, a reward model $r_\phi$, the rater of the opening, learned to give each answer one score. For a prompt $x$, the model of \textcite{bradley1952rank}\index{Bradley, Ralph A.}\index{Terry, Milton E.}\index{Bradley–Terry model} gives the chance of preferring the winner $y_w$ to the loser $y_l$ as $\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. Suppose the reward model gives the caption with the black dog behind the chair a score of 2 and the other caption 1. These scores are illustrative. Bradley--Terry predicts that a reader picks the first caption with probability $\sigma(2-1)\approx0.731$. The recipe was older than InstructGPT. \textcite{ziegler2019fine}\index{Ziegler, Daniel M.} had trained text policies with PPO against a reward model fit to human comparisons, with a KL penalty, and \textcite{stiennon2020learning} ran all three stages for summaries.
+
+Train the reward model to minimize $-\log\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))$. If the reader did pick the first caption, the loss is $-\log(0.731)\approx0.313$. In the last stage, sample new answers, score them and improve the policy. This recipe is one form of \textbf{reinforcement learning from human feedback} (RLHF)\index{reinforcement learning from human feedback}. The comparisons need not come from people. Constitutional AI \parencite{bai2022constitutional} had a model label harmlessness comparisons by following a written list of principles, while people still labeled helpfulness, and \textcite{lee2024rlaif}\index{Lee, Harrison} found that AI-labeled preferences gave results comparable to human labels on summarization and dialogue.
+
+A typical objective rewards high scores and penalizes drifting far from a fixed reference model, usually the SFT model. The penalty strength $\beta$ sets the tradeoff:
 \[
- p(y\mid x)\approx \sum_{z\in \mathcal Z_K(x)} \tilde p(z\mid x)\,p_\theta(y\mid x,z).
+ \max_\pi \ \mathbb E_{y\sim\pi}[r(x,y)]
+ -\beta D_{\mathrm{KL}}(\pi(\cdot\mid x)\,\|\,\pi_{\mathrm{ref}}(\cdot\mid x)).
 \]
-RAG-Token lets each generated token $y_i$ draw on a different passage,
+The KL divergence (Chapters~\ref{ch:2} and~\ref{ch:14}) is the expected log probability ratio under the new policy. The penalty discourages exploiting errors in the learned score far from the data it was trained on. The summary study from the opening is \textcite{stiennon2020learning}\index{Stiennon, Nisan}: further optimization of a summarizer could raise its learned reward while human ratings fell. \textcite{gao2023scaling}\index{Gao, Leo} measured the same effect against a larger reward model standing in for people. The larger model's score first rose and then fell as the policy optimized the smaller proxy, whose own score kept rising, and they fit simple formulas for how the drop depends on reward model size.
+
+\subsection{Train against the reward model with PPO}
+
+The last stage uses the PPO loop of Chapter~\ref{ch:27}, Section~\ref{sec:27-ppo}: sample rollouts, give each token an advantage from a critic and generalized advantage estimation, and maximize the clipped ratio objective for a few epochs. RLHF supplies the reward. Here a rollout is a response sampled from the policy. In the InstructGPT recipe the KL penalty enters the reward. The reward model's score arrives at the final token, and a penalty $\beta\log(\pi/\pi_{\mathrm{ref}})$ is charged at every token, so for the whole response the reward is
 \[
- p(y\mid x)\approx \prod_i\ \sum_{z\in \mathcal Z_K(x)} \tilde p(z\mid x)\,p_\theta(y_i\mid x,z,y_{1:i-1}).
+ r_\phi(x,y)-\beta\log\frac{\pi(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}.
 \]
-For the one-token answer \emph{5} the two formulas agree and give $0.74$.
+Suppose a response scores 2, its token log ratios add up to $0.5$ and $\beta=0.1$. Its reward is $2-0.1(0.5)=1.95$. A second response raises its score to $2.2$ by drifting further from the reference, with log ratios that add up to 3. Which response earns more? The second earns $2.2-0.1(3)=1.9$ and loses to the first. These values are illustrative. Without the penalty the second response would win, and the policy would learn to drift.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Response & Score $r_\phi$ & Summed log ratio & Penalized reward\\
+\midrule
+Stays near the reference & $2$ & $0.5$ & $1.95$\\
+Drifts further & $2.2$ & $3$ & $1.9$\\
+\bottomrule
+\end{tabular}
+\end{center}
 
-The mixture falls short of $0.9$ because it scores each line separately. It never sees that the second line overrides the first. Of the $26\%$ that goes to answers other than 5, $0.2(1-0.1)=0.18$ comes from the outdated line. If you put both lines in one prompt, the model can read them together and recognize the second as a correction. The original wording, on the other hand, is easy: the log still holds the first line, and the answer can quote it.
+One PPO round needs two extra arrays beyond Chapter~\ref{ch:27}'s. Record each token's log probability under the reference as well as under the rollout policy, both $N\times T$ for $N$ responses padded to $T$ tokens. The rollout policy in the denominator of $\rho$ changes each round, while the reference in the KL penalty stays fixed. Build the $N\times T$ rewards: $-\beta\log(\pi/\pi_{\mathrm{ref}})$ at every token, plus the reward model's score at the last one. The critic, the backward sweep for $\hat A_t$ and the clipped loss are unchanged. The policy, the reference, the reward model and the critic all sit in memory at once, a cost that Section~\ref{sec:28-verify} counts.
 
-Both questions depend on the search finding the right lines. If the search misses the correction, neither the weighted mixture nor the single prompt can supply it. Measure \textbf{retrieval recall}\index{retrieval recall}, the fraction of needed passages that the search found. If you need both lines and find one, recall is $1/2$ even if you happen to guess the right speed.
+\section{Skip the reward model}
+\label{sec:28-dpo}
+\conceptanchor{28-2}
 
-\subsection{What stays in memory?}
+The PPO route fits a reward model, then samples and scores fresh responses for every round. Both steps cost time, and the reward model is one more thing that can be wrong. The KL penalty lets you write the best policy in terms of the reward. Inverting that relation gives reward differences from policy log ratios, so you can learn from preferences without fitting a separate reward model.
 
-An attention layer keeps its own record of the conversation. Chapter~\ref{ch:21}'s key/value cache\index{key/value cache!memory cost} stores a key and a value for every earlier token, layer and key/value head, $2LTh_{kv}d_kb$ bytes for one sequence. For $32$ layers, $32{,}768$ tokens, eight key/value heads, width $128$ and two-byte entries, that is $4$ GiB ($4\times2^{30}$ bytes). The count excludes weights, temporary buffers and allocator overhead.
+Fix the prompt, take $\beta>0$, and assume a finite answer set with positive reference probabilities. The probabilities must sum to one. A Lagrange multiplier, met in Chapter~\ref{ch:9}, handles such a constraint: add a multiple of it to the objective and set the derivative to zero. Here the term is $\nu(\sum_y\pi(y)-1)$. If you skip the algebra, keep the result: the best policy is the reference policy with each answer's odds boosted by $e^{r(y)/\beta}$. The derivative of $p\log(p/q)$ with respect to $p$ is $\log(p/q)+1$ for positive $p,q$. At an interior optimum,
+\[
+ 0=r(y)-\beta\left(\log\frac{\pi^*(y)}{\pi_{\mathrm{ref}}(y)}+1\right)+\nu .
+\]
+Solve for the log ratio and exponentiate: $\pi^*(y)=\pi_{\mathrm{ref}}(y)e^{r(y)/\beta}e^{\nu/\beta-1}$. The last factor is the same for every answer, so normalization fixes it at $1/Z(x)$, where $Z(x)$ sums the remaining numerators over all answers:
+\[
+ \pi^*(y)=\frac{\pi_{\mathrm{ref}}(y)e^{r(y)/\beta}}{Z(x)}.
+\]
+For a fixed prompt, $r(y)=\beta\log(\pi^*(y)/\pi_{\mathrm{ref}}(y))+\beta\log Z(x)$. The constant cancels in a reward difference. \textbf{Direct preference optimization}\index{direct preference optimization} (DPO) expresses that difference through the policy itself \parencite{rafailov2023direct}. Define $\ell(y)=\log\pi_\theta(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)$ and $\Delta=\ell(y_w)-\ell(y_l)$. Substitute $\beta\Delta$ for the reward difference in the Bradley--Terry loss:
+\[
+ \mathcal L_{\mathrm{DPO}}=-\log\sigma(\beta\Delta),\qquad
+ \frac{\partial\mathcal L_{\mathrm{DPO}}}{\partial\Delta}
+ =-\beta\sigma(-\beta\Delta).
+\]
+At a tie the derivative is $-\beta/2$, and a large positive margin gives a small update. At the optimum, with a policy flexible enough to represent any distribution over answers, nothing is lost by the substitution. Any reward, up to a shift that depends only on the prompt, equals $\beta\log(\pi/\pi_{\mathrm{ref}})$ for the policy it induces, and the Bradley--Terry model cannot see that shift. With a finite, fixed set of pairs the two routes can still part ways, as the two-caption example below shows.
 
-The time per token grows too. At position $t$, each head compares the new query with $t$ cached keys and mixes $t$ cached values, about $t(d_k+d_v)$ multiply-adds. At $t=32{,}768$ and width 128 that is about 8.4 million per head per layer. In exchange a new query can address any earlier entry, including the first instruction. It can still pick the wrong one. If a query scores both fan lines equally, softmax gives each half the weight and the layer reads $(2+5)/2=3.5$, a setting nobody asked for. \textcite{liu2024lost}\index{Liu, Nelson F.} found that accuracy falls when the passage holding an answer sits in the middle of a long prompt, even though attention can reach every position.
-
-A compact recurrent layer\index{memory!matrix storage} instead keeps one $d_v\times d_k$ matrix per head, as in the matrix memory of Section~\ref{sec:28-delta}. With 32 layers, eight heads, $d_v=d_k=128$ and two bytes per number, that state takes 8 MiB at any sequence length, and each token updates it with a fixed amount of work. With no decay it can hold the current setting indefinitely, and Section~\ref{sec:28-ssm} shows why practical layers let old values fade. Either way, the 8 MiB holds no copy of the first instruction.
+In code, a batch of $N$ pairs runs the chosen and rejected responses through both the policy and the reference. Each forward pass produces logits of shape $N\times T\times|\mathcal V|$ for vocabulary size $|\mathcal V|$. Gather the log probability of each actual token to get $N\times T$, mask out prompt and padding positions, and sum over $T$. That leaves four vectors of shape $N$, and $\Delta$ combines them. DPO can reuse a fixed dataset without an online RL loop, but the pairs still determine which mistakes the optimizer sees. The diagram follows the same ranked pairs along both routes. Look for the step that needs new samples from the policy.
 
 \begin{visual}
 % figure-id: 28-1
 \begin{tikzpicture}
-\foreach \y/\title/\out in {3.25/Retrieval/Find both instructions,1.65/Attention/Read earlier positions,.05/One state/Keep only the latest}{
-\node[paneltitle,anchor=west] at (0,\y) {\title};
-\node[note,anchor=west] at (9.65,\y) {\out};}
-\foreach \x/\word/\val in {3.16/First/2,6.35/Correction/5}{
-\node[wordbox,minimum width=2.55cm,minimum height=1.11cm] at (\x+1.275,3.265) {};
-\node[note] at (\x+1.28,3.48) {\word};
-\node[paneltitle] at (\x+1.28,3.04) {Fan to \val};
-\foreach \i in {0,1,2,3}{\node[box,inner sep=0pt,minimum width=.57cm,minimum height=.57cm] at (\x+.66*\i+.285,1.655) {};}
-\node[note] at (\x+2.26,1.65) {\val};
-\node[statebox] at (\x+1.28,.05) {speed $=\val$};}
-\node[note] at (6.03,1.12) {cached keys and values, one square per token};
-\draw[trace] (5.57,.05)--(6.55,.05);
-\draw[rust,very thick] (3.43,-.25)--(5.39,.35);
-\node[note,below] at (4.4,-.35) {overwritten};
-\draw[trace,dashed] (9.48,2.05) .. controls (8.95,2.65) and (6.1,2.65) .. (5.42,1.96);
-\draw[trace,preaction={draw=white,line width=3pt}] (9.48,1.75) to[out=120,in=60] (8.61,1.96);
+\node[wordbox] (pairs) at (0,0) {Ranked pairs};
+\node[rewardbox] (r) at (3.8,1.15) {Fit reward};
+\node[rewardbox] (roll) at (7.75,1.15) {Score rollouts};
+\node[hot] (ppo) at (11,1.15) {PPO};
+\node[hot] (lr) at (5.6,-1.15) {Compare log ratios};
+\node[hot] (dpo) at (11,-1.15) {DPO};
+\draw[flow,very thick] (pairs.east) to[out=20,in=180] (r.west);
+\draw[flow,very thick] (r.east) to[bend left=12] (roll.west);
+\draw[flow,very thick] (roll.east) to[bend left=12] (ppo.west);
+\draw[flow,very thick,dashed] (pairs.east) to[out=-20,in=180] (lr.west);
+\draw[flow,very thick,dashed] (lr.east) to[bend right=12] (dpo.west);
 \end{tikzpicture}
-\caption{The Retrieval row keeps both lines of the log. In the Attention row, each square is a cached key and value. The solid arrow reaches the correction's cached setting, 5, and the dashed arrow reaches the first instruction's, 2. In the One state row, \texttt{speed} has overwritten its only copy of 2. Which rows can still quote the first instruction?}
+\caption{The same ranked pairs can teach a reward model or train the policy directly. Only the upper route scores rollouts, fresh responses sampled from the policy during training.}
 \end{visual}
 
-\section{How fast should a state forget?}\label{sec:28-ssm}
-\conceptanchor{28-2}
-The opening's state kept half of itself at each step and lost the fan setting after ten filler messages. Where does a keep fraction such as one half come from, and how could a model raise it during filler and lower it for a correction? This section builds the update from a leaky tank, unrolls it into a filter and then lets each input choose its own time step.
+Apply DPO to the two captions, A with the black dog behind the chair and B with the white dog there. If $\pi(A)=\sigma(z)$, then $\log\pi(A)-\log\pi(B)=z$, so $\Delta=z-z_{\mathrm{ref}}$. Suppose every recorded pair favors A. The derivative stays negative for every finite margin, so training keeps pushing $\pi(A)$ toward one. The KL objective with rewards 1 and 0, equal reference probabilities and $\beta=1$ gives A odds of $e$ to one instead, a probability of $e/(e+1)\approx0.731$, and leaves B about $0.27$.
 
-\subsection{A leaky tank}\label{sec:28-tank}
+The two answers differ because the data differ, not because DPO dropped the penalty. Under Bradley--Terry, rewards 1 and 0 mean A wins $\sigma(1)\approx73\%$ of comparisons. Unanimous pairs claim $\sigma(r_A-r_B)=1$, an infinite reward gap, and the KL optimum for an infinite gap also gives B nothing. If the pairs favored A only 73\% of the time, the DPO slope $\beta(\sigma(\beta\Delta)-0.731)$ would vanish at $\beta\Delta=1$. With $\beta=1$ and equal reference odds, that leaves $\pi(A)=\sigma(1)\approx0.731$, the KL optimum. A finite set of unanimous pairs usually looks more decisive than the people who labeled it, and DPO takes it at its word. \textcite{gheshlaghiazar2024general} identified this failure and proposed IPO, which pulls the margin toward a finite target instead of pushing it without limit.
 
-Picture a tank\index{state-space model!leaky tank} that fills at rate $u$ and leaks at rate $\lambda h$, where $h$ is its level. The level changes at rate $\dot h=-\lambda h+u$. Hold the input constant for a time step $\Delta$. The exact update is
-\[
- h(t+\Delta)=e^{-\lambda\Delta}h(t)
- +\frac{1-e^{-\lambda\Delta}}{\lambda}u,\qquad \lambda>0.
-\]
-To derive it, move the decay term left to get $\dot h+\lambda h=u$. Multiplying by $e^{\lambda t}$ turns the left side into the derivative of a product, $(e^{\lambda t}h(t))'=u e^{\lambda t}$. Integrating over the interval gives $e^{\lambda(t+\Delta)}h(t+\Delta)-e^{\lambda t}h(t)=u(e^{\lambda(t+\Delta)}-e^{\lambda t})/\lambda$. Divide by the final exponential to recover the update.
+\checkit{Allow other answers besides A and B. After training, A's probability falls from $0.4$ to $0.3$ and B's from $0.2$ to $0.1$. Has the DPO loss for preferring A over B gone up or down? Keep the reference fixed.}{Down. The ratio of A's probability to B's rises from $0.4/0.2=2$ to $0.3/0.1=3$. The model favors A more strongly over B even as it produces A less often. The other answers gain the missing probability.}
 
-The tank keeps a fraction $\bar A=e^{-\lambda\Delta}$ of the old level and adds $\bar Bu$ with $\bar B=(1-\bar A)/\lambda$. A bar marks a quantity for one discrete step, and from here on unbarred $A$ and $B$ are continuous rates. With $\lambda=\ln 2$ and $\Delta=1$, $\bar A=1/2$ and $\bar B\approx0.721$. The Mamba paper computes its keep fraction this way, holding the input constant across each step, a rule called a zero-order hold. Its reference code simplifies the input term, as shown below. S4 used a close relative, the bilinear method.
-
-\subsection{Unrolling the state}
-
-A linear \textbf{state-space model}\index{state-space model} (SSM) applies this kind of step to a stream of inputs $x_t$. With a state $h_t$ of width $N$ and scalar inputs and outputs $o_t$,
-\[
- h_t=\bar Ah_{t-1}+\bar Bx_t,\qquad o_t=C^\top h_t,
- \quad \bar A\in\mathbb R^{N\times N},\quad \bar B,C\in\mathbb R^N.
-\]
-Take the tank with $\bar A=0.5$, rescale the input so $\bar B=1$, and read the level with $C=1$. The rescaling only changes units, and the time-step table below keeps the tank's own $\bar B$. With $h_0=0$, feed the fan setting 2 and then two quiet steps.
-
-\begin{center}
-\begin{tabular}{@{}rrrr@{}}
-\toprule
-$t$ & $x_t$ & $h_t$ & $o_t$ \\
-\midrule
-1 & 2 & 2 & 2 \\
-2 & 0 & 1 & 1 \\
-3 & 0 & 0.5 & 0.5 \\
-\bottomrule
-\end{tabular}
-\end{center}
-After two quiet steps the fan setting reads 0.5. Expanding three steps gives the same value, $o_3=C^\top \bar A^2\bar Bx_1+C^\top \bar A\bar Bx_2+C^\top \bar Bx_3=0.5^2(2)+0.5(0)+0=0.5$.
-
-The weights $0.25,0.5,1$ depend only on how far back each input lies, so this weighted sum is a \textbf{causal convolution}\index{causal convolution}. For fixed parameters the lag-$j$ coefficient is $C^\top \bar A^j\bar B$. The same coefficient gives the derivative $\partial o_t/\partial x_i=C^\top \bar A^{t-i}\bar B$ for $i\le t$, which tells you both what the filter remembers and how far a learning signal can travel back. S4\index{S4} \parencite{gu2022efficiently} kept its learned $A$, $B$ and $C$ the same at every position and structured $A$ so that the kernel $K_j=C^\top \bar A^j\bar B$ for all $T$ lags of a length-$T$ sequence could be computed at once. The whole output is then one convolution, which the fast Fourier transform applies in $O(T\log T)$ time. A fixed kernel treats a filler message and a correction at the same lag identically, so the fan setting fades on schedule whatever arrives.
-
-\subsection{Can you slow the decay during irrelevant messages?}
-
-In Mamba, \textcite{gu2024mamba} keep the tank's formula but stop reading $\Delta$ off a clock. A small learned layer computes $\Delta_t$ from the current input, along with $B_t$ and $C_t$. The time step becomes a forget knob: a small $\Delta_t$ keeps the state, and a large one replaces it. For the tank with $\lambda=\ln 2$, which row would you want for filler, and which for a correction?
-
-\begin{center}
-\begin{tabular}{@{}rrrr@{}}
-\toprule
-Time step $\Delta$ & Fraction kept & New contribution & 2 after ten quiet steps \\
-\midrule
-0.01 & 0.993 & $0.010u$ & 1.87 \\
-0.1 & 0.933 & $0.097u$ & 1.00 \\
-1 & 0.500 & $0.721u$ & 0.002 \\
-3 & 0.125 & $1.26u$ & 0.000 \\
-\bottomrule
-\end{tabular}
-\end{center}
-Even the step of $0.1$ loses half the setting over ten messages, because ten steps of $0.1$ add up to one half-life. Filler needs a step near $0.01$, which keeps $0.993$ per message and leaves $1.87$ of the original 2. Filler with a nonzero input also adds $\bar Bu$ each step. Because Mamba makes $B_t$ depend on the input as well, a filler token can shrink $B_t$ toward zero and add almost nothing. A large step lets a correction through. Under a steady input of 5 the level heads for $u/\lambda\approx7.21$, not for 5, so read the setting as $\lambda h$, a readout $C=\lambda=\ln2\approx0.69$. A steady input then reads as itself, and a setting of 2 sits at level $2/\lambda\approx2.89$. Multiplying the update by $\lambda$ gives the setting's own update, $\lambda h(t+\Delta)=e^{-\lambda\Delta}\lambda h(t)+(1-e^{-\lambda\Delta})u$, a weighted average of the old setting and the input. The step of 3 gives $0.125(2)+0.875(5)=4.625$. The old setting keeps only $12.5\%$ of its weight. The table's last column holds in either units, because a readout only rescales the level.
-
-In a Mamba layer each of $D$ channels has its own state of $N$ entries, so the state $h_t$ has shape $D\times N$. Each token brings an input $x_t\in\mathbb R^D$, a step $\Delta_t\in\mathbb R^D$ and $B_t,C_t\in\mathbb R^N$. For channel $d$ and state entry $n$,
-\[
- h_{t,dn}=e^{\Delta_{t,d}A_{dn}}\,h_{t-1,dn}+\Delta_{t,d}B_{t,n}x_{t,d},\qquad o_{t,d}=\sum_{n=1}^N C_{t,n}h_{t,dn}.
-\]
-Here $A\in\mathbb R^{D\times N}$ holds continuous rates, the diagonal of each channel's state matrix, and $A_{dn}$ plays the role of the tank's $-\lambda$. Each rate is learned and stored as $-e^{a_{dn}}$ for a free parameter $a_{dn}$, so it stays negative and the keep fraction $e^{\Delta A}$ stays below 1. Learned linear maps of $x_t$ give $B_t$, $C_t$ and a score $z_t$, and $\Delta_t=\operatorname{softplus}(z_t)=\ln(1+e^{z_t})$ is always positive. The added term $\Delta B x$ stands in for the tank's $(1-e^{-\lambda\Delta})u/\lambda$, which is close to $\Delta u$ for a small step. Mamba's reference code uses this simpler form. For the long step of 3 the two differ, $3u$ against $1.26u$, and the learned $B_t$ and $C_t$ absorb the scale. An update costs $O(DN)$ operations whatever the position.
-
-The same lag now carries different weights at different positions, so a single fixed convolution kernel no longer describes the layer. Parallel training is still possible because affine maps compose associatively. An affine map has the form $h\mapsto \bar A_th+b_t$, where $\bar A_t$ holds step $t$'s keep fractions and $b_t$ its added term. Apply $(\bar A_1,b_1)$ then $(\bar A_2,b_2)$ to obtain $(\bar A_2\bar A_1,\bar A_2b_1+b_2)$. A \textbf{parallel prefix scan}\index{parallel prefix scan} groups such compositions in a tree and takes $O(\log T)$ rounds in parallel for $T$ inputs. A balanced tree for 32,768 inputs has just 15 levels of pairwise combinations. Composing dense $N\times N$ matrices by ordinary multiplication costs $O(N^3)$ operations per combination. With diagonal $\bar A_t$ each coordinate decays independently, and composing the matrix parts takes only $N$ products. Training also needs memory. A plain scan stores every intermediate state for the backward pass, $TDN$ numbers per layer. At $T=32{,}768$, $D=4{,}096$ and $N=16$ that is $2^{31}$, about 2.1 billion numbers or 4 GiB at two bytes each. Mamba's kernel keeps the states in fast on-chip memory, writes out only the outputs and recomputes the states during the backward pass. An LSTM cannot use this scan. Its gates read $h_{t-1}$ through a sigmoid, so its step is not an affine map of the previous state.
-
-The unrolled recurrence can also be written as one matrix acting on all the inputs. For the table above,
-\[
- \begin{pmatrix}o_1\\o_2\\o_3\end{pmatrix}=
- \begin{pmatrix}1&0&0\\0.5&1&0\\0.25&0.5&1\end{pmatrix}
- \begin{pmatrix}2\\0\\0\end{pmatrix}
- =\begin{pmatrix}2\\1\\0.5\end{pmatrix}.
-\]
-With selection, entry $(t,i)$ becomes $C_t^\top(a_t\cdots a_{i+1})B_i$ when each step's decay is a scalar $a_t$. The factor $C_t^\top B_i$ resembles a query–key score, the product of decays acts as a mask, and the zeros above the diagonal keep the layer causal. \textcite{dao2024transformers}\index{Dao, Tri} proved that for decays of this scalar form, applying the masked, attention-like matrix\index{state-space model!attention equivalence} and running the recurrence give the same outputs. They named the correspondence structured state space duality and built Mamba-2\index{Mamba-2} on it, so the same layer can train with matrix multiplications and generate with a recurrence.
-
-\Needspace{7\baselineskip}
-\section{An old learning rule inside the forward pass}\label{sec:28-delta}
+\section{What if you only keep the winners?}
+\label{sec:28-winners}
 \conceptanchor{28-3}
-Correcting fan 1 itself is easy. Writing 5 at fan 1's own address turns the 2 into 5 exactly and changes only the first entry. Overlap is what costs. The opening left fan 2 reading 1.2 before anything had been written for it. That reading is the memory's guess, borrowed from fan 1 because the two addresses overlap. Now write fan 2's setting and measure how far fan 1 moves.
 
-From here on, as in attention, an address is called a key $k$, a setting a value $v$, and the memory is a matrix $S$. A read multiplies each memory entry by the matching key entry and adds, so it is the product $Sk$. With one number per setting and two-entry keys, $S=[2,0]$ is a $1\times2$ matrix ($d_v=1$, $d_k=2$), and fan 1's read is $S(1,0)^\top=2$. To write fan 2's setting, read it, compare the read with 5 and correct the memory by the difference.
+Every method so far feeds scores or preferences into a gradient. Two simpler families also treat the checker as a black box. One searches over settings and keeps the better one. The other samples several answers and trains on the good ones. Both are easy to run, and comparing them with the policy gradient shows what the gradient adds.
 
-In general $S\in\mathbb R^{d_v\times d_k}$ maps a key $k\in\mathbb R^{d_k}$ to a prediction $Sk$ of a value $v\in\mathbb R^{d_v}$. So $S$ is the weight matrix of a one-layer linear model from keys to values. Fit it to the current pair with one gradient-descent step on $\ell=\|Sk-v\|^2/2$. In the $1\times2$ case, $Sk=S_1k_1+S_2k_2$ and $\ell=(Sk-v)^2/2$, so $\partial\ell/\partial S_j=(Sk-v)k_j$, and the gradient is the row $(Sk-v)k^\top$. For any $d_v$, $d\ell=(Sk-v)^\top(dS)k$ gives the same matrix gradient $(Sk-v)k^\top$. A step of size $\beta$ gives
+\subsection{Search by changing one ticket}
+
+Chapter~\ref{ch:27} pictured a policy as a bag of tickets, one for each program it might write, and added a copy of each winning ticket. Give the bag four tickets, two for A and two for B, the two versions of the opening's function. A search can instead change the bag on purpose. Swap one B for an A and the chance of passing both tests rises from two in four to three in four. Keep a change only if it raises the checker's expected score. This rule is \textbf{hill climbing}\index{hill climbing}\index{hill climbing!ticket swaps}: score the current setting and its neighbors, keep a strictly better neighbor, and stop when none improves the score.
+
+Let $k$ be the number of A tickets. If the checker rewards A and B with $r_A$ and $r_B$, the expected reward is
 \[
- S'=S+\beta(v-Sk)k^\top.
+ J(k)=\frac{k r_A+(4-k)r_B}{4},\qquad J(k+1)-J(k)=\frac{r_A-r_B}{4}.
 \]
-The write strength\index{memory!write strength} $\beta$ controls how far a write moves the memory. This is the delta rule\index{delta rule!matrix memory} of Chapter~\ref{ch:3}, used to edit temporary state while the network runs. The network parameters that produced the key and value can stay frozen. Each write trains the tiny model $S$ by one step, at prediction time. The model can learn the key and value projections and the write strengths by backpropagating through these updates.
-
-For unit $k$ and $\beta=1$, multiplying through by $k$ yields $S'k=v$, an exact write. For another key $q$, the read changes by $\beta(v-Sk)(k^\top q)$. Reads at orthogonal keys do not change\index{memory!interference}. Similar keys interfere, the crosstalk of Chapter~\ref{ch:5}. A space of dimension $d_k$ allows at most $d_k$ mutually perpendicular nonzero keys.
-
-Fan 1 stores 2 at $(1,0)^\top$. Write 5 at $(0.6,0.8)^\top$ for fan 2, with $\beta=1$, and follow the gradient step to the opening's $4.28$. Could a different write have spared fan 1?
-
-The read for fan 2 is $1.2$, so the loss is $(1.2-5)^2/2=7.22$ and the gradient is $-3.8(0.6,0.8)=(-2.28,-3.04)$. Stepping against it adds $3.8k^\top$ and gives $S'=[4.28,3.04]$. Fan 2 now reads $4.28(0.6)+3.04(0.8)=5$, as intended. Fan 1 reads the first entry, $2+3.8(0.6)=4.28$. Fan 1 was set to 2 and now reads 4.28: the delta-rule write for fan 2 moved fan 1 by the error times the overlap $k^\top q=0.6$. Some other write could have spared fan 1. Putting 4.75 in the second entry alone gives fan 2 the reading $2(0.6)+4.75(0.8)=5$. The delta rule sees only the key it is writing, so it moves the memory along that key, the smallest change that fixes fan 2. A third overlapping fan would leave no free entry to use. The figure traces the write.
-
-\begin{visual}
-% figure-id: 28-2
-\begin{tikzpicture}
-\node[statebox] (s) at (0,0) {Old $S$\\$[2,0]$};
-\node[box] (k) at (3.4,1.55) {Key $k=(0.6,0.8)^\top$};
-\node[box] (p) at (3.4,0) {Read $Sk$\\$1.2$};
-\node[hot] (e) at (7,0) {Error $5-1.2$\\$3.8$};
-\node[box] (w) at (10.8,0) {Add $3.8k^\top$\\$[2.28,3.04]$};
-\node[statebox] (o) at (7,-2) {New $S'$\\$[4.28,3.04]$};
-\draw[flow,thick] (s.east) to[bend right=12] (p.west);
-\draw[flow] (k.south) -- (p.north);
-\draw[flow,thick] (k.east) to[out=0,in=90] (w.north);
-\draw[flow,thick] (p.east) to[bend left=12] (e.west);
-\draw[flow,thick] (e.east) to[bend left=12] (w.west);
-\draw[flow,very thick] (w.south) to[out=-90,in=0] (o.east);
-\draw[flow,dashed,thick] (s.south) to[out=-90,in=180] node[below,note,pos=.6]{Carry old state} (o.west);
-\end{tikzpicture}
-\caption{Fan 1's address reads the first entry of the new state, $4.28$, although fan 1 was set to 2. Check fan 2's new reading: $4.28(0.6)+3.04(0.8)=5$.}
-\end{visual}
-
-\subsection{Why a matrix can replace the cache}
-
-A $d_v\times d_k$ matrix can stand in for the cache if attention gives up its softmax. Drop the softmax from Chapter~\ref{ch:21}'s attention. The output for a query $q$ becomes
-\[
- \sum_i v_i(k_i^\top q)=\Bigl(\sum_i v_ik_i^\top\Bigr)q .
-\]
-The bracket is a running sum, $S_t=S_{t-1}+v_tk_t^\top$, so one matrix replaces the whole cache. Katharopoulos\index{Katharopoulos, Angelos} and colleagues\index{Vyas, Apoorv}\index{Pappas, Nikolaos}\index{Fleuret, François} \parencite{katharopoulos2020transformers} called this \textbf{linear attention}\index{linear attention} and showed that it lets a Transformer generate like a recurrent network. Their version keeps a normalizer. It passes each query and key through a positive feature map $\phi$, such as $\phi(x)=\operatorname{elu}(x)+1$, and divides by $\phi(q)^\top\sum_i\phi(k_i)$. The fan examples drop both. The running sum is exact, but reading back each stored value exactly needs orthogonal keys, at most $d_k=128$ of them, while the cache keeps all $32{,}768$ tokens.
-
-Outer-product storage goes back to the associative memories of Chapter~\ref{ch:5}. \textcite{schmidhuber1992control}\index{Schmidhuber, Jürgen} used it for fast weights\index{fast weight programmers}, the rapidly changing weights that one network programs for another. \textcite{schlag2021linear}\index{Schlag, Imanol}\index{Irie, Kazuki} showed that linear attention is such a fast weight programmer. Its additive write piles values on top of one another at overlapping keys. In the fan example it adds $5(0.6,0.8)$ to $[2,0]$ and leaves $[5,4]$, so fan 2 reads $5(0.6)+4(0.8)=6.2$ instead of 5, and fan 1 reads 5 instead of the delta rule's 4.28. Schlag and colleagues replaced it with the delta rule, which makes the new write exact for a unit key at full write strength and leaves only the overlap damage.
-
-\subsection{Forgetting, then writing}
-
-In Gated DeltaNet\index{Gated DeltaNet}, Yang\index{Yang, Songlin} and colleagues\index{Kautz, Jan}\index{Hatamizadeh, Ali} \parencite{yang2025gated} first shrink the memory, then write as before:
-\[
- S_t=\alpha_t S_{t-1}+\beta_t(v_t-\alpha_t S_{t-1}k_t)k_t^\top .
-\]
-They present the layer as an improvement on Mamba-2. One head works as follows.
-\begin{itemize}
-\item Token input $x_t\in\mathbb R^d$. Learned matrices give the query $q_t=W_qx_t$ and key $k_t=W_kx_t$ in $\mathbb R^{d_k}$ and the value $v_t=W_vx_t\in\mathbb R^{d_v}$.
-\item Normalize $q_t$ and $k_t$ to unit length, so an exact write needs no rescaling.
-\item Small learned layers compute the decay $\alpha_t\in(0,1)$ and the write strength $\beta_t\in(0,1)$ from $x_t$, with a sigmoid squashing $\beta_t$.
-\item Update $S_t\in\mathbb R^{d_v\times d_k}$ as above and output $o_t=S_tq_t\in\mathbb R^{d_v}$. The read uses the query, not the key just written.
-\end{itemize}
-Each token costs three products with a $d_v\times d_k$ matrix (read $S_{t-1}k_t$, add the outer product, read $S_tq_t$), about $3d_kd_v$ multiply-adds. At width 128 that is $49{,}152$, compared with $8.4$ million for attention at position $32{,}768$, about 170 times fewer, and the gap widens as the sequence grows.
-
-Take fixed values $\alpha=0.9$ and $\beta=1$ for the fan example, reading with the keys. Shrinking the memory takes fan 1's reading to $1.8$ and fan 2's to $0.9(1.2)=1.08$. The error is $5-1.08=3.92$, so fan 1 ends at $1.8+3.92(0.6)=4.152$. That is below 4.28 only because fan 1's own 2 shrank first. Decay does not repair overlap. It trades old values for room, and with $\alpha=0.9$ even a perpendicular key's reading loses $10\%$ per token.
-
-Training needs the parallel scan of Section~\ref{sec:28-ssm}, and here it gets expensive. Rewrite the update as an affine map of the state,
-\[
- S_t=S_{t-1}M_t+\beta_tv_tk_t^\top,\qquad M_t=\alpha_t\bigl(I-\beta_tk_tk_t^\top\bigr)\in\mathbb R^{d_k\times d_k}.
-\]
-Unlike Mamba's diagonal decay, $M_t$ is dense: the identity minus a rank-one matrix. A scan that multiplies such matrices pays $O(d_k^3)$ per combination, about two million multiply-adds at width 128, and stores a $d_k\times d_k$ matrix for each partial product. In earlier work, Yang and colleagues\index{Wang, Bailin}\index{Zhang, Yu}\index{Shen, Yikang}\index{Kim, Yoon} \parencite{yang2024parallelizing} avoided forming those products. They kept a product of identity-minus-rank-one matrices in a compact form, processed chunks of tokens with ordinary matrix multiplications and passed only $S$ from one chunk to the next.
-
-A model that places a few attention layers among many recurrent ones is called a \textbf{hybrid}\index{hybrid models}. Chapter~\ref{ch:29} meets one with a sparse attention layer after every three Gated DeltaNet layers. Its attention layers still keep a cache, so the first instruction stays reachable, though the sparse layer reads it only if its indexer picks that stretch of tokens. Published comparisons back the trade. \textcite{jelassi2024repeat}\index{Jelassi, Samy} proved that a model with a fixed-size state cannot copy an arbitrarily long string word for word, and in their experiments Transformers learned to copy where state space models failed. \textcite{arora2024zoology}\index{Arora, Simran} traced most of the language-modeling gap between attention and several efficient models to recall of earlier tokens. In a preprint, \textcite{waleffe2024empirical}\index{Waleffe, Roger} found that pure Mamba-2 models lagged on copying and in-context tasks, while a hybrid with a few attention layers matched or beat a Transformer on every standard task they tested.
-
-\checkit{Start again at $[2,0]$ without shrinking. Swap the entries of fan 2's key to get $(0.8,0.6)^\top$. Will writing 5 at full strength disturb fan 1 more or less?}{More. The error shrinks to $5-2(0.8)=3.4$, but more of the correction reaches fan 1. It now reads $2+3.4(0.8)=4.72$, up from $4.28$ with the original key.}
-
-\section{What if the model changes its own weights?}\label{sec:28-ttt}
-\conceptanchor{28-4}
-So far memory has lived in two places: in saved tokens, as in the log and the cache, and in a state that each token rewrites. Section~\ref{sec:28-delta}'s write already treats that state as the weights of a tiny model and takes one gradient step on them. A network's ordinary weights are a third place. They hold everything it learned in training, but they normally stay frozen once it is deployed. Can they keep learning from what arrives? The idea started with images. Besides the microphone, the fan room has a camera, and a classifier trained on sharp frames tells which fans are spinning. When the lens slips out of focus, the classifier starts to fail, and nobody is there to label the blurry frames.
-
-\subsection{A task that brings its own label}
-
-Yu Sun\index{Sun, Yu} and colleagues\index{Wang, Xiaolong}\index{Liu, Zhuang}\index{Miller, John}\index{Efros, Alexei A.}\index{Hardt, Moritz} \parencite{sun2020testtime} called their answer \textbf{test-time training}\index{test-time training}. They first posted it as a preprint in 2019. Their network has a Y shape. A shared feature extractor with parameters $\theta_e$ turns an image $x$ of shape $3\times H\times W$ into features. A class head $\theta_m$ reads the features and names the object. A rotation head $\theta_s$ reads the same features and says which of four angles, $0^\circ$, $90^\circ$, $180^\circ$ or $270^\circ$, the image was turned by\index{test-time training!rotation prediction}. Training on labeled images minimizes the sum
-\[
- \mathcal L=\ell_m(x,y;\theta_e,\theta_m)+\ell_s(x;\theta_e,\theta_s),
-\]
-where $\ell_m$ is the class cross-entropy and $\ell_s$ averages the cross-entropy over the four rotated copies of $x$.
-
-A blurry test frame $\tilde x$ has no class label, but its rotation labels are free. Turn the frame to all four angles yourself and you know each answer. Hold both heads fixed and take a gradient step on the extractor alone,
-\[
- \theta_e\leftarrow\theta_e-\eta\,\nabla_{\theta_e}\ell_s(\tilde x;\theta_e,\theta_s),
-\]
-then classify $\tilde x$ with the updated extractor. In this chapter's simplified version, one step uses only the four turned copies, a batch of shape $4\times3\times H\times W$, and costs one forward and one backward pass over it. The original recipe differs. Sun and colleagues built each batch from randomly cropped and flipped copies of $\tilde x$, the same augmentations used in training, and computed the rotation loss on those copies. Their standard version takes ten such steps per test image. Their online version takes one step per image and keeps the update.
-
-\begin{visual}
-% figure-id: 28-ttt
-\begin{tikzpicture}
-\node[box,align=center] (x) at (0,0) {Blurry frame\\four turned copies};
-\node[hot,align=center] (e) at (4.1,0) {Shared extractor $\theta_e$\\updated};
-\node[box,align=center] (s) at (8.4,1.15) {Rotation head $\theta_s$\\fixed};
-\node[box,align=center] (m) at (8.4,-1.15) {Class head $\theta_m$\\fixed};
-\node[note,anchor=west] (ls) at (10.35,1.15) {angle loss $\ell_s$};
-\node[note,anchor=west] (lm) at (10.35,-1.15) {fan spinning?};
-\draw[flow,thick] (x.east) -- (e.west);
-\draw[flow,thick] (e.east) to[out=0,in=180] (s.west);
-\draw[flow,thick] (e.east) to[out=0,in=180] (m.west);
-\draw[flow] (s.east) -- (ls.west);
-\draw[flow] (m.east) -- (lm.west);
-\draw[trace,dashed,->] (ls.north) to[out=110,in=60] node[note,above,pos=.5]{gradient reaches only $\theta_e$} (e.north);
-\end{tikzpicture}
-\caption{Test-time training on one blurry frame. The dashed path carries the rotation loss back to the shared extractor; both heads keep their trained weights. The class head reads the adjusted features without ever seeing a label.}
-\end{visual}
-
-Predicting angles helps with naming because the rotation head can tell the four copies apart only if the features still capture edges and shapes, the same features the class head was trained on. A step that restores the angle predictions pushes the shared features back toward that familiar range. Sun and colleagues proved a version of this for convex models and small steps: the update lowers the class loss when the gradients of the two losses point in similar directions. Shrink the extractor to one weight, $\theta_e=1$, and suppose that on the blurry frame the rotation loss has slope $-2$ and the class loss slope $-1.5$. A step with $\eta=0.1$ moves the weight to $1-0.1(-2)=1.2$. Both slopes are negative, so to first order the class loss falls by $1.5\times0.2=0.3$. With a class slope of $+1.5$ the same step would raise it by about $0.3$. These numbers are illustrative.
-
-The same argument shows where it fails. A fan with four identical blades seen head-on looks the same after a quarter turn, so the fan itself gives no clue to the angle. The rotation loss can then be lowered only by something else in the frame, such as a non-square border or a timestamp in one corner, and the update rewards that clue.
-
-\subsection{Weights as a memory}
-
-Section~\ref{sec:28-delta} followed the same pattern on a smaller scale. There the model was $S$, the self-supervised task was predicting $v$ from $k$, and every token took one gradient step. Here the model is the extractor and the task is naming an angle. Sun returned to the idea with Xinhao Li, Karan Dalal and colleagues \parencite{sun2025learning}\index{test-time training!layers} and built sequence layers on that analogy. A layer's hidden state is the weight matrix $W$ of a small model. In the simplest form each token takes a gradient step on a self-supervised loss $\|Wk_t-v_t\|^2/2$ built from learned projections of the token, and a query reads the result. For a linear model that step is the delta-rule write of Section~\ref{sec:28-delta}. Behrouz\index{Behrouz, Ali} and colleagues \parencite{behrouz2025titans} added momentum and a forgetting gate to such a memory and called the result Titans.
-
-Back in the camera's classifier, the adjusted extractor remembers the blurry frames it adapted to, so decide how long the change should last. Restoring the original weights\index{test-time training!resetting weights} after each frame isolates mistakes. Keeping the update, as Sun and colleagues' online version did across a stream of test images, lets a run of blurry frames improve the next prediction, and also lets a bad update linger. Evaluate both policies on the same sequence, including the first clear frame after the blur ends.
-
-\checkit{You meant to reset the weights after each image. How could you use one blurry frame and one clear frame to catch a missed reset?}{Run the frames in both orders, starting each run with the original weights. With a reset after each frame and no randomness, the clear frame should get the same scores both times. If they differ, check what carried over from the blurry frame.}
-
-\section{What each memory can recover}\label{sec:28-recover}
-Go back to the operator's two questions: what is the fan set to now, and what were the original words? Before reading the table, decide which mechanisms could still quote the first instruction. The table collects each mechanism's answer and the cost this chapter measured.
-
+The first checker runs both input orders. The second was written backward and expects the first input back, so it rewards B. The third runs only the 9-and-4 test, which both versions pass. The table runs the climb with these three checkers and then measures each final bag on a held-out test that tries both input orders. Which checkers leave a program you would want to keep?
 \begin{center}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.21\linewidth}>{\raggedright\arraybackslash}p{.16\linewidth}>{\raggedright\arraybackslash}p{.19\linewidth}>{\raggedright\arraybackslash}p{.32\linewidth}@{}}
+\begin{tabular}{@{}llll@{}}
 \toprule
-Memory & Current setting & Original words & Cost and failure \\
+Checker & Tickets for A & Checker score & Pass both orders\\
 \midrule
-Saved log and search & yes, if found & yes, quoted & grows with the log; recall $1/2$ misses a line \\
-Attention cache & yes, if attended & yes, while in context & 4 GiB at 32,768 tokens; equal scores read 3.5 \\
-Decaying state & yes, if kept & no & fixed size; keeping $1/2$ per message, a 2 reads $0.002$ after ten \\
-Delta-rule matrix & yes, at its key & no & 8 MiB; overlapping keys move fan 1 to 4.28 \\
-Weights updated per token (test-time-training layers) & yes, at its key & no & a gradient step per token; keys can still interfere \\
+Rewards A & $2\to3\to4$ & $0.5\to0.75\to1$ & $50\%\to75\%\to100\%$\\
+Rewards B & $2\to1\to0$ & $0.5\to0.75\to1$ & $50\%\to25\%\to0\%$\\
+Accepts both & $2$ & $1$ & $50\%$\\
 \bottomrule
 \end{tabular}
 \end{center}
-To recover both the current setting and the original words, keep the words: a log you can search, or the attention cache while the conversation lasts. A compact state answers only the first question, at a fixed cost per token. A hybrid keeps a few attention layers for the second question and pays for their cache. Test-time-training layers answer like the delta-rule matrix, since their weights are the state that each token writes. The camera's adapted classifier remembers how recent frames looked, not what anyone said.
+All three report a perfect score at the end, but only the first leaves a bag full of A tickets. The last row is the common failure: a checker with too few tests scores perfectly while half the bag is wrong. Here each checker scores every ticket exactly. With sampled scores, even an unchanged policy can look better on a lucky draw. Compare candidates on the same problems and save fresh problems for the final evaluation.
 
-\labsection{What a second fan's write costs}
-The lab writes a second fan's setting and measures what it does to the first. Run \texttt{python labs/28.py}. The script first checks the chapter's other worked numbers: the mixture $0.74$, the 4 GiB cache and 8 MiB state, the per-token counts $8{,}388{,}608$ and $49{,}152$, each row of the time-step table, and the long step's reading $4.625$ against the tank's resting level $7.21$.
+\checkit{Your program passes three of four tests. Each of two possible edits drops the score to two, but together they pass all four. Which change to the search would help, running it longer or letting it try pairs of edits? The lab's \texttt{tests\_passed} table encodes this case.}{Let it try pairs. A search that accepts only improvements stops at three because both single edits score worse. This is a local maximum. Trying the pair lets the search reach four in one step.}
 
-Then it writes 2 at fan 1's key $(1,0)^\top$ and 5 at second keys\index{memory!overlapping keys} with cosines $-0.6$, $0$, $0.6$ and $1$ to the first. For keys of length one the cosine is just their dot product, the overlap $k^\top q$. The line for cosine $0.6$ repeats Section~\ref{sec:28-delta}'s trace: read $1.2$, error $3.8$, loss $7.22$, and a gradient step identical to the write, leaving fan 1 at $4.28$. Look for \texttt{cosine -0.6}. The read is $-1.2$ and the error is $6.2$, so fan 1 moves by $6.2(-0.6)=-3.72$, from 2 to $-1.72$, while the second fan reads 5 as intended. With the perpendicular key $(0,1)^\top$, fan 1 stays at 2. With cosine 1 the second key is fan 1's own, the write is an ordinary correction, and both reads are 5. With the perpendicular key $(0,1)^\top$ and only $90\%$ of the old state kept, fan 1 falls to 1.8 while fan 2 still reads 5 (the \texttt{with forgetting} line). With the overlapping key and the same decay, the state becomes $[4.152,3.136]$.
+\subsection{Sample, select and fit}
 
-The lab also feeds the four numbers $0,1,2,3$ into a filter that halves its state each step. Change the first number by one unit. Three halvings later the output changes by $1/8=0.125$.
+Now leave the bag alone and draw twice. Keep A whenever either draw gives A. At even odds, AA, AB and BA all give A, and only BB fails. This is \textbf{best-of-$n$ sampling}\index{best-of-n sampling} with $n=2$. When a checker simply accepts or rejects each draw, the same idea is called rejection sampling. Your answer is now A three times in four, but the next single draw still has the original odds.
 
-\checkit{Start at $[2,0]$ and try to write 5 for fan 2 using the longer key $(1.2,1.6)^\top$, twice $(0.6,0.8)^\top$. The read starts at $2.4$. How much of the usual correction should you add to hit 5 exactly?}{A quarter. The full correction adds $2.6(1.2,1.6)$ and makes the next read $2.4+2.6\times4=12.8$. Add $0.65(1.2,1.6)$ instead and you read $2.4+0.65\times4=5$. The key enters twice, once in the write and once in the read, so divide the correction by the key's squared length, here 4. Dividing the delta rule's step by the input's squared length is the normalized least-mean-squares rule, and normalizing the keys, as Gated DeltaNet does, makes the divisor 1.}
+Training on the winners changes that. In this toy example you can fit their proportions exactly. If $p$ is the old probability of A, the winners are A with probability $1-(1-p)^2$, since the two draws are independent. Starting at $1/2$, two rounds give $3/4$ and then $15/16$. For two choices the log odds $z$ determine the whole policy. If A makes up a fraction $f$ of the winners, the cross-entropy slope is $\sigma(z)-f$, and setting it to zero gives $z=\log(f/(1-f))$ for $0<f<1$. The first fit moves $z$ from zero to $\log 3$, the second to $\log 15$. If $p=0$, no amount of selecting can supply a missing A.
 
-The camera that watched the fans in Section~\ref{sec:28-ttt} and the microphone that recorded the operator keep their own clocks. What if the operator names neither fan and points instead? Can you still tell which one to update if the microphone and camera disagree about the time?
+Fitting winners is close kin to the policy gradient of Chapter~\ref{ch:27}. Now filter single draws instead of pairs, with rewards of 0 or 1, and keep each draw whose reward is 1. The winners then follow $\pi_{\text{win}}(y)=\pi(y)R(y)/J$. Fitting them maximizes $\mathbb E_{\pi_{\text{win}}}[\log\pi_\theta(y)]$, whose gradient at the current weights is
+\[
+ \sum_y\frac{\pi(y)R(y)}{J}\nabla\log\pi_\theta(y)=\frac{\nabla J}{J}.
+\]
+One small step of fitting winners points along the REINFORCE gradient, scaled by $1/J$, with no baseline and no push from the losers. At $p=0.75$ with only A rewarded, $\nabla J=0.1875$ and $J=0.75$, so the step is $0.25$, the log derivative of A. Fitting to convergence goes much further: if every winner is A, an exact fit leaves no B ticket at all.
+
+Earlier systems ran the same loop. Expert iteration \parencite{anthony2017thinking}\index{expert iteration}\index{Anthony, Thomas} trained a network to imitate moves chosen by a tree search that used the network, then searched again with the improved network (Chapter~\ref{ch:31} returns to search). STaR \parencite{zelikman2022star}\index{Zelikman, Eric} kept a model's own explanations that led to correct answers and fine-tuned on them. Reinforced self-training\index{reinforced self-training} \parencite{gulcehre2023reinforced} alternated gathering model outputs with improving the policy on scored examples. The two-draw calculation assumes an exact fit and a perfect checker, and real training guarantees neither. Real models also share weights across prompts, so fitting one set of winners can hurt other answers.
+
+\section{When the answer can be checked}
+\label{sec:28-verify}
+\conceptanchor{28-4}
+
+Selection keeps the winners and throws the losers away, even though a loser shows what to avoid. When a program can check every answer, you can compare a whole group of answers to the same prompt. Such a checker is called a \textbf{verifier}\index{verifier}, and training on its scores is often called reinforcement learning with verifiable rewards\index{reinforcement learning with verifiable rewards}. This section scores a group of answers to the opening's function, turns the scores into updates and counts what each training method costs.
+
+In DeepSeekMath, \textcite{shao2024deepseekmath}\index{Shao, Zhihong} introduced \textbf{group relative policy optimization} (GRPO)\index{group relative policy optimization}. It samples a group of $K$ responses to one prompt and uses the group's own scores as the baseline, so it needs no critic. Scoring each response against other responses to the same prompt is older than GRPO. \textcite{kool2019buy}\index{Kool, Wouter} drew several samples for one input and gave each a baseline averaged from the others, a leave-one-out baseline\index{leave-one-out baseline}. \textcite{ahmadian2024back}\index{Ahmadian, Arash} applied this method, RLOO, to RLHF and found it outscored PPO on their benchmarks. GRPO's additions were dividing by the group's standard deviation, reusing PPO's clipped ratio and charging the KL penalty in the objective. With rewards $r_1,\ldots,r_K$, mean $\bar r$ and positive standard deviation $s_r$ (a statistic of the rewards, unrelated to the state $s_t$), the advantage of response $i$ is $\hat A_i=(r_i-\bar r)/s_r$. Responses above the group's average are pushed up, and those below are pushed down.
+
+Imagine four versions of the function, each scored 1 if it passes both input orders and 0 otherwise. Two of them pass. For scores $(1,0,0,1)$ the mean and population standard deviation are both $0.5$, giving advantages $(1,-1,-1,1)$. Dividing by $K-1$ instead of $K$ when computing the variance gives $s_r\approx0.577$ and advantages $\pm0.866$, with the same signs and ranking. If all four versions pass a weak test, $s_r=0$. Skip the group or set all four advantages to zero without dividing.
+
+Every token of response $i$ shares the advantage $\hat A_i$. In code, $\hat A_i$ is copied across that response's row of the $K\times T$ token array and multiplied by a mask that zeros padding, so $|y_i|$ counts only real tokens. GRPO plugs it into PPO's clipped ratio, averages over tokens and over the group, and subtracts a per-token KL penalty $\hat D_{i,t}$ in the objective rather than the reward:
+\[
+ \frac1K\sum_{i=1}^{K}\frac1{|y_i|}\sum_{t=1}^{|y_i|}
+ \Bigl(\min\bigl\{\rho_{i,t}\hat A_i,\ \operatorname{clip}(\rho_{i,t},1-\epsilon,1+\epsilon)\hat A_i\bigr\}
+ -\beta\hat D_{i,t}\Bigr).
+\]
+Here $|y_i|$ is the length of response $i$ and $\rho_{i,t}$ is token $t$'s probability ratio between the current policy and the one that sampled the group. DeepSeekMath estimated the KL term at each token as $u-\log u-1$ with $u=\pi_{\mathrm{ref}}/\pi_\theta$ for that token. This is never negative. A ratio of $0.8$ gives $0.8-\log0.8-1\approx0.023$. \textcite{liu2025understanding}\index{Liu, Zichen} argued that dividing by $|y_i|$ biases training toward longer incorrect responses, that dividing by $s_r$ gives extra weight to questions whose responses nearly all pass or nearly all fail, and proposed dropping both.
+
+DeepSeekMath's GRPO still scored responses with a learned reward model. DeepSeek-R1-Zero\index{DeepSeek-R1-Zero} applied GRPO directly to a base model, without SFT, using rule-based rewards computed by code for accuracy and format \parencite{guo2025deepseekr1}. In the function example, a format reward could add a point for returning the code in the requested layout.
+
+\subsection{What each method costs}
+
+Count networks and passes. Let $T$ be a response's length in tokens and $d$ the model's hidden width. A reward model reads all $T$ tokens, then its head reduces the last vector of $d$ features to one score. A critic outputs $T$ values, one per token. PPO with a learned reward keeps four networks in memory: the policy, the frozen reference, the reward model and the critic, and it trains the policy and the critic. DPO and GRPO keep only the policy and the reference and train the policy. DPO can drop the reference once its log probabilities are stored, and GRPO with $\beta=0$ never needs it. The table adds the responses each method must generate during training.
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Method & Networks held & Trained & Fresh responses \\
+\midrule
+PPO with learned rewards & 4 & 2 & Rollouts each round \\
+DPO & 2 (1 with stored reference) & 1 & None \\
+GRPO with tests & 2 (1 if $\beta=0$) & 1 & $K$ per prompt \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A PPO round generates rollouts, runs them forward through all four networks and backpropagates through the policy and critic. InstructGPT\index{InstructGPT} trained a separate critic, though some systems share layers between policy and critic. DPO runs the chosen and rejected responses through both networks, and the reference log probabilities can be computed once per pair and stored. GRPO generates $K$ responses per prompt and runs the tests, and generating tokens one at a time usually dominates its cost. DPO is the cheapest, but its recorded pairs may miss errors that the updated policy starts making.
+
+Put sizes on these counts, using illustrative numbers. Suppose every network has $P$ parameters stored in 16 bits, or $2P$ bytes. At $P=7$ billion each copy takes 14 GB, so PPO's four copies take 56 GB and DPO's two take 28 GB, before gradients and optimizer state for the networks being trained. A forward pass costs about $2P$ floating-point operations per token, or $2PT$ for a response of $T$ tokens. DPO's four passes per pair then cost about $8PT$, or $4PT$ with stored reference values. Generating $K=8$ responses for one GRPO prompt costs about $16PT$ before any scoring or backward pass, and those tokens come out one at a time.
+
+A verifier can still be wrong. It can reward a program that passes a narrow test suite while failing the specification, and an optimizer will find that gap. Hold out independent tests, examine failures, and measure actual success separately from the training reward. The lab lets you reverse the checker and measure the damage. Before running it, predict where true success ends up when the checker rewards B.
+
+\labsection{Optimize a broken checker}
+
+The lab asks what a policy learns when its checker rewards the wrong function. Run \texttt{python labs/28.py}. It treats the function choice as a \textbf{bandit}\index{bandit}, a one-step decision with a reward. A compares the numbers, and B always returns the first.
+
+Two ideas from the technical sections come back. A \emph{baseline} is a number subtracted from every reward before the update, so only results better than usual push a choice up. A \emph{preference update} learns from a record that A beat B instead of from scores. \emph{True success} is the chance that a fresh draw writes A, the only version that passes both input orders.
+
+The script first checks the caption numbers: the pick probability $0.731$ and loss $0.313$ of Section~\ref{sec:28-prefs}, the penalized rewards $1.95$ and $1.9$ of the table in Section~\ref{sec:28-prefs}, with the drifting response losing, and the DPO loss in the exercise of Section~\ref{sec:28-dpo}, which falls from $0.405$ to $0.288$.
+
+Return to the question at the end of Section~\ref{sec:28-verify}. Two runs start at even odds ($z=0$) and take 40 steps of size $0.5$ along the exact expected gradient, with baseline $0.5$. When the checker rewards A, true success rises to about $0.938$. When the reversed checker rewards B, the same rule drives true success down to $0.062$, and the checker's own score climbs to $0.938$. The update cannot tell a correct reward from a wrong one. It climbs whatever the checker pays for, so a perfect-looking training curve can hide a program you would never ship. A constant baseline leaves the expected gradient unchanged (Chapter~\ref{ch:27}, Section~\ref{sec:27-gradient}), so both paths match runs without one, and the script asserts this.
+
+A third run learns from a fixed A-over-B preference with DPO, reference log odds zero and $\beta=1$. It reaches $0.949$ because its update uses $1-p$ where the correct checker uses $p(1-p)$. At even odds the factors are $0.5$ and $0.25$, so the same step size moves the preference run twice as far at first. Its value after 40 steps depends only on where you stop, since unanimous pairs push toward one forever. When A wins only a fraction $\sigma(1)$ of the pairs, DPO settles at $0.731$, the KL optimum from Section~\ref{sec:28-dpo}.
+
+The rest of the script checks worked numbers from the chapter. The hill climb reproduces the table in Section~\ref{sec:28-winners}. When both functions earn a point, the search keeps two A tickets and the expected gradient is zero too: with baseline $b$, A contributes $p(1-p)(1-b)$ and B its negative. The best-of-two fit gives $0.75$ and then $0.9375$, and one small step of fitting single winners at $p=0.75$ moves $z$ by $0.25$, the REINFORCE gradient divided by $J$. In the \texttt{tests\_passed} case, single edits stop at three tests and pairs of edits reach four. The last block checks the GRPO advantages ($\pm1$ and $\pm0.866$) and the KL estimate $0.023$. To explore further, set \texttt{STEPS} to 80 and see how far apart the two reward runs end up.
+
+A reward changes the weights slowly, over thousands of answers. Within one long session, a person may correct an instruction halfway through. The model needs that correction at once, and it still needs the original instruction to make sense of it. What should a model keep from an earlier instruction and the correction that follows it?
 
 \primaryreading
-\paper{https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html}{Lewis et al., 2020}{Retrieval-augmented generation for knowledge-intensive NLP tasks}{Compare the sequence and token marginalizations.}
-\paper{https://doi.org/10.52202/087200-0020}{Gu and Dao, 2024}{Mamba: Linear-time sequence modeling with selective state spaces}{Identify which parameters depend on input.}
-\paper{https://proceedings.mlr.press/v235/dao24a.html}{Dao and Gu, 2024}{Transformers are SSMs: Generalized models and efficient algorithms through structured state space duality}{Study the structured matrices linking recurrence and attention.}
-\paper{https://openreview.net/forum?id=r8H7xhYPwz}{Yang et al., 2025}{Gated delta networks: Improving Mamba2 with delta rule}{Separate memory decay from the correction of a particular key.}
+\paper{https://proceedings.neurips.cc/paper/2017/hash/d5e2c0adad503c91f91df240d0cd4e49-Abstract.html}{Christiano et al., 2017}{Deep reinforcement learning from human preferences}{See how behavior clips become comparisons.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2022/hash/b1efde53be364a73914f58805a001731-Abstract-Conference.html}{Ouyang et al., 2022}{Training language models to follow instructions with human feedback}{Identify the distinct datasets used at each stage.}
+\paper{https://proceedings.neurips.cc/paper_files/paper/2023/hash/a85b405ed65c6477a4fe8302b5e06ce7-Abstract-Conference.html}{Rafailov et al., 2023}{Direct preference optimization: Your language model is secretly a reward model}{Follow the cancellation of the prompt-dependent normalizer.}
+\paper{https://doi.org/10.48550/arXiv.2402.03300}{Shao et al., 2024 preprint}{DeepSeekMath: Pushing the limits of mathematical reasoning in open language models}{Compare group baselines with a learned critic.}
+\paper{https://doi.org/10.1038/s41586-025-09422-z}{Guo et al., 2025}{DeepSeek-R1 incentivizes reasoning in LLMs through reinforcement learning}{Distinguish the R1-Zero experiment from the multistage R1 recipe.}
 
 \furtherreading
-\further{kwon2023efficient}{Stores the key/value cache in fixed-size pages so a server can fit more requests in memory. Pair it with the estimate $2LTh_{kv}d_kb$ from Chapter~\ref{ch:21} for the cache size of one sequence.}
-\further{liu2024lost}{Moves the document that holds the answer through a long prompt and shows accuracy falling when it sits in the middle, even though attention can reach every position.}
-\further{blelloch1989scans}{Treats the scan over any associative operator as a primitive parallel operation and shows how a tree computes it with linear work and logarithmic depth, the pattern that lets Mamba compose its affine updates in parallel.}
-\further{yang2024parallelizing}{Rewrites the delta-rule update $S'=S+\beta(v-Sk)k^\top$ as a product of Householder-like matrices so training runs in parallel chunks instead of one token at a time.}
-\further[Sections 6.2 and 6.5]{strang2023introduction}{Diagonalizing $\bar A$ turns the lag coefficient $C^\top \bar A^j\bar B$ into a sum of eigenvalue powers, and solving $\dot h=Ah$ gives the continuous decay that the tank discretizes, so you can read off which modes of the state decay and how fast.}
+\further{stiennon2020learning}{Shows when a higher reward for a summary stops predicting higher human ratings.}
+\further{ziegler2019fine}{Fits a policy to human preferences over text.}
+\further{gao2023scaling}{Measures how a policy's true score rises and then falls as it optimizes a smaller proxy reward model.}
+\further{ahmadian2024back}{Compares PPO with simpler REINFORCE-style updates, including a leave-one-out baseline, for learning from human feedback.}
+\further{gulcehre2023reinforced}{Separates collecting answers from fitting the winners.}
 
-\nocite{lewis2020retrieval,gu2024mamba,dao2024transformers,yang2025gated}
+\nocite{christiano2017deep,ouyang2022training,rafailov2023direct,shao2024deepseekmath,guo2025deepseekr1}
+\Needspace{9\baselineskip}
 \chapterrefs
