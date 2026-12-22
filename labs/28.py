@@ -14,6 +14,18 @@ def sigmoid(z):
     return 1 / (1 + exp(-z))
 
 
+# One exchange, five tokens: two in the request, two in the answer, one end token.
+# Pretraining scores every token. SFT scores the answer and its end token.
+token_loss = -np.log([0.1, 0.5, 0.05, 0.5, 0.2])
+masks = {
+    "pretraining": [1, 1, 1, 1, 1],
+    "SFT": [0, 0, 1, 1, 1],
+    "SFT without the end token": [0, 0, 1, 1, 0],
+}
+averages = {name: np.average(token_loss, weights=m) for name, m in masks.items()}
+assert np.allclose(list(averages.values()), [1.659, 1.766, 1.844], atol=5e-4), averages
+print("Average token loss: " + ", ".join(f"{k} {v:.3f}" for k, v in averages.items()))
+
 # Bradley--Terry: scores 2 and 1 for the two captions.
 pick = sigmoid(2 - 1)
 loss = -log(pick)
