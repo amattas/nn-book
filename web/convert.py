@@ -353,6 +353,8 @@ def convert(key, tex, next_page, bibliography, subject_index):
     tex = re.sub(r"(?:page~)?\\pageref\{notation:sheet\}",
                  lambda _: mark('<a href="02.html#notation:sheet">Chapter 2</a>'), tex)
     tex = re.sub(r"\{\\rm (\w+)\}", r"{\\mathrm{\1}}", tex)
+    # Pandoc 3.1 reads \Big and \Bigg but not their left and right forms.
+    tex = re.sub(r"\\(Bigg?)[lr](?![A-Za-z])", r"\\\1", tex)
     tex = tex.replace(
         r"\accentlabel{sky!60}{$\downarrow$ Going deeper}", r"\textbf{Going deeper}"
     )
