@@ -1,5 +1,5 @@
 \lesson{Sparse mixtures of experts}{2017--2024}{If a server holds a hundred specialist functions but has time to call only two per word, which two should it call?}
-Chapter~\ref{ch:24}'s sorter shrank each weight to four bits, yet it still ran every weight in its frozen layer for each message. A bigger model can store more patterns, but if every stored number runs on every word, each word costs more too. A server that keeps a hundred specialist functions and calls only two of them per word stores far more than it pays for on any one word. The hard part is choosing the two. The message sorter cannot show that choice, because every message ran through the same weights.
+Chapter~\ref{ch:24}'s sorter shrank each weight to four bits, yet every message still paid for all of them. A bigger model can store more patterns, but if every stored number runs on every word, each word costs more too. A server that keeps a hundred specialist functions and calls only two of them per word stores far more than it pays for on any one word. The hard part is choosing the two. The message sorter cannot show that choice, because every message ran through the same weights.
 
 In 2017 Noam Shazeer\index{Shazeer, Noam} and colleagues at Google, among them Geoffrey Hinton\index{Hinton, Geoffrey E.}, who had coauthored Chapter~\ref{ch:9}'s mixture of experts in 1991, placed thousands of small expert networks inside a recurrent language model and ran only a few of them for each word \parencite{shazeer2017outrageous}.
 
@@ -13,7 +13,7 @@ Back in the code editor, a \textbf{batch} of ten words of code arrives to be pro
 
 \readerpair{Twenty calls and twenty-one slots. Does every call fit?}{Check each list on its own.}
 
-The lists fill in arrival order, and a call that finds its list full is dropped. A word with a dropped call keeps its original numbers plus any result from its other expert. Experts one and three receive ten calls apiece, so three calls drop at each\index{expert routing!overflow}, six in all, while expert two's seven slots sit empty. Both lists fill in the same order, so the last three words lose both calls and pass through with only their original numbers. Expert two also wins none of these words, so it never practices on code, and nothing in the rule so far gives it a chance to.
+The lists fill in arrival order, and a call that finds its list full is dropped. Each expert's result is added to the word's own numbers, like the shortcut in Chapter~\ref{ch:13}. A word with a dropped call therefore keeps its original numbers plus any result from its other expert. Experts one and three receive ten calls apiece, so three calls drop at each\index{expert routing!overflow}, six in all, while expert two's seven slots sit empty. Both lists fill in the same order, so the last three words lose both calls and pass through with only their original numbers. Expert two also wins none of these words, so it never practices on code, and nothing in the rule so far gives it a chance to.
 
 \brush{Appendix~\ref{ch:A} covers softmax and derivatives. Softmax (Chapter~\ref{ch:17}) turns scores into shares. With $e^8\approx2981$ and $e^6\approx403$, the winning scores 8 and 6 for \emph{total} in the code get $2981/(2981+403)\approx0.881$ and $0.119$. A top-$k$ operation returns the indices of the $k$ largest scores. Away from ties, a tiny nudge to a score changes the shares smoothly. A bigger nudge can change who wins.}
 
@@ -25,7 +25,7 @@ Each Transformer block (Chapter~\ref{ch:21}) has a feed-forward network that tra
 
 A token's \textbf{residual stream}\index{residual stream} is its running list of $d$ features. Each sublayer reads it and adds its output back, the skip connection of Section~\ref{sec:13-shortcut}. Apply layer normalization (Chapter~\ref{ch:13}), which rescales the features to mean zero and spread one, and call the resulting column $x\in\mathbb R^d$. A router matrix\index{expert routing!router matrix} $W_r\in\mathbb R^{E\times d}$ has one row for each of the $E$ experts.
 
-The letters follow Chapter~\ref{ch:9}: $E$ experts, logits $z$ and shares $g_k$. Here $z=W_rx$ holds all $E$ scores, $k$ counts the winners, and expert indices are $i$ and $j$.
+The letters follow Chapter~\ref{ch:9}: $E$ experts, logits $z$ and shares $g$. Here $z=W_rx$ holds all $E$ scores. The field calls the selection top-$k$, so in this chapter $k$ counts the winners and expert indices are $i$ and $j$: expert $i$ gets share $g_i$.
 
 Each expert $F_i$ maps $d$ features back to $d$ features. For example, it might apply $B_i\phi(A_i x)$, where $A_i$ has shape $h\times d$ and $B_i$ has shape $d\times h$. The hidden width $h$ counts the intermediate features. The activation $\phi$ acts on each one, for example by setting negative values to zero. The experts can share an architecture and still learn separate parameters.
 
@@ -181,7 +181,7 @@ The authors also used a very small sequence-level balance loss and sent each tok
 
 Can the router learn if you let only one expert vote? Run \texttt{python labs/25.py}. The three experts return $2$, $-1$ and $4$ for a target of 1. With the scores $(\log 3,0,\log 0.5)$ of Figure~\ref{fig:25-1}, the top-two answer is $1.25$ and the loss is half the squared error.
 
-The script nudges the first score up and down by a small step $\delta$ and divides the difference in losses by $2\delta$, the centered difference\index{gradient checking!centered differences} from Chapter~\ref{ch:2}. With two winners the slope is $0.140625$. Giving one winner the entire vote\index{expert routing!zero gradient} makes it zero. If the winner keeps its router probability of $2/3$, the slope is $4/27\approx0.148148$, and the losing second score gets $-8/81\approx-0.098765$.
+The script nudges the first score up and down by a small step and divides the difference in losses by twice the step, the centered difference\index{gradient checking!centered differences} from Chapter~\ref{ch:2}. With two winners the slope is $0.140625$. Giving one winner the entire vote\index{expert routing!zero gradient} makes it zero. If the winner keeps its router probability of $2/3$, the slope is $4/27\approx0.148148$, and the losing second score gets $-8/81\approx-0.098765$.
 
 Next the script sets the third score to $-0.001$, just behind the second. A step of $0.0001$ on the second score gives a slope of $-0.140625$. A step of $0.002$ pushes the second score below the third, so the winners change and the estimate jumps to about $-273$. The Try line at the top of the script shrinks that step to $0.0005$, which stays inside the gap of $0.001$, and the estimate returns to $-0.140625$.
 

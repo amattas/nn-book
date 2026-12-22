@@ -1,5 +1,5 @@
 \lesson{Neural language models and embeddings}{2003--2013}{You type \emph{the dog}. How could your keyboard suggest \emph{sleeps} if it has never seen those words together?}
-Chapter~\ref{ch:10}'s memory cell could hold a number for a hundred steps, but a word reached it only as its dictionary position. In this chapter's four-word dictionary, \emph{bus} sits next to \emph{car} and \emph{cat}, and neither position says that cats and dogs turn up in the same kinds of sentences. A keyboard needs exactly that. Say its program has read two sentences, \emph{the cat sleeps} and \emph{the dog runs}. Counting what follows \emph{dog} gives it one suggestion, \emph{runs}.
+Chapter~\ref{ch:10}'s memory cell could hold a number for a hundred steps, but a word reached it only as its dictionary position. In an alphabetical dictionary of this chapter's four words, \emph{car} sits between \emph{bus} and \emph{cat}, and no position says that cats and dogs turn up in the same kinds of sentences. A keyboard needs exactly that. Say its program has read two sentences, \emph{the cat sleeps} and \emph{the dog runs}. Counting what follows \emph{dog} gives it one suggestion, \emph{runs}.
 
 Now give it a hundred more sentences. Both \emph{cat} and \emph{dog} often come before \emph{eats} or \emph{plays}, while \emph{bus} usually comes before \emph{stops} or \emph{parks}. There is still no \emph{dog sleeps}, so the count for that pair stays at zero. If you had to borrow evidence for \emph{dog}, would you take it from \emph{cat} or from \emph{bus}?
 
@@ -13,7 +13,7 @@ To turn a text into practice questions, the program slides a window\index{langua
 
 Yoshua Bengio's group in Montréal published this design in full in 2003. It worked, and it was slow.
 
-\historynote{yoshua}{sky}{Yoshua Bengio}{bengio2003neural}{With Réjean Ducharme\index{Ducharme, Réjean}, Pascal Vincent\index{Vincent, Pascal} and Christian Jauvin\index{Jauvin, Christian}, Bengio\index{Bengio, Yoshua} trained a network that learned a row of features for every word together with the function that predicts the next word. On held-out text from the Brown corpus, by the measure this chapter later calls perplexity, the best counting model scored about 24\% worse than their best system, which averaged the network with a counting model. Our rows hold two invented numbers. Theirs were learned for each of more than 16,000 words.}
+\historynote{yoshua}{sky}{Yoshua Bengio}{bengio2003neural}{With Réjean Ducharme\index{Ducharme, Réjean}, Pascal Vincent\index{Vincent, Pascal} and Christian Jauvin\index{Jauvin, Christian}, Bengio\index{Bengio, Yoshua} trained a network that learned a row of features for every word together with the function that predicts the next word. On held-out text from the Brown corpus, by the measure this chapter later calls perplexity, the best counting model scored about 24\% worse than their best system, which averaged the network with a counting model. The rows here hold two invented numbers. Theirs were learned for each of more than 16,000 words.}
 
 The window is the model's whole memory. Two words back, the sentence is gone. Each word also gets one row, so if half the examples of \emph{bank} describe a river and the rest describe money, the program saves a single compromise for both. Cost was the third limit. Each practice question scores every word in the vocabulary, and the group's larger run took about three weeks on 40 processors. Ten years later, a team at Google cut the task down far enough to learn rows from 1.6 billion words in under a day \parencite{mikolov2013efficient}.
 
@@ -30,7 +30,7 @@ Write the $T$ symbols as $w_1,\ldots,w_T$. Each chance depends on the words that
 \[
  P(w_1,\ldots,w_T)=\prod_{t=1}^T P(w_t\mid w_1,\ldots,w_{t-1}).
 \]
-The preceding words form the \textbf{history}. Our window keeps the last $n$ of them, with start markers filling empty places. An \textbf{$n$-gram}\index{n-grams} is a run of $n$ words. Counting the predicted word as well as the $n$ history words gives an $(n+1)$-gram, so \emph{the cat} followed by \emph{sleeps} makes a trigram. Bengio and colleagues, like most texts on $n$-grams, count the predicted word too, so their $n$ is our $n+1$.
+The preceding words form the \textbf{history}. The window keeps the last $n$ of them, with start markers filling empty places. An \textbf{$n$-gram}\index{n-grams} is a run of $n$ words. Counting the predicted word as well as the $n$ history words gives an $(n+1)$-gram, so \emph{the cat} followed by \emph{sleeps} makes a trigram. Bengio and colleagues, like most texts on $n$-grams, count the predicted word too, so their $n$ is this chapter's $n+1$.
 
 With $V$ symbols in the vocabulary, a table of follower counts needs up to $V^n$ rows, one for each possible history. Two words from a vocabulary of 50,000 give 2.5 billion possible histories, and most never occur in any training text. A counting model that has never seen \emph{the dog} can fall back to the shorter history \emph{dog}, but it has no way to borrow from \emph{the cat}.
 
@@ -45,7 +45,7 @@ Let the embedding table\index{word embeddings!lookup table} $E\in\mathbb R^{V\ti
  p_j&=\frac{\exp(z_j)}{\sum_{k=1}^{V}\exp(z_k)} .
  \end{aligned}
 \]
-Bengio and colleagues also let $x$ feed the scores directly through an extra matrix that skips the hidden layer. On the Brown corpus their network took twice as many passes to converge without it, but reached a slightly lower perplexity. We leave it out.
+Bengio and colleagues also let $x$ feed the scores directly through an extra matrix that skips the hidden layer. On the Brown corpus their network took twice as many passes to converge without it, but reached a slightly lower perplexity. This chapter leaves it out.
 
 Take new numbers, chosen to keep the arithmetic small: $n=2$, $d=2$ and $m=1$. Let the rows for \emph{the} and \emph{cat} be $(1,0)$ and $(0,2)$. The four entries of $x$ feed one hidden unit with $W=(1,0,0,-1)$ and zero bias. The unit sees $1-2=-1$ and returns $\tanh(-1)\approx-0.762$. Swap the words and $x=(0,2,1,0)^\top$, so the unit returns zero. Adding the two rows would erase that difference.
 
@@ -126,7 +126,7 @@ Perplexity counts per token, so it changes when the tokenizer (Chapter~\ref{ch:4
 
 \section{Cheaper ways to learn the rows}\label{sec:11-cheap}
 
-The output matrix $U$ alone needed $50{,}000\times512=25.6$ million weights in our example, and its $V$ scores dominate the work of every prediction. Many uses never need those predictions: the rows become inputs to other models, such as one that tags each word as noun or verb. If only the rows matter, a cheaper task can train them. This section follows three ways to avoid the full softmax and ends with the one word2vec made standard.
+The output matrix $U$ alone needed $50{,}000\times512=25.6$ million weights in this example, and its $V$ scores dominate the work of every prediction. Many uses never need those predictions: the rows become inputs to other models, such as one that tags each word as noun or verb. If only the rows matter, a cheaper task can train them. This section follows three ways to avoid the full softmax and ends with the one word2vec made standard.
 
 \textcite{collobert2008unified}\index{Collobert, Ronan}\index{Weston, Jason} trained their word table on 631 million words of English Wikipedia with a ranking task. A real window of text should score higher than the same window with its middle word replaced by a random word. The cost compares two scores and never sums over the vocabulary, and the learned rows then served several language tasks at once. \textcite{mnih2007three}\index{Mnih, Andriy} dropped the hidden layer. Their log-bilinear model predicts the next word's row as a linear function of the previous rows and scores each word by a dot product with that prediction.
 

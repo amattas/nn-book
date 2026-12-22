@@ -4,7 +4,7 @@ Chapter~\ref{ch:17} ended with a translator that learned where to look in an Eng
 
 A recording is a list of numbers, each measuring the microphone signal at one instant. Each number is an audio sample\index{audio!samples}, a different use of the word from a random sample. One second holds 16,000 of them. A speech recognizer\index{speech recognition} groups nearby samples into short stretches called \textbf{audio frames}\index{audio!frames} and makes one decision per frame. At 50 decisions per second, a new frame starts every 320 samples, or 20 milliseconds. A one-second A spans 50 frames, so the recognizer writes A fifty times in a row.
 
-To keep the arithmetic small, shrink the recording to three frames. At each frame our toy recognizer writes either an A or a blank\index{connectionist temporal classification!blank symbol}, drawn as an underscore. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add. To read off the text, make two passes. First squeeze each run of identical symbols into one copy, then erase the blanks. A long run of A's leaves one A. Only a blank between them keeps two.
+To keep the arithmetic small, shrink the recording to three frames. At each frame the toy recognizer writes either an A or a blank\index{connectionist temporal classification!blank symbol}, drawn as an underscore. A blank needn't mean silence. You may still hear the end of the A, but the recognizer has already written it and has nothing new to add. To read off the text, make two passes. First squeeze each run of identical symbols into one copy, then erase the blanks. A long run of A's leaves one A. Only a blank between them keeps two.
 
 \Needspace{14\baselineskip}
 \begin{visual}
@@ -63,14 +63,14 @@ CTC still has limits you can see in the toy. The blank that separates two A's ne
 
 The opening's best single path, three blanks at $0.216$, lost to the transcript A at $0.688$. This section writes that comparison as a formula and builds a search that finds A without listing all eight paths.
 
-Let $x$ be the recording and $y$ its transcript, $U$ symbols long. The alphabet has $K$ symbols, counting the blank. An encoder turns the recording into a $T\times d$ array $H$, one row of $d$ features per frame. Graves used a bidirectional LSTM, the two-direction reader of Chapter~\ref{ch:17} built from the LSTMs of Chapter~\ref{ch:10}, so each row can hear frames on both sides. A weight matrix $W$ of shape $K\times d$ and a bias $b$ give $HW^\top+b^\top$, a $T\times K$ array of logits with one score $z_{t,k}$ per frame and symbol. Softmax across each row gives the probabilities $p_t(k)$. Our toy has $T=3$ and $K=2$, so its output is a $3\times2$ array whose rows all read $(0.6,0.4)$.
+Let $x$ be the recording and $y$ its transcript, $U$ symbols long. The alphabet has $K$ symbols, counting the blank. An encoder turns the recording into a $T\times d$ array $H$, one row of $d$ features per frame. Graves used a bidirectional LSTM, the two-direction reader of Chapter~\ref{ch:17} built from the LSTMs of Chapter~\ref{ch:10}, so each row can hear frames on both sides. A weight matrix $W$ of shape $K\times d$ and a bias $b$ give $HW^\top+b^\top$, a $T\times K$ array of logits with one score $z_{t,k}$ per frame and symbol. Softmax across each row gives the probabilities $p_t(k)$. The toy has $T=3$ and $K=2$, so its output is a $3\times2$ array whose rows all read $(0.6,0.4)$.
 
 Write $\mathcal B$ for the squeeze-then-erase passes of Figure~\ref{fig:18-1}. CTC assumes that once the recording is known, the symbols at different frames are drawn independently. The encoder can still listen to neighboring frames before it scores each one. For a path $\pi=(\pi_1,\dots,\pi_T)$ the model gives
 \[
  P(\pi\mid x)=\prod_{t=1}^T p_t(\pi_t),\qquad
  P(y\mid x)=\sum_{\pi:\mathcal B(\pi)=y}P(\pi\mid x).
 \]
-For our toy, $P(\mathrm A\mid x)=0.688$\index{connectionist temporal classification!transcript probability}. The sum has $K^T$ terms before grouping, and even two symbols give $2^{100}$ paths in 100 frames.
+For the toy, $P(\mathrm A\mid x)=0.688$\index{connectionist temporal classification!transcript probability}. The sum has $K^T$ terms before grouping, and even two symbols give $2^{100}$ paths in 100 frames.
 
 \subsection{Searching for the best transcript}
 
@@ -131,7 +131,7 @@ Rounding can wreck a long product. The product $0.4^{1000}\approx10^{-398}$ lies
 
 \section{Which scores should change?}\label{sec:18-grad}
 
-The transcript tells us to reward A, but not which frames deserve the credit. Training has to turn the single total $0.688$ into a slope for each of the six scores. This section derives those slopes and the backward table that computes them for long transcripts.
+The transcript says to reward A, but not which frames deserve the credit. Training has to turn the single total $0.688$ into a slope for each of the six scores. This section derives those slopes and the backward table that computes them for long transcripts.
 
 The training loss\index{connectionist temporal classification!loss gradient} is $\mathcal L=-\log P(y\mid x)$, about $0.374$ for A. Assume the target has positive probability. Write $z_{t,k}$ for the logit, the score before softmax, of symbol $k$ at frame $t$. Softmax gives
 \[
@@ -156,7 +156,7 @@ The weights sum to one over the matching paths, so $p_t(k)$ comes out whole. The
 \]
 the share of the transcript's probability carried by paths that write $k$ at frame $t$.
 
-In our example every path with A in the middle spells A: \_\,A\,\_, A\,A\,\_, \_\,A\,A and A\,A\,A, whose probabilities add to $0.4$. The posterior is $0.4/0.688\approx0.581$, and the derivative is $0.4-0.581\approx-0.1814$. A negative entry means that raising the score lowers the loss, so a gradient step raises the middle A score. The table gives all six slopes.
+In the example every path with A in the middle spells A: \_\,A\,\_, A\,A\,\_, \_\,A\,A and A\,A\,A, whose probabilities add to $0.4$. The posterior is $0.4/0.688\approx0.581$, and the derivative is $0.4-0.581\approx-0.1814$. A negative entry means that raising the score lowers the loss, so a gradient step raises the middle A score. The table gives all six slopes.
 \begin{center}
 \begin{tabular}{rrr}
 \toprule
@@ -197,7 +197,7 @@ Imagine a thousand hours of recordings with typed transcripts for only one hour.
 
 Alexei Baevski\index{Baevski, Alexei}, Yuhao Zhou\index{Zhou, Yuhao}, Abdelrahman Mohamed\index{Mohamed, Abdelrahman} and Michael Auli\index{Auli, Michael} built \emph{wav2vec~2.0}\index{wav2vec 2.0} \parencite{baevski2020wav2vec} around one task. Cover some stretches of the recording with a learned placeholder. For each covered stretch, the network must pick that stretch's own coded version out of 101 candidates, 100 of them taken from other covered stretches of the same recording.
 
-Learned filters slide along the waveform and produce one vector per stretch, about 20 milliseconds apart, the same spacing as our frames. To hide stretches, the authors chose about $6.5\%$ of positions as starting points and covered each start and the nine positions after it. The spans overlap, and about half of all positions end up hidden. Every hidden position receives the same learned mask vector. A context network then applies attention (Chapter~\ref{ch:17}) from every position to every other, the design Chapter~\ref{ch:21} names the Transformer, and outputs a context vector $c$ of width $d$ at each position. It has to infer a hidden stretch from the sound around it.
+Learned filters slide along the waveform and produce one vector per stretch, about 20 milliseconds apart, the same spacing as the toy's frames. To hide stretches, the authors chose about $6.5\%$ of positions as starting points and covered each start and the nine positions after it. The spans overlap, and about half of all positions end up hidden. Every hidden position receives the same learned mask vector. A context network then applies attention (Chapter~\ref{ch:17}) from every position to every other, the design Chapter~\ref{ch:21} names the Transformer, and outputs a context vector $c$ of width $d$ at each position. It has to infer a hidden stretch from the sound around it.
 
 A separate branch reads the original, uncovered vectors and turns each into a code. This \textbf{quantization}\index{quantization!speech} step picks one entry from each of two learned lists of 320 representative vectors called \textbf{codebooks}\index{codebooks}, joins the two entries and maps them linearly to width $d$. The result $q$ is a vector, not the second distribution $q$ of other chapters. Two lists of 320 give $320^2=102{,}400$ possible codes. Picking an entry is a discrete choice with no slope. The authors used a straight-through Gumbel softmax\index{Gumbel softmax}. Adding random noise from a Gumbel distribution to each entry's score and taking the largest picks entries in proportion to their softmax probabilities. The forward pass uses that hard pick, and the backward pass uses the slopes of the softmax probabilities as if the pick had been soft. Figure~\ref{fig:18-3} follows one hidden stretch through both branches.
 
@@ -245,7 +245,7 @@ The quantizer could cheat the contest from the other side. If it sent every stre
 \]
 is the negative entropy of the average choices. It is lowest when every entry is used equally. For one codebook with two entries used equally, the sum is $2\times0.5\log0.5\approx-0.693$; for one entry used every time it is $0$. Training minimizes $\mathcal L_m+\alpha\mathcal L_d$, and the weight $\alpha$ sets how hard the model is pushed to spread its choices. A run whose average probabilities pile onto a few entries has lost that push.
 
-The paper went further than our imagined thousand hours. After pretraining on about 53,000 hours of unlabeled audiobook speech, the authors attached a character classifier and fine-tuned the network with CTC on just ten minutes of transcribed speech. A beam search added a separate language model's score to each candidate, the role it played in Section~\ref{sec:18-best}. They reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the clean and harder ``other'' test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. A word error rate counts substitutions, deletions and insertions per hundred reference words.
+The paper went further than the imagined thousand hours. After pretraining on about 53,000 hours of unlabeled audiobook speech, the authors attached a character classifier and fine-tuned the network with CTC on just ten minutes of transcribed speech. A beam search added a separate language model's score to each candidate, the role it played in Section~\ref{sec:18-best}. They reported word error rates\index{word error rate} of $4.8\%$ and $8.2\%$ on the clean and harder ``other'' test sets of LibriSpeech\index{LibriSpeech}, a benchmark of audiobook recordings. A word error rate counts substitutions, deletions and insertions per hundred reference words.
 
 \subsection{What changes when the audio comes with text?}
 Whisper\index{Whisper} \parencite{radford2023robust}, released in September 2022 and published at ICML in 2023, took the opposite route. It trained on about 680,000 hours of audio paired with text from the web. The text can match the recording imperfectly, a kind of training called \textbf{weak supervision}\index{weak supervision}. Special symbols at the start of the output tell the decoder whether to transcribe, translate or include timestamps.
