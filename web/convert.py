@@ -199,12 +199,22 @@ def convert(key, tex, next_page, bibliography, subject_index):
     )
     if key == "concepts":
         rows = []
-        for topic, chapter, section in re.findall(r"\\conceptrow\{([^}]+)\}\{(\d+)\}\{(\d+)\}", tex):
+        concepts = re.findall(r"\\conceptrow\{([^{}\\]+)\}\{(\d+)\}\{(\d+)\}", tex)
+        written = tex.count(r"\conceptrow")
+        if len(concepts) != written:
+            raise ValueError(f"concepts: read {len(concepts)} of {written} rows. Use plain text for each concept.")
+        # An anchor's number is only an ID. Print the number of the section that contains it.
+        sections = dict(re.findall(
+            r"\\newlabel\{topic:(\d+-\d+)\}\{\{([\dA.]+)\}", Path("build/book.aux").read_text()
+        ))
+        for topic, chapter, section in concepts:
+            if f"{chapter}-{section}" not in sections:
+                raise ValueError(f"concepts: no anchor {chapter}-{section} for {topic}. Rebuild book.tex.")
             page = chapter.zfill(2) + ".html"
             rows.append(
                 f'<tr><th scope="row">{escape(topic)}</th>'
                 f'<td><a href="{page}">Chapter {chapter}</a></td>'
-                f'<td><a href="{page}#topic-{chapter}-{section}">§{chapter}.{section}</a></td>'
+                f'<td><a href="{page}#topic-{chapter}-{section}">§{sections[f"{chapter}-{section}"]}</a></td>'
                 f'<td><a href="{page}#lab">Lab {chapter}</a></td></tr>'
             )
         tex = tex.split(r"\begin{center}")[0] + block(

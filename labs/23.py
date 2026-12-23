@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""Lab 23. What one clue is worth, what pretraining hands to a new task, and
-how a fixed compute budget splits between weights and tokens."""
+"""Lab 23. What one clue is worth, what pretraining hands to a new task, how a
+fixed compute budget splits between weights and tokens, and how alike two
+documents are."""
 import numpy as np
 
 STEPS = 200
@@ -173,3 +174,40 @@ big = (4 * opt_n) ** -0.5 + (budget / (6 * 4 * opt_n)) ** -0.5
 print(f"excess loss {best:.3g} at the best size, {big:.3g} at four times it")
 assert round(best, 7) == 6.32e-5 and round(big, 7) == 7.91e-5, (best, big)
 assert np.isclose(big / best, 1.25)
+
+# Part 4. Overlap between documents, then what repeated copies do to counts.
+mill = "a flood wore away the bank by the old mill".split()
+dateline = ["on", "monday"] + mill
+reworded = "the river flooded and the bank by the mill washed away".split()
+one_word = ["washed" if w == "wore" else w for w in mill]
+
+
+def overlap(a, b, n=3):
+    """Runs of n words in both documents, and in either; Jaccard is the ratio."""
+    runs = [{tuple(d[i : i + n]) for i in range(len(d) - n + 1)} for d in (a, b)]
+    return len(runs[0] & runs[1]), len(runs[0] | runs[1])
+
+
+page = [str(i) for i in range(500)]  # 500 different words
+edited = page[:250] + ["changed"] + page[251:]
+for name, a, b, n, expected in [
+    ("dateline added", mill, dateline, 3, (8, 10)),
+    ("reworded report", mill, reworded, 3, (2, 15)),
+    ("one word changed", mill, one_word, 3, (5, 11)),
+    ("one word in 500 changed", page, edited, 3, (495, 501)),
+    ("dateline added", mill, dateline, 5, (6, 8)),
+]:
+    both, either = overlap(a, b, n)
+    print(f"{name}, runs of {n}: {both}/{either} = {both/either:.2f}")
+    assert (both, either) == expected, (name, both, either)
+
+others = [f"it wore away the {w}".split() for w in ("paint", "steps", "road", "hull")]
+prompt = ["wore", "away", "the"]
+for copies, expected in [(1, 0.2), (16, 0.8)]:
+    follows = [
+        d[i + 3] for d in others + [mill] * copies for i in range(len(d) - 3)
+        if d[i : i + 3] == prompt
+    ]
+    share = follows.count("bank") / len(follows)
+    print(f"mill story copies {copies}: chance of bank {share:.2f}")
+    assert np.isclose(share, expected), share
