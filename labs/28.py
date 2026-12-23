@@ -26,6 +26,39 @@ averages = {name: np.average(token_loss, weights=m) for name, m in masks.items()
 assert np.allclose(list(averages.values()), [1.659, 1.766, 1.844], atol=5e-4), averages
 print("Average token loss: " + ", ".join(f"{k} {v:.3f}" for k, v in averages.items()))
 
+# Hallucination: 0.9 spread over 365 dates, 0.1 on "I don't know".
+wrong_date = 0.9 * 364 / 365
+assert round(wrong_date, 3) == 0.898, f"{wrong_date=}"
+print(f"Sampled answer names a wrong date with probability {wrong_date:.3f}")
+
+
+# One point if right, minus c if wrong, zero for "I don't know".
+def answer_value(p, c):
+    return p - c * (1 - p)
+
+
+answer_table = {
+    0: [0.2, 0.6, 0.9],
+    1: [-0.6, 0.2, 0.8],
+    3: [-2.2, -0.6, 0.6],
+}
+for c, expected in answer_table.items():
+    values = [answer_value(p, c) for p in (0.2, 0.6, 0.9)]
+    threshold = c / (1 + c)
+    assert np.allclose(values, expected), f"{c=}, {values=}"
+    assert abs(answer_value(threshold, c)) < 1e-12, f"{c=}, {threshold=}"
+    print(
+        f"Penalty {c}: answering at 0.2, 0.6, 0.9 earns "
+        + ", ".join(f"{v:.1f}" for v in values)
+        + f"; answer above {threshold:.2f}"
+    )
+# Percent right and wrong on SimpleQA, from Kalai et al. (2026).
+mini, o4 = (16.0, 20.8), (20.6, 76.8)
+net = [right - wrong for right, wrong in (mini, o4)]
+tie = (o4[0] - mini[0]) / (o4[1] - mini[1])
+assert np.allclose(net, [-4.8, -56.2]) and round(tie, 3) == 0.082, f"{net=}, {tie=}"
+print(f"Penalty 1: GPT-5-mini {net[0]:.1f}, o4-mini {net[1]:.1f}; tie at {tie:.3f}")
+
 # Bradley--Terry: scores 2 and 1 for the two captions.
 pick = sigmoid(2 - 1)
 loss = -log(pick)
