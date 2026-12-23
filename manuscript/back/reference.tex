@@ -1,6 +1,8 @@
 \chapter{A working math reference}
 \label{ch:A}
-\section{Which arrays fit together?}
+Use this appendix to look something up in the middle of a chapter. Section~\ref{sec:A-shapes} covers array shapes, lengths and eigenvectors, and Section~\ref{sec:A-chain} covers slopes and the chain rule. Section~\ref{sec:A-softmax} covers softmax, probability and statistics and ends with a table of derivatives. Section~\ref{sec:A-symbols} lists what each letter means. Section~\ref{sec:A-debug} helps when a run or a comparison looks wrong.
+
+\section{Array shapes, lengths and eigenvectors}
 \label{sec:A-shapes}
 Your program takes three sensor readings and should return two scores. Do you need two rows of weights or three? Trace one loop. Multiply each reading by its weight and add the products. This \textbf{dot product}\index{dot product} plus a fixed \textbf{bias}\index{bias} gives one score. Run the loop again with a second row of weights and its own bias. By the end of this section you can predict the shape of any product before NumPy complains about it.
 
@@ -38,13 +40,13 @@ How many positions does the filter visit along one side? Pad the edge with zeros
 \]
 The brackets $\lfloor\cdot\rfloor$\index{rounding down} round down. With 32 inputs, padding 1, a $3\times3$ kernel and stride 2, the fraction is $31/2$. It rounds down to 15, so each side has 16 outputs\index{convolution!stride}. Eight such filters turn the $3\times32\times32$ photo into an $8\times16\times16$ array. If you forget the floor and write $15.5+1$, your code will fail when it allocates a grid with a fractional side.
 
-\subsection{Length, angle and lost dimensions}
+\subsection{Length, angle, rank and null space}
 \label{sec:A-length}
 The \textbf{Euclidean norm}\index{Euclidean norm} measures length. We write $\|x\|$ for the notation sheet's $\|x\|_2$. Here $\|x\|=\sqrt{x^\top x}=\sqrt{4+1+1}=\sqrt{6}$. For two nonzero vectors, divide their dot product by both lengths to get the cosine of their angle\index{cosine similarity}. The rows of $W$ have dot product $-1$ and lengths $\sqrt5$ and $\sqrt{10}$. Their cosine is $-1/\sqrt{50}\approx-0.14$, so they're nearly perpendicular. A zero vector has no direction. A cosine lies between $-1$ and $1$, so a dot product can never exceed the product of the two lengths: $|x^\top y|\leq\|x\|\,\|y\|$, the \textbf{Cauchy--Schwarz inequality}\index{Cauchy--Schwarz inequality}. For the rows of $W$ that reads $1\leq\sqrt5\,\sqrt{10}\approx7.07$.
 
 The \textbf{rank}\index{rank} is the fewest columns you need to build every column by scaling and adding. It also counts independent output directions. Here the first two columns are independent, so $W$ has rank 2. The vectors that $W$ maps to zero form its \textbf{null space}\index{null space}. Here it contains just the multiples of $(-6,3,-2)^\top$. Add any multiple of this vector to the input and both scores stay unchanged. A later layer cannot distinguish these inputs unless another path carries the missing information.
 
-\subsection{Which directions does a square matrix keep?}
+\subsection{Eigenvectors, quadratic forms and positive definite matrices}
 \label{sec:A-eigen}
 A square matrix can preserve a direction while changing length. For example,
 \[
@@ -86,23 +88,7 @@ Read off the coefficients of each change. The transpose appears because we are s
  \quad \nabla_b\mathcal L=\delta,\qquad
  \nabla_W\mathcal L=\delta x^\top=\begin{bmatrix}2&1&-1\\-4&-2&2\end{bmatrix}.
 \]
-We always write gradients with $\nabla$ or $\delta$. A bar over a letter, as in $\bar y$, usually means a mean; Section~\ref{sec:A-symbols} lists the exceptions.
-
-\subsection{Slopes along a path}
-The \textbf{chain rule}\index{chain rule} multiplies local slopes along a path. If $u$ rises 3 units per unit of $x$, and the loss rises $0.5$ per unit of $u$, the loss rises $3\cdot0.5=1.5$ per unit of $x$. Each factor is computed where the path passes. If a sigmoid turns $z_1=5$ into $a=\sigma(z_1)$, then
-\[
- \frac{\partial a}{\partial W_{11}}=\sigma(5)(1-\sigma(5))\,x_1
- \approx 0.00665\cdot2=0.0133.
-\]
-
-With several inputs and outputs, the local slopes form a matrix. For a vector function $f$, the \textbf{Jacobian}\index{Jacobian} $J_{ij}=\partial f_i/\partial x_j$ stores the slope of output $i$ in input $j$. Take
-\[
- J=\begin{bmatrix}0.5&0\\0.2&0.8\end{bmatrix},\qquad
- J\begin{bmatrix}0.1\\0\end{bmatrix}=\begin{bmatrix}0.05\\0.02\end{bmatrix}.
-\]
-A small push of $0.1$ on the first input moves the outputs by about $(0.05,0.02)$. Backpropagation runs the other way and needs $J^\top\delta$\index{backpropagation!Jacobian transpose}. With $\delta=(1,-2)^\top$, $J^\top\delta=(0.5-0.4,\;-1.6)^\top=(0.1,-1.6)^\top$. For $z=Wx+b$, $J=W$. Increasing reading three by one raises score two by $J_{23}=3$, and $J^\top\delta$ is the $(3,2,-6)^\top$ found above. For an elementwise $\tanh$, only the diagonal entries $1-\tanh^2 x_i$ survive. Multiply those entries by the incoming slopes element by element.
-
-When paths meet, add their contributions\index{weight sharing!gradients}. Slide a filter with one weight $w=2$ over inputs $(1,3)$. It returns $(2,6)$. With incoming slopes $(0.5,-1)$, the two uses of $w$ contribute $0.5\cdot1+(-1)\cdot3=-2.5$ to the gradient. If a weight's four uses each contribute $+0.5$, its gradient is $2.0$. Store the inputs and their incoming slopes in flat NumPy arrays named \texttt{inputs} and \texttt{slopes}. Check the sum with \texttt{(slopes * inputs).sum()}.
+We always write gradients with $\nabla$ or $\delta$. A bar over a letter, as in $\bar y$, usually means a mean; Section~\ref{sec:A-symbols} lists the exceptions. A table of common derivatives closes Section~\ref{sec:A-softmax}.
 
 Follow the return arrows from the loss to the three readings.
 \begin{visual}
@@ -119,6 +105,22 @@ Follow the return arrows from the loss to the three readings.
 \caption{The lower arrows carry slopes back from the loss. The one into $x$ turns two slopes into three, so its matrix must be $3\times2$.}
 \end{visual}
 
+\subsection{The chain rule, Jacobians and shared weights}
+The \textbf{chain rule}\index{chain rule} multiplies local slopes along a path. If $u$ rises 3 units per unit of $x$, and the loss rises $0.5$ per unit of $u$, the loss rises $3\cdot0.5=1.5$ per unit of $x$. Each factor is computed where the path passes. If a sigmoid turns $z_1=5$ into $a=\sigma(z_1)$, then
+\[
+ \frac{\partial a}{\partial W_{11}}=\sigma(5)(1-\sigma(5))\,x_1
+ \approx 0.00665\cdot2=0.0133.
+\]
+
+With several inputs and outputs, the local slopes form a matrix. For a vector function $f$, the \textbf{Jacobian}\index{Jacobian} $J_{ij}=\partial f_i/\partial x_j$ stores the slope of output $i$ in input $j$. Take
+\[
+ J=\begin{bmatrix}0.5&0\\0.2&0.8\end{bmatrix},\qquad
+ J\begin{bmatrix}0.1\\0\end{bmatrix}=\begin{bmatrix}0.05\\0.02\end{bmatrix}.
+\]
+A small push of $0.1$ on the first input moves the outputs by about $(0.05,0.02)$. Backpropagation runs the other way and needs $J^\top\delta$\index{backpropagation!Jacobian transpose}. With $\delta=(1,-2)^\top$, $J^\top\delta=(0.5-0.4,\;-1.6)^\top=(0.1,-1.6)^\top$. For $z=Wx+b$, $J=W$. Increasing reading three by one raises score two by $J_{23}=3$, and $J^\top\delta$ is the $(3,2,-6)^\top$ found above. For an elementwise $\tanh$, only the diagonal entries $1-\tanh^2 x_i$ survive. Multiply those entries by the incoming slopes element by element.
+
+When paths meet, add their contributions\index{weight sharing!gradients}. Slide a filter with one weight $w=2$ over inputs $(1,3)$. It returns $(2,6)$. With incoming slopes $(0.5,-1)$, the two uses of $w$ contribute $0.5\cdot1+(-1)\cdot3=-2.5$ to the gradient. If a weight's four uses each contribute $+0.5$, its gradient is $2.0$. Store the inputs and their incoming slopes in flat NumPy arrays named \texttt{inputs} and \texttt{slopes}. Check the sum with \texttt{(slopes * inputs).sum()}.
+
 \subsection{Check a derivative by perturbing one weight}
 For any scalar parameter $\theta$\index{gradient checking}, compare your derivative with this centered finite difference\index{finite differences}
 \[
@@ -128,9 +130,9 @@ Try $h=10^{-5}$ in double precision. For $W_{21}=-1$ above you should get $-4$. 
 
 \checkit{The finite difference for $W_{21}$ is $-4$, but your backward pass returns $-2$. What would you expect if you changed the first reading from $2$ to $-1$?}{The second score becomes $1-3=-2$ and the error becomes $-2-(-3)=1$. The gradient is $\delta_2 x_1=1(-1)=-1$. If your code returns $+1$, check whether it skipped the multiplication by $x_1$.}
 
-\section{Probability, logits and stable code}
+\section{Probability, softmax and statistics}
 \label{sec:A-softmax}
-How do you turn scores into probabilities without overflowing a floating-point number? Start with votes you can count. Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. This section ends with code that survives scores in the thousands.
+How do you turn scores into probabilities without overflowing a floating-point number? Start with votes you can count. Suppose three choices get 6, 3, and 1 votes. Dividing by the total gives probabilities $.6,.3,.1$. The code below survives scores in the thousands. After it come the probability and statistics that later chapters use.
 
 A network's scores can be negative, so we first turn each score into a positive weight. The original score is a \textbf{logit}\index{logits}. For logits $z=(2,1,0)^\top$, the \textbf{softmax}\index{softmax} function divides each $e^{z_i}$ by the sum of all three exponentials. This gives probabilities about $(.665,.245,.090)^\top$. A pair of logits $(\log3,0)$ gives $e^{\log 3}=3$ and $e^0=1$, so the shares are $(3/4,1/4)$. Adding the same constant to every logit multiplies numerator and denominator by the same factor and leaves the shares unchanged.
 
@@ -164,8 +166,8 @@ assert np.isclose(grad.sum(), 0)
 
 For multiple examples use \texttt{axis=-1, keepdims=True} in both reductions. A mean loss\index{batch size} over $B$ examples divides the gradient by $B$. Accidentally summing instead can make the correct learning rate appear to change with batch size.
 
-\subsection{Mixing experts with softmax shares}
-The same calculation gives the slope of one log share with respect to any logit\index{softmax!log derivative}.
+\subsection{Slopes of softmax shares and expert blends}
+The loss above needed the slope of $-\log p_k$ for the correct class. The same steps give the slope of any log share with respect to any logit\index{softmax!log derivative}.
 \[
  \frac{\partial\log p_j}{\partial z_k}=\mathbf 1[j=k]-p_k,
  \qquad
@@ -182,14 +184,16 @@ A mixture of experts\index{expert routing!gradients} writes the shares as $g_k$ 
 \]
 With shares $(3/4,1/4)$ and outputs $(2,-1)$, the blend is $1.25$. The router slopes are $0.75(2-1.25)=0.5625$ and $0.25(-1-1.25)=-0.5625$. An expert whose output beats the blend gets pushed up in proportion to its share.
 
-\subsection{How often do two events occur together?}
+\subsection{Conditional probability, independence and repeated tries}
+So far each probability described one choice. Two choices in a row, or several tries, need rules for combining them.
+
 Suppose 10 of 100 two-word phrases start with \emph{the}, and 5 of those 10 end with \emph{bank}. The \textbf{conditional probability}\index{conditional probability} of \emph{bank} given \emph{the} is $5/10=0.5$. The \textbf{probability chain rule}\index{probability chain rule} gives the chance of the whole phrase as $P(\text{the})P(\text{bank}\mid\text{the})=0.1\cdot0.5=0.05$.
 
 Does knowing the first word change the chance of seeing \emph{bank} next? If 50 of all 100 phrases end in \emph{bank}, then $P(\text{bank}\mid\text{the})=P(\text{bank})=0.5$. The two events are \textbf{independent}\index{independence} in that case.
 
 For three independent attempts with the same success probability $p=0.3$, all three fail with probability $(1-p)^3=0.7^3=0.343$. The chance of at least one success is $1-0.343=0.657$. Three copies of one attempt would still give you just $0.3$.
 
-\subsection{How much do readings vary?}
+\subsection{Expectation, variance and Gaussian noise}
 \label{sec:A-expect}
 Suppose a sensor reading $R$ is 1 or 3 with equal probability. Its \textbf{expectation}\index{expectation} is the probability-weighted average, $\mathbb E[R]=0.5\cdot1+0.5\cdot3=2$. Its \textbf{variance}\index{variance} averages squared distances from that mean, $\operatorname{Var}(R)=(1^2+1^2)/2=1$. The shortcut $\operatorname{Var}(R)=\mathbb E[R^2]-\mathbb E[R]^2=(1+9)/2-4=1$ gives the same answer. Add 3 to every reading. The mean square jumps to $(16+36)/2=26$, but the variance stays $26-5^2=1$. A shift moves the mean and the mean square, never the spread.
 
@@ -197,8 +201,10 @@ For a second reading $Y=2R$, the mean is 4. The \textbf{covariance}\index{covari
 
 With continuous noise we often use a bell-shaped \textbf{Gaussian} distribution\index{Gaussian distribution}, written $\mathcal N(\mu,\sigma^2)$. If $\epsilon$ is a standard Gaussian with mean 0 and variance 1, then $2+3\epsilon$ has mean 2 and variance $3^2=9$. Its standard deviation\index{standard deviation} is $\sigma=3$. (With an argument, $\sigma(z)$ is the sigmoid.) Add two independent Gaussians and you get another Gaussian whose means add and whose variances add\index{Gaussian distribution!sums}. If $U\sim\mathcal N(1,4)$ and $V\sim\mathcal N(2,9)$, then $U+V\sim\mathcal N(3,13)$, with standard deviation $\sqrt{13}\approx3.6$, not $2+3=5$. Chapter~\ref{ch:2} works through conditional probability, independence, variance, and standard errors in detail.
 
-\subsection{Averages of logs, gaps between distributions and resampling}
+\subsection{Jensen's inequality, KL divergence, the bootstrap and Fisher information}
 \label{sec:A-jensen}
+Later chapters borrow four more tools. Each comes with a small example.
+
 The log bends downward, so the log of an average is at least the average of the logs. This is \textbf{Jensen's inequality}\index{Jensen's inequality}, $\log\mathbb E[U]\ge\mathbb E[\log U]$ for positive $U$. If $U$ is 1 or 4 with equal chance, $\log2.5\approx0.916$ beats $(0+\log4)/2\approx0.693$.
 
 The \textbf{Kullback--Leibler divergence}\index{Kullback–Leibler divergence} measures how much a distribution $q$ misses one we care about, $p$.
@@ -209,10 +215,10 @@ For $p=(0.5,0.5)$ and $q=(0.9,0.1)$ it is $0.5\log(0.5/0.9)+0.5\log(0.5/0.1)\app
 
 How much would an accuracy change on a different small test set? Five problems scored $(1,1,0,1,0)$ give accuracy $0.6$. Draw five problem numbers with replacement, for example $(1,3,3,5,2)$, and rescore: $(1,0,0,0,1)$ gives $0.4$. Repeat a thousand times and the spread of these accuracies estimates the spread you'd see on new problems. This is \textbf{resampling with replacement}\index{bootstrap interval}, the bootstrap. To compare two systems, draw the same problem numbers for both.
 
-The average squared slope of a log likelihood measures how sharply one observation pins down a parameter\index{Fisher information}. For a yes/no outcome with chance $p=0.3$, the slope of $\log P(y)$ in $p$ is $y/p-(1-y)/(1-p)$. Its mean square is $1/(p(1-p))=1/0.21\approx4.76$.
+How much does one observation tell you about a parameter? The \textbf{Fisher information}\index{Fisher information} measures it by the average squared slope of the log likelihood. For a yes/no outcome with chance $p=0.3$, the slope of $\log P(y)$ in $p$ is $y/p-(1-y)/(1-p)$. Its mean square is $1/(p(1-p))=1/0.21\approx4.76$.
 
 \subsection{A compact derivative table}
-If the loss or gradient becomes infinite, check the inputs. Which functions below\index{derivatives!table} can fail even when the input is finite?
+This table collects the slopes the chapters use most. If the loss or gradient becomes infinite, check the inputs. Which functions below\index{derivatives!table} can fail even when the input is finite?
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -233,7 +239,7 @@ $\frac12\|Wx-y\|^2$ & $W^\top(Wx-y)$ & Gradient in $x$\\
 
 \section{Which letter means what?}
 \label{sec:A-symbols}
-You open a late chapter and meet $g_k$. Is it a gradient or a share? The letters below keep one meaning unless a chapter says otherwise. Learn them, note the short list of exceptions after the table, and you can read a new equation by checking only the letters a chapter defines for itself.
+You open a late chapter and meet $g_k$. Is it a gradient or a share? The letters below keep one meaning unless a chapter says otherwise. Look up a letter in the table. If a chapter seems to use it differently, check the list of exceptions after the table.
 
 Chapter~\ref{ch:2}'s notation sheet gives the basic symbols with their NumPy readings. The table below covers the letters that are easy to mix up.
 \begin{center}
@@ -278,8 +284,9 @@ Decode one line from Chapter~\ref{ch:25}: $\partial\hat y/\partial z_j=g_j(F_j-\
 
 \checkit{A chapter writes $\delta=W^\top\delta'\odot(1-a^2)$. Without reading the chapter, what shape does $\delta$ have if $W$ is $4\times6$, and which nonlinearity produced $a$?}{$\delta'$ has one entry per output, 4, so $W^\top\delta'$ has 6 entries and $\delta$ has shape \texttt{(6,)}. The factor $1-a^2$ is the slope of $\tanh$ from the derivative table.}
 
-\section{When a training run looks wrong}
-Choose the symptom you can reproduce\index{debugging}. Start with the value in the second column and compare it with the expected result.
+\section{When a training run or a comparison looks wrong}
+\label{sec:A-debug}
+The shapes match and the code runs, but the numbers look wrong. Find your symptom in the table and print the value in the second column\index{debugging}. The questions after the table are checks you can run on almost any model.
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -288,7 +295,7 @@ Symptom & First check & Expected result & Lab\\
 Undefined probability & Shifted scores & Maximum 0 per row & \ref{ch:30}\\
 Future word leaks & Attention row sum & 1 per query & \ref{ch:21}\\
 Expert overflow & Requests vs.\ slots & Excess counts as overflow & \ref{ch:25}\\
-Poor test accuracy & Filename alone & Near a chance baseline & See below\\
+Test score too good & Filename alone & Near a chance baseline & See below\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -306,12 +313,12 @@ Print the mean square\index{vanishing gradients} of the activations and gradient
 \subsection{Can it memorize four examples?}
 Turn off augmentation, regularization and dropout. Pick four distinct inputs\index{debugging!memorization test} with consistent labels and a model capable of fitting them. Train repeatedly on that batch. Loss should fall close to zero. If it stalls, print gradient norms and the actual change to one parameter after the optimizer step. A nonzero gradient and an unchanged weight often mean the optimizer owns the wrong parameter object. Successful memorization says nothing about generalization.
 
-\subsection{Does the model respect the boundaries of its input?}
-Turn off dropout and keep any other randomness fixed. Change a future token in a causal model. Earlier outputs should stay the same. In a graph network that sums neighbor messages with shared weights, permute the nodes\index{equivariance!permutation} with a permutation matrix $P$ and replace $A$ by $PAP^\top$. The node outputs should follow $P$. Their graph-level sum should stay the same. To check translation equivariance\index{equivariance!translation}, shift an image by one pixel. Away from the boundaries, a stride-one convolution should shift by one pixel too.
+\subsection{Does the output change only when it should?}
+Change the input in a way whose effect you can predict, then see whether the output agrees. Turn off dropout and keep any other randomness fixed. Change a future token in a causal model. Earlier outputs should stay the same. In a graph network that sums neighbor messages with shared weights, permute the nodes\index{equivariance!permutation} with a permutation matrix $P$ and replace $A$ by $PAP^\top$. The node outputs should follow $P$. Their graph-level sum should stay the same. To check translation equivariance\index{equivariance!translation}, shift an image by one pixel. Away from the boundaries, a stride-one convolution should shift by one pixel too.
 
 These tests need no labels. They can catch errors even when the gradient is correct.
 
-\subsection{What is the simplest model that can cheat?}
+\subsection{Is the test leaking answers?}
 Train using only lengths, filenames or acquisition times\index{data leakage}. If an apparently trivial baseline performs well, investigate how the data were split. Several overlapping windows of the same recording can place nearly identical events on both sides of a random split. Split by recording first, then construct windows. Fit the tokenizer or vectorizer on the training split alone. The test should show how the whole fitted procedure handles unseen text.
 
 \Needspace{13\baselineskip}

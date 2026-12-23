@@ -73,7 +73,7 @@ def gradients(s, H, y, W_s, W_h, b_a, w_a):
 
 
 if __name__ == "__main__":
-    # The two-note example of the section on how a read learns to move.
+    # The two-note example of the section on how translation errors teach attention where to look.
     z0 = np.array([[0.0, np.log(3)]])
     notes = np.array([1.0, 5.0])
     c = (read(z0) @ notes).item()

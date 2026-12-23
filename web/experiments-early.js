@@ -107,7 +107,7 @@
       }
       return trace.join('\n');
     });
-  experiment('05-2', 'In the two-spin example in “A gradient with two expectations”, what correlation drives the update?',
+  experiment('05-2', 'In the two-spin example in “Why the difference between the phases is the gradient”, what correlation drives the update?',
     [['Observation', ['++', '+−', '−+', '−−']], ['Mode', ['Clamped', 'Free']]],
     (obs, mode) => {
       const product = obs[0] === obs[1] ? 1 : -1;
