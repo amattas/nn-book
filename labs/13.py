@@ -95,35 +95,67 @@ def weight_grad_rms(gain, depth=20, width=64, seed=123):
     return np.array(rms[::-1])
 
 
-def width_sweep(widths, shuffle=False, penalty=0.1, rows=40, inputs=10, seeds=200):
+def draw_task(seed, noise=0.3, units=1000, rows=40, inputs=10):
+    """Return (rng, v, (x, y), (x_fresh, y_fresh)) for one random task.
+
+    v holds the frozen first-layer weights. Targets follow a random linear rule
+    plus noise. Every experiment below reuses these draws.
+    """
+    rng = np.random.default_rng(seed)
+    v = rng.normal(size=(units, inputs)) * np.sqrt(2 / inputs)
+    rule = rng.normal(size=inputs) / np.sqrt(inputs)
+
+    def draw(count):
+        x = rng.normal(size=(count, inputs))
+        return x, x @ rule + noise * rng.normal(size=count)
+
+    return rng, v, draw(rows), draw(500)
+
+
+def baselines(seeds=200):
+    """Fresh MSE of predicting zero and of least squares on the raw inputs."""
+    results = np.empty((seeds, 2))
+    for seed in range(seeds):
+        _, _, (x, y), (x_fresh, y_fresh) = draw_task(seed)
+        w = np.linalg.lstsq(x, y, rcond=None)[0]
+        results[seed] = np.mean(y_fresh**2), np.mean((x_fresh @ w - y_fresh) ** 2)
+    return results
+
+
+def smallest_eigenvalues(widths, seeds=200):
+    """Smallest eigenvalue of Phi Phi^T per draw, for widths >= the row count."""
+    results = np.empty((seeds, len(widths)))
+    for seed in range(seeds):
+        _, v, (x, _), _ = draw_task(seed)
+        phi = np.maximum(x @ v.T, 0)
+        for i, width in enumerate(widths):
+            # Squared singular values of Phi are the eigenvalues of Phi Phi^T.
+            results[seed, i] = np.linalg.svd(phi[:, :width], compute_uv=False)[-1] ** 2
+    return results
+
+
+def width_sweep(widths, shuffle=False, penalty=0.1, noise=0.3, seeds=200):
     """Fit the output weights of ReLU(V x), with V random and frozen.
 
-    Targets follow a random linear rule plus noise with standard deviation 0.3.
+    Targets follow a random linear rule plus noise with standard deviation noise.
     Returns an array of shape (seeds, widths, 4). The last axis holds training
     MSE, MSE on 500 fresh rows, the length of the output weights and the fresh
-    MSE with an L2 penalty. Each width reuses the first units of the widest
+    MSE with an L2 penalty. Each width reuses the first units of the same
     layer, so a wider layer can copy a narrower fit. With shuffle=True the
     training targets are permuted, which breaks their link to the inputs.
     """
     results = np.empty((seeds, len(widths), 4))
     for seed in range(seeds):
-        rng = np.random.default_rng(seed)
-        v = rng.normal(size=(max(widths), inputs)) * np.sqrt(2 / inputs)
-        rule = rng.normal(size=inputs) / np.sqrt(inputs)
-
-        def draw(count):
-            x = rng.normal(size=(count, inputs))
-            return np.maximum(x @ v.T, 0), x @ rule + 0.3 * rng.normal(size=count)
-
-        train, y = draw(rows)
-        fresh, y_fresh = draw(500)
+        rng, v, (x, y), (x_fresh, y_fresh) = draw_task(seed, noise)
+        train, fresh = np.maximum(x @ v.T, 0), np.maximum(x_fresh @ v.T, 0)
+        rows = len(y)
         if shuffle:
             y = rng.permutation(y)
         for i, width in enumerate(widths):
             f, g = train[:, :width], fresh[:, :width]
             # lstsq returns the shortest weight vector among all best fits.
             w = np.linalg.lstsq(f, y, rcond=None)[0]
-            # Same penalized fit as Chapter 2, solved with a rows-by-rows matrix.
+            # Chapter 2's penalty on every weight, solved with a rows-by-rows matrix.
             gram = f @ f.T / rows + penalty * np.eye(rows)
             w_penalty = f.T @ np.linalg.solve(gram, y / rows)
             results[seed, i] = (
@@ -228,7 +260,15 @@ if __name__ == "__main__":
     small, dip, peak, past, wide = medians[:, 1]
     assert dip < small < peak and peak > 10 * dip, medians
     assert wide < past < dip, medians
-    assert np.allclose(medians[:, 1], [0.83, 0.55, 14.94, 0.35, 0.22], atol=0.005)
+    # The chapter's table, to its two printed decimals.
+    table = [
+        [0.64, 0.83, 0.85, 0.80],
+        [0.20, 0.55, 1.50, 0.47],
+        [0, 14.94, 11.64, 0.27],
+        [0, 0.35, 0.97, 0.20],
+        [0, 0.22, 0.23, 0.21],
+    ]
+    assert np.allclose(medians, table, rtol=0, atol=0.0051), medians
     assert np.sum(sweep[:, 2, 1] > 1000) == 11, "count of enormous runs at 40"
     assert np.all(sweep[:, 2:, 0] < 1e-12), sweep[:, 2:, 0].max()
     # A wider layer can copy the narrower fit, so its shortest fit is no longer.
@@ -246,3 +286,24 @@ if __name__ == "__main__":
         *(f"{value:.2f}" for value in shuffled[:2]),
     )
     assert shuffled[0] < 1e-12 and 10.5 < shuffled[1] / wide < 11.5, shuffled
+    assert np.isclose(shuffled[1], 2.47, rtol=0, atol=0.0051), shuffled
+
+    # Two yardsticks for the table: no features at all, and the ten raw inputs.
+    zero_mse, linear_mse = np.median(baselines(), axis=0)
+    print("fresh MSE, predicting zero and least squares on the ten inputs",
+          f"{zero_mse:.2f} {linear_mse:.2f}")
+    assert np.allclose([zero_mse, linear_mse], [1.01, 0.12], rtol=0, atol=0.0051)
+    assert linear_mse < medians[:, [1, 3]].min(), "a width beat the ten inputs"
+    assert shuffled[1] > zero_mse, (shuffled, zero_mse)
+
+    # Why 40 is special: the smallest eigenvalue of the rows-by-rows matrix.
+    lowest = np.median(smallest_eigenvalues(widths[2:]), axis=0)
+    print("smallest eigenvalue of Phi Phi^T at 40, 100 and 1000 weights",
+          *(f"{value:.2g}" for value in lowest))
+    assert np.allclose(lowest, [0.00076, 0.76, 17], rtol=0.02), lowest
+    # Noise alone does not make the peak. Exact targets leave a smaller one.
+    clean = np.median(width_sweep(widths, noise=0), axis=0)[1:3, 1]
+    print("fresh MSE without noise at 15 and 40 weights",
+          *(f"{value:.2f}" for value in clean))
+    assert np.allclose(clean, [0.40, 4.59], rtol=0, atol=0.0051), clean
+    assert clean[1] > 10 * clean[0], clean
